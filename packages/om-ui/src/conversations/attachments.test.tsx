@@ -138,6 +138,18 @@ describe("attaching files", () => {
     expect(within(screen.getByRole("log")).getByText("a.txt")).toBeTruthy();
   });
 
+  it("a file Core no longer holds is sealed again by the next Send", async () => {
+    const { h, make } = setup();
+    const prepare = vi.spyOn(h.attachments, "prepare").mockResolvedValueOnce({ ok: true, blobId: "ff".repeat(32) });
+    render(<Screen services={make(h)} capture={{ files: files(picked("a.txt", 20)) }} />);
+    await fromMore("Attach a file");
+    await userEvent.click(await screen.findByRole("button", { name: "Send" }));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(screen.queryByRole("list", { name: "Ready to send" })).toBeNull(); });
+    expect(prepare).toHaveBeenCalledTimes(2);
+  });
+
   it("the tray item can be removed, and controls appear only for what the device and Core support", async () => {
     const { h, make } = setup();
     const { rerender } = render(<Screen services={make(h)} capture={{ files: files() }} />);

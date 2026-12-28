@@ -25,7 +25,7 @@ import { Avatar } from "../conversations/Avatar";
 import { firstOutcome, resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
-import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
+import { MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
@@ -587,6 +587,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
         setSent((n) => n + 1);
         onSent?.();
       } else {
+        // Core let go of the sealed files with the refusal: the next Send seals them again.
+        setItems(unsealed(itemsRef.current, send.ids));
         setNotice(outcome.kind === "Rejected" && outcome.reason === "too_large" ? attachmentCopy.tooBig(maxFile()) : c.sendFailed);
       }
     } catch { if (!cancelled(signal)) setNotice(c.sendFailed); }

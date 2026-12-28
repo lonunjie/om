@@ -11,7 +11,7 @@ import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
 import type { ConversationCopy } from "./copy";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
-import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "./staging";
+import { MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "./staging";
 import { ComposerMore, type ComposerMoreItem } from "./ComposerMore";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
@@ -254,6 +254,8 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
         inflight.current = null;
         // The service said no to a file: it cannot be sent as it is (no retry), the words stay.
         if (outcome.reason === "too_large") setItems(itemsRef.current.filter((i) => !resolved.some((r) => r.id === i.id)));
+        // Core keeps a sealed file for a day: one that waited longer in the box is sealed again by the next Send.
+        else if (resolved.length > 0) setItems(unsealed(itemsRef.current, resolved.map((i) => i.id)));
         setNotice(refusal(outcome.reason));
       } else if (outcome.kind === "NeedsUserAction") {
         setNotice(copy.composer.needsAction[outcome.action]);

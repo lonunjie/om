@@ -11,6 +11,7 @@
 - **A file sent just before opening another chat** no longer stays in the box as if unsent, and the reply it answered ends.
 - **Scheduling a very long message** now says why it can't be done.
 - **Voice and video messages:** a phone call that takes the microphone no longer loses the recording or freezes the bar: what was said goes to review. Discard pressed before the microphone was allowed now holds. A full minute of video, and voice notes up to about 15 minutes, fit what a Beacon takes; before, they were recorded and then refused as too big.
+- **A refused file** can be sent again from the box. Before, every further Send in a group failed until the file was removed and picked again.
 - **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.

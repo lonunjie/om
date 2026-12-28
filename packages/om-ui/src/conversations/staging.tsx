@@ -50,6 +50,10 @@ export function withQuality(items: readonly StagedItem[], full: boolean): readon
   });
 }
 
+/** Forgets what Core sealed for these: once a send was refused Core may no longer hold it, so the next Send seals them again. */
+export const unsealed = (items: readonly StagedItem[], ids: readonly string[]): readonly StagedItem[] =>
+  items.map((i) => (i.blobId === undefined || !ids.includes(i.id) ? i : Object.fromEntries(Object.entries(i).filter(([k]) => k !== "blobId")) as unknown as StagedItem));
+
 /** A file worth looking at as a photo; what it really is gets decided from its bytes. */
 const mayBePhoto = (f: PickedFile): boolean => f.mimeType.startsWith("image/") || /\.(heic|heif)$/i.test(f.name);
 

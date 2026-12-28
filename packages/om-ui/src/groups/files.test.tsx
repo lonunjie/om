@@ -128,6 +128,21 @@ describe("sending files to a group", () => {
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Minutes");
   });
 
+  it("seals the files again for the next Send after a refusal, since Core no longer holds the first ones", async () => {
+    const s = await setup();
+    const prepare = vi.spyOn(s.services.client.attachments as AttachmentApi, "prepare");
+    prepare.mockResolvedValueOnce({ ok: true, blobId: "01".repeat(32) }).mockResolvedValueOnce({ ok: true, blobId: "02".repeat(32) });
+    render(<Composing s={s} />);
+    await attach();
+    await send();
+    await screen.findByText(att.waiting);
+    s.settle({ kind: "Rejected", reason: "quota" });
+    await screen.findByText(copy.chat.sendFailed);
+    await send();
+    await waitFor(() => { expect(s.sent).toHaveLength(2); });
+    expect(s.sent[1]).toMatchObject({ attachments: [{ blobId: "02".repeat(32) }] });
+  });
+
   it("takes the wait up again under the same operation after the composer was away", async () => {
     const s = await setup();
     const view = render(<Composing s={s} />);
