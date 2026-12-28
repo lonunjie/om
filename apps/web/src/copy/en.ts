@@ -3738,11 +3738,11 @@ export const servicesCopy: ServicesCopy = {
   },
   modeConsequence: {
     selected_context:
-      "This service can read only what you choose to share when you use it.",
+      "It reads only what you choose to share.",
     full_room_member:
-      "This service can read everything in the group while it is a member.",
+      "While a member, it can read everything in the group.",
     local_personal:
-      "This service runs on your device. Reading content and sending it off this device need separate permission.",
+      "Runs on your device. Reading and sending off it need separate permission.",
   },
   requested: "Requested permissions",
   granted: "Granted permissions",
@@ -3750,12 +3750,12 @@ export const servicesCopy: ServicesCopy = {
   access: "What can this service read?",
   noRead: "This service has no read access here.",
   localRead: "This service can read the following on this device.",
-  noLocalRead: "This service has no permission to read content on this device.",
+  noLocalRead: "No permission to read content here.",
   triggerClasses: "Events that trigger the service",
   noTriggerFilter: "No trigger filter",
   eventClass: bridgeCopy.eventClass,
   triggerFilter:
-    "The trigger filter only limits when the service acts. It can still read everything in the group.",
+    "The filter limits when it acts. It can still read everything in the group.",
   previouslyShared: "The service may keep anything it already received.",
   addedBy: "Added by",
   addedFrom: "Added from",
@@ -3781,7 +3781,7 @@ export const servicesCopy: ServicesCopy = {
   disclosureExpires: "Request expires",
   shareAndRun: "Share and run",
   localDisclosure:
-    "This invocation runs on this device. It sends no selected content to a remote service.",
+    "Runs on this device. Nothing selected is sent out.",
   discloseOnce: "If you continue, you’ll send the listed information once.",
   item: {
     trigger: "Triggering message",
@@ -3797,7 +3797,7 @@ export const servicesCopy: ServicesCopy = {
   untainted: "This invocation hasn’t read conversation content.",
   egress: {
     blocked_by_conversation:
-      "The conversation’s rules block the service from sending data off this device.",
+      "This chat blocks it from sending data off the device.",
     blocked_by_capability:
       "The service has no permission to send data off this device.",
     allowed: "The service has permission to send data off this device.",
@@ -3847,7 +3847,7 @@ export const communitiesCopy: CommunitiesCopy = {
   loading: "Checking for updates…",
   changing: "Checking the result of your change…",
   loadFailed: "Couldn’t load this page. Try checking again.",
-  changeUnknown: "Couldn’t confirm what happened. Check for an update before taking another action.",
+  changeUnknown: "Not confirmed. Check for an update first.",
   refresh: "Check for updates",
   close: "Close",
   outcome: {
@@ -3857,7 +3857,7 @@ export const communitiesCopy: CommunitiesCopy = {
     PendingReconciliation: "Still checking what happened.",
   },
   rejected: {
-    invalid: "This action couldn’t be completed with the details provided.",
+    invalid: "Couldn’t do that with these details.",
     unsupported: "This action needs a newer version of the app.",
     unauthorized: "You don’t have permission to do this here.",
     revoked: "This invitation or permission was withdrawn.",
@@ -3867,7 +3867,7 @@ export const communitiesCopy: CommunitiesCopy = {
     policy_denied: "The rules here don’t allow this action.",
     quota: "There’s no room for this change right now.",
     rate_limited: "Too many requests. Check again later.",
-    integrity_failure: "The information needed for this action couldn’t be verified.",
+    integrity_failure: "Couldn’t verify what’s needed.",
     unavailable: "This action is unavailable right now.",
     not_found: "This item is no longer available.",
     too_large: "This item exceeds the size limit.",
@@ -3964,17 +3964,17 @@ export const communitiesCopy: CommunitiesCopy = {
   },
   governance: {
     notice: {
-      orphaned: "Changes that need approval are paused. No one with that authority is available.",
-      conflict: "Changes that need approval are paused while conflicting decisions are unresolved.",
+      orphaned: "Approvals are paused: no one can give them.",
+      conflict: "Approvals are paused while decisions conflict.",
     },
-    recovery: "People can continue activities that don’t need that approval.",
-    fork: "If the people who can approve changes can’t resolve this, members can start a separate successor and share where to go. Joining the successor is a separate choice.",
+    recovery: "Everything else carries on.",
+    fork: "If approvers can’t resolve it, members can start a successor. Joining it is your choice.",
     openSuccessor: (name) => createElement(Fragment, null, "Open successor ", name),
   },
   room: {
     mode: { chat: "Group chat", forum: "Forum group", announcement: "Announcement group" },
-    forum: "Discussions are organized by topic. Topics share this group’s membership.",
-    announcement: "This group is for announcements. Check your permissions to see what you can do here.",
+    forum: "Topics share this group’s members.",
+    announcement: "Announcements only. See your permissions.",
     participation: "Your permissions in this group",
     topics: "Topics",
     noTopics: "No topics to show.",
@@ -3990,9 +3990,9 @@ export const communitiesCopy: CommunitiesCopy = {
     },
     following: "Following",
     notFollowing: "You aren’t following this Publication.",
-    followBoundary: "Following saves this feed for you. It doesn’t create a membership.",
+    followBoundary: "Following saves the feed. It isn’t joining.",
     discussion: "Discussion group",
-    discussionBoundary: "The discussion group handles its own membership and permissions.",
+    discussionBoundary: "The discussion group has its own members and rules.",
     noPosts: "No posts to show.",
     edited: "Edited by the publisher",
     retracted: "The publisher retracted this post.",
@@ -4007,7 +4007,7 @@ export const pluginsCopy: PluginsCopy = {
   loading: "Checking plugin settings…",
   changing: "Waiting for OM to confirm the change…",
   loadFailed: "Couldn’t check plugin settings.",
-  changeUnknown: "OM couldn’t confirm what happened. Check the current settings before trying again.",
+  changeUnknown: "Not confirmed. Check the settings before retrying.",
   refresh: "Check again",
   close: "Close",
   empty: "This plugin isn’t installed.",
@@ -4017,24 +4017,24 @@ export const pluginsCopy: PluginsCopy = {
   granted: "Granted",
   disabled: "Disabled",
   approvalRequired: "This permission stays off until you approve it.",
-  beyondCeiling: "This permission doesn’t carry over from the previous version. It stays off until you approve it separately.",
+  beyondCeiling: "New in this version. Off until you approve it.",
   noCapabilities: "No permissions requested.",
   requestedOrigins: "Requested websites",
-  readDoesNotAllowEgress: "Reading does not allow sending data off this device. Access to websites and access to other services each need separate permission.",
+  readDoesNotAllowEgress: "Reading never allows sending. Websites and other services each need permission.",
   tainted: "This plugin has read chat content.",
   egress: {
-    blocked: "OM is blocking this plugin from sending data off this device.",
+    blocked: "Blocked from sending data off this device.",
     policy_authorized: "This chat’s settings allow this plugin to send data off this device.",
-    one_shot_selected: "OM allowed one share of the content you selected, to the destination you confirmed.",
+    one_shot_selected: "Allowed once: your selection, to the place you confirmed.",
     export_authorized: "This chat has separately approved ongoing sharing outside this device.",
   },
   conversationPolicy: {
-    one_to_one: "Sharing outside this device needs both people’s permission in this chat, except when you choose what to share and confirm it once.",
-    room: "Sharing outside this device needs permission in this chat’s settings, except when you choose what to share and confirm it once.",
+    one_to_one: "Sharing out needs both people’s permission, except a one-time share you confirm.",
+    room: "Sharing out needs permission in chat settings, except a one-time share you confirm.",
   },
   runtime: {
     active: "Installed on this device",
-    isolation_unavailable: "Content plugins are off here. This platform can’t run them separately from OM.",
+    isolation_unavailable: "Off here: content plugins can’t run separately from OM.",
     revoked: "Plugin access revoked",
   },
   capability: {
@@ -4079,9 +4079,9 @@ export const pluginsCopy: PluginsCopy = {
   consequence: {
     install: "Permissions marked Disabled stay off until you approve them.",
     update: "Permissions marked Disabled stay off if you update.",
-    confirm_send: "Review who will receive this message and exactly what will be sent. You confirm every send.",
-    revoke: "This ends the plugin’s current permissions. Data already shared may still be held by its recipients.",
-    remove: "This removes the plugin from this device and ends its access here. Data already shared may still be held by its recipients.",
+    confirm_send: "Check who gets it and what. You confirm every send.",
+    revoke: "Ends its permissions. Recipients may keep shared data.",
+    remove: "Removes it and its access here. Recipients may keep shared data.",
   },
   destination: "To",
   message: "Message",
@@ -4104,10 +4104,10 @@ export const pluginsCopy: PluginsCopy = {
   },
   errors: {
     1: "OM couldn’t understand the plugin’s request.",
-    2: "The plugin asked for a permission this version of OM doesn’t recognize.",
+    2: "It asked for a permission OM doesn’t know.",
     3: "The plugin hasn’t been given this permission.",
     4: "The plugin’s permission has expired.",
-    5: "OM blocked the plugin from sending chat content off this device under the current sharing rules.",
+    5: "Sharing rules blocked it from sending chat content.",
     6: "OM needs your confirmation before the plugin can send this message.",
     7: "Both people in this chat need to allow the plugin to share chat content off this device.",
     8: "OM couldn’t verify where the plugin’s request came from.",
@@ -4124,27 +4124,27 @@ const ADDRESS_INVALID: Readonly<Record<AddressErrorCode, string>> = {
   no_domain: "An address has two parts, like name@example.org.",
   name_too_long: "That name is too long. Names can be up to 32 characters.",
   name_character: "Names can use letters, numbers, dots, dashes and underscores.",
-  name_shape: "A name cannot start or end with a dot, dash or underscore, or have two in a row.",
-  mixed_script: "That name mixes letters from different alphabets, which is how look-alike names are made.",
+  name_shape: "No dot, dash or underscore at the ends or twice in a row.",
+  mixed_script: "Mixed alphabets make look-alike names.",
   domain_shape: "The part after @ is not a web address.",
-  domain_not_ascii: "The part after @ has to be written in plain letters (for example xn--... for other alphabets).",
+  domain_not_ascii: "Use plain letters after @ (xn-- for other alphabets).",
 };
 export const discoveryCopy: DiscoveryCopy = {
   find: {
     heading: "Find someone by their address",
     label: "Their address",
     placeholder: "name@example.org",
-    privacy: "The site after the @ sees your internet address, not who you are in OM. The person hears nothing until you send a request.",
+    privacy: "That site sees your internet address, not who you are. They hear nothing until you ask.",
     search: "Look up",
     searching: "Looking up…",
     invalid: ADDRESS_INVALID,
     notFound: "No one has that address.",
-    unreachable: "That address could not be reached. Check it, or try again later.",
+    unreachable: "Couldn’t reach that address. Check it.",
     ownAddress: "That is your own address.",
     failed: "That did not work. Try again.",
     resultLabel: "Who answered",
     labelNote: "This is the name they gave themselves. OM has not checked it.",
-    keyChanged: "This address answered with a different key than last time. If you did not expect that, check with them another way before you write.",
+    keyChanged: "Its key changed. If unexpected, check with them another way first.",
     looksLike: (a) => `This looks like ${a}, which you wrote to before, but it is a different address.`,
     send: "Send request",
     sent: "Request sent. They will see it when they next open OM.",
@@ -4153,7 +4153,7 @@ export const discoveryCopy: DiscoveryCopy = {
   },
   mine: {
     heading: "Your address",
-    body: "Anyone who knows your address can ask to talk to you. You decide whether to accept each request. You can take it down at any time.",
+    body: "Anyone with your address can send a request; you decide. Take it down any time.",
     nameLabel: "Pick a name",
     publish: "Publish address",
     addressLabel: "Your address",
@@ -4163,7 +4163,7 @@ export const discoveryCopy: DiscoveryCopy = {
     wellKnownHelp: (d) => `For this address to work, ${d} has to serve this text at /.well-known/om:`,
     unpublish: "Take down",
     unpublishConfirm: "Take down for good",
-    queued: "Saved on this device. It will go out when you are back online.",
+    queued: "Saved. It goes out when you’re online.",
     failed: "That did not work. Try again.",
     rejected: { conflict: "You already have that address.", quota: "You can have up to 4 addresses.", unavailable: "Finish setting up first.", stale_state: "Finish setting up this identity first." },
     invalid: ADDRESS_INVALID,
@@ -4270,7 +4270,7 @@ export const systemAlertsCopy = {
   busyBody: "Today's free use may not last. It could be your chats or unwanted requests. If it keeps happening, move to another Beacon; today's use isn't returned.",
   busyWait: (resetsAt: number) => `If it runs out, new messages wait with the sender until ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, then arrive.`,
   busyAction: "Move",
-  busyBlock: "Someone you block before you add the new Beacon isn't sent its address. If you already added it, they may have it. Block them on each of your devices, and remove them from groups you share or leave those groups.",
+  busyBlock: "Block them before adding it, on every device, and leave shared groups or remove them. If already added, they may have its address.",
   spentLine: "Today's free use has probably run out",
   spentBody: (resetsAt: number) => `Your Beacon was nearly out of free use and isn't answering. It restarts at ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; your messages wait here until then.`,
 } as const;
@@ -4454,7 +4454,7 @@ export const appAlertsCopy: AlertsCopy = {
   privacy: "A notification only says New message, with no Google or other push service. Your Beacon sees when this device is connected.",
   limit: "Uses some battery. Alerts can be late, and stop after a restart until you open OM. Nothing is lost.",
 };
-export const appAlertsAsk = "Turn on notifications to hear about new messages. This uses some battery";
+export const appAlertsAsk = "Hear about new messages. Uses some battery";
 
 /** Channels (ADR-0365): public posts from one writer, read by anyone with the link. */
 export const channelsCopy = {

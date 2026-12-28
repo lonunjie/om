@@ -27,7 +27,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         await expect(review).toBeFocused();
         await page.getByRole("button", { name: "Review update" }).click();
         const update = page.getByRole("dialog", { name: "Review plugin update" });
-        await expect(update.getByText("It stays off until you approve it separately.", { exact: false })).toHaveCount(2);
+        await expect(update.getByText("New in this version. Off until you approve it.", { exact: false })).toHaveCount(2);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.screenshot({ path: testInfo.outputPath("update.png"), fullPage: true });
       });
