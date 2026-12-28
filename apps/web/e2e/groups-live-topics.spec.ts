@@ -78,7 +78,8 @@ test("a message scheduled inside a topic keeps the topic and the person it names
 
   const box = alice.page.getByRole("textbox", { name: "Message the group" });
   await box.pressSequentially("@Bo");
-  await expect(alice.page.getByRole("option", { name: /Bob/ })).toBeVisible();
+  // The chat list beside it has options too: the mention picker's is the one named for the person alone.
+  await expect(alice.page.getByRole("option", { name: "Bob", exact: true })).toBeVisible();
   await box.press("Enter");
   await box.pressSequentially("tent");
   await alice.page.getByRole("button", { name: "More", exact: true }).click();
