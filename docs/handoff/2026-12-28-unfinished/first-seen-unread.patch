@@ -1,0 +1,58 @@
+diff --git a/apps/web/src/core/Shell.test.tsx b/apps/web/src/core/Shell.test.tsx
+index 2fe7cf12..b1491d0d 100644
+--- a/apps/web/src/core/Shell.test.tsx
++++ b/apps/web/src/core/Shell.test.tsx
+@@ -93,6 +93,27 @@ describe("read by replying on another device (ADR-0408)", () => {
+   });
+ });
+ 
++describe("a chat this device has not shown before", () => {
++  it("is unread when somebody wrote first while OM was closed, and read when you have written in it", async () => {
++    const saved = new Map<string, number>();
++    const draftSync = {
++      load: () => Promise.resolve(new Map()), save: () => undefined,
++      loadSeen: () => Promise.resolve(new Map()), saveSeen: (id: string, at: number) => { saved.set(id, at); },
++    };
++    window.history.replaceState(null, "", "/chats");
++    const profileId = asProfileId("me");
++    const client = createHarness({ env: {}, clock: () => 1000 });
++    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob", "hi, I'm in"), contact("ann", "Ann", "hello")] });
++    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
++    await client.dispatch({ kind: "SendMessage", ctx: services.ctx, operationId: asOperationId("answer"), conversationId: asConversationId("ann"), draft: { text: "hi Ann" } });
++    const store = createProfileScopedState(createMemoryKeyValue());
++    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
++    await vi.waitFor(() => { expect(saved.size).toBe(2); });
++    expect(saved.get("bob")).toBe(0);
++    expect(saved.get("ann")).toBe(1000);
++  });
++});
++
+ describe("a chat left open while OM is out of sight", () => {
+   it("is not marked read until OM is back on screen", async () => {
+     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+diff --git a/apps/web/src/core/Shell.tsx b/apps/web/src/core/Shell.tsx
+index fd9bd672..66e1c484 100644
+--- a/apps/web/src/core/Shell.tsx
++++ b/apps/web/src/core/Shell.tsx
+@@ -523,7 +523,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
+   const [alertShowing, setAlertShowing] = useState(false);
+   const away = useWindowHidden();
+   // The open chat is shown, so it is seen, but only while the window is: what comes to a hidden OM is still unread the next time
+-  // it is opened, even if the system closed it in between. A chat met for the first time starts as seen (history that was here before is not "new").
++  // it is opened, even if the system closed it in between. A chat met for the first time
++  // starts as seen when you have written in it (its history is not "new"). When you have not, somebody wrote first while OM was
++  // closed, such as a friend who joined with your link, and that is unread.
+   // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408), and so is what you
+   // looked at on another of them (ADR-0409).
+   useEffect(() => {
+@@ -535,8 +537,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
+       if (d === undefined) continue;
+       const before = next.get(id);
+       const latest = d.lastSentAt ?? 0;
+-      if (before === undefined || (id === selected && !away && before < latest)) { next.set(id, latest); draftSync.saveSeen(id, latest); }
+       const read = Math.max(d.answeredUpTo ?? 0, seenElsewhere?.[id] ?? 0);
++      const mark = id === selected && !away ? latest : before ?? (d.lastFromMe || d.answeredUpTo !== undefined ? latest : read);
++      if (before === undefined || before < mark) { next.set(id, mark); draftSync.saveSeen(id, mark); }
+       if (before === undefined || !d.incomingAt.some((at) => at > before && at <= read)) continue;
+       readElsewhere = true;
+       if ((next.get(id) ?? before) < read) { next.set(id, read); draftSync.saveSeen(id, read); }
