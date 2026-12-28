@@ -278,7 +278,7 @@ def gen():
     neg(S, "governance-threshold-zero", "value_range", mset(GCS_TYPICAL, 8, mset(GOV, 1, 0)))
     neg(S, "governance-principals-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 0, list(reversed(mget(GOV_FULL, 0))))), "valid")
     neg(S, "protected-operations-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [16, 15, 2])), "valid")
-    neg(S, "protected-operation-24", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [24])))
+    neg(S, "protected-operation-25", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [25])))
     # ADR-0371: moderation state travels as a critical extension
     mod = lambda v, crit=True: mset(GCS_TYPICAL, 23, M([MODERATION, M([0, crit], [1, v])]))
     neg(S, "moderation-marked-noncritical", "value_range", mod(MOD_FULL, False), "valid")
@@ -309,7 +309,7 @@ def gen():
     I = "GroupControlIntent"
     base = INTENTS["member-remove"]
     neg(I, "operation-0", "value_range", mset(base, 6, 0))
-    neg(I, "operation-24", "value_range", mset(base, 6, 24))
+    neg(I, "operation-25", "value_range", mset(base, 6, 25))
     neg(I, "timeout-without-until", "missing_field", mset(INTENTS["restriction-timeout"], 8, M([0, PB])))
     neg(I, "restriction-kind-0", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, [0]])))
     neg(I, "restriction-kinds-empty", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, []])))

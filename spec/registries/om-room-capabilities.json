@@ -74,7 +74,6 @@
     {"key": "control.restriction.set", "requires": ["room.restrict_member"]},
     {"key": "control.restriction.lift", "requires": ["room.restrict_member"]},
     {"key": "control.slow_mode.set", "requires": ["room.set_slow_mode"]},
-    {"key": "control.delivery.set", "requires": ["room.manage_security_policy"]},
     {"key": "control.profile.set", "requires": ["room.manage_profile"]},
     {"key": "control.disappearing_timer.set", "requires": ["room.set_disappearing_timer"]},
     {"key": "control.role.define", "requires": ["room.manage_roles"]},
@@ -92,6 +91,7 @@
     {"key": "control.service.remove_revoked_endpoint", "requires": ["basis: membership"], "note": "any member, for a service endpoint revoked at a validated ServiceControlState head (ADR-0129 rule 6, ADR-0128 rule 1)"},
     {"key": "control.policy.set_plaintext_egress", "requires": ["room.set_plaintext_egress"]},
     {"key": "control.invite_link.redeem", "requires": ["basis: invite"], "note": "only when join_rule is open; under admin_approval the join request is admitted by control.member.admit carrying the join_ref (ADR-0128 rule 6, ADR-0176)"},
-    {"key": "control.admission.set", "requires": ["room.manage_admission"], "note": "sets GroupPolicy.join_rule (invite_only, admin_approval, open); ADR-0128 rule 6, ADR-0176"}
+    {"key": "control.admission.set", "requires": ["room.manage_admission"], "note": "sets GroupPolicy.join_rule (invite_only, admin_approval, open); ADR-0128 rule 6, ADR-0176"},
+    {"key": "control.delivery.set", "requires": ["room.manage_security_policy"]}
   ]
 }
