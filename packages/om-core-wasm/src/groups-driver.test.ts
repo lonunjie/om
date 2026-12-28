@@ -541,6 +541,60 @@ describe.skipIf(!existsSync(WITH_GROUPS))("the driver over two real wasm Cores w
     expect(await alice.rt.attachments.open(alice.ctx, hers?.messageId as never, 0)).toEqual({ ok: false, refusal: { error: "not_found" } });
   });
 
+  it("a file received from someone else comes back for the other device from the one that opened it (ADR-0416)", async () => {
+    const { alice, bob, faults, relay: store } = await connect();
+    expect((await alice.rt.groups.do(alice.ctx, { kind: "create", name: "Walkers", relationshipIds: [alice.rel] })).ok).toBe(true);
+    await settle(alice, bob);
+    expect((await bob.rt.groups.do(bob.ctx, { kind: "accept", inviteId: bob.rt.groups.invites(bob.ctx)[0]?.id ?? "" })).ok).toBe(true);
+    await settle(alice, bob);
+    const group = asGroupId(bob.rt.groups.list(bob.ctx)[0]?.conversationId ?? "");
+
+    const phone = await boot(faults.provider("bob-phone"), asProfileId("bob-phone"));
+    await bob.rt.dispatch({ kind: "OfferDeviceLink", ctx: bob.ctx, operationId: op("offer") });
+    await settle(bob);
+    const offer = await bob.rt.query({ kind: "GetLinkOffer", ctx: bob.ctx, operationId: op("offer") });
+    await phone.rt.dispatch({ kind: "RequestDeviceLink", ctx: phone.ctx, operationId: op("ask"), link: offer?.link ?? "" });
+    await settle(phone, bob);
+    const requestId = (await bob.rt.query({ kind: "GetDevices", ctx: bob.ctx })).linkRequests[0]?.requestId ?? "";
+    await bob.rt.dispatch({ kind: "IssueConfirmation", ctx: bob.ctx, operationId: op("sure"), intentKind: "ApproveDeviceLink", target: requestId });
+    const nonce = await bob.rt.query({ kind: "GetConfirmation", ctx: bob.ctx, operationId: op("sure") });
+    await bob.rt.dispatch({ kind: "ApproveDeviceLink", ctx: bob.ctx, operationId: op("ok"), requestId, confirmation: { nonce: nonce?.nonce ?? "" } as unknown as ConfirmationToken });
+    for (let i = 0; i < 4; i++) await settle(alice, bob, phone);
+
+    const inChat = Uint8Array.from({ length: 3000 }, (_, i) => (i * 29) & 255);
+    const inGroup = Uint8Array.from({ length: 2000 }, (_, i) => (i * 11) & 255);
+    for (const [to, bytes, words] of [[alice.rel, inChat, "for Bob"], [asConversationId(group), inGroup, "for Walkers"]] as const) {
+      const prep = await alice.rt.attachments.prepare(alice.ctx, bytes, { mediaType: "application/pdf", filename: "map.pdf" });
+      if (!prep.ok) throw new Error(JSON.stringify(prep));
+      await alice.rt.dispatch({ kind: "SendAttachments", ctx: alice.ctx, operationId: op(words.replace(" ", "-")), conversationId: to, draft: { text: words }, attachments: [{ blobId: prep.blobId }] });
+      for (let i = 0; i < 3; i++) await settle(alice, bob, phone);
+    }
+    const filesOn = async (p: Boot): Promise<(readonly [string, Uint8Array])[]> => {
+      const chats = await p.rt.query({ kind: "GetConversationList", ctx: p.ctx });
+      const items = (await p.rt.query({ kind: "GetConversationView", ctx: p.ctx, conversationId: asConversationId(chats[0]?.id ?? "") })).timeline;
+      const chatId = items.find((t) => t.text === "for Bob")?.messageId;
+      const groupId = p.rt.groups.messages(p.ctx, group).find((m) => m.text === "for Walkers")?.attachmentMessageId;
+      if (chatId === undefined || groupId === undefined) throw new Error("the files did not arrive");
+      return [[chatId, inChat], [groupId, inGroup]];
+    };
+    const open = async (p: Boot, id: string) => {
+      const got = await p.rt.attachments.open(p.ctx, id as never, 0);
+      return got.ok ? Array.from(got.bytes) : got.refusal.error;
+    };
+
+    // The phone opens both; the laptop never did.
+    const onPhone = await filesOn(phone);
+    for (const [id, bytes] of onPhone) expect(await open(phone, id)).toEqual(Array.from(bytes));
+    store.expireBlobs();
+    // The phone still opens them from its own sealed copy.
+    for (const [id, bytes] of onPhone) expect(await open(phone, id)).toEqual(Array.from(bytes));
+    for (const [id, bytes] of await filesOn(bob)) {
+      expect(await open(bob, id)).toBe("asked_own_device");
+      for (let i = 0; i < 3; i++) await settle(phone, bob);
+      expect(await open(bob, id)).toEqual(Array.from(bytes));
+    }
+  });
+
   it("create, invite over the 1:1, join, Welcome, text both ways, an outage, a duplicate, a timeout, a restart and a removal", async () => {
     const { alice, bob, faults, relay: store } = await connect();
     expect(alice.rt.groups.available()).toBe(true);

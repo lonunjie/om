@@ -448,6 +448,15 @@ pub struct MonotonicSample {
     pub process_only: bool,
 }
 
+/// Which of the host's two bounded stores of sealed files a copy belongs in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptPool {
+    /// A file sent from this device (ADR-0407).
+    Sent,
+    /// A file received from someone else (ADR-0416).
+    Received,
+}
+
 /// What the adapter answers a `PutBlob` with (canonical CBOR as `NetResult::Bytes`):
 /// `{0: read capability (bstr 16..64), 1: [locations: tstr], 2: ciphertext digest the store computed (bstr 32),
 /// ? 3: expires_at (posix seconds)}`. Core compares the digest with its own and refuses anything else.

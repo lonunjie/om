@@ -1,6 +1,8 @@
-# Getting a file someone else sent onto your second device (design note, nothing built)
+# Getting a file someone else sent onto your second device (design note)
 
-**Design sources read:** ADR-0407 in full; the storage lines of [`STORAGE_AND_BLOB_ARCHITECTURE.md`](../architecture/storage/STORAGE_AND_BLOB_ARCHITECTURE.md) on location records,
+**Built as option 1 on 2026-12-28** ([ADR-0416](../../../decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md)).
+
+**Design sources read:** ADR-0407 in full; the storage lines of [`STORAGE_AND_BLOB_ARCHITECTURE.md`](../../architecture/storage/STORAGE_AND_BLOB_ARCHITECTURE.md) on location records,
 direct transfer and putting the same ciphertext back, and the `BlobLocationRecord` schema. The rest of the storage
 documents were not read for this note.
 

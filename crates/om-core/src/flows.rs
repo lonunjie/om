@@ -3824,6 +3824,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::Ack
                 | Purpose::DeleteBlob { .. }
                 | Purpose::RestoreBlob { .. }
+                | Purpose::CopyBlob { .. }
                 | Purpose::FetchDeviceKeys { .. }
                 | Purpose::DepositKeys { .. }
                 | Purpose::DepositAcs { .. }
@@ -4103,6 +4104,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             | Purpose::RestoreBlob { .. }
             | Purpose::RevokeKeyGeneration
             | Purpose::RecoveryFanout => {}
+            Purpose::CopyBlob { blob_id } => self.on_blob_copy(&blob_id, bytes),
             Purpose::PutBlob {
                 operation_id,
                 conversation_id,

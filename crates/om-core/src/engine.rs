@@ -1638,16 +1638,44 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
-    /// Whether the host should keep its sealed copy of an uploaded file (ADR-0407).
-    pub fn keeps_file(
+    /// Where the host should keep its sealed copy of a file it uploaded or fetched, if at all (ADR-0407, ADR-0416).
+    pub fn kept_pool(
         &mut self,
         ctx: &ProfileExecutionContext,
         blob_id: &str,
-    ) -> Result<(bool, Step), CoreError> {
+    ) -> Result<(Option<crate::host::KeptPool>, Step), CoreError> {
         self.slot(ctx)?;
-        let (keep, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.keeps_file(blob_id)))?;
+        let (pool, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.kept_pool(blob_id)))?;
         Ok((
-            keep,
+            pool,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
+    /// Of the sealed copies the host keeps, the ones whose message is gone and that it should drop. Copies this device put
+    /// on its own Beacon for such a file are queued for deletion (ADR-0416).
+    pub fn sweep_kept_files(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        kept: &[String],
+    ) -> Result<(Vec<String>, Step), CoreError> {
+        // Asked at every drain: nothing is written, or even copied, unless something is actually gone.
+        let now_s = self.clock.now_ms() / 1000;
+        if !self.slot(ctx)?.state.app.has_gone_files(kept, now_s) {
+            return Ok((
+                vec![],
+                Step {
+                    commit: None,
+                    handle: None,
+                },
+            ));
+        }
+        let (gone, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.sweep_kept_files(kept)))?;
+        Ok((
+            gone,
             Step {
                 commit,
                 handle: None,
@@ -1913,7 +1941,29 @@ impl<R: RngCore + CryptoRng> Core<R> {
         message_id: &str,
         index: usize,
     ) -> Result<NetCall, crate::attach::AttachError> {
-        Self::fetch_attachment_ref(self.attachment_rec(ctx, message_id, index)?)
+        Ok(self.attachment_fetch_named(ctx, message_id, index)?.0)
+    }
+
+    /// [`Self::attachment_fetch`] with the file's BlobID, under which the host may hold a sealed copy of it already.
+    pub fn attachment_fetch_named(
+        &self,
+        ctx: &ProfileExecutionContext,
+        message_id: &str,
+        index: usize,
+    ) -> Result<(NetCall, String), crate::attach::AttachError> {
+        use crate::attach::AttachError;
+        let mut r = self.attachment_rec(ctx, message_id, index)?;
+        let blob_id = crate::crypto::hex(&r.blob_id);
+        // Another of our devices may have put it on our own Beacon (ADR-0416). The digest it must match stays the
+        // message's.
+        let st = &self.slot(ctx).map_err(|_| AttachError::NotFound)?.state.app;
+        if let Some(place) = st.blob_places.get(&blob_id)
+            && let Ok(read_cap) = crate::crypto::unhex(&place.read_cap)
+        {
+            r.locations = vec![place.location.clone()];
+            r.read_cap = Some(read_cap);
+        }
+        Ok((Self::fetch_attachment_ref(r)?, blob_id))
     }
 
     fn fetch_attachment_ref(

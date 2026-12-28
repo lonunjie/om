@@ -1,3 +1,9 @@
+# 2026-12-28 PHT — Files others sent, from your other device (not released)
+
+- **A file someone sent you** ([ADR-0416](decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md)): once their Beacon has dropped it, tapping it asks your other devices. One that opened it puts it on your own Beacon, and only your devices are told where. Open OM there, then tap again. The sender learns nothing.
+- Devices now keep a sealed copy of files you open, at most 64 MiB and 256 files on each, only when you have more than one device. Deleting a message removes its copies.
+- Tried in tests with two devices, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-27 PHT — Read on one device, read on the others (not released)
 
 - **Opening a chat** ([ADR-0409](decisions/ADR-0409-a-chat-read-on-one-device-is-read-on-the-others.md)): a chat or group you look at on one device is marked read on your others, and a running OM closes its notice if nothing else is unread. A chat left open on screen counts as read. Privacy levels above Recommended send nothing.

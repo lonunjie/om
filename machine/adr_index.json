@@ -1736,7 +1736,8 @@
         "ADR-0176",
         "ADR-0224",
         "ADR-0407",
-        "ADR-0409"
+        "ADR-0409",
+        "ADR-0416"
       ]
     },
     {
@@ -4602,7 +4603,9 @@
         "ADR-0150",
         "ADR-0156"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0416"
+      ]
     },
     {
       "id": "ADR-0408",
@@ -4695,6 +4698,18 @@
       "date": "2026-12-28",
       "path": "decisions/ADR-0415-communities-first-version.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0416",
+      "title": "A received file asked for from your own device",
+      "status": "Accepted. The operator (Majal, 2026-12-28) said yes to option 1 of [`2026-12-27-files-others-sent-on-a-second-device.md`](../docs/reports/co",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md",
+      "amends": [
+        "ADR-0156",
+        "ADR-0407"
+      ],
       "amended_by": []
     }
   ]

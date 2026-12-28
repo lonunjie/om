@@ -456,6 +456,23 @@ pub struct ReactionRec {
     pub clock_logical: u32,
 }
 
+/// The capability under which this device keeps a copy of a received file on its own Beacon (ADR-0416).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnCopyRec {
+    pub owner_cap: SecretHex,
+    pub request_id: Hex,
+    /// Known once the Beacon stored it; needed to delete it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// Where a sibling device put a received file, and the capability to read it there (ADR-0416).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlobPlaceRec {
+    pub location: String,
+    pub read_cap: SecretHex,
+}
+
 /// One attachment of a message. `reference` is the canonical `attachment-ref` and contains the content key, so it is
 /// held like a secret; for an outgoing message it is completed (locations, read capability) when the BlobStore's receipt
 /// arrives, and only then is the message event built from it.
@@ -1164,6 +1181,10 @@ pub enum Purpose {
     RestoreBlob {
         blob_id: Hex,
     },
+    /// Put a received file on our own Beacon because another of our devices asked for it (ADR-0416).
+    CopyBlob {
+        blob_id: Hex,
+    },
     /// A message copy for another device of the conversation (the peer's or our own).
     DepositFan {
         operation_id: OperationId,
@@ -1748,6 +1769,12 @@ pub struct AppState {
     /// Files this device asked its other devices for, and when (ADR-0407).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blob_asked: BTreeMap<Hex, u64>,
+    /// Received files this device put on its own Beacon for another of our devices (ADR-0416), by BlobID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blob_copies: BTreeMap<Hex, OwnCopyRec>,
+    /// Where another of our devices put a received file this one asked for (ADR-0416), by BlobID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blob_places: BTreeMap<Hex, BlobPlaceRec>,
     /// Each contact's latest photo by ConversationID (ADR-0357), kept with its sequence so an older copy never
     /// replaces a newer one. A removal keeps the sequence and drops the picture.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

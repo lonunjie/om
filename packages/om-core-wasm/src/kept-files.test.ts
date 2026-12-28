@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KEPT_MAX_BYTES, KEPT_MAX_FILES, keepSealed, keptSealed } from "./kept-files";
+import { dropKept, KEPT_MAX_BYTES, KEPT_MAX_FILES, keepSealed, keptIds, keptSealed, RECEIVED_MAX_FILES } from "./kept-files";
 import { createMemoryKv } from "./test-support";
 
 const id = (n: number) => String(n).padStart(64, "0");
@@ -22,5 +22,27 @@ describe("sealed copies kept for the person's other devices (ADR-0407)", () => {
     expect((await keptSealed(kv, id(900)))?.length).toBe(KEPT_MAX_BYTES);
     await keepSealed(kv, id(901), new Uint8Array(KEPT_MAX_BYTES + 1));
     expect(await keptSealed(kv, id(901))).toBeUndefined();
+  });
+
+  it("keeps received files apart, so that they never push out sent ones (ADR-0416)", async () => {
+    const kv = createMemoryKv();
+    await keepSealed(kv, id(1), new Uint8Array([1]));
+    await Promise.all(Array.from({ length: RECEIVED_MAX_FILES + 1 }, (_, n) => keepSealed(kv, id(1000 + n), new Uint8Array([2]), "received")));
+    expect(await keptSealed(kv, id(1))).toBeDefined();
+    expect(await keptSealed(kv, id(1000))).toBeUndefined();
+    expect(await keptSealed(kv, id(1001))).toBeDefined();
+    // Kept at once or not, every copy is in the index, so every one can still be evicted.
+    expect(await keptIds(kv)).toHaveLength(RECEIVED_MAX_FILES + 1);
+  });
+
+  it("drops the copies of files that are gone, from either store", async () => {
+    const kv = createMemoryKv();
+    await keepSealed(kv, id(1), new Uint8Array([1]));
+    await keepSealed(kv, id(2), new Uint8Array([2]), "received");
+    await keepSealed(kv, id(3), new Uint8Array([3]), "received");
+    await dropKept(kv, [id(1), id(2)]);
+    expect(await keptSealed(kv, id(1))).toBeUndefined();
+    expect(await keptSealed(kv, id(2))).toBeUndefined();
+    expect(await keptIds(kv)).toEqual([id(3)]);
   });
 });

@@ -9160,6 +9160,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -12499,13 +12506,6 @@
       "authority": "working_record_non_normative"
     },
     {
-      "path": "docs/reports/2026-12-27-files-others-sent-on-a-second-device.md",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
       "path": "docs/reports/2026-12-27-group-store-size.md",
       "class": "report",
       "domain": "architecture_process",
@@ -12626,6 +12626,13 @@
     },
     {
       "path": "docs/reports/completed/2026-12-21-beacon-updates-plan.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/completed/2026-12-27-files-others-sent-on-a-second-device.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
