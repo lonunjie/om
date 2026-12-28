@@ -9,9 +9,11 @@ const VISIBILITIES: readonly PollVisibility[] = ["immediate", "after_vote", "aft
 export const MAX_POLL_OPTIONS = 12;
 
 /** The form that makes a poll (ADR-0223). It says plainly that votes are not secret. */
-export function PollForm({ copy, busy, onCreate, onCancel }: {
+export function PollForm({ copy, busy, problem, onCreate, onCancel }: {
   readonly copy: GroupsCopy["poll"];
   readonly busy: boolean;
+  /** Why the poll was not made. Said here: the sheet covers the chat behind it. */
+  readonly problem?: string | null;
   readonly onCreate: (poll: { readonly question: string; readonly options: readonly string[]; readonly multiple: boolean; readonly visibility: PollVisibility }) => void;
   readonly onCancel: () => void;
 }) {
@@ -46,6 +48,7 @@ export function PollForm({ copy, busy, onCreate, onCancel }: {
         ))}
       </fieldset>
       <p className="om-poll-form__note">{copy.notSecret}</p>
+      {problem == null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}
       <div className="om-poll-form__actions">
         <Button variant="primary" type="submit" disabled={!valid || busy}>{copy.submit}</Button>
         <Button variant="quiet" onClick={onCancel}>{copy.cancel}</Button>

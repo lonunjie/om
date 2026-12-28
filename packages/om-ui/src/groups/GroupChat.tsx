@@ -562,6 +562,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   }, [detail, names, copy]);
   const mentions = useMentions({ candidates, copy: copy.mentions, draft, onDraftChange, input });
   const [pollOpen, setPollOpen] = useState(false);
+  const [pollProblem, setPollProblem] = useState<string | null>(null);
   /** Core holds the message until every file is stored; the tray and the words stay until it answers. */
   const deliver = async (send: FileSend): Promise<void> => {
     const signal = lifetime.current?.signal;
@@ -685,7 +686,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".
   const voiceTrails = canRecord && !sendable && recording === null && !hasVoice;
   const more: readonly ComposerMoreItem[] = [
-    ...(topic === null ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollOpen(true); } }] : []),
+    ...(topic === null ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollProblem(null); setPollOpen(true); } }] : []),
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
@@ -731,11 +732,12 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
         {media !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={media} conversationId={conversationId} {...(onSent === undefined ? {} : { onSent })} onClose={() => { setStickersOpen(false); }} /> : null}
         {pollOpen ? (
           <Sheet title={copy.poll.title} closeLabel={copy.poll.cancel} onClose={() => { setPollOpen(false); }}>
-            <PollForm copy={copy.poll} busy={busy} onCancel={() => { setPollOpen(false); }} onCreate={(poll) => {
+            <PollForm copy={copy.poll} busy={busy} problem={pollProblem} onCancel={() => { setPollOpen(false); }} onCreate={(poll) => {
               setBusy(true);
+              setPollProblem(null);
               void runGroupAction(services, "group-create-poll", { conversationId: groupId, ...poll }).then((r) => {
                 setBusy(false);
-                if (r.ok) { setPollOpen(false); onSent?.(); } else setNotice(copy.poll.failed);
+                if (r.ok) { setPollOpen(false); onSent?.(); } else setPollProblem(r.refused === "invalid" ? copy.poll.failed : copy.refused(r.refused));
               });
             }} />
           </Sheet>

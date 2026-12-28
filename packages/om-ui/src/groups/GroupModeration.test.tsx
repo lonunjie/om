@@ -193,6 +193,24 @@ describe("group moderation", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   });
 
+  it("says in the poll sheet why a poll was not made", async () => {
+    const s = setup((d) => d);
+    await s.base.do(s.services.ctx, { kind: "accept", inviteId: s.base.invites(s.services.ctx)[0]?.id ?? "" });
+    const gid = s.base.list(s.services.ctx)[0]?.conversationId;
+    if (gid === undefined) throw new Error("no group");
+    if (s.services.client.groups !== undefined) s.services.client.groups.do = () => Promise.resolve({ ok: false as const, refused: "slow_mode" });
+    render(<GroupComposer attachmentCopy={testCopy.attachments} services={s.services} copy={copy} groupId={gid} draft="" onDraftChange={() => undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: copy.chat.more }));
+    await userEvent.click(screen.getByRole("button", { name: copy.poll.create }));
+    const sheet = await screen.findByRole("dialog", { name: copy.poll.title });
+    await userEvent.type(within(sheet).getByRole("textbox", { name: copy.poll.question }), "Lunch?");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: copy.poll.option(1) }), "Noon");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: copy.poll.option(2) }), "One");
+    await userEvent.click(within(sheet).getByRole("button", { name: copy.poll.submit }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe("Refused: slow_mode");
+    expect(within(sheet).getByRole<HTMLInputElement>("textbox", { name: copy.poll.question }).value).toBe("Lunch?");
+  });
+
   it("says who blocked, paused and slowed in Recent changes", async () => {
     const notice: GroupNoticeView = { atMs: 5, byAccount: "acct-me", changes: [
       { field: "person_paused", from: "", to: "acct-ana", loosened: false },
