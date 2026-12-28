@@ -21,7 +21,7 @@ test("the saved QR card decodes to the invite link and switches automatic adding
   await page.getByRole("button", { name: "Save image" }).click();
   const file = await (await download).path();
   await expect(autoAdd).not.toBeChecked();
-  await expect(page.getByText(/OM will ask you before adding/)).toBeVisible();
+  await expect(page.getByText(/OM asks before adding/)).toBeVisible();
 
   // Read the picture back the way a phone camera would see it.
   const png = `data:image/png;base64,${(await readFile(file)).toString("base64")}`;

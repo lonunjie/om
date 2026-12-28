@@ -312,14 +312,14 @@ describe("help for calls (ADR-0381)", () => {
 
   it("says what Cloudflare learns and which way the keys go, wherever it is offered", () => {
     for (const text of [onboardingCopy.relay.cloudflare.signIn.calls, beaconCallsCopy.signIn.intro]) {
-      expect(text).toMatch(/Cloudflare sees that address and when you call/);
+      expect(text).toMatch(/Cloudflare sees your internet address and when you call/);
       expect(text).toMatch(/keys.*pass through OM's website/);
     }
   });
 
   it("says it uses the person's own account and never offers to pay", () => {
     expect(beaconCallsCopy.signIn.permission).toMatch(/While it does this.*every Worker.*so this passes/);
-    expect(beaconCallsCopy.signIn.failed.calls_refused).toMatch(/nothing was changed.*OM never adds them/);
+    expect(beaconCallsCopy.signIn.failed.calls_refused).toMatch(/nothing changed.*OM never adds them/);
     for (const line of [beaconCallsCopy.heading, beaconCallsCopy.done, beaconCallsCopy.signIn.line]) expect(line.endsWith(".")).toBe(false);
   });
 });

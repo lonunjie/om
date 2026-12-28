@@ -142,7 +142,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   const tab = await openDeployment(page);
   await expect(tab.getByRole("heading", { name: "Repository access needs attention" })).toBeVisible();
   await page.getByText("If setup stops", { exact: true }).click();
-  await expect(page.getByText(/Landed on GitHub or stopped/)).toBeVisible();
+  await expect(page.getByText(/Stuck\? Open Cloudflare setup again/)).toBeVisible();
   await expect(page.getByText(/Stopped after picking repositories/)).toBeVisible();
   await tab.getByRole("link", { name: "Review GitHub access" }).click();
   await tab.getByRole("button", { name: "Allow all repositories" }).click();
@@ -162,7 +162,7 @@ test("selected repositories stall in the rehearsal, then full access on a test a
 
   await page.getByLabel(ADDRESS).fill(shown);
   await page.getByRole("button", { name: "Check and continue" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/That looks like your setup value/);
+  await expect(page.getByRole("alert")).toHaveText(/That's your setup value/);
   await page.getByLabel(ADDRESS).fill("http://bad.example.test");
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
@@ -236,7 +236,7 @@ test("someone without GitHub can return to OM when the setup page offers no GitL
   await expect(tab.getByLabel("OM_ADMISSION")).toHaveCount(0);
   await tab.close();
   await page.getByText("If setup stops", { exact: true }).click();
-  await expect(page.getByText(/If you use GitLab and do not see it as a choice/)).toBeVisible();
+  await expect(page.getByText(/No GitLab choice/)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(forgeConfirm(page)).toHaveAttribute("aria-pressed", "true");
   await forgeConfirm(page).click();

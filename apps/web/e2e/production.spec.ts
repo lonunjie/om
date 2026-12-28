@@ -39,7 +39,7 @@ test("without a delivery service first run stops at the setup page, and says so 
   const value = (await page.getByText(/^[0-9a-f]{64}$/).textContent()) ?? "";
   await page.reload();
   await page.getByRole("button", { name: "Say hi" }).click();
-  await expect(page.getByText("Welcome back. Your setup value is the same as before.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Welcome back. Same setup value.", { exact: false })).toBeVisible();
   await expect(page.getByText(value)).toBeVisible();
   await expect(page.getByLabel("Address of your Beacon")).toBeVisible();
 });

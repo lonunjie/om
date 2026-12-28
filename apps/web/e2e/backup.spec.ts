@@ -69,7 +69,7 @@ test("save a backup file, restore it on a fresh install, read the history, canno
 
   // The page says what a backup holds before it asks for anything.
   await openBackupPage(page);
-  await expect(page.getByText(/Not your account, your keys or your safety code/)).toBeVisible();
+  await expect(page.getByText(/Not your account, keys or safety code/)).toBeVisible();
 
   // Too short, then a mismatch: nothing is made. Then a good password gives exactly one file.
   await page.getByLabel("Choose a password").fill("short");
@@ -103,9 +103,9 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   const junk = join(dir, "photo.ombackup");
   writeFileSync(junk, "just some text, not a backup");
   await page2.getByLabel("Choose the backup file").setInputFiles(junk);
-  await expect(page2.getByRole("alert")).toContainText("does not look like an OM backup file");
+  await expect(page2.getByRole("alert")).toContainText("isn't an OM backup file");
   await restoreWith(page2, file, "not the right password!");
-  await expect(page2.getByRole("alert")).toContainText("does not match this backup", SLOW);
+  await expect(page2.getByRole("alert")).toContainText("Wrong password", SLOW);
   const changed = Buffer.from(bytes);
   changed[changed.length - 1] = (changed[changed.length - 1] ?? 0) ^ 1;
   const changedFile = join(dir, "changed.ombackup");
@@ -134,7 +134,7 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   // Restoring the same file again adds nothing; the history is still there after a reload.
   await openBackupPage(page2);
   await restoreWith(page2, file, PASSWORD);
-  await expect(page2.getByText(/nothing new for this device/)).toBeVisible(SLOW);
+  await expect(page2.getByText(/Nothing new in that backup/)).toBeVisible(SLOW);
   await closeSettings(page2); // back to Chats, so the reload opens the list
   await page2.reload();
   await reopen(page2, 30_000);

@@ -47,7 +47,7 @@ test("I lost my other device: the one Beacon that was chosen takes this device's
   await signIn(page);
   await expect(existing(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "I lost my other device" }).click();
-  await expect(page.getByText(/your other devices lose control of it/)).toBeVisible();
+  await expect(page.getByText(/your other devices lose control/)).toBeVisible();
   await page.getByRole("button", { name: "Take over this Beacon" }).click();
   await atSignIn(page, "Allow");
   await expect(page.getByText("You have more than one Beacon here. Which one do you mean?")).toBeVisible({ timeout: 60_000 });
@@ -92,7 +92,7 @@ test("a backup in the account of the main Beacon: refused by address and by sign
   await expect(page.getByText("That Beacon is in the same account as your main one, so it would not be a backup. Nothing was added.")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Continue to Cloudflare" }).click();
   await atSignIn(page, "Allow");
-  await expect(page.getByText(/Your main Beacon is in this Cloudflare account/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Your main Beacon is in this account/)).toBeVisible({ timeout: 60_000 });
   expect(cloud.changes).toEqual([]);
 
   // One added before this rule stays, with the plain fact beside it.

@@ -85,7 +85,7 @@ test("a link whose pass is used up or unknown sends the person to normal setup",
   await guest.goto(stale);
   await guest.getByLabel("Your name").fill("Maya");
   await guest.getByRole("button", { name: "Join" }).click();
-  await expect(guest.getByText("This invite can’t take a new person right now. Ask Lena for a new one.")).toBeVisible({ timeout: 60_000 });
+  await expect(guest.getByText("This invite can’t add anyone now. Ask Lena for a new one.")).toBeVisible({ timeout: 60_000 });
   await guest.getByRole("button", { name: "Set up on my own instead" }).click();
   await expect(guest.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible({ timeout: 30_000 });
 });
