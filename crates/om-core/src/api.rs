@@ -514,7 +514,7 @@ pub enum IntentBody {
     MarkConversationSeen {
         conversation_id: ConversationId,
     },
-    /// Something that follows the person to their other devices changed here (ADR-0428).
+    /// Something that follows the person to their other devices changed here (ADR-0429).
     SetSynced {
         changes: Vec<SyncedChange>,
     },
@@ -1043,7 +1043,7 @@ pub enum Query {
     GetSeenMarks {
         ctx: ProfileExecutionContext,
     },
-    /// Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0428).
+    /// Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0429).
     GetSynced {
         ctx: ProfileExecutionContext,
     },
@@ -1153,7 +1153,7 @@ pub struct PresenceRoute {
     pub capability: String,
 }
 
-/// One thing that follows the person (ADR-0428). Chats are named by their ids on this device.
+/// One thing that follows the person (ADR-0429). Chats are named by their ids on this device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",

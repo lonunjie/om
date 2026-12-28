@@ -1578,7 +1578,7 @@ pub struct AppState {
     pub relationships: BTreeMap<String, Relationship>,
     #[serde(default)]
     pub preferences: Preferences,
-    /// Drafts, mute, archive, pins, stars, folders and the look, as they follow the person (ADR-0428). Never in a
+    /// Drafts, mute, archive, pins, stars, folders and the look, as they follow the person (ADR-0429). Never in a
     /// backup or an export. Additive.
     #[serde(default)]
     pub synced: crate::flows::Synced,

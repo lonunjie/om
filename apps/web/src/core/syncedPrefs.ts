@@ -1,4 +1,4 @@
-// What follows the person to their other devices (ADR-0428): unsent drafts, mute, archive, pins, stars, folders and the
+// What follows the person to their other devices (ADR-0429): unsent drafts, mute, archive, pins, stars, folders and the
 // look. This device keeps working from its own sealed store. A change made here is also written to Core, which carries it
 // to the account's other devices; what arrives from them is written into the same store and the screen reads it again.
 import {

@@ -489,7 +489,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
       ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),
     [drafts, activeId, quietAlerts, rt, ctx],
   );
-  // What follows the person to their other devices (ADR-0428): changes here are written to Core, and theirs are read back.
+  // What follows the person to their other devices (ADR-0429): changes here are written to Core, and theirs are read back.
   const outerDisplay = useDisplay();
   const displayRef = useRef(outerDisplay);
   displayRef.current = outerDisplay;

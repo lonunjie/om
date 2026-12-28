@@ -17,7 +17,7 @@ export type DeliveryState =
 export interface ReadReceiptsView { readonly on: boolean; readonly available: boolean }
 /** Per chat and group, the time of the newest message of theirs that was read on any of this account's devices (ADR-0409). */
 export interface SeenMarksView { readonly marks: Readonly<Record<string, number>> }
-/** One thing that follows the person to their other devices (ADR-0428). Chats are named by their ids on this device. */
+/** One thing that follows the person to their other devices (ADR-0429). Chats are named by their ids on this device. */
 export type SyncedKey =
   | { readonly kind: "mute" | "archive" | "pin" | "draft"; readonly conversationId: ConversationId }
   | { readonly kind: "star"; readonly conversationId: ConversationId; readonly messageId: string }

@@ -1,4 +1,4 @@
-# ADR-0428 — Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices
+# ADR-0429 — Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices
 
 - **Status:** Accepted. Asked by the operator ("Build all the unbuilt items", Majal, 2026-12-28); the choices below are by
   the agent under [`PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md`](../docs/constitution/PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md) P-09

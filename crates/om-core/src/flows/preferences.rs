@@ -387,7 +387,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if super::own_files::is_place(p) {
             return self.on_file_place(sender, p).is_some();
         }
-        // So are drafts, mute, archive, pins, stars, folders and the look (ADR-0428).
+        // So are drafts, mute, archive, pins, stars, folders and the look (ADR-0429).
         if super::synced::is_synced(p) {
             return self.on_synced(sender, p).is_some();
         }

@@ -44,7 +44,7 @@ const entry = (key: SyncedEntry["key"], value: string | null, version = "a:1"): 
 
 afterEach(() => { vi.useRealTimers(); });
 
-describe("what follows the person (ADR-0428)", () => {
+describe("what follows the person (ADR-0429)", () => {
   it("writes a draft once typing pauses, a send at once, and never the notes to self", async () => {
     vi.useFakeTimers();
     const s = setup();

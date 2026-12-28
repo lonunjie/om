@@ -138,7 +138,7 @@ export interface DraftSync {
   /** Folders of chats on this device (ADR-0386). Without them no folders are offered. */
   readonly loadFolders?: () => Promise<readonly ChatFolder[]>;
   readonly saveFolders?: (folders: readonly ChatFolder[]) => void;
-  /** Told when another of the person's devices changed something here (ADR-0428): read the lists again. Drafts that changed come with it. */
+  /** Told when another of the person's devices changed something here (ADR-0429): read the lists again. Drafts that changed come with it. */
   readonly onRemote?: (listener: (drafts: ReadonlyMap<ConversationId, string>) => void) => () => void;
 }
 
@@ -516,7 +516,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, [draftSync]);
   const saveStarred = draftSync?.saveStarred;
   const starsOn = saveStarred !== undefined && starred !== null;
-  // Something changed on another of the person's devices (ADR-0428): read the lists again in place, without closing what is open.
+  // Something changed on another of the person's devices (ADR-0429): read the lists again in place, without closing what is open.
   useEffect(() => draftSync?.onRemote?.((remote) => {
     const again = <T,>(read: (() => Promise<T>) | undefined, show: (value: T) => void): void => { read?.().then(show, () => undefined); };
     again(draftSync.loadMuted, setMutedUntil);

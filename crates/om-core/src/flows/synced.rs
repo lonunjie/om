@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! ADR-0428 (ADR-0148, MULTI_DEVICE_SYNC): what follows the person to their other devices besides nicknames and read
+//! ADR-0429 (ADR-0148, MULTI_DEVICE_SYNC): what follows the person to their other devices besides nicknames and read
 //! marks: unsent drafts, mute, archive, pins, stars, folders and the look.
 //!
 //! Each item is one causal register, the same one nicknames use (ADR-0149): every write says what it had seen, so two

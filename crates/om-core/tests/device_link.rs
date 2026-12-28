@@ -333,7 +333,7 @@ fn linked() -> World {
     w
 }
 
-/// ADR-0428: mute, pin, star, folders, the look and archive follow the person, and their clears too.
+/// ADR-0429: mute, pin, star, folders, the look and archive follow the person, and their clears too.
 #[test]
 fn what_follows_the_person_reaches_their_other_device() {
     let mut w = linked();
@@ -414,7 +414,7 @@ fn what_follows_the_person_reaches_their_other_device() {
     assert_eq!(synced(&w.alice, &w.a).len(), 7);
 }
 
-/// ADR-0428, ADR-0149: a draft follows the person; two written apart are both kept; sending clears it everywhere; a
+/// ADR-0429, ADR-0149: a draft follows the person; two written apart are both kept; sending clears it everywhere; a
 /// revoked device gets nothing.
 #[test]
 fn drafts_follow_and_two_written_apart_are_both_kept() {
@@ -506,7 +506,7 @@ fn drafts_follow_and_two_written_apart_are_both_kept() {
     assert_eq!(value(&w.phone, &w.n, &theirs), None);
 }
 
-/// ADR-0428: above Recommended a draft stays where it was written, as read marks do; the rest still follows.
+/// ADR-0429: above Recommended a draft stays where it was written, as read marks do; the rest still follows.
 #[test]
 fn a_draft_stays_on_its_device_above_recommended() {
     let mut w = linked();

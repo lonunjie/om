@@ -81,7 +81,7 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 A bug hunt over the items above (2026-12-27, by reading the code, not on real devices) found that one bug. It read
 status and live location only briefly.
 - Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices
-  ([ADR-0428](../../decisions/ADR-0428-drafts-mute-archive-folders-follow-your-devices.md)). Core tests on two linked
+  ([ADR-0429](../../decisions/ADR-0429-drafts-mute-archive-folders-follow-your-devices.md)). Core tests on two linked
   devices; the browser check is in `device-link`. What was set before this build follows only once it is changed again.
   A draft's reply target and files stay on their device. A release note should say drafts follow only at Recommended.
 

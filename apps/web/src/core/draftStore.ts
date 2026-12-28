@@ -31,7 +31,7 @@ const STARRED_KEY = "ui/starred";
 const NOTES_KEY = "ui/notes";
 /** Folders of chats on this device (ADR-0386): one sealed JSON array of { id, name, chats }. */
 const FOLDERS_KEY = "ui/folders";
-/** What was last taken from the other devices (ADR-0428): one sealed JSON object of item name to version. */
+/** What was last taken from the other devices (ADR-0429): one sealed JSON object of item name to version. */
 const SYNCED_KEY = "ui/synced";
 const MAX_SYNCED = 8192;
 /** This device's agent connection (ADR-0421): the connect code and the activity log, one sealed value. */
@@ -65,21 +65,21 @@ export interface DraftStore {
   saveScheduledFiles(profileId: ProfileId, itemId: string, files: readonly Uint8Array[]): Promise<boolean>;
   /** A queued item's files, in order; `null` when they are not all there. They go when the item leaves the queue. */
   loadScheduledFiles(profileId: ProfileId, itemId: string, count: number): Promise<readonly Uint8Array[] | null>;
-  /** Chats muted on this device and until when; ended mutes are left out. Waits for the vault. Never backed up; follows the person through Core (ADR-0428, `syncedPrefs.ts`). */
+  /** Chats muted on this device and until when; ended mutes are left out. Waits for the vault. Never backed up; follows the person through Core (ADR-0429, `syncedPrefs.ts`). */
   loadMuted(profileId: ProfileId): Promise<MutedUntil>;
   /** Mutes a chat until `until` (ms, or `MUTE_ALWAYS`), or unmutes it (`null`). Written at once. */
   setMuted(profileId: ProfileId, conversationId: ConversationId, until: number | null): void;
-  /** Chats archived on this device and their marks. Waits for the vault. Never backed up; follows the person (ADR-0428). */
+  /** Chats archived on this device and their marks. Waits for the vault. Never backed up; follows the person (ADR-0429). */
   loadArchived(profileId: ProfileId): Promise<ArchivedMarks>;
   /** Archives a chat with `mark` (see `archiveMark`), or brings it back (`null`). Written at once. */
   setArchived(profileId: ProfileId, conversationId: ConversationId, mark: number | null): void;
-  /** Chats pinned on this device. Waits for the vault. Never backed up; follows the person (ADR-0428). */
+  /** Chats pinned on this device. Waits for the vault. Never backed up; follows the person (ADR-0429). */
   loadPinned(profileId: ProfileId): Promise<ReadonlySet<ConversationId>>;
   setPinned(profileId: ProfileId, conversationId: ConversationId, pinned: boolean): void;
   /** Chats the person marked unread on this device. Presentation only: never sent, never a read receipt. */
   loadUnread(profileId: ProfileId): Promise<ReadonlySet<ConversationId>>;
   setUnread(profileId: ProfileId, conversationId: ConversationId, unread: boolean): void;
-  /** Starred messages as `starKey` strings (ADR-0385). No message text, never backed up; follows the person (ADR-0428). */
+  /** Starred messages as `starKey` strings (ADR-0385). No message text, never backed up; follows the person (ADR-0429). */
   loadStarred(profileId: ProfileId): Promise<ReadonlySet<string>>;
   setStarred(profileId: ProfileId, key: string, starred: boolean): void;
   /** Notes to self, oldest first; waits for the vault. Device-local: never synced or backed up. */
@@ -88,10 +88,10 @@ export interface DraftStore {
   loadAgent(profileId: ProfileId): Promise<AgentRecord>;
   setAgent(profileId: ProfileId, record: AgentRecord): void;
   setNotes(profileId: ProfileId, notes: readonly Note[]): void;
-  /** Folders of chats (ADR-0386). Never backed up; follows the person (ADR-0428). */
+  /** Folders of chats (ADR-0386). Never backed up; follows the person (ADR-0429). */
   loadFolders(profileId: ProfileId): Promise<readonly ChatFolder[]>;
   setFolders(profileId: ProfileId, folders: readonly ChatFolder[]): void;
-  /** The versions of what follows the person that this store already took (ADR-0428); waits for the vault. */
+  /** The versions of what follows the person that this store already took (ADR-0429); waits for the vault. */
   loadSynced(profileId: ProfileId): Promise<ReadonlyMap<string, string>>;
   setSynced(profileId: ProfileId, versions: ReadonlyMap<string, string>): void;
 }

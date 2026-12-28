@@ -107,7 +107,7 @@ test("the new device shows the older messages of the existing device (history sn
   const text = (await log.innerText()).replace(/\s+/g, " ");
   expect(text.indexOf("hello bob")).toBeLessThan(text.indexOf("hi alice"));
 
-  // What follows the person (ADR-0428): words written and not sent on the first device wait on the new one, a send there
+  // What follows the person (ADR-0429): words written and not sent on the first device wait on the new one, a send there
   // clears them on both, and a pin made on the new device shows on the first.
   await alice.goto("/");
   await alice.getByRole("option").click();

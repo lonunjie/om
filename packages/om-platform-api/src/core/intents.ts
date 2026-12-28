@@ -125,7 +125,7 @@ export interface SetReadReceipts extends IntentBase { readonly kind: "SetReadRec
 export interface SetPresence extends IntentBase { readonly kind: "SetPresence"; readonly on: boolean }
 /** The person has this chat open in front of them. Does nothing while read receipts are off. */
 export interface MarkConversationSeen extends IntentBase { readonly kind: "MarkConversationSeen"; readonly conversationId: ConversationId }
-/** Something that follows the person changed here (ADR-0428). No value clears it. */
+/** Something that follows the person changed here (ADR-0429). No value clears it. */
 export interface SyncedChange { readonly key: SyncedKey; readonly value?: string | null; readonly base?: string }
 export interface SetSynced extends IntentBase { readonly kind: "SetSynced"; readonly changes: readonly SyncedChange[] }
 export interface PinNavigationTarget extends IntentBase { readonly kind: "PinNavigationTarget"; readonly targetId: string }

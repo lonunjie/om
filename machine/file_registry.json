@@ -9517,7 +9517,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0428-drafts-mute-archive-folders-follow-your-devices.md",
+      "path": "decisions/ADR-0429-drafts-mute-archive-folders-follow-your-devices.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

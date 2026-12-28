@@ -50,7 +50,7 @@ export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ct
 /** Read receipts on this device (ADR-0388). Local, never sent. */
 export interface GetReadReceipts { readonly kind: "GetReadReceipts"; readonly ctx: ProfileExecutionContext }
 export interface GetSeenMarks { readonly kind: "GetSeenMarks"; readonly ctx: ProfileExecutionContext }
-/** Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0428). */
+/** Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0429). */
 export interface GetSynced { readonly kind: "GetSynced"; readonly ctx: ProfileExecutionContext }
 export interface GetPresence { readonly kind: "GetPresence"; readonly ctx: ProfileExecutionContext }
 /** A profile photo as a data URL (ADR-0357): a contact's, or with no `conversationId` this person's own. `null` when there is none. */
