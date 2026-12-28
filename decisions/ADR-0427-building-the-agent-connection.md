@@ -63,6 +63,8 @@
 ## Limits
 
 - The end date follows the device's clock.
+- Recent Chrome asks the person once before a public website may reach a program on their computer. The tests run the
+  app on this computer, where no question is asked, so this has not been tried on the public address.
 - Connecting two profiles in one browser to the same program lets that program see whichever profile is open. Connect
   only the profiles it may see.
 - Tested in Chromium. Safari may block a page from reaching the program; Firefox is not tested.

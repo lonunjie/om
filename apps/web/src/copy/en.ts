@@ -2092,7 +2092,7 @@ export const agentCopy = {
     none: "Paste the connect code to use it on this computer.",
     connecting: "Connecting to the program…",
     connected: "Connected. It works while OM is open.",
-    not_running: "Can't reach the program. Start om-agent on this computer.",
+    not_running: "Can't reach the program. Start om-agent on this computer. If your browser asks to let OM reach it, allow that.",
     wrong_code: "That code doesn't match the program. Paste it again.",
   },
   chats: "What it may do",

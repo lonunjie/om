@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { openSettings } from "./helpers.ts";
 import { inviteAndChat } from "./invite-flow.ts";
 
 const BASE = "http://localhost:4177";
@@ -38,8 +37,7 @@ test("a person connects an agent: it reads one chat, asks before it sends, and t
 
   const { alice, bob } = await inviteAndChat(browser, BASE);
 
-  await openSettings(alice);
-  await alice.getByRole("button", { name: "Devices" }).filter({ hasText: "Phones and computers" }).click();
+  await alice.goto("/settings/devices"); // from inside a chat on a phone-sized screen there is no Settings button
   await alice.getByRole("button", { name: "Agent access" }).click();
   await expect(alice.getByText(/Anyone you send a message to can keep it/)).toBeVisible();
   await alice.getByLabel("Connect code").fill(code);
