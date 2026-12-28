@@ -53,7 +53,7 @@ test("a password can be added, locks the app on demand and after a reload, and c
 
   // Stopping every lock says what it means first, needs the password, and then the app opens by itself again.
   await page.getByRole("button", { name: /Stop locking on this device/ }).click();
-  await expect(page.getByText(/Anyone who can use this browser, or copy its data, can read your chats/)).toBeVisible();
+  await expect(page.getByText(/Anyone using this browser or its data can read your chats/)).toBeVisible();
   await page.getByLabel("Current password").fill(PASSWORD);
   await page.getByRole("button", { name: "Stop locking", exact: true }).click();
   await expect(page.getByText("Not locked on this device")).toBeVisible({ timeout: 60_000 });

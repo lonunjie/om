@@ -113,11 +113,11 @@ test("refused, the wrong account, still there, or no answer: never called remove
     await expect(removed).toHaveCount(0);
   };
   cloud.subdomain = "someone-else";
-  await again("not the Cloudflare account your Beacon is in");
+  await again("Wrong Cloudflare account");
   expect(cloud.changes).toEqual([]);
   cloud.subdomain = "mine";
   cloud.onDelete = "refused";
-  await again("did not remove your Beacon");
+  await again("didn't remove your Beacon");
 
   await page.getByRole("button", { name: "Stop here" }).click();
   await expect(page.getByText(`Your Beacon, in your Cloudflare account: ${BEACON}`)).toBeVisible();

@@ -63,7 +63,7 @@ describe("channels at phone size (ADR-0365)", () => {
     const sheet = screen.getByRole("dialog", { name: "New channel" });
     expect(within(sheet).getByText(/Posts are public/)).toBeTruthy();
     expect(within(sheet).getByText(/copies others kept/)).toBeTruthy();
-    expect(within(sheet).getByText(/people may work out that the channel is yours/)).toBeTruthy();
+    expect(within(sheet).getByText(/contacts may guess it's yours/)).toBeTruthy();
     await user.type(within(sheet).getByLabelText("Name"), "Garden news");
     await user.click(within(sheet).getByRole("button", { name: "Create channel" }));
 

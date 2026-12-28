@@ -78,7 +78,7 @@ test("after joining: the new OM is closed, the inviter is told, the guest place 
 
   await device.goto("/settings/devices");
   await device.getByRole("button", { name: "Use my existing OM instead" }).click({ timeout: 60_000 });
-  await expect(device.getByText(/Chats you began in the new OM don't move/)).toBeVisible();
+  await expect(device.getByText(/Chats from the new OM don't move/)).toBeVisible();
   const close = device.getByRole("button", { name: "Close the new OM and continue" });
   await expect(close).toBeDisabled();
   await device.getByLabel("I understand that these chats don't move").check();

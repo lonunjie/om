@@ -30,7 +30,7 @@ test.describe("passkey wrapping", () => {
     await onboard(page, { stopAt: "invite" });
     await openLock(page);
     await expect(page.getByText("Locked by this device")).toBeVisible();
-    await expect(page.getByText(/copies it between your devices/)).toHaveCount(0);
+    await expect(page.getByText(/Your passkey syncs/)).toHaveCount(0);
   });
 
   test("a synced passkey wraps the vault and the reduced at-rest property is stated", async ({ page }) => {
@@ -38,7 +38,7 @@ test.describe("passkey wrapping", () => {
     await onboard(page, { stopAt: "invite" });
     await openLock(page);
     await expect(page.getByText("Locked by your passkey")).toBeVisible();
-    await expect(page.getByText(/copies it between your devices/)).toBeVisible();
+    await expect(page.getByText(/Your passkey syncs/)).toBeVisible();
   });
 
   test("an authenticator without PRF falls back to a browser-held key and says so", async ({ page }) => {
