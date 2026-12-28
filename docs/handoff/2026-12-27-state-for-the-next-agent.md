@@ -80,7 +80,7 @@ Still missing, most used first. None of these is built:
 
 | Gap | Needs |
 |---|---|
-| Lists while writing | Core writing RichTextV1 list blocks from typed lines (receiving already renders them) |
+| Lists while writing | Core writing and reading the `om.rich-list.v1` extension ([ADR-0150](../../decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md)); the screen can draw a list, Core does not handle the extension yet |
 | Files or a reply in a scheduled message | the queue holds no files or reply ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)) |
 | Communities | a first version and its list are built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
 
