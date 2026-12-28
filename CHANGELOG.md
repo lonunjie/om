@@ -7,6 +7,7 @@
 - **Phones:** a tap on Send, Post or Create just after a screen slid in could land beside the button and do nothing. Fixed.
 - **Scheduled messages:** one you cancelled or took back to edit while an earlier one was still going out could be sent anyway. Fixed.
 - **Forwarding:** Cancel now stops the messages not sent yet; before, they all still went.
+- **Editing a scheduled message** no longer replaces what you had already typed; both stay.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 

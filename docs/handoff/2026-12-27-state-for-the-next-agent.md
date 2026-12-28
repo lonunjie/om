@@ -120,6 +120,11 @@ group-creation flakes above (inferred). The recorder had never run on WebKit bef
 `navigator.credentials`, and the throw stopped the later init script. To hunt a flake again, repeat one project with
 `--repeat-each=4 --retries=0` on a branch of your own.
 
+A run of every browser test three times over (2026-12-28, after that fix) showed no new flake. What failed: `guest-journey`
+repeated (the test Beacon runs out of guest places, so it only fails when repeated) and Firefox `page.goto` timeouts.
+GitHub shut down two of its own machines part way (`webkit 1/4`, `phone-webkit 4/4`); what had run there passed apart
+from `guest-journey`.
+
 Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
 folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
 list), so reading a recording needs a computer or that host allowed. Local Node

@@ -27,7 +27,7 @@ import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
 import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
-import { ScheduleForm, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
+import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { formatShortcut } from "../conversations/markup";
 import { MAX_SELECTED, SelectionBar } from "../conversations/Selection";
@@ -690,7 +690,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   }
   return (
     <>
-    {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(item.text); }} />}
+    {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(withTaken(draft, item.text)); }} />}
     {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}

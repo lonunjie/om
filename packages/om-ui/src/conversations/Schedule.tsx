@@ -36,6 +36,8 @@ export interface ScheduleControl {
 }
 
 const excerpt = (t: string): string => { const a = Array.from(t.replace(/\s+/g, " ").trim()); return a.length > 40 ? `${a.slice(0, 40).join("")}…` : a.join(""); };
+/** A queued message taken back to edit joins what is already typed, so neither is lost. */
+export const withTaken = (draft: string, taken: string): string => (draft.trim() === "" ? taken : `${draft}\n${taken}`);
 const pad = (n: number): string => String(n).padStart(2, "0");
 /** `datetime-local` value (this device's time) for a timestamp. */
 export const toLocalInput = (ms: number): string => { const d = new Date(ms); return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
