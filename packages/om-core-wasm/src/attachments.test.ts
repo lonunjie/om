@@ -154,6 +154,28 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
     expect(await outcome(alice, "att2")).toEqual({ kind: "Rejected", reason: "too_large" });
   });
 
+  it("a file refused because the store was full goes out with Retry once there is room", async () => {
+    const provider = createMemoryProvider();
+    const { alice, bob, aConv, bConv } = await connect(provider);
+    const file = bytesOf(4000);
+    const prep = await alice.rt.attachments.prepare(alice.ctx, file, { mediaType: "application/pdf", filename: "plan.pdf" });
+    if (!prep.ok) throw new Error(JSON.stringify(prep));
+    provider.setBlobLimits({ maxBlobBytes: 1 << 20, maxSpoolBytes: 1 << 20, maxBlobs: 0 });
+    await alice.rt.dispatch({ kind: "SendAttachments", ctx: alice.ctx, operationId: op("full"), conversationId: asConversationId(aConv), draft: { text: "" }, attachments: [{ blobId: prep.blobId }] });
+    await settle(alice, bob);
+    expect(await outcome(alice, "full")).toEqual({ kind: "Rejected", reason: "quota" });
+    provider.setBlobLimits({ maxBlobBytes: 1 << 20, maxSpoolBytes: 1 << 24, maxBlobs: 8 });
+    const mine = (await lastItem(alice, aConv)) as { messageId: MessageId };
+    await alice.rt.dispatch({ kind: "RetryDelivery", ctx: alice.ctx, operationId: op("again"), messageId: mine.messageId });
+    await settle(alice, bob);
+    expect(await outcome(alice, "again")).toEqual({ kind: "Committed" });
+    const got = (await lastItem(bob, bConv)) as { messageId: MessageId };
+    const opened = await bob.rt.attachments.open(bob.ctx, got.messageId, 0);
+    expect(opened.ok && Array.from(opened.bytes)).toEqual(Array.from(file));
+    // Nothing is left behind once the store has it.
+    expect(((await alice.kv.list()) as { keys: readonly string[] }).keys.filter((k) => k.startsWith("stage/"))).toEqual([]);
+  });
+
   it("a timeout after the store stored it is reconciled by an exact retry: one object, the message arrives once; staged bytes survive a restart", async () => {
     const provider = createMemoryProvider();
     const { alice, bob, aConv, bConv } = await connect(provider);

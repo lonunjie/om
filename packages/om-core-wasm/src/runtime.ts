@@ -25,6 +25,8 @@ import type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupOutIt
 const KEY_PREFIX = "core/";
 /** Sealed attachment bytes waiting for their upload, in the profile's encrypted store (never under `core/`, which is Core's own records). */
 const STAGE_PREFIX = "stage/";
+/** Refusals of an upload that can clear, after which Core lets the person retry the same message (`RejectReason::retryable`). */
+const MAY_CLEAR: ReadonlySet<string> = new Set(["quota", "rate_limited", "unavailable"]);
 const PACK_CACHE_PREFIX = "pack-cache/";
 const PACK_INVENTORY_KEY = KEY_PREFIX + "expressive-packs";
 const PACK_FILE_CHUNK = 4 * 1024 * 1024;
@@ -469,13 +471,21 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       } catch { result = { result: "err", error: { kind: "unavailable" } }; }
       // ADR-0407: a copy of what the store now holds is kept while another of the person's devices could ask for it.
       if (op.call.call === "put_blob" && result.result !== "err") await keepCopy(ctx, op.call.blobId);
-      // Once the store has the object (or definitely refused it) the staged copy has no further use.
-      if (op.call.call === "put_blob" && (result.result !== "err" || result.error.kind === "rejected")) await unstage(ctx.profileId, op.call.blobId);
+      // Once the store has the object (or refused it for good) the staged copy has no further use.
+      const refused = op.call.call === "put_blob" && result.result === "err" && result.error.kind === "rejected" ? result.error.reason : undefined;
+      const mayClear = refused !== undefined && MAY_CLEAR.has(refused);
+      if (op.call.call === "put_blob" && (result.result !== "err" || (refused !== undefined && !mayClear))) await unstage(ctx.profileId, op.call.blobId);
       const progressed = !(result.result === "err" && (result.error.kind === "unavailable" || result.error.kind === "timeout"));
       await exclusive(async () => {
         const step = core.call({ cmd: "net_result", ctx, netId: op.id, result }) as StepJson;
         await commit(step.commit, ctx);
         if (opts.calls === true && step.commit === null) { emitQueries(ctx.profileId); scheduleCallTick(ctx); }
+        // Refused for now (a full store): the message stays and its Retry uploads the same bytes. A group send is dropped, and its bytes with it.
+        if (mayClear && op.call.call === "put_blob") {
+          const swept = core.call({ cmd: "sweep_kept_files", ctx, blobIds: [op.call.blobId] }) as { gone?: string[]; commit?: Commit | null };
+          await commit(swept.commit ?? null, ctx);
+          if (swept.gone?.includes(op.call.blobId) === true) await unstage(ctx.profileId, op.call.blobId);
+        }
       });
       return progressed;
     } finally {
