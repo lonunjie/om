@@ -9,11 +9,8 @@ Start from [`AGENTS.md`](../../AGENTS.md); the long list of screen and flow item
 Four helpers hunted everyday-use bugs and pushed their fixes (see the changelog and the log). They did not report back,
 so anything they found and had not fixed is not recorded.
 
-- **Two tested fixes are not on main**, on the branch `claude/project-thread-69tf0t` as patches in
-  `docs/handoff/2026-12-28-unfinished/` (`git apply` them; their tests passed on `27c03b86`). `reply-focus.patch`: choosing
-  Reply puts the cursor in the writing box. `first-seen-unread.patch`: a chat this device has not shown before is unread
-  when you never wrote in it, so a friend who joined while OM was closed is not shown as read. They wait because the design
-  gate asks for the client and UX domains to be read in full, which was not done; do that, then commit.
+- The two tested fixes that waited on a branch (Reply puts the cursor in the box; a chat first met with words you never
+  answered is unread) are now on main, with the design read.
 - The `Design-Read` lines on `ceb1fb7b` and `27c03b86` carry over what the stopped helper recorded for that work; they were
   not read again when the commits were made.
 
