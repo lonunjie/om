@@ -157,9 +157,7 @@ community. Wire vectors for event kind 22 and object 75 are in
 
 ## Next steps
 
-1. Look at the latest `browser-tests` and `verify` runs. At 12:56 Manila on 2026-12-28, on the omchat.app merge with
-   these test fixes (runs on `claude/project-thread-wmpoda`): the web part of `verify` had passed, 15 of 20 browser groups
-   had passed, the recovery test among them, and the other 5 browser groups and the design and Core parts were still
-   running.
+1. 2026-12-28, evening: `verify` passed on the file-tray fix (`0914c98`, run 52258244595) and all 20 `browser-tests`
+   groups passed on `d53af7d` (run 52265701563).
 2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
    iPhone-size screen) or are cosmetic (accessible names an automated check flags).
