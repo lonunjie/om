@@ -152,7 +152,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const count = detail === null ? -1 : inView.length + (topicId === null ? notices.length : 0);
   const newest = inView.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
-  const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs));
+  const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs), topicId ?? "");
 
   const shownFocus = useRef<string | null>(null);
   const hasFocus = focusMessageId !== undefined && inView.some((m) => m.id === focusMessageId);

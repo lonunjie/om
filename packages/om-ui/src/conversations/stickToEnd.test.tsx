@@ -7,8 +7,8 @@ const jumps = vi.fn();
 beforeEach(() => { Element.prototype.scrollIntoView = jumps; jumps.mockClear(); });
 afterEach(cleanup);
 
-function Chat({ count, mine = false }: { readonly count: number; readonly mine?: boolean }) {
-  const stick = useStickToEnd(count, mine);
+function Chat({ count, mine = false, view }: { readonly count: number; readonly mine?: boolean; readonly view?: string }) {
+  const stick = useStickToEnd(count, mine, view);
   return (
     <div data-testid="pane" style={{ overflowY: "auto" }}>
       <div><div ref={stick.end} /></div>
@@ -60,5 +60,17 @@ describe("staying at the newest message", () => {
     jumps.mockClear();
     view.rerender(<Chat count={4} mine />);
     expect(jumps).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens another part of the chat at its end, and calls nothing in it new", () => {
+    const view = render(<Chat count={9} view="" />);
+    scrolled(900);
+    jumps.mockClear();
+    view.rerender(<Chat count={3} view="t1" />);
+    expect(jumps).toHaveBeenCalledTimes(1);
+    scrolled(900);
+    view.rerender(<Chat count={9} view="" />);
+    expect(jumps).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "New messages" })).toBeNull();
   });
 });

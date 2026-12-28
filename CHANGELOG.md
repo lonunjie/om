@@ -13,6 +13,7 @@
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
+- **Group topics:** opening a topic, or going back to all messages, shows the newest one and no longer says "New messages" when nothing arrived.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Files others sent, from your other device (not released)

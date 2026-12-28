@@ -28,8 +28,11 @@ export interface StickToEnd {
   readonly jump: () => void;
 }
 
-/** `count`: how much is in the chat (below 0 while it loads). `newestMine`: the newest entry is one this person just sent. */
-export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
+/**
+ * `count`: how much is in the chat (below 0 while it loads). `newestMine`: the newest entry is one this person just sent.
+ * `view`: which part of the chat is shown (a group's topic); another one opens at its own end, and nothing in it is new.
+ */
+export function useStickToEnd(count: number, newestMine: boolean, view = ""): StickToEnd {
   const [el, end] = useState<HTMLDivElement | null>(null);
   const [away, setAway] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -38,6 +41,7 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
   const following = useRef(false);
   const lastTop = useRef(0);
   const seen = useRef<number | null>(null);
+  const shown = useRef(view);
 
   useEffect(() => {
     if (el === null) return;
@@ -73,17 +77,20 @@ export function useStickToEnd(count: number, newestMine: boolean): StickToEnd {
     if (el === null || count < 0) return;
     const before = seen.current;
     seen.current = count;
+    const other = shown.current !== view;
+    shown.current = view;
     // Something unread opens at its line, not past it; otherwise at the end.
     if (before === null) {
       const unread = el.parentElement?.querySelector<HTMLElement>(`#${UNREAD_ID}`);
       if (unread === null || unread === undefined || typeof unread.scrollIntoView !== "function") go(false);
       else unread.scrollIntoView({ block: "start", behavior: "auto" });
     }
+    else if (other) go(false);
     else if (count > before) {
       if (newestMine || atEnd.current) go(!calm());
       else setFresh(true);
     }
-  }, [el, count, newestMine]);
+  }, [el, count, newestMine, view]);
 
   return { end, away, fresh, jump: () => { go(!calm()); } };
 }
