@@ -3,11 +3,11 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { asConversationId, asMessageId, asPersonId, asProfileId, type ConversationTimelineItem } from "@om/platform-api";
+import { asConversationId, asMessageId, asPersonId, asProfileId, type ConversationTimelineItem, type CoreIntent } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
-import { forwardable } from "./Forward";
+import { forwardable, ForwardPicker } from "./Forward";
 import { ConversationView, type ConversationServices } from "./index";
 
 afterEach(cleanup);
@@ -70,6 +70,33 @@ describe("forward", () => {
     expect(sent?.attachments?.[0]?.blobId).not.toBe(source.timeline[0]?.attachments?.[0]?.blobId);
     const opened = await h.attachments.open(services.ctx, sent?.messageId ?? asMessageId("?"), 0);
     expect(opened).toMatchObject({ ok: true, bytes: Uint8Array.of(1, 2) });
+  });
+
+  it("Cancel while several are going out stops the ones not sent yet", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({
+      profileId: ME, label: "Me",
+      conversations: [
+        { id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "one", direction: "incoming" }, { text: "two", direction: "incoming" }] },
+        { id: SAM, personId: asPersonId("sam"), displayName: "Sam", messages: [] },
+      ],
+    });
+    let let_go = (): void => undefined;
+    const held = new Promise<void>((r) => { let_go = r; });
+    let tried = 0;
+    const slow = Object.assign(Object.create(h) as typeof h, { dispatch: async (intent: CoreIntent) => { tried += 1; await held; return h.dispatch(intent); } });
+    const services: ConversationServices = { client: slow, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    const source = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: MARIA });
+    const [one, two] = source.timeline;
+    if (one === undefined || two === undefined) throw new Error("no messages");
+    render(<ForwardPicker services={services} sourceConversationId={MARIA} messageId={one.messageId} more={[{ messageId: two.messageId, files: 0 }]} copy={testCopy.forward} onClose={() => undefined} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Forward to Sam" }));
+    await waitFor(() => { expect(tried).toBe(1); });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    let_go();
+    await waitFor(async () => { expect((await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: SAM })).timeline.map((i) => i.text)).toEqual(["one"]); });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tried).toBe(1);
   });
 
   it("takes focus, closes on Escape and gives focus back, also with no other chat to send to", async () => {
