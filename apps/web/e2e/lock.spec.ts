@@ -30,7 +30,6 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await page.getByRole("button", { name: "Visibility and auto-lock" }).click();
   await page.getByRole("radio", { name: "After 1 minute" }).check();
   expect(await page.evaluate(() => globalThis.localStorage.getItem("om.lock.idle-minutes"))).toBe("1");
-  await page.getByRole("button", { name: "Back to Privacy and safety" }).click();
 
   // Lock now: the welcome step has the password field in front of the person, a wrong password says so, the right one returns to the same page.
   await page.getByRole("button", { name: "Lock now" }).click();
@@ -41,7 +40,8 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await expect(page.getByRole("alert")).toContainText("not right", { timeout: 60_000 });
   await page.getByLabel("Password").fill(PASSWORD);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Privacy and safety", level: 1 })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Visibility and auto-lock", level: 1 })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Back to Privacy and safety" }).click();
   await expect(page.getByText("Locked by your password")).toBeVisible();
 
   // A reload asks again (it no longer opens by itself).
