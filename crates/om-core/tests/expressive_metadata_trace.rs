@@ -161,6 +161,7 @@ fn send_file(p: &mut Pair, op: &str, plaintext: &[u8], media_type: &str, filenam
                 blob_id: prepared.blob_id.clone(),
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );

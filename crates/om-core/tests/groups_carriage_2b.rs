@@ -1279,6 +1279,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
                 width: None,
                 height: None,
                 duration_ms: None,
+                piece: false,
             },
         )
         .unwrap();
@@ -1296,6 +1297,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
                 blob_id: prepared.blob_id,
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );

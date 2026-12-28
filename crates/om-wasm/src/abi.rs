@@ -100,12 +100,13 @@ thread_local! {
 
 type Rng = om_core::crypto::rng::SystemRng;
 
-/// Reserve an input buffer of `len` bytes and return its address for the host to fill (at most 16 MiB).
+/// Reserve an input buffer of `len` bytes and return its address for the host to fill (at most 34 MiB: one 16 MiB
+/// attachment as hex, ADR-0422, plus the rest of the command).
 #[unsafe(no_mangle)]
 pub extern "C" fn om_in_alloc(len: u32) -> *mut u8 {
     INPUT.with(|b| {
         let mut b = b.borrow_mut();
-        let n = (len as usize).min(16 << 20);
+        let n = (len as usize).min(34 << 20);
         b.clear();
         b.resize(n, 0);
         b.as_mut_ptr()

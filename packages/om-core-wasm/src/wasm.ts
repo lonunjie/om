@@ -30,7 +30,7 @@ export interface WasmCore {
 }
 
 const MAX_RANDOM_CHUNK = 65536;
-export const MAX_WASM_COMMAND_BYTES = 16 << 20; // om_in_alloc caps its reservation at this size.
+export const MAX_WASM_COMMAND_BYTES = 34 << 20; // om_in_alloc caps its reservation at this size (one 16 MiB file as hex, ADR-0422).
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 

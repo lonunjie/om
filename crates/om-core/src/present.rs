@@ -20,6 +20,8 @@ pub const EXT_CONTACT: &str = "om.contact-card.v1";
 pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
 /// A video attachment recorded in the app, shown as a video message (ADR-0402). Its value is the attachment index.
 pub const EXT_VIDEO: &str = "om.video-note.v1";
+/// A large file sent as several attachments (ADR-0422). Value: {0: total plaintext size}.
+pub const EXT_PIECES: &str = "om.file-pieces.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 /// A location that follows its sender for a limited time (ADR-0405): on the `message.create` and on every edit that
@@ -106,6 +108,8 @@ pub struct Extensions {
     pub view_once: bool,
     pub contact: Option<Vec<u8>>,
     pub video: Option<u8>,
+    /// The attachments are one file of this many bytes (ADR-0422).
+    pub pieces: Option<u64>,
     pub live: Option<Live>,
     /// When a status ends (wall-clock seconds).
     pub status_until_s: Option<u64>,
@@ -179,6 +183,10 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(i) = ext.video {
         let value = V::M(vec![(0, V::U(u64::from(i)))]);
         m.push((EXT_VIDEO.to_string(), entry(value)));
+    }
+    if let Some(total) = ext.pieces {
+        let value = V::M(vec![(0, V::U(total))]);
+        m.push((EXT_PIECES.to_string(), entry(value)));
     }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
@@ -366,8 +374,8 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO | EXT_LIVE
-            | EXT_STATUS
+            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO | EXT_PIECES
+            | EXT_LIVE | EXT_STATUS
                 if critical =>
             {
                 return None;
@@ -381,6 +389,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_CONTACT => out.contact = parse_contact(value),
             EXT_LIVE => out.live = parse_live(value),
             EXT_STATUS => out.status_until_s = value.get(0).ok().and_then(|v| v.u().ok()),
+            EXT_PIECES => out.pieces = value.get(0).ok().and_then(|v| v.u().ok()),
             EXT_VIDEO => {
                 out.video = (value.get(0).ok())
                     .and_then(|v| v.u().ok())
@@ -496,6 +505,22 @@ pub fn video_binds(index: u8, attachments: &[crate::attach::AttachmentRef]) -> b
     attachments
         .get(index as usize)
         .is_some_and(|a| a.media_type.starts_with("video/") && a.duration_ms.is_some())
+}
+
+/// The size of the one file the attachments are pieces of, or `None` when they are not: at least two, one media type and
+/// one name, sizes that add up (ADR-0422).
+pub fn pieces_size(attachments: &[crate::attach::AttachmentRef]) -> Option<u64> {
+    let first = attachments.first()?;
+    if attachments.len() < 2
+        || attachments
+            .iter()
+            .any(|a| a.media_type != first.media_type || a.filename != first.filename)
+    {
+        return None;
+    }
+    attachments
+        .iter()
+        .try_fold(0u64, |sum, a| sum.checked_add(a.plaintext_size))
 }
 
 pub fn voice_binds(v: &Voice, attachments: &[crate::attach::AttachmentRef]) -> bool {
@@ -615,6 +640,7 @@ mod tests {
     #[test]
     fn extensions_round_trip_and_bad_values_are_ignored() {
         let ext = Extensions {
+            pieces: None,
             view_once: false,
             contact: None,
             video: None,

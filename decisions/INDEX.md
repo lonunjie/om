@@ -428,3 +428,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0419 — The storage pool: how the file list and its keys survive losing every device](ADR-0419-the-storage-pool-file-list-and-keys.md)
 - [ADR-0420 — Building the group queue for larger groups](ADR-0420-building-the-group-queue-for-larger-groups.md)
 - [ADR-0421 — A person's own agent, and what other people are told](ADR-0421-a-persons-own-agent-and-what-others-are-told.md)
+- [ADR-0422 — A large file sent in pieces](ADR-0422-a-large-file-sent-in-pieces.md)

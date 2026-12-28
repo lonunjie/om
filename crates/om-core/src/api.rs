@@ -146,6 +146,9 @@ pub struct AttachmentInput {
     /// Present on a video attachment recorded as a video message (`om.video-note.v1`, ADR-0402).
     #[serde(default)]
     pub video_note: bool,
+    /// One piece of a large file (ADR-0422): every attachment of the send is then a piece, in order.
+    #[serde(default)]
+    pub piece: bool,
 }
 
 /// An attachment sealed on this device. The host holds `ciphertext` (staged under `blob_id`) until Core's `PutBlob` for
@@ -1456,6 +1459,13 @@ pub struct AttachmentView {
     pub stored_until: Option<u64>,
 }
 
+/// One large file sent as the message's attachments, in order (ADR-0422).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePiecesView {
+    pub size: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoNoteView {
@@ -1533,6 +1543,9 @@ pub struct PresentationView {
     pub contact_card: Option<ContactCardView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_note: Option<VideoNoteView>,
+    /// The attachments are one file sent in pieces (`om.file-pieces.v1`, ADR-0422).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_pieces: Option<FilePiecesView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_location: Option<LiveLocationView>,
 }

@@ -112,6 +112,25 @@ fn upload_stored(upload: &super::expressive::RoomUpload) -> bool {
     upload.files().all(|a| a.stored)
 }
 
+/// The total size when this send is one large file in pieces (ADR-0422), `Ok(None)` when it is not, and an error when
+/// only some inputs say they are pieces or they cannot be one file.
+fn pieces_of(inputs: &[AttachmentInput], recs: &[AttachRec]) -> Result<Option<u64>, ()> {
+    if inputs.iter().all(|i| !i.piece) {
+        return Ok(None);
+    }
+    if !inputs
+        .iter()
+        .all(|i| i.piece && !i.video_note && i.voice_note.is_none())
+    {
+        return Err(());
+    }
+    let refs: Vec<AttachmentRef> = recs.iter().filter_map(rec_ref).collect();
+    present::pieces_size(&refs)
+        .filter(|_| refs.len() == recs.len())
+        .map(Some)
+        .ok_or(())
+}
+
 /// The decoded reference of a stored attachment.
 pub(crate) fn rec_ref(rec: &AttachRec) -> Option<AttachmentRef> {
     AttachmentRef::from_v(&cbor::decode(&unhex(&rec.reference).ok()?).ok()?)
@@ -155,6 +174,13 @@ pub(crate) fn presentation_of(
         out.video_note = Some(VideoNoteView {
             attachment_index: u32::from(i),
         });
+    }
+    // One large file (ADR-0422): shown as such only while every piece is there and the sizes add up.
+    if let Some(total) = parsed.pieces
+        && refs.len() == attachments.len()
+        && present::pieces_size(&refs) == Some(total)
+    {
+        out.file_pieces = Some(FilePiecesView { size: total });
     }
     if let Some(l) = parsed.location
         && !deleted
@@ -406,7 +432,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     ) -> Result<(PreparedAttachment, direct::DirectSender), AttachError> {
         match direct::plan_size(limits, plaintext.len() as u64) {
             direct::SizePlan::Refused(e) => return Err(e),
-            direct::SizePlan::Spool => return Err(AttachError::Invalid),
+            // The last piece of a large file may be small (ADR-0422).
+            direct::SizePlan::Spool if !meta.piece => return Err(AttachError::Invalid),
+            direct::SizePlan::Spool => {}
             direct::SizePlan::OfferDirect { .. } => {}
         }
         if !attach::valid_media_type(&meta.media_type)
@@ -511,6 +539,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             recs.push(p.rec.clone());
         }
+        let Ok(pieces) = pieces_of(inputs, &recs) else {
+            reject(self, RejectReason::Invalid);
+            return Ok(());
+        };
+        let ext = pieces.map(|_| Extensions {
+            pieces,
+            ..Default::default()
+        });
         let text = text.trim();
         let ids: Vec<Hex> = recs.iter().map(|r| r.blob_id.clone()).collect();
         self.compose(
@@ -519,7 +555,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             conv,
             (!text.is_empty()).then_some(text),
             recs,
-            None,
+            ext,
             reply_to,
             &[],
         )?;
@@ -701,6 +737,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             reject(self, RejectReason::Quota);
             return Ok(());
         }
+        let Ok(pieces) = pieces_of(inputs, &recs) else {
+            reject(self, RejectReason::Invalid);
+            return Ok(());
+        };
         let text = text.trim();
         let ids: Vec<Hex> = recs.iter().map(|r| r.blob_id.clone()).collect();
         // View once (ADR-0400, ADR-0404): one picture, video or voice note, with no words.
@@ -719,6 +759,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             voice,
             video,
             view_once,
+            pieces,
             ..Default::default()
         };
         if self.st.app.groups.contains_key(conv) {

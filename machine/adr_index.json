@@ -4760,6 +4760,15 @@
         "ADR-0129"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0422",
+      "title": "A large file sent in pieces",
+      "status": "Accepted",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0422-a-large-file-sent-in-pieces.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

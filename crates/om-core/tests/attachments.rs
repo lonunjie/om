@@ -121,6 +121,7 @@ fn input(p: &PreparedAttachment) -> AttachmentInput {
         blob_id: p.blob_id.clone(),
         voice_note: None,
         video_note: false,
+        piece: false,
     }
 }
 
@@ -585,6 +586,62 @@ fn a_store_answering_with_another_digest_fails_closed() {
 
 // ---------------------------------------------------------------------------------------------- voice note
 
+// ---------------------------------------------------------------------------------------------- pieces (ADR-0422)
+
+fn piece(p: &PreparedAttachment) -> AttachmentInput {
+    AttachmentInput {
+        piece: true,
+        ..input(p)
+    }
+}
+
+#[test]
+fn a_large_file_in_pieces_arrives_as_one_file_and_its_pieces_must_agree() {
+    let mut p = active_pair();
+    let (first, last) = (png(3000), png(1200));
+    let a = p
+        .alice
+        .prepare_attachment(&p.a, &first, meta("video/mp4"))
+        .unwrap();
+    let b = p
+        .alice
+        .prepare_attachment(&p.a, &last, meta("video/mp4"))
+        .unwrap();
+    let other = p
+        .alice
+        .prepare_attachment(&p.a, &last, meta("image/png"))
+        .unwrap();
+    // Not one file: another type, a piece alone, or only some inputs saying they are pieces.
+    for (op, atts) in [
+        ("mixed", vec![piece(&a), piece(&other)]),
+        ("alone", vec![piece(&a)]),
+        ("some", vec![piece(&a), input(&b)]),
+    ] {
+        send(&mut p, op, "", atts);
+        assert!(matches!(
+            p.alice.outcome(&p.a, op),
+            Some(OutcomeClass::Rejected { .. })
+        ));
+    }
+    send(&mut p, "ok", "", vec![piece(&a), piece(&b)]);
+    settle(&mut p);
+    assert_eq!(p.alice.outcome(&p.a, "ok"), Some(OutcomeClass::Committed));
+    for v in [
+        view(&p.alice, &p.a, &p.a_conv),
+        view(&p.bob, &p.b, &p.b_conv),
+    ] {
+        let (_, _, atts, pres) = parts(v.last().unwrap());
+        assert_eq!(atts.len(), 2);
+        assert_eq!(
+            pres.as_ref().unwrap().file_pieces.as_ref().unwrap().size,
+            4200
+        );
+    }
+    let bv = view(&p.bob, &p.b, &p.b_conv);
+    let (mid, _, _, _) = parts(bv.last().unwrap());
+    assert!(p.bob.fetch_attachment(&p.b, mid, 1).is_ok());
+}
+
 fn voice_input(p: &PreparedAttachment, waveform: Option<Vec<u8>>) -> AttachmentInput {
     AttachmentInput {
         blob_id: p.blob_id.clone(),
@@ -592,6 +649,7 @@ fn voice_input(p: &PreparedAttachment, waveform: Option<Vec<u8>>) -> AttachmentI
             waveform: waveform.map(|w| hex(&w)),
         }),
         video_note: false,
+        piece: false,
     }
 }
 
@@ -994,6 +1052,7 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
         label: Some("x".into()),
     };
     let ext = present::extensions_value(&present::Extensions {
+        pieces: None,
         contact: None,
         video: None,
         view_once: false,

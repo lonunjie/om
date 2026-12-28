@@ -24,6 +24,7 @@ fn prepare(p: &mut P, media_type: &str, bytes: &[u8]) -> String {
         width: None,
         height: None,
         duration_ms: media_type.starts_with("audio/").then_some(1_000),
+        piece: false,
     };
     p.rt.prepare_attachment(&p.ctx, bytes, meta)
         .unwrap()
@@ -35,6 +36,7 @@ fn file(blob_id: String) -> AttachmentInput {
         blob_id,
         voice_note: None,
         video_note: false,
+        piece: false,
     }
 }
 
@@ -88,6 +90,7 @@ fn several_files_and_a_voice_note_arrive_and_a_delete_drops_them_all() {
                 waveform: Some("07".repeat(16)),
             }),
             video_note: false,
+            piece: false,
         },
     ];
     send(&mut ps[0], "files", &conv, "both", inputs);
