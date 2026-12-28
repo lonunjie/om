@@ -1,15 +1,34 @@
-; A community's state carried in its groups: ConversationEvent kind 22 (space.state, ADR-0415). Fields:
-; spec/registries/om-numeric-fields.json (SpaceStateCarry) and om-w1-event-bodies.json for the dispatch.
+; Communities (ADR-0415). Fields: spec/registries/om-numeric-fields.json; dispatch of kind 22: om-w1-event-bodies.json.
+; Reuses common.cddl, events.cddl (event-common), group.cddl (ConversationEventW1) and space-publication.cddl
+; (SpaceControlState).
 ;
-; Reuses common.cddl, events.cddl (event-common) and group.cddl (ConversationEventW1).
-; The event carries required_capabilities ["om.space.state.v1"] (enforced by Core; CDDL cannot express it).
-; signed_state is the exact bytes of one SignedEnvelope of a SpaceControlState (space-publication.cddl), signed with the
-; device role by a device of an account in its governance. linked is the group's own yes (true) or no (false).
+; Two things travel:
+;  * a group's own say, ConversationEvent kind 22 (space.link), with required_capabilities ["om.space.link.v1"]
+;    (enforced by Core; CDDL cannot express it). Every member of the group reads it;
+;  * the community's state and requests about it, sealed to one device at a time as GroupTransportFrame kind 16
+;    (group-transport.cddl). Only members of the community receive the state.
 
-ConversationEventSpace = ConversationEventW1 / event-space-state
-event-space-state = { event-common, 8: 22, 11: SpaceStateCarry }
+ConversationEventSpace = ConversationEventW1 / event-space-link
+event-space-link = { event-common, 8: 22, 11: SpaceLinkCarry }
 
-SpaceStateCarry = {
-  0: bstr .size (1..61440),  ; signed_state
-  1: bool,                    ; linked
+SpaceLinkCarry = {
+  0: bstr .size 32,          ; space_id
+  1: tstr .size (1..256),    ; the community's name
+  2: bstr .size 32,          ; the account that runs it
+  3: bstr .size 16,          ; the device of that account to write to
+  4: bool,                   ; linked
+}
+
+; signed_object is the exact bytes of one SignedEnvelope, signed with the device role: a SpaceControlState
+; (space-publication.cddl) by a device of an account in its governance, or a SpaceMemberRequest by the asking device.
+frame-body-space-object = { 0: bstr .size (1..61440) }
+
+signed-SpaceMemberRequest = { 1: bstr .cbor SpaceMemberRequest, 2: [1*16 signature] }
+SpaceMemberRequest = {
+  0: 75, 1: 1,
+  2: bstr .size 32,          ; space_id
+  3: conversation-id,        ; the listed group it travels through
+  4: account-id,             ; who asks
+  5: device-id,              ; the maker's device it is written to
+  6: bool,                   ; leave
 }

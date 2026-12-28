@@ -1797,6 +1797,9 @@ pub struct AppState {
     /// ConversationID (hex) -> what the group last said about its community (ADR-0415). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_community: BTreeMap<Hex, crate::groups::flow::GroupCommunity>,
+    /// Communities (SpaceID, hex) this device asked to join and has not been let into (ADR-0415). Additive.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub communities_asked: std::collections::BTreeSet<Hex>,
     /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
     /// this device ends the link if nobody else has. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

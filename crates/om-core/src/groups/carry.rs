@@ -834,6 +834,19 @@ impl AppState {
             }
             (
                 Target::Device { device, .. },
+                GroupWire::SpaceObject {
+                    conversation_id,
+                    signed,
+                    ..
+                },
+            ) => {
+                let frame = cg::encode_frame(&FrameBody::SpaceObject {
+                    signed: un(signed)?,
+                })?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
+            (
+                Target::Device { device, .. },
                 wire @ GroupWire::Recovery {
                     conversation_id, ..
                 },
@@ -1695,6 +1708,7 @@ impl AppState {
                     | GroupWire::ReaddWelcome { .. }
                     | GroupWire::MemberInvite { .. }
                     | GroupWire::LinkShare { .. }
+                    | GroupWire::SpaceObject { .. }
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
@@ -1740,6 +1754,13 @@ impl AppState {
                 self.group_carriage.outbox.retain(|q| {
                     !(q.to == to
                         && matches!(&*q.wire, GroupWire::LinkShare { join_ref: r, .. } if r == join_ref))
+                });
+            }
+            // Of what one device is owed about a community, only the newest is worth sending.
+            if let GroupWire::SpaceObject { space_id, .. } = &*o.wire {
+                self.group_carriage.outbox.retain(|q| {
+                    !(q.to == to
+                        && matches!(&*q.wire, GroupWire::SpaceObject { space_id: s, .. } if s == space_id))
                 });
             }
             if self.group_carriage.outbox.len() >= cg::MAX_OUTBOX {
@@ -2337,6 +2358,11 @@ impl AppState {
                 head,
             } => self.carry_member_invite_in(gctx, &held, offer, consent, releases, head),
             FrameBody::LinkShare { share } => self.carry_link_share_in(gctx, &held, &share),
+            FrameBody::SpaceObject { signed } => {
+                let mut rep = GroupReply::default();
+                self.community_object_in(gctx, &un(&room)?, &signed, &mut rep)?;
+                Ok(rep)
+            }
             FrameBody::ReaddRequest { request } => {
                 self.carry_readd_request_in(gctx, &held, &room, request)
             }

@@ -982,6 +982,12 @@ enum GroupIntentJson {
     CommunityLeave {
         conversation_id: String,
     },
+    CommunityJoin {
+        conversation_id: String,
+    },
+    CommunityQuit {
+        space_id: String,
+    },
     /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
     /// `largeRooms`.
     RaiseLimit {
@@ -1256,6 +1262,10 @@ impl GroupIntentJson {
             Self::CommunityLeave { conversation_id } => GroupIntent::CommunityLeave {
                 conversation_id: unhex(&conversation_id)?,
             },
+            Self::CommunityJoin { conversation_id } => GroupIntent::CommunityJoin {
+                conversation_id: unhex(&conversation_id)?,
+            },
+            Self::CommunityQuit { space_id } => GroupIntent::CommunityQuit { space_id },
             Self::AskToRejoin {
                 relationship_id,
                 room_hint,

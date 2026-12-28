@@ -445,6 +445,14 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const g = id(p["conversationId"]);
     return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_leave", conversationId: asGroupId(g) } };
   } },
+  "group-community-join": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]);
+    return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_join", conversationId: asGroupId(g) } };
+  } },
+  "group-community-quit": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]);
+    return !exactly(p, ["spaceId"]) || c === null ? null : { group: { kind: "community_quit", spaceId: c } };
+  } },
   "group-link-cancel": { destructive: false, parse: (p) => {
     const i = id(p["inviteId"]);
     return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "link_cancel", inviteId: i } };

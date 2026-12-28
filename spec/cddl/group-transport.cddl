@@ -24,11 +24,12 @@ GroupRouteRecord = {
 
 GroupTransportFrame = {
   0: 33, 1: 1,
-  2: 1..15,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
+  2: 1..16,                                 ; frame_kind: commit, leave_request, app, welcome, admit_request, route_update,
                                             ; migration, migration_welcome, profile_ready (7 to 9: ADR-0286, group-migration.cddl),
                                             ; large (10: ADR-0317), key_update (11: ADR-0331),
                                             ; readd_request (12) and recovery (13: ADR-0367),
-                                            ; member_invite (14: ADR-0372), link_share (15: ADR-0373)
+                                            ; member_invite (14: ADR-0372), link_share (15: ADR-0373),
+                                            ; space_object (16: ADR-0415, space-carriage.cddl)
   3: bstr .size (1..131000),                ; body, per kind below
   ? 23: extensions,
 }
