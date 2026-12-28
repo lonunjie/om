@@ -29,7 +29,7 @@
    "GroupHistoryBundle": 75
   },
   "canonical_bytes": 3020111,
-  "canonical_sha256": "bab4bade40038964929f56cb8ca9b4fbd9e2a775b9f5a5ad2491a78c408767c7",
+  "canonical_sha256": "0d5f9c355bccf21aa658ec24b1d1e73ce61038502a3d0db9e37994f0f337e0f6",
   "file": "verification/vectors/v004-group-wire-object-vectors.json.gz"
  },
  "codec_agreement_w1_overlay": {
@@ -70,19 +70,19 @@
   "base": "31e35af",
   "files": {
    "om-numeric-fields": {
-    "additions": 256,
+    "additions": 284,
     "problems": []
    },
    "om-object-types": {
-    "additions": 45,
+    "additions": 48,
     "problems": []
    },
    "om-domain-separation": {
-    "additions": 81,
+    "additions": 88,
     "problems": []
    },
    "om-room-capabilities": {
-    "additions": 3,
+    "additions": 4,
     "problems": []
    }
   },

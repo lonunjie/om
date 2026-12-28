@@ -50,6 +50,8 @@ export const FEATURES = {
   introGate: "om.intro.v1",
   /** A bounded encrypted blob spool (put, get, delete by capability); offered only where the Home has owner admission (docs/reports/2026-11-04-attachments-home-status.md). */
   blobSpool: "om.blob.spool.v1",
+  /** Kept objects of the owner's storage pool in their own bucket (ADR-0419, ADR-0425; home-api.md section 11). Owner and device admissions only. */
+  pool: "om.pool.v1",
   /** The usage read of the personal limits profile (admin capability; see usage.ts). */
   relayUsage: USAGE_FEATURE,
   /** The owner reads which signed release the Home runs (ADR-0358, home-api.md section 3.6); offered only where the Home has owner admission. */

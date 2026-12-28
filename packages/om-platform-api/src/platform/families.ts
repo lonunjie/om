@@ -28,6 +28,8 @@ export interface PickedFile {
   readonly size: number;
   readonly mimeType: string;
   bytes(): Promise<Uint8Array>;
+  /** Part of the file, read without loading the rest; what a file too big for one piece needs (ADR-0422). */
+  slice?(start: number, end: number): Promise<Uint8Array>;
 }
 export interface FilesApi { pick(options?: PickFilesOptions): Promise<readonly PickedFile[]> }
 export interface MediaAccessApi { requestAccess(): Promise<"granted" | "denied"> }

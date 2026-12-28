@@ -58,6 +58,7 @@ pub(crate) mod markup;
 pub mod plugin_component;
 pub mod plugin_control;
 pub mod plugin_host;
+pub mod pool;
 pub mod present;
 pub mod publication;
 pub mod recovery;

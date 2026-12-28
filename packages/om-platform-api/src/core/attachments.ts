@@ -7,6 +7,8 @@ export interface AttachmentMeta {
   readonly width?: number;
   readonly height?: number;
   readonly durationMs?: number;
+  /** One piece of a large file (ADR-0422): it may be offered directly however small it is. */
+  readonly piece?: boolean;
 }
 
 /** What the person's delivery service advertises for files (`om.blob.spool.v1`); `null` from `limits()` means it offers none. */

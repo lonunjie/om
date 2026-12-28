@@ -617,3 +617,31 @@ describe("files that take a moment to read", () => {
     expect(screen.getByRole("alert").textContent).toBe("Up to 8 files");
   });
 });
+
+describe("a large file in pieces (ADR-0422)", () => {
+  const PIECE = 16 * 1024 * 1024 - 16;
+  const large = (name: string, size: number): PickedFile => ({ name, size, mimeType: "video/mp4", bytes: () => Promise.reject(new Error("never read whole")), slice: (start, end) => Promise.resolve(new Uint8Array(end - start)) });
+
+  it("seals it a piece at a time, sends the pieces in one message and shows one file", async () => {
+    const { h, make } = setup([], { attachmentLimits: { maxBlobBytes: 16 * 1024 * 1024 } });
+    const prepared: number[] = [];
+    const client: CoreClient = { ...h, attachments: { ...h.attachments, limits: h.attachments.limits.bind(h.attachments), prepare: (ctx, b, meta) => { expect(meta.piece).toBe(true); prepared.push(b.length); return h.attachments.prepare(ctx, b, meta); } } };
+    render(<Screen services={make(client)} capture={{ files: files(large("trip.mp4", PIECE + 5)) }} />);
+    await fromMore("Attach a file");
+    await screen.findByRole("list", { name: "Ready to send" });
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    const log = await screen.findByRole("log");
+    await waitFor(() => { expect(within(log).getAllByText(/trip\.mp4/)).toHaveLength(1); });
+    expect(within(log).getByText(/16777205 bytes/)).toBeTruthy();
+    expect(prepared).toEqual([PIECE, 5]);
+  }, 30_000);
+
+  it("goes on its own", async () => {
+    const { h, make } = setup([], { attachmentLimits: { maxBlobBytes: 16 * 1024 * 1024 } });
+    render(<Screen services={make(h)} capture={{ files: files(large("trip.mp4", PIECE + 5), picked("a.txt", 3)) }} />);
+    await fromMore("Attach a file");
+    await screen.findByRole("list", { name: "Ready to send" });
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("go alone");
+  }, 30_000);
+});

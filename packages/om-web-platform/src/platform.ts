@@ -31,6 +31,7 @@ const toPicked = (f: FileLike): PickedFile => ({
   size: f.size,
   mimeType: f.type,
   bytes: async () => new Uint8Array(await f.arrayBuffer()),
+  ...(f.slice === undefined ? {} : { slice: async (start: number, end: number) => new Uint8Array(await (f.slice?.(start, end) ?? f).arrayBuffer()) }),
 });
 
 function pickViaInput(env: WebEnv, accept: string, multiple: boolean): Promise<readonly PickedFile[]> {

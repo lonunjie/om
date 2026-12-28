@@ -571,7 +571,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         const src = from?.messages.find((m) => m.messageId === intent.messageId);
         if (!to || src === undefined) return rejected("not_found");
         const files = src.attachments ?? [];
-        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote");
+        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote" && k !== "filePieces");
         if (extras || src.expressive !== undefined || (src.text.trim() === "" && files.length === 0)) return rejected("invalid");
         const copies = (intent.attachments ?? []).map((id) => ({ id, blob: blobs.get(id) }));
         if (copies.length !== files.length || copies.some((c) => c.blob === undefined || c.blob.owner !== intent.ctx.profileId)) return rejected("invalid");
@@ -665,6 +665,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           messageId, operationId: intent.operationId, direction: "outgoing", text: intent.draft.text, sentAt: clock(), delivery: { state: "sent" }, attachments,
           ...(intent.draft.replyTo === undefined ? {} : { replyTo: intent.draft.replyTo }),
           ...(voice < 0 ? {} : { presentation: { voiceNote: { attachmentIndex: voice } } }),
+          ...(intent.attachments.length > 1 && intent.attachments.every((a) => a.piece === true) ? { presentation: { filePieces: { size: attachments.reduce((n, a) => n + a.size, 0) } } } : {}),
         });
         messageOwner.set(messageId, intent.ctx.profileId);
         return record(intent, { kind: "Committed" }, messageId);

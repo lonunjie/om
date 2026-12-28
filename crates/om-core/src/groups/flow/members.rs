@@ -131,10 +131,7 @@ impl AppState {
             .collect::<R<Vec<_>>>()?;
         let bound = self.group_bind_scope(conv, kind, id, &eps)?;
         // This device admits, so its own leaf cap applies too (ADR-0324 rule 3).
-        let cap = product_leaf_cap(
-            ctx.large_rooms,
-            self.group_state(conv)?.queue_home().is_some(),
-        );
+        let cap = product_leaf_cap(ctx.large_rooms, g.queue_home().is_some());
         if !leaves_fit(
             &*ctx.engine,
             &self.group_mls_id(conv)?,

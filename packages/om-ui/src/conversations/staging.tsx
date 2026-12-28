@@ -32,6 +32,10 @@ export interface StagedItem {
   readonly bytes: Uint8Array;
   /** Set once Core has sealed it, so a retry of the same Send does not seal it again. */
   readonly blobId?: string;
+  /** A file too big for one piece (ADR-0422): read a piece at a time, never whole; `bytes` is then empty. */
+  readonly pieces?: { readonly count: number; readonly read: (index: number) => Promise<Uint8Array> };
+  /** The sealed pieces, in order; `blobId` is the first. */
+  readonly pieceIds?: readonly string[];
   /** Too big for the delivery service: it goes straight to the other person while they are online, in a message of its own. */
   readonly direct?: boolean;
   /** A photo has two forms, the smaller one and the file as picked (ADR-0406): the one not chosen waits here. */
@@ -52,7 +56,13 @@ export function withQuality(items: readonly StagedItem[], full: boolean): readon
 
 /** Forgets what Core sealed for these: once a send was refused Core may no longer hold it, so the next Send seals them again. */
 export const unsealed = (items: readonly StagedItem[], ids: readonly string[]): readonly StagedItem[] =>
-  items.map((i) => (i.blobId === undefined || !ids.includes(i.id) ? i : Object.fromEntries(Object.entries(i).filter(([k]) => k !== "blobId")) as unknown as StagedItem));
+  items.map((i) => (i.blobId === undefined || !ids.includes(i.id) ? i : Object.fromEntries(Object.entries(i).filter(([k]) => k !== "blobId" && k !== "pieceIds")) as unknown as StagedItem));
+
+/** What Core is asked to send: each sealed file, and each piece of a large one in its order. */
+export const attachmentInputs = (items: readonly StagedItem[]): readonly { readonly blobId: string; readonly voiceNote?: Record<string, never>; readonly videoNote?: boolean; readonly piece?: boolean }[] =>
+  items.flatMap((i) => (i.pieceIds !== undefined
+    ? i.pieceIds.map((blobId) => ({ blobId, piece: true }))
+    : [{ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) }]));
 
 /** A file worth looking at as a photo; what it really is gets decided from its bytes. */
 const mayBePhoto = (f: PickedFile): boolean => f.mimeType.startsWith("image/") || /\.(heic|heif)$/i.test(f.name);
@@ -60,6 +70,10 @@ const mayBePhoto = (f: PickedFile): boolean => f.mimeType.startsWith("image/") |
 /** The fixed overhead Core adds to every sealed file; a file this close to the limit is refused before anything is read. */
 const SEAL_OVERHEAD = 16;
 export const MAX_STAGED = 8;
+/** One piece of a large file (ADR-0422): the largest object Core seals, less the seal. */
+export const PIECE_BYTES = 16 * 1024 * 1024 - SEAL_OVERHEAD;
+/** A message holds this many attachments, so a file is at most this many pieces. */
+export const MAX_PIECES = 32;
 /** A video message stops by itself after this long (ADR-0402). */
 export const MAX_VIDEO_MS = 60_000;
 
@@ -118,6 +132,13 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     const limits = services.client.attachments?.limits();
     return limits === null || limits === undefined ? null : Math.max(0, limits.maxBlobBytes - SEAL_OVERHEAD);
   };
+  /** Only a store that takes whole pieces takes a large file (ADR-0422): the small spool is not filled with one video. */
+  const goesInPieces = (size: number): boolean => {
+    const limits = services.client.attachments?.limits();
+    if (limits === null || limits === undefined || limits.maxBlobBytes < PIECE_BYTES + SEAL_OVERHEAD) return false;
+    const count = Math.ceil(size / PIECE_BYTES);
+    return count <= MAX_PIECES && (limits.maxSpoolBytes === undefined || size + count * SEAL_OVERHEAD <= limits.maxSpoolBytes);
+  };
 
   const pickFiles = async (): Promise<void> => {
     if (files === undefined) return;
@@ -149,6 +170,12 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
           }
           if (!alive()) return;
         } catch { /* unreadable here: handled below like any other file */ }
+      }
+      const slice = f.slice?.bind(f);
+      if (tooBig(f.size) && !isPack && slice !== undefined && goesInPieces(f.size)) {
+        const count = Math.ceil(f.size / PIECE_BYTES);
+        next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: f.mimeType || "application/octet-stream", size: f.size, bytes: new Uint8Array(0), pieces: { count, read: (i) => slice(i * PIECE_BYTES, Math.min(f.size, (i + 1) * PIECE_BYTES)) } });
+        continue;
       }
       if (tooBig(f.size)) {
         if (isPack || !allowDirect) { refused = att.tooBig(maxFile()); continue; }
@@ -262,15 +289,26 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     let sealed = tray;
     for (const item of tray) {
       if (item.blobId !== undefined) continue;
-      const r = await (direct && api.prepareDirect !== undefined ? api.prepareDirect.bind(api) : api.prepare.bind(api))(services.ctx, item.bytes, { mediaType: item.mediaType, ...(item.kind === "file" && !unnamed ? { filename: item.name } : {}), ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }) });
-      if (!alive()) return null;
-      if (!r.ok) {
-        // A file the service will not take can never be sent as it is, so it leaves the tray; anything else stays for another try.
-        if (r.refusal.error === "too_large") setItems(itemsRef.current.filter((i) => i.id !== item.id));
-        setNotice(att.refusal(r.refusal));
-        return null;
+      const prepare = direct && api.prepareDirect !== undefined ? api.prepareDirect.bind(api) : api.prepare.bind(api);
+      const meta = { mediaType: item.mediaType, ...(item.kind === "file" && !unnamed ? { filename: item.name } : {}), ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }) };
+      const ids: string[] = [];
+      for (let at = 0; at < (item.pieces?.count ?? 1); at += 1) {
+        let bytes = item.bytes;
+        if (item.pieces !== undefined) {
+          try { bytes = await item.pieces.read(at); } catch { setNotice(att.refusal({ error: "unavailable" })); return null; }
+          if (!alive()) return null;
+        }
+        const r = await prepare(services.ctx, bytes, item.pieces === undefined ? meta : { ...meta, piece: true });
+        if (!alive()) return null;
+        if (!r.ok) {
+          // A file the service will not take can never be sent as it is, so it leaves the tray; anything else stays for another try.
+          if (r.refusal.error === "too_large") setItems(itemsRef.current.filter((i) => i.id !== item.id));
+          setNotice(att.refusal(r.refusal));
+          return null;
+        }
+        ids.push(r.blobId);
       }
-      const done = { ...item, blobId: r.blobId };
+      const done = { ...item, blobId: ids[0] ?? "", ...(item.pieces === undefined ? {} : { pieceIds: ids }) };
       sealed = sealed.map((i) => (i.id === item.id ? done : i));
       setItems(itemsRef.current.map((i) => (i.id === item.id ? done : i)));
     }
@@ -333,7 +371,7 @@ export function StagedTray({ items, att, disabled, onRemove, onQuality }: { read
     <ul className="om-staged" aria-label={att.tray}>
       {items.map((item, i) => (
         <li key={item.id} className="om-staged__item" data-kind={item.kind}>
-          <span className="om-staged__icon" aria-hidden="true">{item.kind === "file" && item.direct !== true && isPhoto(item.mediaType) ? <Thumb item={item} /> : <Icon name={item.kind === "voice" ? "mic" : item.kind === "video_note" ? "video" : "file"} size={18} />}</span>
+          <span className="om-staged__icon" aria-hidden="true">{item.kind === "file" && item.direct !== true && item.pieces === undefined && isPhoto(item.mediaType) ? <Thumb item={item} /> : <Icon name={item.kind === "voice" ? "mic" : item.kind === "video_note" ? "video" : "file"} size={18} />}</span>
           <span className="om-staged__meta">
             <bdi className="om-staged__name">{item.kind === "voice" ? att.voice.review : item.kind === "video_note" ? att.videoNote.review : item.name}</bdi>
             <span className="om-staged__size">{item.durationMs === undefined ? att.size(item.size) : `${att.voice.duration(item.durationMs)} · ${att.size(item.size)}`}{item.direct === true ? ` · ${att.direct.send}` : ""}</span>

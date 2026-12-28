@@ -13,10 +13,10 @@ import {
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, poolOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
-import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS, POOL_LIMITS, blobLimitsOf } from "./limits";
 import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type ShedLevel, type UsageSnapshot } from "./usage";
 import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
@@ -40,7 +40,6 @@ const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => 
 const introOf = (env: Env, cap: Uint8Array): DurableObjectStub<IntroGate> => env.INTRO.get(env.INTRO.idFromName(`i:${hex(cap.slice(0, 8))}`));
 
 const BODY_MAX = LIMITS.maxDepositBytes + 2048;
-const BLOB_BODY_MAX = LIMITS.maxBlobBytes + 2048;
 /** One spool for the whole Home: the spool quota is the Home's, and the owner is the only one who can create into it. */
 const spoolOf = (env: Env): DurableObjectStub<BlobSpool> | undefined => env.BLOBS?.get(env.BLOBS.idFromName("spool"));
 
@@ -307,6 +306,8 @@ function heldFrom(request: Request, path: string): ShedLevel {
   if (path.startsWith(`${PUBLICATIONS_PATH}/`)) return request.method === "GET" ? 1 : request.method === "PUT" ? 2 : 0;
   // Group queues (ADR-0420): a new queue or new devices are held like new queues, a write like a new message; reads and revocations never.
   if (path.startsWith(`${ROOMS_PATH}/`)) return request.method === "PUT" || (request.method === "POST" && path.endsWith("/devices")) ? 2 : request.method === "POST" && path.endsWith("/items") ? 3 : 0;
+  // The storage pool (ADR-0425): an upload is held like a blob put; reads and removals never.
+  if (path.startsWith("/v1/pool/")) return request.method === "PUT" ? 2 : 0;
   if (request.method !== "POST") return 0;
   if (path === QUIET_DEPOSIT_PATH || path === PRESENCE_PATH) return 1;
   if (path === "/v1/blobs") return 2;
@@ -526,7 +527,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
       if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // before the body is read: a stranger costs no memory
       const expected = parseBlobDigestHeader(request.headers.get(BLOB_DIGEST_HEADER));
       if (!expected) return fail("invalid_request");
-      const req = parse(decodeBlobPutRequest, await body(request, BLOB_BODY_MAX));
+      const req = parse(decodeBlobPutRequest, await body(request, blobLimitsOf(env).maxBlobBytes + 2048));
       if (!wellFormed(req.cap, 16)) return fail("invalid_request");
       return fromReply(await spool.put(req, expected));
     }
@@ -539,6 +540,25 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
       return r.ok ? ok(r.body, "application/octet-stream") : fromReply(r);
     }
     if (m === "DELETE") return fromReply(await spool.remove(fromHex(locator), cap));
+    return fail("invalid_request");
+  }
+
+  // ----------------------------------------------------------------------------------------------- storage pool (om.pool.v1, ADR-0425)
+  if (path === "/v1/pool" || path.startsWith("/v1/pool/")) {
+    const spool = poolOn(env) ? spoolOf(env) : undefined;
+    if (!spool) return fail("not_found");
+    if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // never a guest's secret
+    const json = async (r: Promise<Reply>): Promise<Response> => { const got = await r; return got.ok ? ok(got.body, "application/json") : fromReply(got); };
+    if (path === "/v1/pool") return m === "GET" ? json(spool.poolList()) : fail("invalid_request");
+    const parts = /^\/v1\/pool\/([0-9a-f]{64})\/(list|piece)(?:\/([0-9a-f]+))?$/.exec(path);
+    if (!parts) return fail("not_found");
+    const pool = parts[1] ?? "", kind = parts[2] === "list" ? "list" : "piece", id = parts[3];
+    if (id === undefined) return m === "GET" ? json(spool.poolList({ pool, kind })) : fail("invalid_request");
+    if (id.length !== (kind === "list" ? 32 : 64)) return fail("not_found");
+    const name = { pool, kind, id } as const;
+    if (m === "PUT") return fromReply(await spool.poolPut(name, await body(request, POOL_LIMITS.maxObjectBytes)));
+    if (m === "GET") { const r = await spool.poolGet(name); return r.ok ? ok(r.body, "application/octet-stream") : fromReply(r); }
+    if (m === "DELETE") return fromReply(await spool.poolRemove(name));
     return fail("invalid_request");
   }
 

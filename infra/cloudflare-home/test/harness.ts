@@ -53,7 +53,7 @@ export function providerFetch(home: Home): typeof fetch {
   };
 }
 
-export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; media?: (request: Request) => Promise<Response>; realtime?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
+export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; store?: true; media?: (request: Request) => Promise<Response>; realtime?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
   const target = process.env["OM_PROVIDER_TEST_TARGET"];
   if (target === "sqlite" || target === "sqlite-direct" || target === "sqlite-process") {
     const { startSqliteHome } = await import("../../sqlite-home/test/harness");
@@ -82,6 +82,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
       ...(/\bRoomFanout = class\b|\bclass RoomFanout\b/.test(code) ? { ROOMS: { className: "RoomFanout", useSQLite: true } } : {}),
       ...(opts.blobs !== false && /\bBlobSpool = class\b|\bclass BlobSpool\b/.test(code) ? { BLOBS: { className: "BlobSpool", useSQLite: true } } : {}),
     },
+    ...(opts.store ? { r2Buckets: { OM_STORE: "om-store" } } : {}),
     ...(opts.persist ? { durableObjectsPersist: opts.persist } : {}),
   });
   const url = (await mf.ready).toString().replace(/\/$/, "");

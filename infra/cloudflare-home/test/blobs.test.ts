@@ -267,3 +267,61 @@ describe("PC-S14 corrupt-object detection", () => {
 
 /** A capability with the locator of `of` but a different secret. */
 const newCapWithPrefix = (of: Uint8Array): Uint8Array => new Uint8Array([...of.slice(0, 16), ...rand(32)]);
+
+describe("PC-S with the owner's R2 bucket (OM_STORE)", () => {
+  let stored: Home;
+  beforeAll(async () => { stored = await startHome({ vars: { OM_ADMISSION: await admissionHash(secret) }, store: true }); }, 120_000);
+  afterAll(async () => { await stored.dispose(); });
+
+  it("advertises room for a whole piece of a large file, under the free 10 GB, and only then", async () => {
+    const limits = ((await (await stored.fetch("/.well-known/om-provider-capabilities")).json()) as { limits: Record<string, number> }).limits;
+    expect(limits).toMatchObject({ max_blob_bytes: 16 * MIB, max_blob_spool_bytes: 2 * 1024 * MIB, max_blobs: 4096, max_pool_bytes: 7 * 1024 * MIB });
+    // The temporary spool and the kept pool together stay under R2's free 10 GB.
+    expect(limits["max_blob_spool_bytes"]! + limits["max_pool_bytes"]!).toBeLessThan(10e9);
+  });
+
+  it("keeps a full 16 MiB piece, gives it back byte for byte, answers a retry the same, and forgets it on delete", async () => {
+    const ct = rand(16 * MIB);
+    const cap = rand(48);
+    const requestId = rand(16);
+    const first = okOf((await put(ct, { cap, requestId }, stored)).result);
+    expect(okOf((await put(ct, { cap, requestId }, stored)).result).readCap).toEqual(first.readCap);
+    const got = await blobs.get(stored, toHex(cap.slice(0, 16)), first.readCap);
+    if (!got.ok) throw new Error("not served");
+    expect(Buffer.compare(Buffer.from(got.bytes), Buffer.from(ct))).toBe(0);
+    expect((await blobs.remove(stored, toHex(cap.slice(0, 16)), cap)).ok).toBe(true);
+    expect((await blobs.get(stored, toHex(cap.slice(0, 16)), first.readCap)).status).toBe(404);
+    expect((await put(rand(16 * MIB + 1), {}, stored)).result.ok).toBe(false);
+  }, 60_000);
+
+  it("keeps the storage pool's objects for the owner: put, list, read, replace, delete (ADR-0425)", async () => {
+    const owner = { [ADMISSION_HEADER]: toBase64Url(secret) };
+    const pool = "ab".repeat(32), writer = "0c".repeat(16), blob = "d1".repeat(32);
+    const call = (method: string, path: string, body?: Uint8Array, headers: Record<string, string> = owner) =>
+      stored.fetch(path, { method, headers, ...(body ? { body: asBody(body) } : {}) });
+    const list = `/v1/pool/${pool}/list/${writer}`, piece = `/v1/pool/${pool}/piece/${blob}`;
+    const first = rand(5000), big = rand(3 * MIB);
+    expect((await call("PUT", list, first)).status).toBe(204);
+    expect((await call("PUT", piece, big)).status).toBe(204);
+    expect(await (await call("GET", "/v1/pool")).json()).toEqual({ pools: [pool] });
+    expect(await (await call("GET", `/v1/pool/${pool}/list`)).json()).toEqual({ objects: [{ id: writer, size: 5000 }] });
+    expect(await (await call("GET", `/v1/pool/${pool}/piece`)).json()).toEqual({ objects: [{ id: blob, size: big.length }] });
+    expect(new Uint8Array(await (await call("GET", piece)).arrayBuffer())).toEqual(big);
+    const next = rand(600);
+    expect((await call("PUT", list, next)).status).toBe(204);
+    expect(new Uint8Array(await (await call("GET", list)).arrayBuffer())).toEqual(next);
+    expect((await call("DELETE", piece)).status).toBe(204);
+    expect((await call("DELETE", piece)).status).toBe(204);
+    expect((await call("GET", piece)).status).toBe(404);
+    expect(await (await call("GET", `/v1/pool/${pool}/piece`)).json()).toEqual({ objects: [] });
+  }, 60_000);
+
+  it("refuses the pool to anyone without the owner's admission, and names that are not ids", async () => {
+    const pool = "cd".repeat(32);
+    expect((await stored.fetch("/v1/pool")).status).toBe(401);
+    expect((await stored.fetch(`/v1/pool/${pool}/list/${"0a".repeat(16)}`, { method: "PUT", body: asBody(rand(10)) })).status).toBe(401);
+    const owner = { [ADMISSION_HEADER]: toBase64Url(secret) };
+    expect((await stored.fetch(`/v1/pool/${pool}/list/${"0a".repeat(32)}`, { method: "PUT", headers: owner, body: asBody(rand(10)) })).status).toBe(404);
+    expect((await stored.fetch(`/v1/pool/${pool}/other`, { headers: owner })).status).toBe(404);
+  }, 60_000);
+});

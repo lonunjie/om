@@ -20,7 +20,7 @@ export function useFileDrop(take: ((files: readonly PickedFile[]) => void) | und
     const drop = (e: DragEvent): void => {
       if (e.defaultPrevented || !isFiles(e) || e.dataTransfer === null) return;
       e.preventDefault();
-      const files = [...e.dataTransfer.files].map((f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()) }));
+      const files = [...e.dataTransfer.files].map((f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()), slice: async (start, end) => new Uint8Array(await f.slice(start, end).arrayBuffer()) }));
       if (files.length > 0 && !inDialog(e)) latest.current?.(files);
     };
     window.addEventListener("dragover", over);

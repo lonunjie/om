@@ -269,6 +269,28 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
     expect(r?.ok).toBe(true);
   });
 
+  it("sends a large file as whole pieces through a store and the receiver opens every piece (ADR-0422)", async () => {
+    const provider = createMemoryProvider();
+    provider.setBlobLimits({ maxBlobBytes: 16 * 1024 * 1024, maxSpoolBytes: 8 * 1024 ** 3, maxBlobs: 4096 });
+    const { alice, bob, aConv, bConv } = await connect(provider);
+    const pieces = [bytesOf(16 * 1024 * 1024 - 16, 3), bytesOf(5, 4)];
+    const ids: string[] = [];
+    for (const b of pieces) {
+      const prep = await alice.rt.attachments.prepare(alice.ctx, b, { mediaType: "video/mp4", filename: "trip.mp4", piece: true });
+      if (!prep.ok) throw new Error(prep.refusal.error);
+      ids.push(prep.blobId);
+    }
+    await alice.rt.dispatch({ kind: "SendAttachments", ctx: alice.ctx, operationId: op("large"), conversationId: asConversationId(aConv), draft: { text: "" }, attachments: ids.map((blobId) => ({ blobId, piece: true })) });
+    await settle(alice, bob);
+    const got = await lastItem(bob, bConv);
+    expect(got?.presentation?.filePieces).toEqual({ size: 16 * 1024 * 1024 - 11 });
+    for (const [i, b] of pieces.entries()) {
+      const r = await bob.rt.attachments.open(bob.ctx, got?.messageId as MessageId, i);
+      if (!r.ok) throw new Error(r.refusal.error);
+      expect(Buffer.compare(Buffer.from(r.bytes), Buffer.from(b))).toBe(0);
+    }
+  }, 60_000);
+
   describe("direct transfer of a file too big for the delivery service", () => {
     const BIG = 3000; // over a 1 KiB spool bound: offered directly (the plan says so before anything is sealed)
 

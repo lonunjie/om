@@ -18,7 +18,7 @@ export const forwardable = (item: Pick<ConversationTimelineItem, "text" | "reten
   && (item.retention === undefined || item.retention === "ordinary")
   && item.viewOnce === undefined
   && (item.attachments ?? []).every((a) => a.state === "remote" || a.state === "stored_for_later")
-  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote");
+  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote" || k === "filePieces");
 
 /** One message to forward: its id, how many files it holds and the id that opens them. */
 export interface ForwardSource { readonly messageId: MessageId; readonly files: number; readonly fileMessageId?: MessageId | undefined }

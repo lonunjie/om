@@ -1270,6 +1270,46 @@
       "object": "ContactDescriptor.descriptor_id of a group link at one introduction service (ADR-0373)",
       "wave": "W1",
       "status": "frozen"
+    },
+    {
+      "label": "OM-POOL-LIST-KEY-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA-256, salt = pool_id (32 bytes), IKM = PoolKey, info = label; 32 bytes",
+      "object": "storage pool file list key (ADR-0419)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-POOL-LIST-AEAD-AD-v1",
+      "use": "aead_ad",
+      "construction": "canonical OM-CBOR [label, pool_id, writer_id, generation, slots]; AES-256-GCM-SIV",
+      "object": "storage pool file list object (ADR-0419)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-POOL-SLOT-RECOVERY-KEY-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA-256, salt = pool_id, IKM = RecoveryRoot, info = label; 32 bytes",
+      "object": "storage pool key slot opened by the recovery key (ADR-0419)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-POOL-SLOT-FILES-CODE-v1",
+      "use": "kdf",
+      "construction": "HKDF-SHA-256, salt = pool_id, IKM = files code (32 random bytes), info = label; 32 bytes",
+      "object": "storage pool key slot opened by a files code (ADR-0419)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-POOL-SLOT-AEAD-AD-v1",
+      "use": "aead_ad",
+      "construction": "canonical OM-CBOR [label, pool_id, slot kind]; AES-256-GCM-SIV over the PoolKey",
+      "object": "storage pool key slot (ADR-0419)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

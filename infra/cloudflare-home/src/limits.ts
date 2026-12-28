@@ -129,6 +129,27 @@ export const PERSONAL_LIMITS: Partial<Limits> = {
 };
 
 /**
+ * The spool when the owner bound their own R2 bucket (OM_STORE): a full piece of a large file fits (ADR-0422), and the total stays
+ * below R2's free 10 GB so that OM alone never makes the person pay (STORAGE_AND_BLOB_ARCHITECTURE "Cost policy"). Retention is the
+ * spool's own.
+ */
+export const STORE_BLOB_LIMITS = {
+  maxBlobSpoolBytes: 2 * 1024 * 1024 * 1024,
+  maxBlobBytes: 16 * 1024 * 1024,
+  maxBlobs: 4096,
+} as const;
+
+/**
+ * Kept objects of the storage pool (om.pool.v1, ADR-0425), in the same bucket. Together with `STORE_BLOB_LIMITS` this stays below R2's
+ * free 10 GB, so that OM alone never makes the person pay (ADR-0419 decision 6). The object count bounds this database's own rows.
+ */
+export const POOL_LIMITS = {
+  maxPoolBytes: 7 * 1024 * 1024 * 1024,
+  maxObjectBytes: 16 * 1024 * 1024,
+  maxObjects: 20_000,
+} as const;
+
+/**
  * What a Home hosts for guests (om.sponsorship.v1, ADR-0354) and what one guest may hold. Operational values, never protocol constants;
  * advertised in ProviderCapabilities.limits. The queue figures replace the Home's own for a queue a guest made.
  */
@@ -202,5 +223,9 @@ const hasOwner = (raw: string | undefined): boolean => (raw ?? "").split(",").so
  */
 export const usageOn = (env: ProfileEnv & { readonly USAGE?: unknown; readonly OM_USAGE?: string; readonly OM_ADMISSION?: string }): boolean =>
   env.USAGE !== undefined && env.OM_USAGE !== "0" && (profileOf(env) === "personal" || hasOwner(env.OM_ADMISSION));
+
+/** The blob spool's three bounds here: the owner's bucket replaces the small free-plan figures, in any profile. */
+export const blobLimitsOf = (env: ProfileEnv & { readonly OM_STORE?: unknown }): { readonly maxBlobBytes: number; readonly maxBlobSpoolBytes: number; readonly maxBlobs: number } =>
+  (env.OM_STORE === undefined ? { maxBlobBytes: LIMITS.maxBlobBytes, maxBlobSpoolBytes: limitsOf(env).maxBlobSpoolBytes, maxBlobs: limitsOf(env).maxBlobs } : STORE_BLOB_LIMITS);
 
 export const limitsOf = (env: ProfileEnv): Limits => (profileOf(env) === "personal" ? { ...LIMITS, ...PERSONAL_LIMITS } : LIMITS);
