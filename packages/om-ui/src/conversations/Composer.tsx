@@ -18,7 +18,7 @@ import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "./ConversationView";
 import { ReplyChip } from "./chatContext";
 import { LinkDraft, useLinkDraft } from "./LinkDraft";
-import { focusLost, useKeepWriting } from "../shell/primitives/focus";
+import { focusLost, useFocusOnReply, useKeepWriting } from "../shell/primitives/focus";
 import "./conversations.css";
 
 export type { ComposerCapture, StagedItem } from "./staging";
@@ -92,6 +92,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const [notice, setNotice] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useKeepWriting(conversationId, input);
+  useFocusOnReply(replyTo?.messageId, input);
   const [scheduling, setScheduling] = useState(false);
   const mentions = useMentions({ candidates: peerAccount !== undefined && peerName !== undefined && peerName.trim() !== "" ? [{ id: peerAccount, name: peerName }] : NO_CANDIDATES, copy: copy.mentions, draft, onDraftChange, input, ctx: services.ctx, chat: conversationId });
   const draftRef = useRef(draft);

@@ -9,7 +9,7 @@ import { EVERYONE, everyoneRanges, mayMentionEveryone, picksOf, textWithMentions
 import { useMentions } from "../conversations/MentionPicker";
 import type { MentionCandidate } from "../conversations/mentions";
 import { useMemo } from "react";
-import { focusLost, useKeepWriting } from "../shell/primitives/focus";
+import { focusLost, useFocusOnReply, useKeepWriting } from "../shell/primitives/focus";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -529,6 +529,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   replyRef.current = replyTo;
   const input = useRef<HTMLTextAreaElement>(null);
   useKeepWriting(groupId, input);
+  useFocusOnReply(replyTo?.messageId, input);
   // Who can be mentioned: the people in the Room now, other than the person using this device, by the names the people list shows (ADR-0222).
   // Read again after a send, so that the wait of slow mode starts at once.
   const [sent, setSent] = useState(0);
