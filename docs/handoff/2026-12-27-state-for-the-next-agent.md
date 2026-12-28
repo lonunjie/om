@@ -55,6 +55,8 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
   "OM" as its name, since Play names stop at 30 characters.
 - Scheduled send in groups ([ADR-0414](../../decisions/ADR-0414-scheduled-send-in-groups.md)): plain words to the whole
   group, not inside a topic.
+- A scheduled message keeps the group topic it was written in and the people it names
+  ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)). No files or reply yet.
 - Operator's screen feedback of 2026-12-28
   ([ADR-UIUX-0024](../ux-design/design-decisions/ADR-UIUX-0024-second-screens-qr-card-and-motion.md)): each Settings
   "More" fold is a named row that opens its own screen; "My QR code" is its own screen with an OM card that can be saved
@@ -79,7 +81,7 @@ Still missing, most used first. None of these is built:
 | Gap | Needs |
 |---|---|
 | Lists while writing | Core writing RichTextV1 list blocks from typed lines (receiving already renders them) |
-| Mentions, files or a topic in a scheduled message | the queue holds plain words only ([ADR-0224](../../decisions/ADR-0224-device-local-scheduled-send.md)) |
+| Files or a reply in a scheduled message | the queue holds no files or reply ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)) |
 | Communities | a first version and its list are built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).

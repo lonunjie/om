@@ -127,6 +127,22 @@ export function readMuted(raw: unknown, now: number): Map<ConversationId, number
   return out;
 }
 
+/** The people a queued message names. One bad range drops them all: the words still go, naming nobody. */
+function readMentionRanges(raw: unknown, text: string): readonly { readonly start: number; readonly end: number; readonly account: string }[] {
+  if (!Array.isArray(raw) || raw.length > 64) return [];
+  const length = Array.from(text).length;
+  const out: { start: number; end: number; account: string }[] = [];
+  let at = 0;
+  for (const m of raw as readonly unknown[]) {
+    if (typeof m !== "object" || m === null) return [];
+    const { start, end, account } = m as Record<string, unknown>;
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > length || typeof account !== "string" || !/^[0-9A-Za-z_-]{1,128}$/.test(account)) return [];
+    at = end;
+    out.push({ start, end, account });
+  }
+  return out;
+}
+
 /** A stored queue, checked on the way in: anything malformed is dropped, never trusted. */
 export function readScheduled(raw: unknown): readonly ScheduledItem[] {
   if (!Array.isArray(raw)) return [];
@@ -137,7 +153,9 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
     if (typeof r["id"] !== "string" || typeof r["conversationId"] !== "string" || typeof r["text"] !== "string" || typeof r["dueAt"] !== "number" || typeof r["createdAt"] !== "number") continue;
     if (r["id"] === "" || r["id"].length > MAX_SCHEDULED_ID_CHARS || r["text"].length > MAX_SCHEDULED_CHARS || !Number.isFinite(r["dueAt"]) || out.length >= MAX_SCHEDULED) continue;
     const attempt = r["attempt"];
-    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}) });
+    const topicId = r["topicId"];
+    const mentions = readMentionRanges(r["mentions"], r["text"]);
+    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}) });
   }
   return out;
 }

@@ -252,6 +252,10 @@ describe("seen markers", () => {
     expect(await second.loadScheduled(alice)).toEqual([item]);
     expect(await second.loadScheduled(bob)).toEqual([item]); // the store is per kv here; per-profile separation is the kv's (one vault per identity)
     expect(readScheduled([item, { id: 1 }, null, "x", { ...item, id: "s2", dueAt: Number.NaN }, { ...item, id: "x".repeat(65) }])).toEqual([item]);
+    // a group topic and the people named are held too (ADR-0418); one bad range drops the names, never the words
+    const named = { ...item, topicId: "t1", mentions: [{ start: 0, end: 2, account: "ab" }] };
+    expect(readScheduled([named])).toEqual([named]);
+    expect(readScheduled([{ ...item, topicId: 7, mentions: [{ start: 0, end: 2, account: "ab" }, { start: 1, end: 3, account: "cd" }] }, { ...item, id: "s2", mentions: [{ start: 0, end: 4000, account: "ab" }] }])).toEqual([item, { ...item, id: "s2" }]);
     // the release journal (the attempt) survives the store; a malformed one is dropped, never trusted
     expect(readScheduled([{ ...item, attempt: 2 }, { ...item, id: "s3", attempt: -1 }, { ...item, id: "s4", attempt: 1.5 }]).map((x) => x.attempt)).toEqual([2, undefined, undefined]);
     first.setScheduled(alice, []);

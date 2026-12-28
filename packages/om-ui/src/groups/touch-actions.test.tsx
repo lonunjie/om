@@ -8,6 +8,7 @@ import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "../conversations/__fixtures__/copy";
 import { useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "../conversations/index";
 import { GroupChat, GroupComposer, groupApiOf, runGroupAction } from "./index";
+import { chooseTopic } from "./Topics";
 import { digestOfGroup } from "./hooks";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 
@@ -114,5 +115,30 @@ describe("scheduled send in a group (ADR-0414)", () => {
     await waitFor(() => { expect(query().map((m) => [m.text, m.scheduled === true])).toEqual([["meet at six", false], ["see you at eight", true]]); });
     expect(digestOfGroup(query()).answeredUpTo).toBeUndefined();
     expect(items).toEqual([]);
+  });
+
+  it("keeps the people named and the topic, offers the schedule inside a topic, and releases both", async () => {
+    const { services, gid } = await setup();
+    let items: readonly ScheduledItem[] = [];
+    const ana = "a".repeat(64);
+    const schedule: ScheduleControl = {
+      copy: testCopy.schedule, items, notices: [], now: () => 1000, dismiss: () => undefined, cancel: () => undefined,
+      add: (conversationId, text, dueAt, extra) => { items = [{ id: "n2", conversationId: asConversationId(conversationId), text, dueAt, createdAt: 0, ...extra }]; },
+    };
+    renderHook(() => useScheduledSender({ services, items: [{ id: "n3", conversationId: asConversationId(gid), text: "@Ana eight", dueAt: 5, createdAt: 0, topicId: "t1", mentions: [{ start: 0, end: 4, account: ana }] }], onItems: (next) => { items = next; }, now: () => 100_000_000, intervalMs: 20 }));
+    const query = (): readonly GroupMessageView[] => groupApiOf(services)?.messages(services.ctx, gid) ?? [];
+    await waitFor(() => { expect(query().map((m) => [m.text, m.topicId, m.mentions?.map((x) => x.account)])).toContainEqual(["@Ana eight", "t1", [ana]]); });
+    cleanup();
+
+    const api = groupApiOf(services);
+    if (api === null) throw new Error("no groups");
+    const topical: ConversationServices = { ...services, client: Object.assign(Object.create(services.client) as typeof services.client, { groups: { ...api, topics: () => [{ id: "t1", title: "Trip", status: 1, createdBy: "acct-self", canManage: true }] } }) };
+    chooseTopic(topical, gid, "t1");
+    render(<GroupComposer services={topical} copy={copy} groupId={gid} draft="pack the tent" onDraftChange={() => undefined} attachmentCopy={testCopy.attachments} schedule={schedule} />);
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
+    await userEvent.click(within(screen.getByRole("form", { name: testCopy.schedule.title })).getByRole("button", { name: testCopy.schedule.confirm }));
+    expect(items.map((i) => [i.text, i.topicId])).toEqual([["pack the tent", "t1"]]);
+    chooseTopic(topical, gid, null);
   });
 });

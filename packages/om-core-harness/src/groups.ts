@@ -4,6 +4,7 @@
 // `simulateMessage` play what the other side would do. `out` is always empty: the harness has no transport.
 import { asGroupId } from "@om/platform-api";
 import type {
+  MentionInput,
   ConversationId, GroupApi, GroupDetailView, GroupEvent, GroupId, GroupIntent, GroupInviteView, GroupMemberView, GroupMessageView, GroupNoticeView, GroupProtectionView,
   GroupRoomSetting, GroupSettingChange, GroupStep, GroupSummaryView, HeldGroupInvitation, HeldGroupInvitations, HeldGroupOverflow, ProfileExecutionContext, ProfileId,
 } from "@om/platform-api";
@@ -68,7 +69,7 @@ export interface GroupSim extends GroupApi {
   /** "Delete for me" (`ids`) or "clear chat" (`null`) in a group: this device only. `false`: not a group here. */
   dropLocal(ctx: ProfileExecutionContext, conversationId: ConversationId, ids: ReadonlySet<string> | null): boolean;
   /** `SendMessage` into a group (ADR-0414): the new message's id, `false` when refused, `null` when not a group here. */
-  sendPlain(ctx: ProfileExecutionContext, conversationId: ConversationId, text: string, scheduled: boolean): string | false | null;
+  sendPlain(ctx: ProfileExecutionContext, conversationId: ConversationId, text: string, scheduled: boolean, extra?: { readonly topicId?: string; readonly mentions?: readonly MentionInput[] }): string | false | null;
   /** Invitations that were lost because the held queue was full (what the real Core counts). */
   simulateHeldOverflow(ctx: ProfileExecutionContext, invites: number, replies?: number): void;
   /** The other person answers an invitation this person sent. `false`: no such outgoing invitation. */
@@ -142,12 +143,12 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       for (const l of [...changeListeners]) l(ctx.profileId);
       return true;
     },
-    sendPlain(ctx, conversationId, text, scheduled) {
+    sendPlain(ctx, conversationId, text, scheduled, extra) {
       const g = store(ctx).groups.get(conversationId as string as GroupId);
       if (g === undefined) return null;
       if (!loaded || !selfIn(g) || !mayPost(g) || text.trim() === "") return false;
       const id = hex(16);
-      g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(scheduled ? { scheduled: true as const } : {}) });
+      g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions.map((m) => ({ start: m.start, end: m.end, account: m.accountId })) }), ...(scheduled ? { scheduled: true as const } : {}) });
       for (const l of [...changeListeners]) l(ctx.profileId);
       return id;
     },

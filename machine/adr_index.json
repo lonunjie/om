@@ -4689,7 +4689,9 @@
         "ADR-0224",
         "ADR-0368"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0418"
+      ]
     },
     {
       "id": "ADR-0415",
@@ -4709,6 +4711,17 @@
       "amends": [
         "ADR-0156",
         "ADR-0407"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0418",
+      "title": "A scheduled message keeps its topic and the people it names",
+      "status": "Accepted",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md",
+      "amends": [
+        "ADR-0414"
       ],
       "amended_by": []
     }

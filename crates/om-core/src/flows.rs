@@ -1081,7 +1081,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         "SendMessage",
                         conversation_id,
                         &draft.text,
-                        (draft.reply_to.as_deref(), None),
+                        (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
                         &[],
                         None,
                         true,
@@ -1099,6 +1099,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 draft,
                 mentions,
             } => {
+                // As `SendMessage`, for a scheduled message that names members (ADR-0418): someone who has left
+                // since it was written is no longer named, and the words still go.
+                if self.st.app.groups.contains_key(conversation_id) {
+                    let conv = h32(conversation_id).map_err(|_| CoreError::Invalid("room id"))?;
+                    let named = self.st.app.group_still_named(&conv, mentions);
+                    return self.send_room_text(
+                        op,
+                        "SendMessage",
+                        conversation_id,
+                        &draft.text,
+                        (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
+                        &named,
+                        None,
+                        true,
+                    );
+                }
                 return self.send_message_mentioning(
                     op,
                     conversation_id,

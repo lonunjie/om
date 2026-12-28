@@ -253,7 +253,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const sender = useScheduledSender({ services, items: draftSync?.saveScheduled === undefined ? [] : scheduled, onItems: keepScheduled });
   const scheduleControl = useMemo<ScheduleControl | undefined>(() => draftSync?.saveScheduled === undefined ? undefined : ({
     copy: conversationCopy.schedule, items: scheduled, notices: sender.notices, now: Date.now, dismiss: sender.dismiss,
-    add: (conversationId, text, dueAt) => { keepScheduled([...scheduled, { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now() }]); },
+    add: (conversationId, text, dueAt, extra) => { keepScheduled([...scheduled, { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) }]); },
     cancel: (id) => { keepScheduled(scheduled.filter((x) => x.id !== id)); },
   }), [draftSync, scheduled, sender.notices, sender.dismiss, keepScheduled]);
   // Drafts saved on an earlier visit (or before a lock) come back; anything typed since this screen opened wins.

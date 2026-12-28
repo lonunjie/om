@@ -25,6 +25,8 @@ export interface UseMentions {
   readonly onSelect: () => void;
   readonly ranges: (text: string) => readonly MentionRange[];
   readonly reset: () => void;
+  /** Remembers who was named in words put back into the box. */
+  readonly keep: (picks: readonly MentionPick[]) => void;
   readonly picker: ReactNode;
   /** ARIA for the textarea. */
   readonly inputProps: Readonly<Record<string, string | boolean | undefined>>;
@@ -82,6 +84,7 @@ export function useMentions(o: { readonly candidates: readonly MentionCandidate[
     onSelect: () => { if (input.current !== null) setCaret(input.current.selectionStart); },
     ranges: (text) => mentionRanges(text, picks.current.filter((x) => x.account !== EVERYONE)),
     reset: () => { picks.current = []; },
+    keep: (more) => { picks.current = [...picks.current, ...more]; },
     picker,
     inputProps: open && shown.length > 0 ? { "aria-autocomplete": "list", "aria-controls": `${id}-list`, "aria-activedescendant": optionId(index) } : {},
   };
