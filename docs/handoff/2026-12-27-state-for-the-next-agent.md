@@ -112,6 +112,14 @@ run or on retry:
 - The web part of `verify` failed twice reading a Core module while a release-build test rewrote it (`core.test.ts`,
   `lan-direct.test.ts`). `web:check` now runs the build tests after the others.
 
+**Lost taps on phones, found and fixed (2026-12-28).** Running the iPhone-size group tests four times over with the tap
+recorder on showed the press on Send landing on the composer form: an opened chat slides in from past the edge and nothing
+clipped it, so the page was briefly wider than the screen and shifted under the tap. `.om-shell__panes` now clips on a
+phone; the same repeat run then passed on all four parts. It likely explains the WebKit "message never sent", post and
+group-creation flakes above (inferred). The recorder had never run on WebKit before: a blank frame has no
+`navigator.credentials`, and the throw stopped the later init script. To hunt a flake again, repeat one project with
+`--repeat-each=4 --retries=0` on a branch of your own.
+
 Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
 folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
 list), so reading a recording needs a computer or that host allowed. Local Node
@@ -125,7 +133,6 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 | Calls with more than 4 people: the trial on a real free account without a card (not tried) | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
 | Communities: joining needs no approval from the maker yet | the operator's choice ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)) |
 | A storage pool the person chooses (their devices, Google Drive, S3 or R2, a NAS, a limit per store, safe defaults, large videos, pruning). Today a file is at most 4 MiB through the Beacon and 16 MiB in all; StoragePool is designed only | a design step and the operator's yes; [notes to revisit](../research/STORAGE_POOL_NOTES_20261228.md) |
-| WebKit delivery flakes above | the next failed run's log, which now has the trail and screens |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 
 ## Communities: a first version is built (ADR-0415, not released)
