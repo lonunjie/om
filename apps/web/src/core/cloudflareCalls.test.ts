@@ -163,7 +163,7 @@ describe("a Beacon that is there already", () => {
       await updateRelay(a.api, RELEASE, BEACON, { profile: CALLS, only: false });
       expect(Object.keys(a.sent()).sort()).toEqual("sfu_apps" in refuse ? [] : ["OM_REALTIME_API_BASE", "OM_REALTIME_APP_ID", "OM_REALTIME_APP_TOKEN"]);
       expect(a.things.turn_keys).toEqual([]);
-      expect(a.uploads[0]?.keep_bindings).toEqual(["secret_text", "secret_key", "plain_text", "json", "service"]);
+      expect(a.uploads[0]?.keep_bindings).toEqual(["secret_text", "secret_key", "plain_text", "json", "r2_bucket", "service"]);
     }
   });
 

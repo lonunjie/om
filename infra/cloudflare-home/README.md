@@ -34,6 +34,19 @@ The app's sign-in setup, "Update your Beacon" and "Help for calls" in Settings c
 
 Secrets never go in `wrangler.jsonc`, the repository or a release. Cloudflare's pages do not say whether an account needs a payment method before Realtime works (read again 2026-12-25); the owner learns that when setting it up.
 
+## Your own R2 storage for large files (optional)
+
+Without it the spool takes 4 MiB a file and 32 MiB in all. The owner may add their own R2 bucket, so that a large video can
+be sent in pieces (ADR-0422):
+
+1. In the Cloudflare dashboard, turn on R2 (Cloudflare may ask for a payment card) and create a bucket.
+2. In the Worker's settings, add an R2 bucket binding named `OM_STORE` for that bucket.
+
+The Beacon then takes 16 MiB objects, up to 8 GiB in all (below R2's free 10 GB, which every bucket in the account shares),
+and keeps them no longer than any spooled object. It holds only sealed bytes. Removing the binding returns it to the small
+spool; anything still in the bucket can then be deleted by hand. An update from the app keeps the binding. The app has no
+button for this yet, and the template deploy does not accept the binding.
+
 ## Properties that matter
 
 - **Sees only sealed objects.** A deposit must be a profile-1 `SealedDeliveryEnvelope` or a `MessageRequest`; anything else is

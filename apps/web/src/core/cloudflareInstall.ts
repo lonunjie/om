@@ -325,7 +325,8 @@ export function updateMetadata(config: RelayConfig, appliedTag: string): Record<
   const last = pending[pending.length - 1];
   return {
     ...releaseMetadata(config),
-    keep_bindings: ["secret_text", "secret_key", "plain_text", "json"],
+    // "r2_bucket": storage the owner bound themselves (OM_STORE, ADR-0422) is not dropped by an update.
+    keep_bindings: ["secret_text", "secret_key", "plain_text", "json", "r2_bucket"],
     ...(last === undefined ? {} : { migrations: { old_tag: appliedTag, new_tag: last.tag, steps: stepsOf(pending) } }),
   };
 }

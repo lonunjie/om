@@ -267,3 +267,29 @@ describe("PC-S14 corrupt-object detection", () => {
 
 /** A capability with the locator of `of` but a different secret. */
 const newCapWithPrefix = (of: Uint8Array): Uint8Array => new Uint8Array([...of.slice(0, 16), ...rand(32)]);
+
+describe("PC-S with the owner's R2 bucket (OM_STORE)", () => {
+  let stored: Home;
+  beforeAll(async () => { stored = await startHome({ vars: { OM_ADMISSION: await admissionHash(secret) }, store: true }); }, 120_000);
+  afterAll(async () => { await stored.dispose(); });
+
+  it("advertises room for a whole piece of a large file, under the free 10 GB, and only then", async () => {
+    const limits = ((await (await stored.fetch("/.well-known/om-provider-capabilities")).json()) as { limits: Record<string, number> }).limits;
+    expect(limits).toMatchObject({ max_blob_bytes: 16 * MIB, max_blob_spool_bytes: 8 * 1024 * MIB, max_blobs: 4096 });
+    expect(limits["max_blob_spool_bytes"]).toBeLessThan(10e9);
+  });
+
+  it("keeps a full 16 MiB piece, gives it back byte for byte, answers a retry the same, and forgets it on delete", async () => {
+    const ct = rand(16 * MIB);
+    const cap = rand(48);
+    const requestId = rand(16);
+    const first = okOf((await put(ct, { cap, requestId }, stored)).result);
+    expect(okOf((await put(ct, { cap, requestId }, stored)).result).readCap).toEqual(first.readCap);
+    const got = await blobs.get(stored, toHex(cap.slice(0, 16)), first.readCap);
+    if (!got.ok) throw new Error("not served");
+    expect(Buffer.compare(Buffer.from(got.bytes), Buffer.from(ct))).toBe(0);
+    expect((await blobs.remove(stored, toHex(cap.slice(0, 16)), cap)).ok).toBe(true);
+    expect((await blobs.get(stored, toHex(cap.slice(0, 16)), first.readCap)).status).toBe(404);
+    expect((await put(rand(16 * MIB + 1), {}, stored)).result.ok).toBe(false);
+  }, 60_000);
+});

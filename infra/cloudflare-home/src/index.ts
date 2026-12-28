@@ -16,7 +16,7 @@ import { mediaOwnerHash } from "./media-owner";
 import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
-import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS, blobLimitsOf } from "./limits";
 import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type ShedLevel, type UsageSnapshot } from "./usage";
 import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
@@ -40,7 +40,6 @@ const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => 
 const introOf = (env: Env, cap: Uint8Array): DurableObjectStub<IntroGate> => env.INTRO.get(env.INTRO.idFromName(`i:${hex(cap.slice(0, 8))}`));
 
 const BODY_MAX = LIMITS.maxDepositBytes + 2048;
-const BLOB_BODY_MAX = LIMITS.maxBlobBytes + 2048;
 /** One spool for the whole Home: the spool quota is the Home's, and the owner is the only one who can create into it. */
 const spoolOf = (env: Env): DurableObjectStub<BlobSpool> | undefined => env.BLOBS?.get(env.BLOBS.idFromName("spool"));
 
@@ -526,7 +525,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
       if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // before the body is read: a stranger costs no memory
       const expected = parseBlobDigestHeader(request.headers.get(BLOB_DIGEST_HEADER));
       if (!expected) return fail("invalid_request");
-      const req = parse(decodeBlobPutRequest, await body(request, BLOB_BODY_MAX));
+      const req = parse(decodeBlobPutRequest, await body(request, blobLimitsOf(env).maxBlobBytes + 2048));
       if (!wellFormed(req.cap, 16)) return fail("invalid_request");
       return fromReply(await spool.put(req, expected));
     }

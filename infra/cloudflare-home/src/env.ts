@@ -20,6 +20,11 @@ export interface Env {
   readonly INTRO: DurableObjectNamespace<IntroGate>;
   /** The blob spool (om.blob.spool.v1). Absent in a deployment whose configuration predates it: the feature is then neither advertised nor served. */
   readonly BLOBS?: DurableObjectNamespace<BlobSpool>;
+  /**
+   * The owner's own R2 bucket for the blob spool (ADR-0419 decision 8, ADR-0422 section 4). No release binds it: enabling R2 may need a
+   * payment card, so only the owner adds it. Bound: the spool takes a full 16 MiB piece and keeps the bytes here.
+   */
+  readonly OM_STORE?: R2Bucket;
   /** The RecoveryStore (om.recovery.store.v1, ADR-0201): one object for the whole Home. Absent in a deployment whose configuration predates it: the feature is then neither advertised nor served. */
   readonly RECOVERY?: DurableObjectNamespace<RecoveryStore>;
   /** The push hub (om.relay.push.v1, ADR-0210): one object for the whole Home. Absent in a deployment whose configuration predates it: the feature is then neither advertised nor served. */

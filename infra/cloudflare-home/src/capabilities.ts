@@ -5,7 +5,7 @@ import { FEATURES, MAX_DEVICE_ADMISSIONS, PUBLICATION_PAGE_MAX_BYTES, PUSH_LIMIT
 import type { Env } from "./env";
 import { forwarderOf } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
-import { GUEST_LIMITS, LIMITS, limitsOf, profileOf } from "./limits";
+import { GUEST_LIMITS, LIMITS, limitsOf, profileOf, blobLimitsOf } from "./limits";
 import { pushPacing } from "./push";
 import { usageOn } from "./usage";
 
@@ -89,7 +89,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
       max_ticket_uses: LIMITS.maxTicketUses,
       ...(sponsorshipOn(env) ? { max_guests: GUEST_LIMITS.maxGuests, max_passes_per_day: GUEST_LIMITS.passesPerDay, guest_grant_seconds: GUEST_LIMITS.grantSeconds, guest_max_queue_items: GUEST_LIMITS.maxQueueItems, guest_max_queue_bytes: GUEST_LIMITS.maxQueueBytes, guest_max_deposit_bytes: GUEST_LIMITS.maxDepositBytes, guest_resources: GUEST_LIMITS.resources } : {}),
       ...(devicesOn(env) ? { max_device_admissions: MAX_DEVICE_ADMISSIONS } : {}),
-      ...(blobsOn(env) ? { max_blob_spool_bytes: L.maxBlobSpoolBytes, max_blob_bytes: LIMITS.maxBlobBytes, max_blobs: L.maxBlobs, blob_default_retention_seconds: LIMITS.defaultRetentionSeconds } : {}),
+      ...(blobsOn(env) ? { max_blob_spool_bytes: blobLimitsOf(env).maxBlobSpoolBytes, max_blob_bytes: blobLimitsOf(env).maxBlobBytes, max_blobs: blobLimitsOf(env).maxBlobs, blob_default_retention_seconds: LIMITS.defaultRetentionSeconds } : {}),
       ...(recoveryOn(env) ? {
         max_recovery_record_bytes: L.maxRecoveryRecordBytes, max_recovery_records: L.maxRecoveryRecords, max_recovery_inboxes: L.maxRecoveryInboxes,
         recovery_put_rate: { burst: L.recoveryPutBurst, refill_seconds: L.recoveryPutRefillSeconds }, recovery_get_rate: { burst: L.recoveryGetBurst, refill_seconds: L.recoveryGetRefillSeconds },

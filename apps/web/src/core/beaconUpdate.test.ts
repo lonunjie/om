@@ -144,7 +144,7 @@ describe("updating", () => {
     expect(r.uploads[0]).toEqual({
       main_module: "worker.js", compatibility_date: "2026-06-01", observability: { enabled: false },
       bindings: [{ type: "durable_object_namespace", name: "QUEUES", class_name: "MailboxQueue" }, { type: "plain_text", name: "OM_ADMISSION_REQUIRED", text: "1" }],
-      keep_bindings: ["secret_text", "secret_key", "plain_text", "json"],
+      keep_bindings: ["secret_text", "secret_key", "plain_text", "json", "r2_bucket"],
       migrations: { old_tag: "v2", new_tag: "v3", steps: [{ new_sqlite_classes: ["GuestRegistry"] }] },
     });
     expect(r.revoked()).toBe(1);
@@ -210,7 +210,7 @@ describe("repairing a Beacon that does not answer", () => {
     const r = rig(down);
     expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
     expect(puts(r.calls)).toEqual([`PUT /accounts/${MINE}/workers/scripts/om-relay-2`]);
-    expect(r.uploads[0]).toMatchObject({ keep_bindings: ["secret_text", "secret_key", "plain_text", "json"], migrations: { old_tag: "v2", new_tag: "v3" } });
+    expect(r.uploads[0]).toMatchObject({ keep_bindings: ["secret_text", "secret_key", "plain_text", "json", "r2_bucket"], migrations: { old_tag: "v2", new_tag: "v3" } });
     expect(JSON.stringify(r.uploads[0])).not.toContain("OM_ADMISSION\"");
     expect(r.revoked()).toBe(1);
     expect(await r.update.available()).toBe(false);
