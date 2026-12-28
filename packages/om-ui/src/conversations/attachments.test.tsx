@@ -5,7 +5,7 @@ import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asConversationId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
-import type { AudioRecording, CoreClient, FilesApi, LocationApi, MicrophoneApi, PickedFile } from "@om/platform-api";
+import type { AudioRecording, CoreClient, FilesApi, LocationApi, MessageId, MicrophoneApi, PickedFile } from "@om/platform-api";
 import { createHarness, type HarnessOptions, type SeedMessage } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
@@ -468,4 +468,27 @@ describe("view once (ADR-0400)", () => {
     expect(container.querySelector("img.om-photo__image")).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
+});
+
+it("a file and reply answered after the box was replaced are reported, so they are not left behind", async () => {
+  const { h, make } = setup([{ text: "Hello", direction: "incoming" }]);
+  const view = await h.query({ kind: "GetConversationView", ctx: h.contextFor(ALICE), conversationId: CONV });
+  const messageId = view.timeline[0]?.messageId as MessageId;
+  const dispatch = h.dispatch.bind(h);
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const spy = vi.spyOn(h, "dispatch").mockImplementation(async (intent) => { await held; return dispatch(intent); });
+  const onSentAway = vi.fn();
+  const reply = { messageId, outgoing: false, preview: "Hello", hasAttachment: false };
+  const { unmount } = render(<Composer services={make(h)} conversationId={CONV} copy={testCopy} draft="" onDraftChange={() => undefined}
+    replyTo={reply} onSentAway={onSentAway} capture={{ files: files(picked("notes.txt", 30)) }} />);
+  await fromMore(testCopy.attachments.attach);
+  await screen.findByText("notes.txt");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => { expect(spy).toHaveBeenCalled(); });
+  unmount();
+  release();
+  await waitFor(() => { expect(onSentAway).toHaveBeenCalledOnce(); });
+  expect(onSentAway.mock.calls[0]?.[0]).toMatchObject({ replyTo: messageId });
+  expect((onSentAway.mock.calls[0]?.[0] as { fileIds: string[] }).fileIds).toHaveLength(1);
 });

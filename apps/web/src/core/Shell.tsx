@@ -1418,6 +1418,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }}
+            onSentAway={(sent) => {
+              setStaged((m) => new Map(m).set(selected, (m.get(selected) ?? []).filter((i) => !sent.fileIds.includes(i.id))));
+              setReplies((m) => { if (sent.replyTo === undefined || m.get(selected)?.messageId !== sent.replyTo) return m; const n = new Map(m); n.delete(selected); return n; });
+            }}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
             linkPreviews={linkPreviews && !disappearing}
