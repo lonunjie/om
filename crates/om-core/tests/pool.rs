@@ -157,6 +157,7 @@ fn a_kept_file_is_found_again_with_the_key_alone_and_leaves_when_its_message_is_
                 store,
                 label: location.into(),
                 location: location.into(),
+                cap: 0,
             },
         );
     }

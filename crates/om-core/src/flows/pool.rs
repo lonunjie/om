@@ -96,6 +96,9 @@ pub enum PoolOp {
         store: u64,
         label: String,
         location: String,
+        /// Bytes; 0 for no cap.
+        #[serde(default)]
+        cap: u64,
     },
     ForgetStore {
         store_id: String,
@@ -170,6 +173,7 @@ pub struct PoolStoreView {
     pub store: u64,
     pub label: String,
     pub location: String,
+    pub cap: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -397,6 +401,7 @@ impl PoolRec {
                     store: s.kind,
                     label: s.label.clone(),
                     location: s.location.clone(),
+                    cap: s.cap,
                 })
                 .collect(),
             files: all
@@ -622,8 +627,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 store,
                 label,
                 location,
+                cap,
             } => {
-                let known = [pool::STORE_BEACON, pool::STORE_S3].contains(&store);
+                let known =
+                    [pool::STORE_BEACON, pool::STORE_S3, pool::STORE_DRIVE].contains(&store);
                 if !known
                     || label.len() > pool::MAX_LABEL_BYTES
                     || location.is_empty()
@@ -648,6 +655,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     kind: store,
                     label,
                     location,
+                    cap,
                 });
                 rec.set_own(&own);
             }

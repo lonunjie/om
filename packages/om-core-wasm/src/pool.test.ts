@@ -128,4 +128,16 @@ describe.skipIf(!present)("the storage pool through the real Core", () => {
     expect(done.view.removedPieces).toEqual([]);
     for (const store of stores.values()) expect(store.objects.has(piece.name)).toBe(false);
   }, 60_000);
+
+  it("writes no piece past a store's cap", async () => {
+    const { alice, messageId } = await aliceWithAFile(createMemoryProvider(), Uint8Array.from({ length: 70_000 }, (_, i) => i & 255));
+    await alice.core.do({ op: "turn_on", secret: await newKey(alice) });
+    await alice.core.do({ op: "add_store", store: 4, label: "Google Drive", location: "gdrive:1", cap: 1000 });
+    await alice.core.do({ op: "keep", messageId, index: 0 });
+    const small = createMemoryBlobStore();
+    const pass = await syncPool(alice.core, () => small);
+    expect([...pass.full]).toEqual(pass.view.stores.map((s) => s.storeId));
+    expect(pass.view.files[0]?.copies).toBe(0);
+    expect([...small.objects.keys()].filter((n) => n.includes("/piece/"))).toEqual([]);
+  }, 60_000);
 });

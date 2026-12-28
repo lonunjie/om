@@ -4,7 +4,7 @@
 import { useEffect, useState, useSyncExternalStore, type SyntheticEvent } from "react";
 import { Button, Text } from "@om/ui";
 import { storagePoolCopy as c } from "../copy/en";
-import type { PlaceProblem, PoolPlace, PoolService } from "../pool/service";
+import { DEFAULT_CAP, type PlaceProblem, type PoolPlace, type PoolService } from "../pool/service";
 import { amount } from "./SettingsInfo";
 
 type Problem = keyof typeof c.problems;
@@ -21,15 +21,20 @@ function Field({ id, label, value, onChange, type = "text" }: { readonly id: str
   );
 }
 
-/** The fields of an S3-compatible store, and the button that uses them. */
-function S3Form({ action, busy, onPlace }: { readonly action: string; readonly busy: boolean; readonly onPlace: (place: PoolPlace) => void }) {
+/** What the person typed in "Use at most (GB)", in bytes; 0 (refused) for anything else. */
+const capBytes = (typed: string): number => (/^\d{1,6}(\.\d+)?$/.test(typed.trim()) ? Math.round(Number(typed) * 1e9) : 0);
+const DEFAULT_GB = String(DEFAULT_CAP / 1e9);
+
+/** The fields of an S3-compatible store, and the button that uses them. `capped`: ask how much may be written there. */
+function S3Form({ action, busy, capped, onPlace }: { readonly action: string; readonly busy: boolean; readonly capped?: boolean; readonly onPlace: (place: PoolPlace) => void }) {
   const [address, setAddress] = useState("");
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecret] = useState("");
   const [region, setRegion] = useState("");
+  const [cap, setCap] = useState(DEFAULT_GB);
   const submit = (e: SyntheticEvent): void => {
     e.preventDefault();
-    onPlace({ kind: "s3", address, accessKeyId, secretAccessKey, ...(region.trim() === "" ? {} : { region }) });
+    onPlace({ kind: "s3", address, accessKeyId, secretAccessKey, ...(region.trim() === "" ? {} : { region }), ...(capped === true ? { cap: capBytes(cap) } : {}) });
   };
   return (
     <form className="om-lock__panel" onSubmit={submit}>
@@ -37,6 +42,7 @@ function S3Form({ action, busy, onPlace }: { readonly action: string; readonly b
       <Field id="om-pool-key" label={c.s3.accessKey} value={accessKeyId} onChange={setAccessKeyId} />
       <Field id="om-pool-secret" label={c.s3.secretKey} value={secretAccessKey} onChange={setSecret} type="password" />
       <Field id="om-pool-region" label={c.s3.region} value={region} onChange={setRegion} />
+      {capped === true ? <Field id="om-pool-s3-cap" label={c.cap} value={cap} onChange={setCap} /> : null}
       <Text as="p" size="sm" tone="secondary">{c.s3.note}</Text>
       <div className="om-onb__actions"><Button type="submit" disabled={busy}>{action}</Button></div>
     </form>
@@ -44,10 +50,11 @@ function S3Form({ action, busy, onPlace }: { readonly action: string; readonly b
 }
 
 export function StoragePoolScreen({ pool }: { readonly pool: PoolService }) {
-  const { view, busy, failed } = useSyncExternalStore(pool.subscribe, pool.getSnapshot, pool.getSnapshot);
+  const { view, busy, failed, full, signedOut, drive } = useSyncExternalStore(pool.subscribe, pool.getSnapshot, pool.getSnapshot);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [key, setKey] = useState("");
   const [back, setBack] = useState("");
+  const [driveCap, setDriveCap] = useState(DEFAULT_GB);
   useEffect(() => { void pool.resume(); }, [pool]);
 
   const run = (what: Promise<PlaceProblem | Problem | null | undefined>): void => {
@@ -77,6 +84,7 @@ export function StoragePoolScreen({ pool }: { readonly pool: PoolService }) {
             <summary>{c.back.summary}</summary>
             <Field id="om-pool-back" label={c.back.secret} value={back} onChange={setBack} />
             <Button disabled={busy || back.trim() === ""} onClick={() => { run(pool.join(back, { kind: "beacon" })); }}>{c.back.beacon}</Button>
+            {drive ? <Button disabled={busy || back.trim() === ""} onClick={() => { run(pool.join(back, { kind: "drive" })); }}>{c.drive.back}</Button> : null}
             <details>
               <summary>{c.s3.summary}</summary>
               <S3Form action={c.back.action} busy={busy || back.trim() === ""} onPlace={(place) => { run(pool.join(back, place)); }} />
@@ -95,13 +103,18 @@ export function StoragePoolScreen({ pool }: { readonly pool: PoolService }) {
           )}
           <Text as="h3" size="md" weight="bold">{c.places.heading}</Text>
           <ul className="om-pool__list">
-            {view.stores.map((s) => (
-              <li key={s.storeId}>
-                <span>{s.store === 1 ? c.places.beacon : s.label}</span>
-                {failed.includes(s.storeId) ? <span role="status"> {c.places.unreachable}</span> : null}
-                <Button variant="quiet" disabled={busy} aria-label={c.places.removeNamed(s.store === 1 ? c.places.beacon : s.label)} onClick={() => { run(done(pool.removeStore(s.storeId))); }}>{c.places.remove}</Button>
-              </li>
-            ))}
+            {view.stores.map((s) => {
+              const name = s.store === 1 ? c.places.beacon : s.label;
+              const state = s.store === 4 && !drive ? c.drive.elsewhere : signedOut.includes(s.storeId) ? c.drive.signedOut : full.includes(s.storeId) ? c.places.full : failed.includes(s.storeId) ? c.places.unreachable : null;
+              return (
+                <li key={s.storeId}>
+                  <span>{name}</span>
+                  {state === null ? null : <span role="status"> {state}</span>}
+                  {signedOut.includes(s.storeId) ? <Button disabled={busy} aria-label={c.drive.signInNamed} onClick={() => { run(pool.signInAgain(s.storeId)); }}>{c.drive.signIn}</Button> : null}
+                  <Button variant="quiet" disabled={busy} aria-label={c.places.removeNamed(name)} onClick={() => { run(done(pool.removeStore(s.storeId))); }}>{c.places.remove}</Button>
+                </li>
+              );
+            })}
           </ul>
           {view.stores.length < 2 ? <Text as="p" size="sm" role="note">{c.places.needTwo}</Text> : null}
           {view.stores.some((s) => s.store === 1) ? null : (
@@ -110,9 +123,16 @@ export function StoragePoolScreen({ pool }: { readonly pool: PoolService }) {
               <Text as="p" size="sm" tone="secondary">{c.places.beaconNote}</Text>
             </>
           )}
+          {!drive || view.stores.some((s) => s.store === 4) ? null : (
+            <div className="om-lock__panel">
+              <Field id="om-pool-drive-cap" label={c.cap} value={driveCap} onChange={setDriveCap} />
+              <Button disabled={busy} onClick={() => { run(pool.addStore({ kind: "drive", cap: capBytes(driveCap) })); }}>{c.drive.use}</Button>
+              <Text as="p" size="sm" tone="secondary">{c.drive.note}</Text>
+            </div>
+          )}
           <details>
             <summary>{c.s3.summary}</summary>
-            <S3Form action={c.s3.add} busy={busy} onPlace={(place) => { run(pool.addStore(place)); }} />
+            <S3Form action={c.s3.add} busy={busy} capped onPlace={(place) => { run(pool.addStore(place)); }} />
           </details>
           {problemLine}
           <Text as="h3" size="md" weight="bold">{c.files.heading}</Text>
