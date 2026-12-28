@@ -93,6 +93,27 @@ describe("read by replying on another device (ADR-0408)", () => {
   });
 });
 
+describe("a chat this device has not shown before", () => {
+  it("is unread when somebody wrote first while OM was closed, and read when you have written in it", async () => {
+    const saved = new Map<string, number>();
+    const draftSync = {
+      load: () => Promise.resolve(new Map()), save: () => undefined,
+      loadSeen: () => Promise.resolve(new Map()), saveSeen: (id: string, at: number) => { saved.set(id, at); },
+    };
+    window.history.replaceState(null, "", "/chats");
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("bob", "Bob", "hi, I'm in"), contact("ann", "Ann", "hello")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    await client.dispatch({ kind: "SendMessage", ctx: services.ctx, operationId: asOperationId("answer"), conversationId: asConversationId("ann"), draft: { text: "hi Ann" } });
+    const store = createProfileScopedState(createMemoryKeyValue());
+    render(<ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} draftSync={draftSync} /></ProfileProvider>);
+    await vi.waitFor(() => { expect(saved.size).toBe(2); });
+    expect(saved.get("bob")).toBe(0);
+    expect(saved.get("ann")).toBe(1000);
+  });
+});
+
 describe("a chat left open while OM is out of sight", () => {
   it("is not marked read until OM is back on screen", async () => {
     const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");

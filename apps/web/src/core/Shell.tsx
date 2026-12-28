@@ -523,7 +523,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const [alertShowing, setAlertShowing] = useState(false);
   const away = useWindowHidden();
   // The open chat is shown, so it is seen, but only while the window is: what comes to a hidden OM is still unread the next time
-  // it is opened, even if the system closed it in between. A chat met for the first time starts as seen (history that was here before is not "new").
+  // it is opened, even if the system closed it in between. A chat met for the first time
+  // starts as seen when you have written in it (its history is not "new"). When you have not, somebody wrote first while OM was
+  // closed, such as a friend who joined with your link, and that is unread.
   // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408), and so is what you
   // looked at on another of them (ADR-0409).
   useEffect(() => {
@@ -535,8 +537,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       if (d === undefined) continue;
       const before = next.get(id);
       const latest = d.lastSentAt ?? 0;
-      if (before === undefined || (id === selected && !away && before < latest)) { next.set(id, latest); draftSync.saveSeen(id, latest); }
       const read = Math.max(d.answeredUpTo ?? 0, seenElsewhere?.[id] ?? 0);
+      const mark = id === selected && !away ? latest : before ?? (d.lastFromMe || d.answeredUpTo !== undefined ? latest : read);
+      if (before === undefined || before < mark) { next.set(id, mark); draftSync.saveSeen(id, mark); }
       if (before === undefined || !d.incomingAt.some((at) => at > before && at <= read)) continue;
       readElsewhere = true;
       if ((next.get(id) ?? before) < read) { next.set(id, read); draftSync.saveSeen(id, read); }
