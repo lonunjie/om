@@ -96,7 +96,7 @@ jobs:
         project: [phone-chromium, phone-webkit, chromium, firefox, webkit]
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -136,7 +136,7 @@ jobs:
           set -u
           vmstat -n 5 > "$RUNNER_TEMP/vmstat.log" &
           code=0
-          pnpm exec playwright test -c e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4 --workers=2 --trace off || code=$?
+          pnpm exec playwright test -c e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/4 --workers=2 --repeat-each=3 --retries=0 --trace off || code=$? # TEMPORARY flake hunt; not for main
           kill %1
           # CPU busy = 100 - idle - waiting on disk, averaged over the run; memory is the lowest free-plus-cache seen.
           awk 'NR>3 { n++; busy += 100 - $15 - $16; if (min == "" || $4 + $6 < min) min = $4 + $6 } END { if (n) printf "cpu busy average %d%%, lowest free+cache memory %d MB\n", busy / n, min / 1024 }' "$RUNNER_TEMP/vmstat.log"
