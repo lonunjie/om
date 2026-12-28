@@ -29,6 +29,13 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
   per-topic moderators.
 - A scheduled message going out no longer marks a chat read on the device that sends it (ADR-0408; another of the
   account's devices still counts it, since it cannot tell it apart).
+- Forward a photo, video or file ([ADR-0410](../../decisions/ADR-0410-forwarding-files.md)).
+- Delete for me, and clear a chat ([ADR-0411](../../decisions/ADR-0411-delete-for-me.md)).
+- Bold, italic and strikethrough typed as `*bold*`, `_italic_`, `~struck~`
+  ([ADR-0413](../../decisions/ADR-0413-bold-and-italic-as-typed.md)). 0.4.1 reads them as formatting too.
+- Pick up to 30 messages to forward or delete for me.
+- Scheduled send in groups ([ADR-0414](../../decisions/ADR-0414-scheduled-send-in-groups.md)): plain words to the whole
+  group, not inside a topic.
 
 A bug hunt over the items above (2026-12-27, by reading the code, not on real devices) found that one bug. It read
 status and live location only briefly.
@@ -40,15 +47,15 @@ only); reading further up is no longer interrupted by new group messages, with a
 message times show the day; files can be dragged onto the window (desktop); the tab title and installed app icon count
 unread messages; chats and groups head each day and mark where the unread messages begin.
 
+Built on 2026-12-28, after that comparison: forwarding files, delete for me and clear chat, bold, italic and
+strikethrough, picking several messages, and scheduled send in groups.
+
 Still missing, most used first. None of these is built:
 
 | Gap | Needs |
 |---|---|
-| Forward a photo, video or file (text only today) | Core work: fetch and seal again for the destination ([ADR-0315](../../decisions/ADR-0315-forward-a-message-text-alone-sent-on-tap.md) left it for later; baseline "Forwarding" allows it) |
-| "Delete for me", and deleting a whole chat | Core local delete (the design makes it local state); search and backups must follow |
-| Bold, italic and lists while writing | Core sending RichTextV1 (receiving already renders it) |
-| Select several messages to forward or delete | UI, after the two rows above it |
-| Scheduled send in groups | a safe retry ([ADR-0368](../../decisions/ADR-0368-group-files.md)) |
+| Lists while writing | Core writing RichTextV1 list blocks from typed lines (receiving already renders them) |
+| Mentions, files or a topic in a scheduled message | the queue holds plain words only ([ADR-0224](../../decisions/ADR-0224-device-local-scheduled-send.md)) |
 | Communities | a way to send a community to its members (no frozen wire object carries it), Core writing and signing it in release builds (it only checks it today), joining, and screens. Engineering module only ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) rule 11) |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
