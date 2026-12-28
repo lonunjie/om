@@ -424,4 +424,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0415 — Communities: a first version carried by its groups](ADR-0415-communities-first-version.md)
 - [ADR-0416 — A received file asked for from your own device](ADR-0416-a-received-file-asked-for-from-your-own-device.md)
 - [ADR-0417 — The web app moves to omchat.app](ADR-0417-the-web-app-moves-to-omchat-app.md)
-- [ADR-0418 — A scheduled message keeps its topic and the people it names](ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)
+- [ADR-0418 — A scheduled message keeps its topic, its reply and the people it names](ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)

@@ -69,7 +69,7 @@ export interface GroupSim extends GroupApi {
   /** "Delete for me" (`ids`) or "clear chat" (`null`) in a group: this device only. `false`: not a group here. */
   dropLocal(ctx: ProfileExecutionContext, conversationId: ConversationId, ids: ReadonlySet<string> | null): boolean;
   /** `SendMessage` into a group (ADR-0414): the new message's id, `false` when refused, `null` when not a group here. */
-  sendPlain(ctx: ProfileExecutionContext, conversationId: ConversationId, text: string, scheduled: boolean, extra?: { readonly topicId?: string; readonly mentions?: readonly MentionInput[] }): string | false | null;
+  sendPlain(ctx: ProfileExecutionContext, conversationId: ConversationId, text: string, scheduled: boolean, extra?: { readonly replyTo?: string; readonly topicId?: string; readonly mentions?: readonly MentionInput[] }): string | false | null;
   /** Invitations that were lost because the held queue was full (what the real Core counts). */
   simulateHeldOverflow(ctx: ProfileExecutionContext, invites: number, replies?: number): void;
   /** The other person answers an invitation this person sent. `false`: no such outgoing invitation. */
@@ -148,7 +148,8 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       if (g === undefined) return null;
       if (!loaded || !selfIn(g) || !mayPost(g) || text.trim() === "") return false;
       const id = hex(16);
-      g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions.map((m) => ({ start: m.start, end: m.end, account: m.accountId })) }), ...(scheduled ? { scheduled: true as const } : {}) });
+      if (extra?.replyTo !== undefined && !g.messages.some((m) => m.id === extra.replyTo)) return false;
+      g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions.map((m) => ({ start: m.start, end: m.end, account: m.accountId })) }), ...(scheduled ? { scheduled: true as const } : {}) });
       for (const l of [...changeListeners]) l(ctx.profileId);
       return id;
     },

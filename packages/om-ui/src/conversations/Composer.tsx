@@ -56,6 +56,8 @@ export interface ComposerProps {
   readonly schedule?: ScheduleControl;
   /** Ends the reply (the cancel control, Escape, or after a send). */
   readonly onCancelReply?: () => void;
+  /** Starts the reply again when a held message that answered one is taken back to edit (ADR-0418). */
+  readonly onRestoreReply?: (target: ReplyTarget) => void;
   /**
    * The person turned Link previews on and this chat has no disappearing timer (ADR-0320, ADR-0327). Then the composer offers a
    * card for a link in the draft, built only from the title a paste brought or one the person types: nothing is fetched.
@@ -83,7 +85,7 @@ type Place = { readonly status: "asking" } | { readonly status: "confirm"; reado
 
 const degrees = (e7: number): string => (e7 / 10_000_000).toFixed(4);
 
-export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, incoming, onIncomingTaken, replyTo, onCancelReply, linkPreviews = false, expressive, onSentAway }: ComposerProps) {
+export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, incoming, onIncomingTaken, replyTo, onCancelReply, onRestoreReply, linkPreviews = false, expressive, onSentAway }: ComposerProps) {
   const att = copy.attachments;
   const refusal = (reason: RejectReason): string => (reason === "peer_recovering" && peerName !== undefined ? copy.composer.peerRecovering(peerName) : copy.composer.rejected[reason]);
   const [busy, setBusy] = useState(false);
@@ -279,18 +281,26 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const voiceTrails = canRecord && !sendable && recording === null && !hasVoice;
   const recordItem: ComposerMoreItem = { label: att.recordVoice, icon: "mic", disabled: busy || recording !== null || hasVoice, onSelect: () => { void startVoice(); } };
   const stickers = expressive !== undefined && services.client.expressive?.available() === true ? expressive : undefined;
+  // A held reply taken back to edit answers the same message again, if it is still there.
+  const restoreReply = (id: string | undefined): void => {
+    if (id === undefined || onRestoreReply === undefined) return;
+    services.client.query({ kind: "GetConversationView", ctx: services.ctx, conversationId }).then((view) => {
+      const item = view.timeline.find((x) => x.messageId === id);
+      if (item !== undefined) onRestoreReply({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
+    }, () => undefined);
+  };
   const more: readonly ComposerMoreItem[] = [
     ...(canAttach ? [{ label: att.attach, icon: "attach" as const, disabled: busy || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [recordItem] : []),
     ...(canRecordVideo ? [{ label: att.recordVideo, icon: "video" as const, disabled: busy || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(place === undefined ? [] : [{ label: att.shareLocation, icon: "pin" as const, disabled: busy || spot !== null, onSelect: () => { void askLocation(); } }]),
     ...(stickers === undefined ? [] : [{ label: stickers.copy.picker, icon: "smile" as const, onSelect: () => { setStickersOpen(true); } }]),
-    ...(schedule === undefined || items.length > 0 || replyTo ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
+    ...(schedule === undefined || items.length > 0 ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   return (
     <>
-      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); }} />}
-      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
+      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); restoreReply(item.replyTo); }} />}
+      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />

@@ -1,3 +1,8 @@
+# 2026-12-28 PHT — Schedule a reply (not released)
+
+- **A reply can be scheduled** ([ADR-0418](decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)). If the message it answers is deleted before then, your words still go, without the quote.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Rename a community (not released)
 
 - **The maker of a community** can give it another name, from a group's Community page ([ADR-0415](decisions/ADR-0415-communities-first-version.md)). Members and people in its groups see the new name.

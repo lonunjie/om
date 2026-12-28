@@ -11,7 +11,7 @@ import { testCopy } from "./__fixtures__/copy";
 import { ScheduleForm } from "./Schedule";
 import { MAX_SCHEDULED_CHARS } from "./scheduledSend";
 import { useConversationDigests } from "./hooks";
-import { Composer, ScheduledList, scheduledOperationId, useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "./index";
+import { Composer, ScheduledList, scheduledOperationId, useScheduledSender, type ConversationServices, type ReplyTarget, type ScheduleControl, type ScheduledItem } from "./index";
 
 afterEach(cleanup);
 const ME = asProfileId("me");
@@ -203,5 +203,46 @@ describe("scheduled send: crash cuts", () => {
     render(<ScheduleForm control={control} conversationId={CONV} text={"a".repeat(MAX_SCHEDULED_CHARS + 1)} held={0} onDone={() => undefined} onCancel={() => undefined} />);
     expect(screen.getByRole("alert").textContent).toBe(testCopy.schedule.tooLong);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: testCopy.schedule.confirm }).disabled).toBe(true);
+  });
+});
+
+describe("a reply held for later (ADR-0418)", () => {
+  it("keeps what it answers, brings it back on edit, answers it when it goes, and goes alone once that message is gone", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: CONV, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "dinner?", direction: "incoming" }] }] });
+    const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    const view = () => h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV });
+    const asked = (await view()).timeline[0];
+    if (asked === undefined) throw new Error("no message");
+    const answered = { messageId: asked.messageId, preview: asked.text, hasAttachment: false, outgoing: false };
+    let items: readonly ScheduledItem[] = [];
+    function Screen() {
+      const [draft, setDraft] = useState("");
+      const [reply, setReply] = useState<ReplyTarget | null>(answered);
+      const [, setN] = useState(0);
+      const schedule: ScheduleControl = {
+        copy: testCopy.schedule, items, notices: [], now: () => 1_000_000, dismiss: () => undefined,
+        add: (conversationId, text, dueAt, extra) => { items = [...items, { ...item(`n${String(items.length + 1)}`, text, dueAt, asConversationId(conversationId)), ...extra }]; setN((n) => n + 1); },
+        cancel: (id) => { items = items.filter((x) => x.id !== id); setN((n) => n + 1); },
+      };
+      return <Composer services={services} conversationId={CONV} copy={testCopy} peerName="Maria" draft={draft} onDraftChange={setDraft} schedule={schedule} replyTo={reply} onCancelReply={() => { setReply(null); }} onRestoreReply={setReply} />;
+    }
+    render(<Screen />);
+    const later = async (): Promise<void> => {
+      await userEvent.click(screen.getByRole("button", { name: "More" }));
+      await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
+      await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    };
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "yes, at eight");
+    await later();
+    expect(items.map((i) => i.replyTo)).toEqual([asked.messageId]);
+    expect(screen.queryByRole("button", { name: testCopy.reply.cancel })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Edit scheduled message: yes, at eight" }));
+    expect(await screen.findByRole("button", { name: testCopy.reply.cancel })).toBeDefined();
+    await later();
+    cleanup();
+
+    render(<Releasing services={services} now={() => 100_000_000_000} initial={[...items, { ...item("x", "still going", 2_000_000), replyTo: "msg-gone" }]} />);
+    await waitFor(async () => { expect((await view()).timeline.map((i) => [i.text, i.reply?.messageId])).toEqual([["dinner?", undefined], ["yes, at eight", asked.messageId], ["still going", undefined]]); }, { timeout: 3000 });
   });
 });

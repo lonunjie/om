@@ -23,6 +23,8 @@ export interface ScheduleCopy {
   readonly late: (excerpt: string) => string;
   readonly dropped: (excerpt: string) => string;
   readonly dismiss: string;
+  /** Said beside a held message that answers another. */
+  readonly reply: string;
 }
 
 export interface ScheduleControl {
@@ -64,7 +66,7 @@ export function ScheduledList({ control, conversationId, onEdit, placeOf }: { re
             const place = placeOf?.(i);
             return (
             <li key={i.id} className="om-scheduled__item">
-              <Text as="span" size="sm"><bdi>{excerpt(i.text)}</bdi> {"·"} {place === undefined ? null : <><bdi>{place}</bdi> {"·"} </>}{c.item(when(i.dueAt))}</Text>
+              <Text as="span" size="sm"><bdi>{excerpt(i.text)}</bdi> {"·"} {i.replyTo === undefined ? null : <>{c.reply} {"·"} </>}{place === undefined ? null : <><bdi>{place}</bdi> {"·"} </>}{c.item(when(i.dueAt))}</Text>
               <Button variant="quiet" onClick={() => { onEdit(i); }}>{c.editItem(excerpt(i.text))}</Button>
               <Button variant="quiet" onClick={() => { control.cancel(i.id); }}>{c.cancelItem(excerpt(i.text))}</Button>
             </li>

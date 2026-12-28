@@ -2,11 +2,11 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asConversationId, asGroupId, asOperationId, asPersonId, asProfileId, type GroupMessageView } from "@om/platform-api";
+import { asConversationId, asGroupId, asMessageId, asOperationId, asPersonId, asProfileId, type GroupMessageView } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "../conversations/__fixtures__/copy";
-import { useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "../conversations/index";
+import { useScheduledSender, type ConversationServices, type ReplyTarget, type ScheduleControl, type ScheduledItem } from "../conversations/index";
 import { GroupChat, GroupComposer, groupApiOf, runGroupAction } from "./index";
 import { chooseTopic } from "./Topics";
 import { digestOfGroup } from "./hooks";
@@ -140,5 +140,30 @@ describe("scheduled send in a group (ADR-0414)", () => {
     await userEvent.click(within(screen.getByRole("form", { name: testCopy.schedule.title })).getByRole("button", { name: testCopy.schedule.confirm }));
     expect(items.map((i) => [i.text, i.topicId])).toEqual([["pack the tent", "t1"]]);
     chooseTopic(topical, gid, null);
+  });
+});
+
+describe("a reply held for later in a group (ADR-0418)", () => {
+  it("is held by id, and taking it back to edit answers the same person again", async () => {
+    const { h, services, gid } = await setup();
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "who brings bread?");
+    const asked = groupApiOf(services)?.messages(services.ctx, gid).find((m) => m.text === "who brings bread?");
+    if (asked === undefined) throw new Error("no message");
+    let items: readonly ScheduledItem[] = [];
+    const restored: ReplyTarget[] = [];
+    const schedule = (): ScheduleControl => ({
+      copy: testCopy.schedule, items, notices: [], now: () => 1000, dismiss: () => undefined, cancel: () => { items = []; },
+      add: (conversationId, text, dueAt, extra) => { items = [{ id: "n1", conversationId: asConversationId(conversationId), text, dueAt, createdAt: 0, ...extra }]; },
+    });
+    const box = () => <GroupComposer services={services} copy={copy} groupId={gid} draft="me" onDraftChange={() => undefined} attachmentCopy={testCopy.attachments} schedule={schedule()} replyTo={{ messageId: asMessageId(asked.id), preview: asked.text, hasAttachment: false, outgoing: false, who: "Ana" }} onRestoreReply={(t) => { restored.push(t); }} />;
+    const r = render(box());
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
+    await userEvent.click(within(screen.getByRole("form", { name: testCopy.schedule.title })).getByRole("button", { name: testCopy.schedule.confirm }));
+    expect(items.map((i) => i.replyTo)).toEqual([asked.id]);
+    r.rerender(box());
+    await userEvent.click(screen.getByRole("button", { name: "Edit scheduled message: me" }));
+    await waitFor(() => { expect(restored.map((t) => [t.messageId, t.preview, t.outgoing])).toEqual([[asked.id, "who brings bread?", false]]); });
+    expect(restored[0]?.who).toBeTruthy();
   });
 });

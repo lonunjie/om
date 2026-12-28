@@ -154,8 +154,9 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
     if (r["id"] === "" || r["id"].length > MAX_SCHEDULED_ID_CHARS || r["text"].length > MAX_SCHEDULED_CHARS || !Number.isFinite(r["dueAt"]) || out.length >= MAX_SCHEDULED) continue;
     const attempt = r["attempt"];
     const topicId = r["topicId"];
+    const replyTo = r["replyTo"];
     const mentions = readMentionRanges(r["mentions"], r["text"]);
-    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}) });
+    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof replyTo === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(replyTo) ? { replyTo } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}) });
   }
   return out;
 }

@@ -13,6 +13,8 @@ import type { ConversationServices } from "./services";
 
 /** What a message carries besides its words (ADR-0418). */
 export interface ScheduleExtra {
+  /** The message it answers, by id only: its words are read again when needed (ADR-0418). */
+  readonly replyTo?: string;
   /** The group topic it was written in. */
   readonly topicId?: string;
   /** The people it names, as ranges of the text. */
@@ -99,13 +101,19 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
           if (!isLive() || !isDue(item, now()) || now() < (notBefore.current.get(item.id) ?? 0)) continue;
           if (!itemsRef.current.some((x) => x.id === item.id)) continue; // cancelled or taken back to edit while an earlier one was going out
           const late = now() - item.dueAt > LATE_AFTER_MS;
-          const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text, ...(item.topicId === undefined ? {} : { topicId: item.topicId }), ...(item.mentions === undefined || item.mentions.length === 0 ? {} : { mentions: item.mentions }) });
+          const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text, ...(item.replyTo === undefined ? {} : { replyTo: item.replyTo }), ...(item.topicId === undefined ? {} : { topicId: item.topicId }), ...(item.mentions === undefined || item.mentions.length === 0 ? {} : { mentions: item.mentions }) });
           let outcome: OutcomeClass = { kind: "Rejected", reason: "invalid" };
           if (r.status === "intent") {
             // The exact retry of a send already handed to Core (a restart before the item left the queue) lands on Core's record of it: one message.
             try { const handle = await services.client.dispatch({ ...r.intent, operationId: scheduledOperationId(item) }); outcome = await settledOutcome(services, handle.operationId); } catch { continue; }
           }
           if (!isLive()) return;
+          if (isGone(outcome) && item.replyTo !== undefined) {
+            // The message it answers may be gone by now: the words still go, on their own, as a new operation.
+            itemsRef.current = itemsRef.current.map((x) => { if (x.id !== item.id) return x; return { id: x.id, conversationId: x.conversationId, text: x.text, dueAt: x.dueAt, createdAt: x.createdAt, attempt: (x.attempt ?? 0) + 1, ...(x.topicId === undefined ? {} : { topicId: x.topicId }), ...(x.mentions === undefined ? {} : { mentions: x.mentions }) }; });
+            onItems(itemsRef.current);
+            continue;
+          }
           if (!isSent(outcome) && !isGone(outcome)) {
             // Needs the person, or is refused for now: keep it and try again, as a new operation (Core still holds the answer to this one).
             if (isLater(outcome)) notBefore.current.set(item.id, now() + Math.min(60_000 * 2 ** (item.attempt ?? 0), RETRY_LATER_MAX_MS));

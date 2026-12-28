@@ -254,7 +254,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const sender = useScheduledSender({ services, items: draftSync?.saveScheduled === undefined ? [] : scheduled, onItems: keepScheduled });
   const scheduleControl = useMemo<ScheduleControl | undefined>(() => draftSync?.saveScheduled === undefined ? undefined : ({
     copy: conversationCopy.schedule, items: scheduled, notices: sender.notices, now: Date.now, dismiss: sender.dismiss,
-    add: (conversationId, text, dueAt, extra) => { keepScheduled([...scheduled, { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) }]); },
+    add: (conversationId, text, dueAt, extra) => { keepScheduled([...scheduled, { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) }]); },
     cancel: (id) => { keepScheduled(scheduled.filter((x) => x.id !== id)); },
   }), [draftSync, scheduled, sender.notices, sender.dismiss, keepScheduled]);
   // Drafts saved on an earlier visit (or before a lock) come back; anything typed since this screen opened wins.
@@ -1410,7 +1410,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }} linkPreviews={linkPreviews}
             onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
-            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }}
+            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }} onRestoreReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
           />
@@ -1427,7 +1427,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               setReplies((m) => { if (sent.replyTo === undefined || m.get(selected)?.messageId !== sent.replyTo) return m; const n = new Map(m); n.delete(selected); return n; });
             }}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
-            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }}
+            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }} onRestoreReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }}
             linkPreviews={linkPreviews && !disappearing}
             {...(expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active") ? { expressive } : {})}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}

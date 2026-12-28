@@ -4716,7 +4716,7 @@
     },
     {
       "id": "ADR-0418",
-      "title": "A scheduled message keeps its topic and the people it names",
+      "title": "A scheduled message keeps its topic, its reply and the people it names",
       "status": "Accepted",
       "date": "2026-12-28",
       "path": "decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md",

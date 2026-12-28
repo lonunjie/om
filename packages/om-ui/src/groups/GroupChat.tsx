@@ -490,6 +490,8 @@ export interface GroupComposerProps {
   readonly replyTo?: ReplyTarget | null;
   /** Ends the reply (the cancel control, Escape, or after a send). */
   readonly onCancelReply?: () => void;
+  /** Starts the reply again when a held message that answered one is taken back to edit (ADR-0418). */
+  readonly onRestoreReply?: (target: ReplyTarget) => void;
   readonly expressive?: ExpressiveSurface | undefined;
   readonly attachmentCopy: AttachmentCopy;
   /** What this device can capture, as for a chat. Files and voice are offered only to a member who may upload. */
@@ -516,7 +518,7 @@ const UNTIL_ANSWERED_MS = 2_147_483_647;
 const enterSends = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
 /** The same pill, "+" sheet, tray and voice button as a chat's. The draft stays until the step went through; a refusal is said and the words stay. */
-export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, expressive, attachmentCopy, capture, staged, onStagedChange, incoming, onIncomingTaken, linkPreviews = false, schedule }: GroupComposerProps) {
+export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, onRestoreReply, expressive, attachmentCopy, capture, staged, onStagedChange, incoming, onIncomingTaken, linkPreviews = false, schedule }: GroupComposerProps) {
   const c = copy.chat;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -530,7 +532,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // Who can be mentioned: the people in the Room now, other than the person using this device, by the names the people list shows (ADR-0222).
   // Read again after a send, so that the wait of slow mode starts at once.
   const [sent, setSent] = useState(0);
-  const { detail } = useGroupChat(services, groupId, sent);
+  const { detail, messages: heldMessages } = useGroupChat(services, groupId, sent);
   // What is written while a topic is open goes into it.
   const topics = useTopics(services, groupId);
   const topic = topics.open;
@@ -700,14 +702,23 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const sendable = draft.trim() !== "" || items.length > 0;
   // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".
   const voiceTrails = canRecord && !sendable && recording === null && !hasVoice;
+  // A held reply taken back to edit answers the same message again, if it is still there.
+  const restoreReply = (id: string | undefined): void => {
+    const m = id === undefined ? undefined : heldMessages.find((x) => x.id === id);
+    if (m === undefined || m.redacted === true) return;
+    const n = names.nameOf(m.senderAccount);
+    const same = names.sameName(m.senderAccount);
+    const who = n === null ? copy.members.someone(names.unnamedNumber(m.senderAccount)) : same === null ? n : copy.sameName.of(n, same.index, same.of);
+    onRestoreReply?.({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who });
+  };
   const more: readonly ComposerMoreItem[] = [
     ...(topic === null ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollProblem(null); setPollOpen(true); } }] : []),
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(media === undefined || topic !== null ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
-    // Words, the people named and the open topic are held, as a chat's schedule holds them: no files or reply (ADR-0418).
-    ...(schedule === undefined || items.length > 0 || replyTo ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
+    // Words, the people named, the message answered and the open topic are held, as a chat's schedule holds them: no files (ADR-0418).
+    ...(schedule === undefined || items.length > 0 ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
   if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
@@ -716,8 +727,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   return (
     <>
     {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} placeOf={(item) => topics.all.find((t) => t.id === item.topicId)?.title}
-      onEdit={(item) => { schedule.cancel(item.id); chooseTopic(services, groupId, item.topicId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); }} />}
-    {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ ...inTopic, mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
+      onEdit={(item) => { schedule.cancel(item.id); chooseTopic(services, groupId, item.topicId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); restoreReply(item.replyTo); }} />}
+    {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />
