@@ -57,13 +57,14 @@ function typingProbe(): void {
     const value = t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement ? ` length=${String(t.value.length)}` : "";
     return `${t.tagName.toLowerCase()}#${String(id)}${label === null ? "" : ` "${label}"`}${value}`;
   };
-  for (const type of ["focusin", "focusout", "beforeinput", "input"]) {
-    document.addEventListener(type, (e) => { console.debug(`probe ${type} ${describe(e.target)}`); }, true);
+  // console.log, not debug: the WebKit driver does not pass debug lines on. Clicks and submits tell a lost press from a refused send.
+  for (const type of ["focusin", "focusout", "beforeinput", "input", "pointerdown", "click", "submit"]) {
+    document.addEventListener(type, (e) => { console.log(`probe ${type} ${describe(e.target)}`); }, true);
   }
   new MutationObserver((records) => {
     for (const node of records.flatMap((r) => [...r.removedNodes])) {
       if (!(node instanceof Element)) continue;
-      for (const box of [node, ...node.querySelectorAll("textarea")]) if (box instanceof HTMLTextAreaElement) console.debug(`probe removed ${describe(box)}`);
+      for (const box of [node, ...node.querySelectorAll("textarea")]) if (box instanceof HTMLTextAreaElement) console.log(`probe removed ${describe(box)}`);
     }
   }).observe(document, { childList: true, subtree: true });
 }
