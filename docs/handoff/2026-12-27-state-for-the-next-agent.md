@@ -8,6 +8,17 @@ Start from [`AGENTS.md`](../../AGENTS.md); the long list of screen and flow item
 
 Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/release-log/public-log.jsonl)).
 
+## In progress elsewhere (2026-12-28, do not redo)
+
+- **The move to omchat.app, and web 0.4.2 there.** A local agent of the operator's has it, on the branches `omchat-domain`
+  and `omchat-release` (not merged when this was written). The Duet side does not do the move or the release. Those
+  branches forked before communities (ADR-0415) and the files-from-others change, and their record is also numbered
+  ADR-0416, which main already uses for
+  [a received file](../../decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md): renumber one when they
+  merge, then rerun [`verification/bounded/design_closure_set2_rules.py`](../../verification/bounded/design_closure_set2_rules.py).
+- **Android:** the package is `app.omchat`. Upload nothing to Google Play until main points the app at omchat.app
+  (`WEB_HOST` and the manifest's link filter in `apps/android`; [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md) step 2).
+
 ## On main, not released
 
 - Ask your other device to put a file back (`e0fef2a`).
@@ -92,7 +103,9 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 
 | Item | Waits on |
 |---|---|
-| Calls with more than 4 people: the trial on a real free account without a card | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
+| Calls with more than 4 people: the trial on a real free account without a card (not tried) | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
+| Communities: joining needs no approval from the maker yet | the operator's choice ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)) |
+| A storage pool the person chooses (their devices, Google Drive, S3 or R2, a NAS, a limit per store, safe defaults, large videos, pruning). Today a file is at most 4 MiB through the Beacon and 16 MiB in all; StoragePool is designed only | a design step and the operator's yes; [notes to revisit](../research/STORAGE_POOL_NOTES_20261228.md) |
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 
