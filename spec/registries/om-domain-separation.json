@@ -1224,6 +1224,14 @@
       "status": "frozen"
     },
     {
+      "label": "OM-SPACE-MEMBER-REQUEST-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "SpaceMemberRequest (ADR-0415)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
       "label": "OM-GROUP-LINK-HASH-v1",
       "use": "hash",
       "construction": "DS-HASH over the canonical CBOR array [join_ref, link key digest]",

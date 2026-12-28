@@ -312,6 +312,13 @@ export interface GroupsCopy {
     readonly leave: string;
     readonly leaveAsk: string;
     readonly keep: string;
+    /** Shown to someone in a group of a community they are not in. */
+    readonly joinNote: string;
+    readonly join: string;
+    readonly joinAsked: string;
+    readonly takeOut: string;
+    readonly takeOutAsk: string;
+    readonly quitNote: string;
   };
   /** Links that let people ask to join (ADR-0373): the admin's page, the sheet of whoever opens one, and their waiting card. */
   readonly links: {

@@ -254,7 +254,7 @@
       "19": "scope.control_head",
       "20": "scope.installation",
       "21": "group.route_refresh",
-      "22": "space.state"
+      "22": "space.link"
     },
     "receipt_type": {
       "1": "delivered",
@@ -449,7 +449,8 @@
       "12": "readd_request",
       "13": "recovery",
       "14": "member_invite",
-      "15": "link_share"
+      "15": "link_share",
+      "16": "space_object"
     },
     "call_signal_kind": {
       "1": "offer",
@@ -7450,7 +7451,7 @@
             ]
           },
           "req": true,
-          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update/readd_request/recovery/member_invite/link_share carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
+          "note": "per frame_kind: commit/leave_request/welcome/admit_request/route_update/migration/migration_welcome/profile_ready/large/key_update/readd_request/recovery/member_invite/link_share/space_object carry the canonical encoding of the FrameBody* struct below; app carries one MLS PrivateMessage; the typed body is checked by a semantic pass (the codec schema has no cbor-in-bstr type)"
         }
       ]
     },
@@ -7626,6 +7627,67 @@
           },
           "req": true,
           "note": "wall-clock seconds; the consent is not acted on later than 14 days after it (ADR-0372)"
+        }
+      ]
+    },
+    "SpaceMemberRequest": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "space_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the group, listed by the community, through which the request travels"
+        },
+        {
+          "key": 4,
+          "name": "account",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the account that asks; it must be the signing device's account in that group"
+        },
+        {
+          "key": 5,
+          "name": "to_device",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "the maker's device this was written for"
+        },
+        {
+          "key": 6,
+          "name": "leave",
+          "type": {
+            "bool": null
+          },
+          "req": true,
+          "note": "false asks to join, true leaves"
         }
       ]
     },
@@ -8576,22 +8638,57 @@
         }
       ]
     },
-    "SpaceStateCarry": {
+    "SpaceLinkCarry": {
       "fields": [
         {
           "key": 0,
-          "name": "signed_state",
+          "name": "space_id",
           "type": {
             "bstr": [
-              1,
-              61440
+              32,
+              32
             ]
           },
-          "req": true,
-          "note": "exact bytes of one SignedEnvelope of a SpaceControlState (type 24), signed with the device role by a device in the group's directory whose account governs the community (ADR-0415)"
+          "req": true
         },
         {
           "key": 1,
+          "name": "name",
+          "type": {
+            "tstr": [
+              1,
+              256
+            ]
+          },
+          "req": true,
+          "note": "the community's name as its maker wrote it; Core keeps at most 64 characters (ADR-0415)"
+        },
+        {
+          "key": 2,
+          "name": "maker_account",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the account that runs the community"
+        },
+        {
+          "key": 3,
+          "name": "host_device",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true,
+          "note": "the maker's device that signed the newest state the sender knows of; requests to join are written to it"
+        },
+        {
+          "key": 4,
           "name": "linked",
           "type": {
             "bool": null
@@ -14543,6 +14640,22 @@
           },
           "req": true,
           "note": "the invited account, with its lineage: the receiver verifies it itself"
+        }
+      ]
+    },
+    "FrameBodySpaceObject": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "object",
+          "type": {
+            "bstr": [
+              1,
+              61440
+            ]
+          },
+          "req": true,
+          "note": "exact bytes of one SignedEnvelope: a SpaceControlState (type 24) or a SpaceMemberRequest (type 75), told apart by key 0 of its body (ADR-0415)"
         }
       ]
     },

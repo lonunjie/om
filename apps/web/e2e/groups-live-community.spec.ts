@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// A community (ADR-0415) on the real Core: an admin makes one around a group and adds a second, and a member of the first
-// sees both.
+// A community (ADR-0415) on the real Core: an admin makes one around a group and adds a second. A member of the first is
+// told their group is part of it, sees no list until they join, and then sees both groups.
 import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, expectSealedOnly, firstLink, joinByLink, joinGroup, openGroup, readyGroups, startPerson, type Person,
@@ -18,11 +18,12 @@ const communityPage = async (p: Person, group: string) => {
   const sheet = p.page.getByRole("dialog");
   const row = sheet.getByRole("button", { name: /^Community/ });
   if (await row.count() === 0) await sheet.getByRole("button", { name: /^More controls/ }).click();
-  await row.click();
+  // The group may not have heard of its community yet: close the sheet so that a retry starts clean.
+  await row.click({ timeout: 5000 }).catch(async (e: unknown) => { await sheet.getByRole("button", { name: "Close" }).click(); throw e; });
   return sheet;
 };
 
-test("an admin makes a community of two groups and a member of one sees both", async ({ browser }) => {
+test("an admin makes a community of two groups and a member of one joins to see both", async ({ browser }) => {
   const alice = await startPerson(browser, "Alice");
   everyone.push(alice);
   const bob = await joinByLink(browser, "Bob", await firstLink(alice), alice);
@@ -43,8 +44,18 @@ test("an admin makes a community of two groups and a member of one sees both", a
   await expect(second.getByRole("heading", { name: "Neighbours" })).toBeVisible({ timeout: 60_000 });
   await second.getByRole("button", { name: "Close" }).click();
 
-  // Bob is only in Trip: Garden is listed to him, to ask an admin for.
+  // Bob is only in Trip. He is told it is part of the community, holds no list, and joins it.
   await openGroup(bob, "Trip");
+  await expect(async () => {
+    const sheet = await communityPage(bob, "Trip");
+    try {
+      await expect(sheet.getByRole("button", { name: "Join community" })).toBeVisible({ timeout: 2000 });
+      await expect(sheet.getByText("Garden", { exact: true })).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Join community" }).click();
+    } finally {
+      await sheet.getByRole("button", { name: "Close" }).click();
+    }
+  }).toPass({ timeout: 120_000 });
   await expect(async () => {
     const sheet = await communityPage(bob, "Trip");
     try {

@@ -6119,37 +6119,98 @@ fn community_with(devs: &mut [Dev], conv: &[u8], announcements: bool) -> String 
     space
 }
 
+/// The community a group is part of, as this person stands to it.
+fn part_of(d: &Dev, conv: &[u8]) -> Option<om_core::groups::flow::CommunityRef> {
+    match d
+        .app
+        .group_query_as(
+            &d.account,
+            GroupQuery::Group {
+                conversation_id: conv.to_vec(),
+            },
+        )
+        .unwrap()
+    {
+        GroupView::Group(g) => g.community,
+        _ => unreachable!(),
+    }
+}
+
+fn ask_to_join(devs: &mut [Dev], who: usize, conv: &[u8]) {
+    go(
+        devs,
+        who,
+        GroupIntent::CommunityJoin {
+            conversation_id: conv.to_vec(),
+        },
+    );
+}
+
 #[test]
-fn a_community_is_seen_by_its_group_and_only_its_maker_changes_it() {
+fn only_members_of_a_community_receive_it() {
     let (mut devs, conv) = room();
     let space = community_with(&mut devs, &conv, true);
+    // everyone in the group learns that it is part of the community; only its maker holds the list
     for (i, d) in devs.iter().enumerate() {
-        let seen = communities(d);
-        assert_eq!(seen.len(), 1, "device {i}");
-        assert_eq!(seen[0].name, "Neighbours");
-        assert_eq!(seen[0].mine, i == 0, "device {i}");
-        assert_eq!(seen[0].groups.len(), 1);
-        assert_eq!(seen[0].groups[0].name, "Book club");
-        assert!(seen[0].groups[0].joined && seen[0].groups[0].announcements);
-        assert_eq!(detail(d, &conv).community.unwrap().id, space);
+        let part = part_of(d, &conv).unwrap();
+        assert_eq!(
+            (part.id.as_str(), part.name.as_str()),
+            (space.as_str(), "Neighbours")
+        );
+        assert_eq!((part.member, part.asked), (i == 0, false), "device {i}");
+        assert_eq!(communities(d).len(), usize::from(i == 0), "device {i}");
         assert!(msgs(d, &conv).is_empty(), "it is no chat message");
     }
     // a plain member changes neither the community nor the group's say
     let d = &mut devs[1];
-    for intent in [
-        GroupIntent::CommunityRemove {
-            space_id: space.clone(),
-            conversation_id: conv.clone(),
-        },
-        GroupIntent::CommunityLeave {
-            conversation_id: conv.clone(),
-        },
+    for (intent, refused) in [
+        (
+            GroupIntent::CommunityRemove {
+                space_id: space.clone(),
+                conversation_id: conv.clone(),
+            },
+            "not_found",
+        ),
+        (
+            GroupIntent::CommunityLeave {
+                conversation_id: conv.clone(),
+            },
+            "not_authorized",
+        ),
     ] {
         assert_eq!(
             d.app.group_do(ctx!(d), intent).err().map(|e| e.0),
-            Some("not_authorized")
+            Some(refused)
         );
     }
+    // one of B's devices asks to join: the maker's lets B in, on both devices. C, in the same group, gets nothing
+    ask_to_join(&mut devs, 1, &conv);
+    assert!(communities(&devs[3]).is_empty());
+    assert!(!part_of(&devs[3], &conv).unwrap().member);
+    for (i, d) in devs.iter().take(3).enumerate() {
+        let seen = communities(d);
+        assert_eq!(seen.len(), 1, "device {i}");
+        assert_eq!(seen[0].mine, i == 0, "device {i}");
+        assert_eq!(seen[0].groups.len(), 1);
+        assert_eq!(seen[0].groups[0].name, "Book club");
+        assert!(seen[0].groups[0].joined && seen[0].groups[0].announcements);
+        let part = part_of(d, &conv).unwrap();
+        assert_eq!((part.member, part.asked), (true, false), "device {i}");
+    }
+    // and B leaves again
+    go(
+        &mut devs,
+        1,
+        GroupIntent::CommunityQuit {
+            space_id: space.clone(),
+        },
+    );
+    for (i, d) in devs.iter().enumerate() {
+        assert_eq!(communities(d).len(), usize::from(i == 0), "device {i}");
+    }
+    ask_to_join(&mut devs, 2, &conv);
+    assert_eq!(communities(&devs[1]).len(), 1);
+    // the maker takes the group out: the group no longer says it is part of it, and members' lists follow
     go(
         &mut devs,
         0,
@@ -6158,16 +6219,18 @@ fn a_community_is_seen_by_its_group_and_only_its_maker_changes_it() {
             conversation_id: conv.clone(),
         },
     );
-    for (i, d) in devs.iter().enumerate() {
-        assert!(detail(d, &conv).community.is_none(), "device {i}");
-        assert_eq!(communities(d).len(), usize::from(i == 0), "device {i}");
+    for (i, d) in devs.iter().take(3).enumerate() {
+        assert!(part_of(d, &conv).is_none(), "device {i}");
+        assert!(communities(d)[0].groups.is_empty(), "device {i}");
     }
+    assert!(communities(&devs[3]).is_empty());
 }
 
 #[test]
 fn a_group_that_leaves_a_community_stops_being_listed() {
     let (mut devs, conv) = room();
     community_with(&mut devs, &conv, false);
+    ask_to_join(&mut devs, 1, &conv);
     go(
         &mut devs,
         0,
@@ -6175,22 +6238,24 @@ fn a_group_that_leaves_a_community_stops_being_listed() {
             conversation_id: conv.clone(),
         },
     );
-    for (i, d) in devs.iter().enumerate() {
-        assert!(detail(d, &conv).community.is_none(), "device {i}");
+    for (i, d) in devs.iter().take(3).enumerate() {
+        assert!(part_of(d, &conv).is_none(), "device {i}");
+        assert!(communities(d)[0].groups.is_empty(), "device {i}");
     }
-    assert!(communities(&devs[0])[0].groups.is_empty());
 }
 
 #[test]
-fn someone_who_joins_later_learns_of_the_community() {
-    let (devs, conv, _) = adding_c_after(true, |devs, conv| {
+fn someone_who_joins_the_group_later_may_join_its_community() {
+    let (mut devs, conv, _) = adding_c_after(true, |devs, conv| {
         community_with(devs, conv, true);
     });
+    let part = part_of(&devs[3], &conv).unwrap();
+    assert_eq!((part.name.as_str(), part.member), ("Neighbours", false));
+    assert!(communities(&devs[3]).is_empty());
+    ask_to_join(&mut devs, 3, &conv);
     let seen = communities(&devs[3]);
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].name, "Neighbours");
-    assert_eq!(
-        detail(&devs[3], &conv).community.unwrap().name,
-        "Neighbours"
-    );
+    // B never asked, so B holds nothing
+    assert!(communities(&devs[1]).is_empty());
 }

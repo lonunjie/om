@@ -113,6 +113,8 @@ pub const FK_RECOVERY: u64 = 13;
 pub const FK_MEMBER_INVITE: u64 = 14;
 /// An admin's device asks to help answer a group link, or is given its key (ADR-0373). Never large.
 pub const FK_LINK_SHARE: u64 = 15;
+/// `space_object` (ADR-0415): a community's signed state, or a signed request to join or leave it.
+pub const FK_SPACE_OBJECT: u64 = 16;
 /// Non-critical extensions of the lane events (ADR-0372): the signed offer of an Invite, the signed consent of an Accept.
 pub const EXT_INVITE_OFFER: &str = "om.group.invite-offer.v1";
 pub const EXT_INVITE_CONSENT: &str = "om.group.invite-consent.v1";
@@ -649,6 +651,10 @@ pub enum FrameBody {
     LinkShare {
         share: Vec<u8>,
     },
+    /// `frame-body-space-object` (kind 16, ADR-0415): a signed `SpaceControlState` or `SpaceMemberRequest`.
+    SpaceObject {
+        signed: Vec<u8>,
+    },
 }
 
 /// Where a migration Welcome's successor ratchet tree is (ADR-0286, exactly one of fields 2 and 3; ADR-0322).
@@ -889,6 +895,7 @@ impl FrameBody {
             FrameBody::ReaddRequest { .. } => FK_READD_REQUEST,
             FrameBody::MemberInvite { .. } => FK_MEMBER_INVITE,
             FrameBody::LinkShare { .. } => FK_LINK_SHARE,
+            FrameBody::SpaceObject { .. } => FK_SPACE_OBJECT,
             FrameBody::Recovery { .. } => FK_RECOVERY,
         }
     }
@@ -1147,6 +1154,7 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             (3, head_v(head)),
         ])),
         FrameBody::LinkShare { share } => cbor::encode(&V::M(vec![(0, V::B(share.clone()))])),
+        FrameBody::SpaceObject { signed } => cbor::encode(&V::M(vec![(0, V::B(signed.clone()))])),
         FrameBody::ReaddRequest { request } => {
             cbor::encode(&V::M(vec![(0, V::B(request.clone()))]))
         }
@@ -1230,6 +1238,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_RECOVERY => "FrameBodyRecovery",
         FK_MEMBER_INVITE if max == MAX_FRAME_BODY => "FrameBodyMemberInvite",
         FK_LINK_SHARE if max == MAX_FRAME_BODY => "FrameBodyLinkShare",
+        FK_SPACE_OBJECT if max == MAX_FRAME_BODY => "FrameBodySpaceObject",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -1355,6 +1364,9 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         },
         FK_LINK_SHARE => FrameBody::LinkShare {
             share: c(c(b.get(0))?.b())?.to_vec(),
+        },
+        FK_SPACE_OBJECT => FrameBody::SpaceObject {
+            signed: c(c(b.get(0))?.b())?.to_vec(),
         },
         FK_READD_REQUEST => FrameBody::ReaddRequest {
             request: c(c(b.get(0))?.b())?.to_vec(),

@@ -92,12 +92,15 @@ export type GroupIntent =
   | { readonly kind: "link_cancel"; readonly inviteId: string }
   /**
    * Communities (ADR-0415). `community_create` answers `community_made`. Only its maker adds or removes groups; a group is
-   * added by someone who may edit its profile, who also takes it out (`community_leave`).
+   * added by someone who may edit its profile, who also takes it out (`community_leave`). Only members receive the
+   * community: someone in one of its groups asks with `community_join`, and leaves with `community_quit`.
    */
   | { readonly kind: "community_create"; readonly name: string }
   | { readonly kind: "community_add"; readonly spaceId: string; readonly conversationId: GroupId; readonly announcements: boolean }
   | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
   | { readonly kind: "community_leave"; readonly conversationId: GroupId }
+  | { readonly kind: "community_join"; readonly conversationId: GroupId }
+  | { readonly kind: "community_quit"; readonly spaceId: string }
   /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
    * bridge; byte strings are hex. Core checks each exactly as every member will and refuses with a reason before sending.
@@ -490,8 +493,11 @@ export interface CommunityView {
 
 export interface GroupDetailView {
   readonly summary: GroupSummaryView;
-  /** The community this group is part of. */
-  readonly community?: { readonly id: string; readonly name: string };
+  /**
+   * The community this group is part of. `member`: this person runs it or is in it, so `communities` lists it. `asked`:
+   * they asked to join and its maker's device has not answered.
+   */
+  readonly community?: { readonly id: string; readonly name: string; readonly member?: boolean; readonly asked?: boolean };
   readonly people: readonly GroupMemberView[];
   /** Accounts that appear in this Room's messages and notices but are not in `people`. */
   readonly former: readonly GroupFormerView[];

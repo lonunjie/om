@@ -84,13 +84,15 @@ export const groupsTestCopy: GroupsCopy = {
   },
   profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved" },
   community: {
-    title: "Community", intro: "Keep related groups together. People in them see the community and each group's name",
+    title: "Community", intro: "Keep related groups together. People who join it see each group's name",
     none: "This group is not in a community", name: "Community name", create: "Create community",
     addTo: (n) => `Add to ${n}`, useForAnnouncements: "Show it as the announcements group", announcements: "Announcements",
     joined: "You are in it", askToJoin: "Ask to join", askToJoinLabel: (n) => `Ask to join ${n}`, asked: "Waiting for an admin",
     askAdmin: "Ask an admin to add you", addMore: "To add a group, open it and choose More controls, then Community",
     remove: "Remove", removeLabel: (n) => `Remove ${n} from the community`, removeAsk: (n) => `Remove ${n} from the community?`,
-    removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Take this group out of the community?", keep: "Keep it",
+    removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Leave this community?", keep: "Keep it",
+    joinNote: "Join to see its other groups", join: "Join community", joinAsked: "Asked. You are in once its admin is online",
+    takeOut: "Take group out", takeOutAsk: "Take this group out of the community?", quitNote: "Your groups and messages stay",
   },
   links: {
     title: "Group links", intro: "Anyone who has a link can ask to join. An admin lets them in, unless this group lets anyone join",

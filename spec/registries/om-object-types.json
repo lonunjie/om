@@ -1063,6 +1063,22 @@
       "max_bytes": 1024,
       "source": "ADR-0380 section 1 (CDDL: spec/cddl/group-transport.cddl); additive W1 object, unsigned: it travels only as the plaintext of a Room MLS application message, so MLS authenticates the device that sends it, and a client that does not know it drops it",
       "logical_schema": null
+    },
+    {
+      "type_id": 75,
+      "name": "SpaceMemberRequest",
+      "wave": "W1",
+      "scope": "groups",
+      "signed": {
+        "label": "OM-SPACE-MEMBER-REQUEST-SIG-v1",
+        "roles": [
+          "device"
+        ]
+      },
+      "hash": null,
+      "max_bytes": 8192,
+      "source": "ADR-0415 (CDDL: spec/cddl/space-carriage.cddl); additive W1 object, carried only by GroupTransportFrame kind 16",
+      "logical_schema": null
     }
   ]
 }

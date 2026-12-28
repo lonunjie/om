@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function open(over: { readonly mayPut: boolean; readonly communities: (gid: string) => readonly CommunityView[]; readonly part: boolean }) {
+async function open(over: { readonly mayPut: boolean; readonly communities: (gid: string) => readonly CommunityView[]; readonly part: boolean; readonly member?: boolean }) {
   const h = createHarness({ env: {}, clock: () => 1000 });
   h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
   h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
@@ -34,7 +34,7 @@ async function open(over: { readonly mayPut: boolean; readonly communities: (gid
   const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(base) as typeof base, {
     get: (ctx: Parameters<typeof base.get>[0], id: Parameters<typeof base.get>[1]): GroupDetailView | null => {
       const d = base.get(ctx, id);
-      return d === null ? null : { ...d, canManageProfile: over.mayPut, ...(over.part ? { community: { id: "c0ffee", name: "Neighbours" } } : {}) };
+      return d === null ? null : { ...d, canManageProfile: over.mayPut, ...(over.part ? { community: { id: "c0ffee", name: "Neighbours", member: over.member ?? true, asked: false } } : {}) };
     },
     do: (_ctx: unknown, intent: GroupIntent) => {
       asked.push(intent);
@@ -79,10 +79,34 @@ describe("communities", () => {
     const sheet = screen.getByRole("dialog");
     expect(within(sheet).getByText("Announcements")).toBeTruthy();
     expect(within(sheet).queryByRole("button", { name: /^Remove/ })).toBeNull();
-    expect(within(sheet).queryByRole("button", { name: /^Leave community/ })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: /^Take group out/ })).toBeNull();
     await press(/^Ask to join Garden/);
     expect(asked).toEqual([{ kind: "link_join", text: TEXT }]);
     expect(within(sheet).getByRole("status").textContent).toBe("Waiting for an admin");
+  });
+
+  it("offers someone who is not in it to join, and lists nothing", async () => {
+    const { gid, asked } = await open({ mayPut: false, part: true, member: false, communities: () => [] });
+    await press(/^Community/);
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText("Join to see its other groups")).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: /^Ask to join/ })).toBeNull();
+    await press(/^Join community/);
+    expect(asked).toEqual([{ kind: "community_join", conversationId: gid }]);
+    const r = await axe.run(sheet, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+  });
+
+  it("lets a member leave, after a second press", async () => {
+    const { asked } = await open({
+      mayPut: false, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: false, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }] }],
+    });
+    await press(/^Community/);
+    await press(/^Leave community/);
+    expect(asked).toEqual([]);
+    await press(/^Leave community/);
+    expect(asked).toEqual([{ kind: "community_quit", spaceId: "c0ffee" }]);
   });
 
   it("removes a group only after a second press", async () => {
