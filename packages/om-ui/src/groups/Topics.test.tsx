@@ -27,7 +27,7 @@ const message = (id: string, text: string, topicId?: string): GroupMessageView =
   id, senderAccount: "acct-ana", outgoing: false, atMs: 1000, text, ...(topicId === undefined ? {} : { topicId }),
 }) as GroupMessageView;
 
-async function open(canCreate = true) {
+async function open(canCreate = true, seen?: { readonly topic: string; readonly upTo: number }) {
   const h = createHarness({ env: {}, clock: () => 1000 });
   h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
   h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
@@ -51,10 +51,11 @@ async function open(canCreate = true) {
   expect(joined.ok).toBe(true);
   const gid = base.list(services.ctx)[0]?.conversationId;
   if (gid === undefined) throw new Error("no group");
-  chooseTopic(services, gid, null);
+  if (seen !== undefined) state.topics = [{ id: seen.topic, title: "Camping", status: 1, createdBy: "acct-ana", canManage: false }];
+  chooseTopic(services, gid, seen?.topic ?? null);
   function Screen() {
     const [draft, setDraft] = useState("");
-    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined}
+    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} readUpTo={seen?.upTo}
       footer={<GroupComposer services={services} copy={copy} groupId={gid as GroupId} draft={draft} onDraftChange={(next) => { setDraft(next); }} attachmentCopy={testCopy.attachments} />} />;
   }
   const view = render(<Screen />);
@@ -108,5 +109,19 @@ describe("group topics", () => {
     // an archived topic leaves the row and the whole group is shown again
     await waitFor(() => { expect(screen.getByText("dinner at six")).toBeTruthy(); });
     expect(within(bar()).queryByRole("button", { name: "Camping" })).toBeNull();
+  });
+
+  it("opens on the whole group when something unread is outside the topic left open", async () => {
+    await open(true, { topic: "t1", upTo: 500 });
+    expect(await screen.findByText("dinner at six")).toBeTruthy();
+    // looking at a topic after that is the person's choice, and stays
+    await userEvent.click(within(bar()).getByRole("button", { name: "Camping" }));
+    expect(screen.queryByText("dinner at six")).toBeNull();
+  });
+
+  it("opens on the topic left open when nothing is unread", async () => {
+    await open(true, { topic: "t1", upTo: 1000 });
+    expect(await screen.findByText("bring the tent")).toBeTruthy();
+    expect(screen.queryByText("dinner at six")).toBeNull();
   });
 });

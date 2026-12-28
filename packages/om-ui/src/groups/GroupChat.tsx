@@ -149,7 +149,16 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const inView = topicId === null ? messages : messages.filter((m) => m.topicId === topicId);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
   const firstUnread = useFirstUnread(readUpTo, detail === null ? null : messages, (m) => (m.outgoing ? null : m.atMs), (m) => m.id);
-  const count = detail === null ? -1 : inView.length + (topicId === null ? notices.length : 0);
+  // The topic left open last time must not hide what came in since: opening the group then shows all of it (ADR-0412: a view choice).
+  const opened = useRef(false);
+  const [since] = useState(readUpTo);
+  const hides = !opened.current && topicId !== null && since !== undefined && messages.some((m) => !m.outgoing && m.atMs > since && m.topicId !== topicId);
+  useEffect(() => {
+    if (detail === null) return;
+    if (hides) chooseTopic(services, groupId, null);
+    opened.current = true;
+  }, [detail === null, hides, services, groupId]);
+  const count = detail === null || hides ? -1 : inView.length + (topicId === null ? notices.length : 0);
   const newest = inView.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
   const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs), topicId ?? "");
