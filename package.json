@@ -13,7 +13,7 @@
     "test": "vitest run",
     "build": "pnpm --filter @om/web build",
     "e2e": "pnpm --filter @om/web e2e",
-    "web:check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm --filter @om/web check:no-harness",
+    "web:check": "pnpm typecheck && pnpm lint && pnpm test --exclude 'apps/web/build/**' && pnpm test apps/web/build --no-file-parallelism && pnpm build && pnpm --filter @om/web check:no-harness",
     "conformance:provider": "node conformance/runner/run.mjs",
     "load:home": "node conformance/load/run.mjs"
   },
