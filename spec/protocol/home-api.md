@@ -375,6 +375,8 @@ the Home only by a random 16-byte **handle** its registrar chose, so that whoeve
 | write an item | `POST /v1/rooms/{room}/items` | write cap | `application/octet-stream`, at most 133,000 bytes -> `{0: 1, 1: seq}`; the same bytes again, while held, answer the same `seq` |
 | read | `GET /v1/rooms/{room}/items/after/{seq}` | read cap | `{0: 1, 1: [*[seq, bytes]], 2: more, 3: head, 4: floor}`: items after `seq`, oldest first, at most 256 items or 1 MiB (at least one) |
 | socket | `GET /v1/rooms/{room}/wake` (WebSocket, subprotocol `om-room.v1`) | read cap as first frame `{0: 1, 1: read_cap}` | `{0: 1, 1: 1, 2: head}` once authenticated, then `{0: 1, 1: 2, 2: seq, 3: bytes}` for each new item; `ping` is answered `pong` |
+| set doorbell | `PUT /v1/rooms/{room}/doorbell` | read cap | `{0: 1, 2: relay_uri, 3: deposit_cap}` -> `204` (ADR-0332 rule 6). `relay_uri` is this Home's own origin or an `https:` address ending in `/`, with no user, query or fragment |
+| clear doorbell | `DELETE /v1/rooms/{room}/doorbell` | read cap | `204`, idempotent |
 
 An unknown queue and a wrong capability are both `unauthorized`. Socket close codes are those of the wake channel. A newer
 socket of the same device replaces the older. `head` is the newest sequence ever given; `floor` is the oldest still held
@@ -393,6 +395,13 @@ The buckets are kept in memory. A queue nobody wrote to or read for 400 days is 
 3.5) rises, a new queue and new devices are held from 90% and writes from 97% (`quota`, detail class 3, `hard = true`), as
 for new queues and new messages; reads, revocations and removal are never held. A sender whose write is refused delivers to
 each device itself (ADR-0332 rule 5).
+
+**Doorbells (ADR-0332 rule 6).** A device that asked is rung when something newer than it has seen is written and it has no
+open socket: the Home sends `POST {relay_uri}v1/relay/deposit` with a `RelayDepositRequest` whose envelope is a profile-1
+`SealedDeliveryEnvelope` of random bytes expiring in a day. The device's Home treats it as any delivery; no key opens it, so
+the device drops it. A device has seen an item it wrote, read, or had pushed over a socket. At most one ring an hour and
+eight a day per device (operational values), and none again until something newer is written. An answer of 401, 404 or 410
+removes the doorbell. Revoking a device removes its doorbell.
 
 
 ## 11. Storage pool objects (ADR-0419, ADR-0425, feature `om.pool.v1`)

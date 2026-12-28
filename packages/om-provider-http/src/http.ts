@@ -23,6 +23,7 @@ export interface HttpOptions {
 const needsAdmission = (url: string, method: string): boolean => {
   const path = new URL(url).pathname;
   if (path === MEDIA_SETTINGS_PATH || path === USAGE_PATH || path === RELEASE_PATH || path === DEVICES_PATH || path.startsWith(`${DEVICES_PATH}/`)) return true;
+  if (path === "/v1/pool" || path.startsWith("/v1/pool/")) return true; // the owner's storage pool (ADR-0425), reads included
   if (method === "GET") return false;
   if (method === "PUT" && path.startsWith(`${ROOMS_PATH}/`)) return true; // making a group queue (ADR-0332); the rest of it is capability only
   return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");

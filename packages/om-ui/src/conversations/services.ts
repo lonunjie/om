@@ -33,6 +33,8 @@ export interface ConversationServices {
   /** Where the device has a maps app, the address that hands a shared point to it (ADR-0405). Unset: no "Open in maps". */
   readonly mapHref?: (latE7: number, lonE7: number) => string | undefined;
   readonly sendAgain?: (messageId: MessageId, index: number) => void;
+  /** The person's storage pool (ADR-0419): `on` when they turned it on; `keep` answers false for a file that may not be kept. */
+  readonly keepFile?: { readonly on: () => boolean; readonly keep: (messageId: MessageId, count: number) => Promise<boolean> };
   /**
    * The distribution's private abuse-report form (an https address). With it, "Report" shows beside Block on a message request
    * and in a contact's details. OM fills in nothing: end-to-end encryption means the reporter chooses what to share (ADR-0017).

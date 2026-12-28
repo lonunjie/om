@@ -316,6 +316,10 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
           return Promise.resolve(done([]));
         }
+        case "group_alerts": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
+          return Promise.resolve(done([]));
+        }
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));

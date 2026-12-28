@@ -10,7 +10,7 @@ import type { GroupEvent, HomeSummary, ProfileExecutionContext } from "@om/platf
 import { createCoreRuntime, instantiateCore, type QueueHost } from "@om/core-wasm";
 import { createMemoryKv } from "@om/core-wasm/test-support";
 import { createHttpProvider, createMemorySecretStore, createRoomClient, openRoomSocket, parseProviderUrl } from "@om/provider-http";
-import { admissionHash } from "@om/home-wire";
+import { admissionHash, parseDeposit } from "@om/home-wire";
 import { providerFetch, startHome, type Home } from "./harness";
 import { rand } from "./kit";
 
@@ -37,7 +37,9 @@ describe.skipIf(!existsSync(WASM))("a group on a queue", () => {
   it("writes each message once to the Beacon, and the others read it there", async () => {
     const config = parseProviderUrl(home.url, { allowLoopbackHttp: true });
     if (!config) throw new Error("url");
-    const calls = { create: 0, register: 0, append: 0, pushed: 0, rotate: 0, revoke: 0 };
+    const calls = { create: 0, register: 0, append: 0, pushed: 0, rotate: 0, revoke: 0, ring: 0 };
+    let open = true; // the app is on screen
+    let sockets = 0;
     let full = false; // the Beacon refuses writes
     const queue: QueueHost = {
       ownBeacon: () => Promise.resolve(BEACON),
@@ -50,12 +52,21 @@ describe.skipIf(!existsSync(WASM))("a group on a queue", () => {
           append: (...a) => { calls.append++; return full ? Promise.resolve({ ok: false as const, failure: { kind: "home" as const, name: "quota" as const, retryable: true, retryAfterSeconds: 1 } }) : c.append(...a); },
           rotate: (...a) => { calls.rotate++; return c.rotate(...a); },
           revoke: (...a) => { calls.revoke++; return c.revoke(...a); },
+          ring: (...a) => { calls.ring++; return c.ring(...a); },
         });
       },
-      socket: (_url, room, read, on) => openRoomSocket({ base: config.baseUrl, webSocket: (u, p) => new WebSocket(u, p), room, read, on: { ...on, item: (i) => { calls.pushed++; on.item(i); } } }),
-      active: () => true,
+      socket: (_url, room, read, on) => {
+        const s = openRoomSocket({ base: config.baseUrl, webSocket: (u, p) => new WebSocket(u, p), room, read, on: { ...on, item: (i) => { calls.pushed++; on.item(i); } } });
+        sockets++;
+        return { close: () => { sockets--; s.close(); } };
+      },
+      active: () => open,
     };
-    const provider = createHttpProvider({ config, secrets: createMemorySecretStore(), allowLoopbackHttp: true, admission: owner });
+    const inner = createHttpProvider({ config, secrets: createMemorySecretStore(), allowLoopbackHttp: true, admission: owner });
+    let rings = 0;
+    // A doorbell is the one delivery that ends within a day; a message is kept for longer.
+    const isRing = (hex: string): boolean => { try { const v = parseDeposit(Uint8Array.from(Buffer.from(hex, "hex"))); return v.kind === "sealed" && v.expiresAt <= Date.now() / 1000 + 86_400; } catch { return false; } };
+    const provider: typeof inner = { ...inner, poll: async (...a) => { const got = await inner.poll(...a); rings += got.filter((i) => isRing(i.bytes)).length; return got; } };
     const kvs = new Map([["alice", createMemoryKv()], ["bob", createMemoryKv()]]);
     const core = await instantiateCore(readFileSync(WASM));
     const rt = await createCoreRuntime({ core, provider, storage: (id) => kvs.get(id) ?? createMemoryKv(), home: HOME, pollMs: 200, retryMs: 300, largeRooms: true, groupDriver: { retryMs: 300, queue } });
@@ -88,7 +99,7 @@ describe.skipIf(!existsSync(WASM))("a group on a queue", () => {
     };
     await say(a, "direct");
     await until(() => (texts(b).includes("direct") ? true : undefined), "direct message");
-    expect(calls).toEqual({ create: 0, register: 0, append: 0, pushed: 0, rotate: 0, revoke: 0 });
+    expect(calls).toEqual({ create: 0, register: 0, append: 0, pushed: 0, rotate: 0, revoke: 0, ring: 0 });
 
     const on = await rt.groups.do(a, { kind: "group_delivery", conversationId: id, on: true });
     expect(on).toMatchObject({ ok: true });
@@ -119,6 +130,22 @@ describe.skipIf(!existsSync(WASM))("a group on a queue", () => {
     await until(() => (texts(b).includes("back") ? true : undefined), "queued again");
     await until(() => (down().length === 2 ? true : undefined), "up again");
     expect(down()[1]).toEqual({ down: false, waiting: false });
+
+    // ADR-0332 rule 6: off until chosen. Bob chooses it, closes the app, and a message rings his own mailbox.
+    expect(rt.groups.get(b, id)?.alerts).toBe(false);
+    expect(calls.ring).toBe(0);
+    expect((await rt.groups.do(b, { kind: "group_alerts", conversationId: id, on: true })).ok).toBe(true);
+    await until(() => (calls.ring >= 1 ? true : undefined), "route given");
+    expect(rt.groups.get(b, id)?.alerts).toBe(true);
+    expect(rings).toBe(0);
+    open = false;
+    await until(() => (sockets === 0 ? true : undefined), "sockets closed");
+    await sleep(500); // the Beacon hears of the close
+    await say(a, "while you were away");
+    await until(() => (rings > 0 ? true : undefined), "doorbell");
+    open = true;
+    await until(() => (texts(b).includes("while you were away") ? true : undefined), "read after opening");
+    expect(texts(b).filter((t) => t === "while you were away")).toHaveLength(1);
 
     // A removal replaces the capability and shuts the removed device's pair out.
     const other = rt.groups.get(a, id)?.people.find((m) => !m.you);

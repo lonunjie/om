@@ -265,6 +265,14 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       if (!ok) failed(); else if (toast === null) setForwardSaid(copy.messageActions.copied); else toast.show(copy.messageActions.copied);
     }, failed);
   };
+  const keepFiles = (id: MessageId, count: number): void => {
+    setForwardSaid(null);
+    const said = (ok: boolean): void => {
+      const line = ok ? copy.messageActions.kept : copy.messageActions.keepFailed;
+      if (toast === null) setForwardSaid(line); else toast.show(line);
+    };
+    void services.keepFile?.keep(id, count).then(said, () => { said(false); });
+  };
   const menuItem = actionsFor === null ? undefined : view.timeline.find((i) => i.messageId === actionsFor);
   const infoItem = infoFor === null ? undefined : view.timeline.find((i) => i.messageId === infoFor);
   const menu = (item: ConversationTimelineItem) => {
@@ -275,6 +283,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canForward) actions.push({ key: "forward", label: copy.forward.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(id); } });
     if (can.canStar) { const on = stars?.has(id) === true; actions.push({ key: "star", label: on ? copy.star.unstar : copy.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(id, !on); } }); }
     if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
+    // Never for view-once or disappearing content (ADR-0419 decision 7); Core refuses those too.
+    const files = item.attachments?.length ?? 0;
+    if (files > 0 && item.viewOnce === undefined && item.retention !== "view_once" && services.keepFile?.on() === true) actions.push({ key: "keep", label: copy.messageActions.keep, icon: "archive", run: () => { keepFiles(id, files); } });
     if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
     if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
     actions.push({ key: "select", label: copy.select.action, icon: "check", run: () => { select(id); } });

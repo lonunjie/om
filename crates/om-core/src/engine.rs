@@ -662,6 +662,18 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// Alerts from a group on a queue while the app is closed (ADR-0332 rule 6), for this device.
+    pub fn group_queue_alerts(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &[u8],
+        on: bool,
+    ) -> Result<(Result<(), GroupError>, Step), CoreError> {
+        self.group_step(ctx, |app, _| {
+            app.group_queue_set_alerts(conversation_id, on)
+        })
+    }
+
     /// The queue did not take these items: send each to every device instead (ADR-0332 rule 5).
     pub fn group_queue_fallback(
         &mut self,

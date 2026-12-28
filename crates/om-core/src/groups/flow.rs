@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod keys;
 mod queue;
-pub use queue::{QueueDone, QueueRotate, QueueWork, QueueWrite};
+pub use queue::{QueueBell, QueueDone, QueueRotate, QueueWork, QueueWrite};
 mod links;
 mod member_invite;
 pub(crate) use links::MAX_ASKS as MAX_LINK_ASKS;
@@ -1127,6 +1127,8 @@ pub struct GroupDetail {
     pub can_manage_delivery: bool,
     /// Devices in the group.
     pub devices: usize,
+    /// This device asks to be alerted by the group while the app is closed, where it is delivered through a Beacon.
+    pub alerts: bool,
     /// This person holds `room.create_topic` and may post (ADR-0412).
     pub can_create_topics: bool,
     /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
@@ -6561,6 +6563,7 @@ impl AppState {
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_MODERATE),
                     delivery: g.queue_home().map(|h| h.url),
+                    alerts: self.group_queue_alerts(&conversation_id),
                     can_manage_delivery: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains("room.manage_security_policy"),

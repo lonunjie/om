@@ -65,6 +65,8 @@ export interface LargeFrameRef extends LargePieceRef { readonly pieces?: readonl
 /** The low-level Core calls the driver needs; `createCoreRuntime` implements them over the wasm module (each one durable before it resolves). */
 export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone">> {
   held(ctx: ProfileExecutionContext): HeldGroupInvitations;
+  /** Alerts from a queued group while the app is closed, on or off for this device (ADR-0332 rule 6). */
+  queueAlerts?(ctx: ProfileExecutionContext, conversationId: GroupId, on: boolean): Promise<GroupStep>;
   ackHeldOverflow(ctx: ProfileExecutionContext): Promise<void>;
   outbox(ctx: ProfileExecutionContext): readonly GroupOutItem[];
   status(ctx: ProfileExecutionContext): GroupCarriageStatus;
@@ -529,6 +531,8 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       if (!available()) return refused("groups_unavailable");
       return run(ctx, async () => {
         if (intent.kind === "group_delivery") return delivery(ctx, intent.conversationId, intent.on);
+        // The queue worker gives the Beacon the route, or takes it back, in the pass that follows.
+        if (intent.kind === "group_alerts") return core.queueAlerts?.(ctx, intent.conversationId, intent.on) ?? refused("unsupported");
         if (intent.kind === "join_call" && intent.callId !== undefined && !(await catchUp(ctx))) return refused("unavailable");
         return core.do(ctx, intent);
       });

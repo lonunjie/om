@@ -28,6 +28,7 @@ export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
   backup: "storage",
   history: "storage",
   storageUsed: "storage",
+  pool: "storage",
   devices: "devices",
   display: "appearance",
   delivery: "beacon",
@@ -85,6 +86,8 @@ export const SETTINGS_REGISTRY = [
   { key: "storage.backupFile", kind: "action", page: "storage", section: "backup", tier: 1, adr: "ADR-0184" },
   { key: "storage.importExport", kind: "action", page: "storage", section: "history", tier: 2, adr: "ADR-0342" },
   { key: "storage.used", kind: "action", page: "storage", section: "storageUsed", tier: 2, adr: "ADR-UIUX-0019" },
+  // Off until the person turns it on and adds a place of their own (ADR-0419).
+  { key: "storage.pool", kind: "action", page: "storage", section: "pool", tier: 2, adr: "ADR-0419" },
 
   { key: "devices.linked", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0192" },
   // Tier 1: shown only to an invited person still on a friend's Beacon, who may have made a second OM without meaning to.

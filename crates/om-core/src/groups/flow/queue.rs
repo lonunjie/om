@@ -3,7 +3,7 @@
 //! pair, writes the items and reads the queue with what [`AppState::group_queue_work`] returns.
 
 use super::super::carriage::{self as cg, FrameBody, OutItem, OutTarget};
-use super::super::queue::{self, LOCAL_MAGIC, RoomQueue};
+use super::super::queue::{self, LOCAL_MAGIC, QueueHome, RoomQueue};
 use super::{GroupCtx, GroupWire, Intent, R, h, un};
 use crate::crypto::rng::{CryptoRng, RngCore, arr32};
 use crate::crypto::{hex, unhex};
@@ -70,6 +70,19 @@ pub struct QueueWork {
     pub after: u64,
     /// Devices in the group.
     pub devices: usize,
+    /// The doorbell route to give the Beacon, or to take back.
+    pub bell: Option<QueueBell>,
+}
+
+/// This device's doorbell route at the Beacon (ADR-0332 rule 6). An empty `relay_uri` takes it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueBell {
+    /// This device's own Beacon, and the deposit capability of its route for the group there (hex).
+    pub relay_uri: String,
+    pub cap: String,
+    /// What to report back once the Beacon took it; empty after taking it back.
+    pub mark: String,
 }
 
 /// What the host did of one [`QueueWork`].
@@ -81,6 +94,8 @@ pub struct QueueDone {
     pub registered: bool,
     /// The Beacon refused this device's pair: register again.
     pub lost: bool,
+    /// The `mark` of the doorbell route the Beacon took.
+    pub bell: Option<String>,
 }
 
 /// The frames every member gets alike.
@@ -491,6 +506,10 @@ impl AppState {
                 ]),
                 _ => None,
             };
+            let bell = q
+                .registered
+                .then(|| self.group_queue_bell(room, q, &home))
+                .flatten();
             out.push(QueueWork {
                 conversation_id: room.clone(),
                 url: home.url,
@@ -507,9 +526,58 @@ impl AppState {
                 read_cap: q.read.clone().filter(|_| q.registered),
                 after: q.cursor,
                 devices: q.devices,
+                bell,
             });
         }
         out
+    }
+
+    /// What the Beacon still has to be told about ringing this device: the current route while alerts are on, or to take
+    /// the one it has back once they are off.
+    fn group_queue_bell(&self, room: &str, q: &RoomQueue, home: &QueueHome) -> Option<QueueBell> {
+        if !q.alerts {
+            return q.bell.is_some().then(|| QueueBell {
+                relay_uri: String::new(),
+                cap: String::new(),
+                mark: String::new(),
+            });
+        }
+        let entry = (self.group_carriage.mine.get(room)?.iter().rev())
+            .find(|r| r.retired_at.is_none())?
+            .entries
+            .iter()
+            .find(|e| !e.is_legacy())?;
+        let mut d = Sha256::new();
+        for part in [
+            &home.queue[..],
+            entry.relay_uri.as_bytes(),
+            &entry.capability,
+        ] {
+            d.update(part);
+            d.update([0]);
+        }
+        let mark = hex(&d.finalize()[..16]);
+        (q.bell.as_ref() != Some(&mark)).then(|| QueueBell {
+            relay_uri: entry.relay_uri.clone(),
+            cap: hex(&entry.capability),
+            mark,
+        })
+    }
+
+    /// Whether this device asks to be alerted by this group while the app is closed.
+    pub fn group_queue_alerts(&self, conv: &[u8]) -> bool {
+        self.group_carriage
+            .queues
+            .get(&h(conv))
+            .is_some_and(|q| q.alerts)
+    }
+
+    /// The person turned those alerts on or off.
+    pub fn group_queue_set_alerts(&mut self, conv: &[u8], on: bool) -> R<()> {
+        let q =
+            (self.group_carriage.queues.get_mut(&h(conv))).ok_or(GroupError("delivery_direct"))?;
+        q.alerts = on;
+        Ok(())
     }
 
     pub fn group_queue_done(&mut self, conv: &[u8], done: &QueueDone) {
@@ -523,8 +591,12 @@ impl AppState {
         if done.registered && q.read.is_some() {
             q.registered = true;
         }
+        if let Some(mark) = &done.bell {
+            q.bell = (!mark.is_empty()).then(|| mark.clone());
+        }
         if done.lost {
             q.registered = false;
+            q.bell = None;
         }
     }
 

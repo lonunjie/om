@@ -8,7 +8,7 @@ import {
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
   PUBLICATIONS_PATH, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, parsePublicationPath,
-  ROOMS_PATH, ROOM_CAP_BYTES, ROOM_ITEM_MAX_BYTES, ROOM_SUBPROTOCOL, decodeRoomRegister, decodeRoomRevoke, decodeRoomRotate, parseRoomPath,
+  ROOMS_PATH, ROOM_CAP_BYTES, ROOM_ITEM_MAX_BYTES, ROOM_SUBPROTOCOL, decodeRoomBell, decodeRoomRegister, decodeRoomRevoke, decodeRoomRotate, parseRoomPath,
   MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
@@ -844,9 +844,28 @@ async function room(request: Request, path: string, rooms: DurableObjectStub<Roo
       return m === "POST" ? fromReply(await rooms.append(at.id, cap, await body(request, ROOM_ITEM_MAX_BYTES))) : fail("invalid_request");
     case "read":
       return m === "GET" ? fromReply(await rooms.read(at.id, cap, at.after ?? 0)) : fail("invalid_request");
+    case "doorbell": {
+      if (m === "DELETE") return fromReply(await rooms.unbell(at.id, cap));
+      if (m !== "PUT") return fail("invalid_request");
+      const bell = parse(decodeRoomBell, await body(request, 512));
+      const route = bellRoute(bell.relayUri, request.url);
+      return route === undefined ? fail("invalid_request") : fromReply(await rooms.bell(at.id, cap, bell.relayUri, bell.cap, route === "local"));
+    }
     default:
       return fail("not_found");
   }
+}
+
+/**
+ * Where a doorbell goes: this Home itself, or another Home over https with nothing but a path in its address. The Home will send
+ * that address a small request at most once an hour, so it takes no address with a name and password, a query or a fragment.
+ */
+function bellRoute(relayUri: string, own: string): "local" | "remote" | undefined {
+  let u: URL;
+  try { u = new URL(relayUri); } catch { return undefined; }
+  if (u.username !== "" || u.password !== "" || u.search !== "" || u.hash !== "" || !u.pathname.endsWith("/")) return undefined;
+  if (u.origin === new URL(own).origin) return "local";
+  return u.protocol === "https:" ? "remote" : undefined;
 }
 
 // ------------------------------------------------------------------------------------------------------------------- publication mirror routes

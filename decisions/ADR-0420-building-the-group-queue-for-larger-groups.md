@@ -37,7 +37,7 @@ ADR-0098, ADR-0012, ADR-0022, ADR-0075, [`METADATA_THREAT_MODEL.md`](../docs/thr
 4. **Writes are held at 97% of the day's free use, not 95%** (departs from ADR-0332 rule 7): the Beacon's steps are those of
    ADR-0356 as amended (90% new queues, 97% new messages), and a fourth step would protect nothing, since a group writes a
    few hundred times a day. Reads and revocations are never held.
-5. **Doorbells (ADR-0332 rule 6) are not in this slice.**
+5. **Doorbells (ADR-0332 rule 6) came in slice 5.**
 
 ### Slice 2: sending and receiving in Core
 
@@ -90,13 +90,29 @@ phone has to be measured against before any release (ADR-0332, "What a phone mus
    256 devices, with the same words before the button, and can turn it off again.
 2. **Only the admin's own Beacon** can be chosen. A group whose Beacon stops responding shows a notice until it answers.
 3. **Not built:** ADR-0332 rule 4.4's "to anyone before they join" (the invitation carries no Beacon yet, so a person
-   learns it on the group's page after joining); "send anyway" on mobile data; doorbells (a closed app gets no alerts
-   from such a group); the request for the capability over the direct route (rule 5).
+   learns it on the group's page after joining); "send anyway" on mobile data; the request for the capability over the
+   direct route (rule 5).
+
+### Slice 5: alerts while the app is closed
+
+1. **Each device chooses, and it starts off** (ADR-0332 rule 6, "its choice"; off by default as anything that reveals
+   something): a switch under "How messages are sent". Turned on, the group's Beacon learns the address of the device's own
+   Beacon and may deposit into the device's mailbox for that group.
+2. **The route is the device's ordinary route for the group**, not a capability of its own: it is renewed and replaced with
+   that route, and a muted group's alerts stay off with it. Turning alerts off deletes it from the Beacon; a Beacon that
+   keeps it anyway can only send what is dropped, until the route is replaced.
+3. **A doorbell is an ordinary delivery of random bytes** (a well-formed sealed envelope), so the device's own Beacon
+   alerts it as it does for any message and needs nothing new. The device cannot open it and drops it.
+4. **Bounds:** at most one an hour and eight a day per device, only for something newer than the device has seen and only
+   while it has no socket open; batches of 40 per alarm run.
+5. **Limits:** the Beacon cannot tell a message from a key or membership change, so such a change can ring too, and a
+   person's other devices can ring for what they wrote themselves. Direct delivery rings for the former as well.
 
 ## Where did authority go?
 
 As ADR-0332 rule 9: the chosen Beacon learns the number of devices and their read and write times, and can delay or drop
-copies for everyone. It gets no key, no identity and no say over membership or settings.
+copies for everyone. It gets no key, no identity and no say over membership or settings. For a device that turned alerts
+on, it also learns that device's own Beacon address and can deposit into its mailbox for the group.
 
 ## Consequences
 

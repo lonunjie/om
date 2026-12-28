@@ -128,6 +128,11 @@ export type GroupIntent =
    */
   | { readonly kind: "group_delivery"; readonly conversationId: GroupId; readonly on: boolean }
   /**
+   * ADR-0332 rule 6: alerts from a group on a queue while the app is closed, for this device only, off until chosen. The group's
+   * Beacon is then given the address of this device's own Beacon. Refused `delivery_direct` where the group names no queue.
+   */
+  | { readonly kind: "group_alerts"; readonly conversationId: GroupId; readonly on: boolean }
+  /**
    * Group calls (ADR-0293, ADR-0300): refused `unsupported` unless the host turned group calls on, as production and release builds do (ADR-0340). Join the Room's
    * call `callId`, or start one when it is absent (whoever may send messages, ADR-0382, else `not_authorized`).
    */
@@ -531,6 +536,8 @@ export interface GroupDetailView {
   /** The Beacon whose queue delivers the group (ADR-0332), `null` directly. Missing on older Core builds. */
   readonly delivery?: string | null;
   readonly canManageDelivery?: boolean;
+  /** This device asks to be alerted by the group while the app is closed. */
+  readonly alerts?: boolean;
   /** Devices in the group. */
   readonly devices?: number;
   /** This person may start a topic (ADR-0412). Missing on older Core builds. */

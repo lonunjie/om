@@ -62,6 +62,8 @@ import { MadeOf, SupportOm } from "./SupportScreen";
 import { DeleteIdentityScreen } from "./DeleteIdentityScreen";
 import type { BeaconUse } from "./leaving";
 import { BackupScreen } from "./BackupScreen";
+import { StoragePoolScreen } from "./StoragePoolScreen";
+import type { PoolService } from "../pool/service";
 import type { BackupServices } from "./backupServices";
 import { LockScreen } from "./LockScreen";
 import { DisplayScreen, useDisplay } from "./DisplayScreen";
@@ -164,6 +166,8 @@ export interface ShellProps {
   readonly lock?: LockServices;
   /** Settings > Backup file, when the host can save and restore one (the production entry). */
   readonly backup?: BackupServices;
+  /** The storage pool (ADR-0419); absent where the host has none. */
+  readonly pool?: PoolService;
   /** Settings > Alerts: a notice when OM is closed (ADR-0210), when the host can offer it (the production entry). */
   readonly alerts?: AlertsServices;
   /** What you did on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
@@ -200,7 +204,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -727,7 +731,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
     delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
-    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true,
+    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true, pool: pool !== undefined,
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
@@ -1147,6 +1151,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "about": return <AboutApp install={installState} {...(invite === undefined ? {} : { copyText })} />;
         case "beaconSees": return home === undefined ? null : <Tiered setting="beacon.whatItSees"><BeaconSees /></Tiered>;
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
+        case "pool": return pool === undefined ? null : <Tiered setting="storage.pool"><StoragePoolScreen pool={pool} /></Tiered>;
         case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
         case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
         case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} unconnected={unconnected} onClosed={onIdentityClosed} guest={guest?.active === true} ownChannels={channels?.getSnapshot().channels.filter((ch) => ch.own).length ?? 0} {...deleting} /></Tiered>;
@@ -1175,7 +1180,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     // These parts have no title of their own at level one (lock and appearance drop theirs under "More"), so moving their
     // headings down under the page's title would skip a level.
     const headsAtTwo = (pass: SettingsPass, section: SettingsSection): boolean =>
-      ["beaconSees", "storageUsed", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
+      ["beaconSees", "storageUsed", "pool", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
     // A page showing only such a part still needs its own level-one heading.
     const titled = second || settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
@@ -1515,6 +1520,7 @@ const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: str
   support: { title: supportCopy.heading, words: t.settingsKeywords.support },
   beaconSees: { title: t.beaconSees.heading, words: t.settingsKeywords.beaconSees },
   storageUsed: { title: t.storageUsed.heading, words: t.settingsKeywords.storageUsed },
+  pool: { title: t.settingsNames["storage.pool"], words: t.settingsKeywords.pool },
   plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },
   diagnostics: { title: t.settingsNames["advanced.diagnostics"], words: t.settingsKeywords.diagnostics },
   rawEditor: { title: t.settingsNames["advanced.editAll"], words: t.settingsKeywords.rawEditor },

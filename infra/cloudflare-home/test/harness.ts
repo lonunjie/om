@@ -53,7 +53,7 @@ export function providerFetch(home: Home): typeof fetch {
   };
 }
 
-export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; store?: true; media?: (request: Request) => Promise<Response>; realtime?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
+export async function startHome(opts: { persist?: string; port?: number; vars?: Record<string, string>; bundle?: string; blobs?: false; usage?: false; recovery?: false; push?: false; store?: true; /** Where the Home's own outgoing requests go, instead of the network (miniflare target only). */ outbound?: (request: Request) => Promise<Response>; media?: (request: Request) => Promise<Response>; realtime?: (request: Request) => Promise<Response> } = {}): Promise<Home> {
   const target = process.env["OM_PROVIDER_TEST_TARGET"];
   if (target === "sqlite" || target === "sqlite-direct" || target === "sqlite-process") {
     const { startSqliteHome } = await import("../../sqlite-home/test/harness");
@@ -66,6 +66,7 @@ export async function startHome(opts: { persist?: string; port?: number; vars?: 
     host: "127.0.0.1",
     port: opts.port ?? 0,
     bindings: { OM_PROVIDER_ID: "om-test-home", OM_HARD_FREE_TIER: "1", ...(opts.vars ?? {}) },
+    ...(opts.outbound === undefined ? {} : { outboundService: opts.outbound as never }),
     serviceBindings: { ...(opts.media === undefined ? {} : { MEDIA_TURN: opts.media }), ...(opts.realtime === undefined ? {} : { REALTIME_API: opts.realtime }) },
     durableObjects: {
       QUEUES: { className: "MailboxQueue", useSQLite: true },

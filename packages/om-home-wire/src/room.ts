@@ -17,6 +17,10 @@ export const ROOM_ITEM_TYPE = "application/octet-stream";
 /** Most devices one register or revoke call names. */
 export const ROOM_REGISTER_MAX = 64;
 export const ROOM_PAGE_MAX_ITEMS = 256;
+/** A device's doorbell route: its own Home's address and a deposit capability there (ADR-0332 rule 6). */
+export const ROOM_BELL_URI_MAX = 256;
+export const ROOM_BELL_CAP_MIN = 32;
+export const ROOM_BELL_CAP_MAX = 64;
 /** A read page holds items up to this many bytes (and always at least one). */
 export const ROOM_PAGE_MAX_BYTES = 1024 * 1024;
 export const ROOM_PAGE_REPLY_MAX = ROOM_PAGE_MAX_BYTES + ROOM_ITEM_MAX_BYTES + 16 * ROOM_PAGE_MAX_ITEMS;
@@ -43,12 +47,13 @@ export const roomReadPath = (id: Uint8Array, after: number): string => {
   return `${roomItemsPath(id)}/after/${String(after)}`;
 };
 export const roomWakePath = (id: Uint8Array): string => `${roomPath(id)}/wake`;
+export const roomBellPath = (id: Uint8Array): string => `${roomPath(id)}/doorbell`;
 
-export type RoomOperation = "room" | "devices" | "revoke" | "registration" | "items" | "read" | "wake";
+export type RoomOperation = "room" | "devices" | "revoke" | "registration" | "items" | "read" | "wake" | "doorbell";
 
 /** `undefined` for anything that is not a group queue path in its one canonical form. `after` is the cursor of a read. */
 export function parseRoomPath(path: string): { readonly id: Uint8Array; readonly op: RoomOperation; readonly after?: number } | undefined {
-  const m = /^\/v1\/rooms\/([A-Za-z0-9_-]{43})(\/devices|\/devices\/revoke|\/registration|\/items|\/items\/after\/(0|[1-9]\d{0,14})|\/wake)?$/.exec(path);
+  const m = /^\/v1\/rooms\/([A-Za-z0-9_-]{43})(\/devices|\/devices\/revoke|\/registration|\/items|\/items\/after\/(0|[1-9]\d{0,14})|\/wake|\/doorbell)?$/.exec(path);
   if (!m || m[1] === undefined) return undefined;
   const id = fromBase64Url(m[1]);
   if (id.length !== ROOM_ID_BYTES || toBase64Url(id) !== m[1]) return undefined;
@@ -99,6 +104,24 @@ export function decodeRoomRotate(b: Uint8Array): Uint8Array {
   const next = o.bytes(2, ROOM_CAP_BYTES, ROOM_CAP_BYTES);
   o.done();
   return next;
+}
+
+export interface RoomBell { readonly relayUri: string; readonly cap: Uint8Array }
+
+const bellChecked = (b: RoomBell): RoomBell => {
+  if (b.relayUri.length < 1 || b.relayUri.length > ROOM_BELL_URI_MAX || b.cap.length < ROOM_BELL_CAP_MIN || b.cap.length > ROOM_BELL_CAP_MAX) throw new CborError("bad doorbell route");
+  return b;
+};
+export function encodeRoomBell(bell: RoomBell): Uint8Array<ArrayBuffer> {
+  const b = bellChecked(bell);
+  return encode(map([[0, 1], [2, b.relayUri], [3, b.cap]]));
+}
+
+export function decodeRoomBell(bytes: Uint8Array): RoomBell {
+  const o = head(bytes);
+  const out = { relayUri: o.text(2, 1, ROOM_BELL_URI_MAX), cap: o.bytes(3, ROOM_BELL_CAP_MIN, ROOM_BELL_CAP_MAX) };
+  o.done();
+  return bellChecked(out);
 }
 
 export const encodeRoomReceipt = (seq: number): Uint8Array<ArrayBuffer> => encode(map([[0, 1], [1, seq]]));

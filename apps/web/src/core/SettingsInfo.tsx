@@ -19,7 +19,7 @@ export function BeaconSees() {
   );
 }
 
-const amount = (bytes: number): string => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.max(0.1, bytes / 1_000_000).toFixed(1)} MB`);
+export const amount = (bytes: number): string => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.max(0.1, bytes / 1_000_000).toFixed(1)} MB`);
 
 // Some browsers (and test DOMs) have no StorageManager although the types say there always is one.
 const browserEstimate = async (): Promise<StorageEstimate | undefined> => { try { return await navigator.storage.estimate(); } catch { return undefined; } };
