@@ -20,6 +20,9 @@ off for OM.
 
 ## What leaves your device
 
+Everything OM sends travels over encrypted connections. A Beacon keeps a waiting message only for a limited time, until the
+devices it is for collect it.
+
 - **Messages and files** are encrypted on your device and can be opened only by the people they are for. They wait at a **Beacon**,
   a small service in the Cloudflare account of whoever set it up: yours, or the friend's who invited you until you set up your own.
   A backup you turn on is sealed the same way.

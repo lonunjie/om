@@ -77,7 +77,8 @@ The script has been run end to end against stand-ins for Gradle and Google with 
 computer, with a real key or against Play**. The first upload is by hand. `assetlinks.json` belongs in
 `apps/web/public/.well-known/`, so a web release carries it.
 
-Still open for a track wider than internal testing: screenshots, the foreground service declaration and video, and whether OM asks
+Still open for a track wider than internal testing: a privacy policy link inside the app (Play requires one), screenshots, the
+foreground service declaration and video, and whether OM asks
 people to accept terms before posting (Play's user content rule; not designed).
 
 ## Web app manifest

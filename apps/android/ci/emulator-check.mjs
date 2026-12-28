@@ -97,7 +97,12 @@ try {
   await d.see("^Say hi$");
   await d.noPasskeys();
   await d.click("^Say hi$");
-  await d.until("setup", async () => await d.has("^Start new$") || await d.has("Your name") || d.has("set up your Beacon|get you set up"), 90_000);
+  // The first screen is static HTML until the app has loaded, and a press before that does nothing: press again while it shows.
+  await d.until("setup", async () => {
+    if (await d.has("^Start new$") || await d.has("Your name") || await d.has("set up your Beacon|get you set up")) return true;
+    await d.call("click", "^Say hi$");
+    return false;
+  }, 90_000);
   if (await d.has("^Start new$") || await d.has("Your name")) {
     await walkSetup(d, "Alice");
     console.log("ok first run to Chats");

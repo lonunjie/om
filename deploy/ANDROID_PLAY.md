@@ -66,8 +66,10 @@ deploy/android-release.sh 0.4.1 --keystore <vault>/om-upload.jks --sign-only
 Then in Play Console: **Test and release > Testing > Internal testing > Create new release**, upload the `.aab` the command names,
 and roll it out. Under **Testers**, make an email list with your own address (up to 100), open the opt-in link on your phone and
 install. The link can take a few hours to work the first time
-([internal testing](https://support.google.com/googleplay/android-developer/answer/9845334)). Internal testing needs no store
-listing, privacy policy or data safety form.
+([internal testing](https://support.google.com/googleplay/android-developer/answer/9845334)). Internal testing needs no finished
+store listing and no data safety form. Google says every app must give a privacy policy link in Play Console
+([rule](https://support.google.com/googleplay/android-developer/answer/10144311)); if Console asks for it here, approve the draft
+in step 7 first.
 
 ### 5. Let the script upload
 
@@ -83,6 +85,11 @@ Play Console, **Test and release > App integrity** (app signing): copy **every**
 key (there can be three). Put them in `apps/web/public/.well-known/assetlinks.json`, from
 [`assetlinks.template.json`](../apps/android/assetlinks.template.json). The next web release publishes it. A file added to the
 website by hand is wiped by the next staging. Until then, `om.lonunjie.org` links open in the browser.
+
+### 7. Approve the privacy policy
+
+Read [`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md), fill its two blanks, remove the draft line and put its GitHub address
+in Play Console under **App content > Privacy policy**.
 
 ## The computer
 
@@ -118,8 +125,8 @@ Internal testing needs none of this. A wider track does.
 - **Testers:** a personal account created after 13 November 2023 must first run a closed test with 12 testers for 14 days
   ([rule](https://support.google.com/googleplay/android-developer/answer/14151465)). An older account is not covered.
 - **Store page:** texts and pictures in [`play-listing/`](play-listing/listing.md), plus at least two phone screenshots.
-- **Privacy policy and data safety:** [`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md) (a draft until you approve it) and
-  [`DATA_SAFETY.md`](play-listing/DATA_SAFETY.md).
+- **Privacy policy and data safety:** step 7 and [`DATA_SAFETY.md`](play-listing/DATA_SAFETY.md). Google also wants the policy, or
+  a link to it, **inside the app**. OM has no such link yet, so that needs a small change and a new web release.
 - **Account deletion:** the policy's "Deleting your profile" section is the web link Google asks for
   ([rule](https://support.google.com/googleplay/android-developer/answer/13327111)).
 - **Foreground service:** the message alerts use the "special use" type. Declare it under **App content** with a description and a
