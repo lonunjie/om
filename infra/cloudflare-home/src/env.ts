@@ -10,6 +10,7 @@ import type { SfuRoom } from "./sfu";
 import type { UsageMeter } from "./usage";
 import type { GuestRegistry } from "./guests";
 import type { PublicationMirror } from "./publications";
+import type { RoomFanout } from "./rooms";
 
 /** Bindings. A Home holds only hashes of the capabilities it was handed; its one optional secret is the forwarder token (OM_REALTIME_APP_TOKEN, a Workers secret). */
 export interface Env {
@@ -32,6 +33,9 @@ export interface Env {
   /** The publication mirror of the owner's channels (om.publication.mirror.v1, ADR-0365); `OM_PUBLICATIONS=0` switches it off. */
   readonly PUBLICATIONS?: DurableObjectNamespace<PublicationMirror>;
   readonly OM_PUBLICATIONS?: string;
+  /** The group queues (om.room.fanout.v1, ADR-0332, ADR-0420): one object for the whole Home; `OM_ROOMS=0` switches it off. */
+  readonly ROOMS?: DurableObjectNamespace<RoomFanout>;
+  readonly OM_ROOMS?: string;
   /** `personal` selects the personal limits profile (smaller limits, usage counter, work held in steps from 80%, ADR-0356). Unset or `default`: the ordinary limits. */
   readonly OM_PROFILE?: string;
   /** Optional trusted issuer and byte-budget enforcement at the media plane. Never a public URL. */

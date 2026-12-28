@@ -9223,6 +9223,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0420-building-the-group-queue-for-larger-groups.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -16335,6 +16342,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/src/rooms.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/src/rules.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -16574,6 +16588,13 @@
     },
     {
       "path": "infra/cloudflare-home/test/release.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/room.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",
@@ -17756,6 +17777,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-home-wire/src/room.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-home-wire/src/route.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -18352,6 +18380,13 @@
     },
     {
       "path": "packages/om-provider-http/src/release.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/room.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
