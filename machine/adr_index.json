@@ -3594,7 +3594,7 @@
       "path": "decisions/ADR-0311-mute-a-chat-on-this-device.md",
       "amends": [],
       "amended_by": [
-        "ADR-0428"
+        "ADR-0429"
       ]
     },
     {
@@ -3644,7 +3644,7 @@
       "path": "decisions/ADR-0316-archive-a-chat-on-this-device.md",
       "amends": [],
       "amended_by": [
-        "ADR-0428"
+        "ADR-0429"
       ]
     },
     {
@@ -4390,7 +4390,7 @@
       "path": "decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md",
       "amends": [],
       "amended_by": [
-        "ADR-0428"
+        "ADR-0429"
       ]
     },
     {
@@ -4401,7 +4401,7 @@
       "path": "decisions/ADR-0385-starred-messages-on-this-device.md",
       "amends": [],
       "amended_by": [
-        "ADR-0428"
+        "ADR-0429"
       ]
     },
     {
@@ -4836,10 +4836,19 @@
     },
     {
       "id": "ADR-0428",
+      "title": "Google Drive as a store of the storage pool",
+      "status": "Accepted",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0428-google-drive-as-a-pool-store.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0429",
       "title": "Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices",
       "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
       "date": "2026-12-28",
-      "path": "decisions/ADR-0428-drafts-mute-archive-folders-follow-your-devices.md",
+      "path": "decisions/ADR-0429-drafts-mute-archive-folders-follow-your-devices.md",
       "amends": [
         "ADR-0311",
         "ADR-0316",

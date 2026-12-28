@@ -32,6 +32,11 @@ interface ImportMetaEnv {
   readonly VITE_OM_CF_CALLS_API_URL?: string;
   readonly VITE_OM_CF_CALLS_STUN?: string;
   readonly VITE_OM_RELAY_RELEASE_URL?: string;
+  /** Google Drive as a place to keep files (ADR-0428): OM's public OAuth client and Google's endpoints. All four set (https), else Drive is not offered. */
+  readonly VITE_OM_GOOGLE_CLIENT_ID?: string;
+  readonly VITE_OM_GOOGLE_AUTHORIZE_URL?: string;
+  readonly VITE_OM_GOOGLE_REVOKE_URL?: string;
+  readonly VITE_OM_GOOGLE_API_URL?: string;
   /** "1" only for `pnpm build:relay-e2e`: allows a plain-http loopback Home URL. A production build refuses it. */
   readonly VITE_OM_ALLOW_LOOPBACK_RELAY?: string;
 }
