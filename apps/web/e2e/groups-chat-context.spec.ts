@@ -69,8 +69,15 @@ test("in a Room of three: reply, reactions, edit and delete work for everyone, o
   await expect(alice.page.getByRole("button", { name: `${thumbs} 1. Add yours` })).toBeVisible({ timeout: 60_000 });
 
   // Edit: only Alice's own message offers it; everyone sees the new text marked Edited, and the quote in Carol's reply follows it.
-  await expect(bob.page.getByRole("button", { name: /^(Edit|Delete): carol, are you in\?/ })).toHaveCount(0);
-  await expect(carol.page.getByRole("button", { name: /^(Edit|Delete): carol, are you in\?/ })).toHaveCount(0);
+  await expect(bob.page.getByRole("button", { name: /^Edit: carol, are you in\?/ })).toHaveCount(0);
+  await expect(carol.page.getByRole("button", { name: /^Edit: carol, are you in\?/ })).toHaveCount(0);
+  // Someone else's message can be deleted from this device only, never for everyone (ADR-0411).
+  await pressMessageAction(bob.page.getByRole("button", { name: `Delete: ${q}` }));
+  const ask = bob.page.getByRole("group", { name: "Delete this message?" });
+  await expect(ask.getByRole("button", { name: "Delete for me" })).toBeVisible();
+  await expect(ask.getByRole("button", { name: "Delete for everyone" })).toHaveCount(0);
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
   await pressMessageAction(alice.page.getByRole("button", { name: `Edit: ${q}` }));
   await alice.page.getByRole("textbox", { name: "Edit message" }).fill("carol, are you in tonight?");
   await alice.page.getByRole("button", { name: "Save" }).click();

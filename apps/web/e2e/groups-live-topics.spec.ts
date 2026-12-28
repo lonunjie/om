@@ -33,15 +33,15 @@ test("an admin starts a topic, a member writes in it, and someone who joins late
   await alice.page.getByRole("dialog").getByRole("button", { name: "New topic" }).click();
   await alice.page.getByRole("dialog").getByRole("textbox", { name: "Topic name" }).fill("Packing list");
   await alice.page.getByRole("dialog").getByRole("button", { name: "Create topic" }).click();
-  await expect(topics(alice).getByRole("button", { name: "Packing list" })).toHaveAttribute("aria-pressed", "true");
+  await expect(topics(alice).getByRole("button", { name: "Packing list", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   await openGroup(bob, "Trip");
-  await topics(bob).getByRole("button", { name: "Packing list" }).click({ timeout: 60_000 });
+  await topics(bob).getByRole("button", { name: "Packing list", exact: true }).click({ timeout: 60_000 });
   await say(bob, "bring the tent");
   await hears(alice, "bring the tent");
   // What was said outside the topic is not in it.
   await expect(roomLog(bob).getByText("hello bob", { exact: true })).toHaveCount(0);
-  await topics(bob).getByRole("button", { name: "All" }).click();
+  await topics(bob).getByRole("button", { name: "All", exact: true }).click();
   await expect(roomLog(bob).getByText("hello bob", { exact: true })).toHaveCount(1);
 
   await alice.page.getByRole("button", { name: /^People in Trip/ }).click();
@@ -51,7 +51,7 @@ test("an admin starts a topic, a member writes in it, and someone who joins late
   await alice.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await joinGroup(carol, "Trip", "Alice");
   await openGroup(carol, "Trip");
-  await topics(carol).getByRole("button", { name: "Packing list" }).click({ timeout: 60_000 });
+  await topics(carol).getByRole("button", { name: "Packing list", exact: true }).click({ timeout: 60_000 });
   await say(carol, "and a stove");
   await hears(alice, "and a stove");
 
