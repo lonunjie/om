@@ -1,3 +1,11 @@
+# 2026-12-28 PHT — A community list, the new title and warmer waits (not released)
+
+- **Communities:** a "Communities" row above the chats, shown only when you have one, lists each community and its groups.
+- **Title and first screen:** "OM: the chat app that’s truly yours"; "Say hi to the people you love" and five more lines take turns.
+- **Waiting screen:** more lines, some of them playful tips, and two bubbles that say hi.
+- **Play store draft:** the app name is "OM" and the short description is the new title (Play names stop at 30 characters).
+- Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Files others sent, from your other device (not released)
 
 - **A file someone sent you** ([ADR-0416](decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md)): once their Beacon has dropped it, tapping it asks your other devices. One that opened it puts it on your own Beacon, and only your devices are told where. Open OM there, then tap again. The sender learns nothing.

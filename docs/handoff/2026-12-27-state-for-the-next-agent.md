@@ -51,8 +51,8 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - Operator, 2026-12-28: the site title is "OM: the chat app that’s truly yours" (no "Oh Messenger" where it describes the
   app); the first screen's line rotates six (`landingCopy.taglines`, "Say hi to the people you love" first); more and
   playful waiting lines; two bubbles saying hi under the waiting mark. Seen in tests only, not on a screen yet. The Play listing
-  draft ([`deploy/play-listing/listing.md`](../../deploy/play-listing/listing.md), [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md)) still has the old name and line: change both before the first
-  upload (those paths need the privacy and constitution reading first).
+  draft ([`deploy/play-listing/listing.md`](../../deploy/play-listing/listing.md)) has the new line as its short description and
+  "OM" as its name, since Play names stop at 30 characters.
 - Scheduled send in groups ([ADR-0414](../../decisions/ADR-0414-scheduled-send-in-groups.md)): plain words to the whole
   group, not inside a topic.
 - Operator's screen feedback of 2026-12-28

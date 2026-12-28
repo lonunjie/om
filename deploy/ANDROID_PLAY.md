@@ -38,7 +38,7 @@ The developer email on your store page is public. Use one you are happy to publi
 
 | Field | Value |
 |---|---|
-| App name | `OM (Oh Messenger)` |
+| App name | `OM` |
 | Package name | `app.omchat` (**permanent**, it can never be changed or reused) |
 | Default language | English (United States) |
 | App or game | App |

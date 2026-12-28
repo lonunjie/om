@@ -4,11 +4,11 @@ Texts reuse the wording on `omchat.app`. Play's limits: title 30 characters, sho
 
 ## App name
 
-OM (Oh Messenger)
+OM
 
 ## Short description
 
-Private chats with your people
+OM: the chat app that's truly yours
 
 ## Full description
 
