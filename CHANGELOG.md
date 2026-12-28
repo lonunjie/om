@@ -1,3 +1,8 @@
+# 2026-12-28 PHT — Files in scheduled messages (not released)
+
+- **A scheduled message can hold files**, photos and voice notes, with or without words ([ADR-0423](decisions/ADR-0423-a-scheduled-message-can-hold-files.md)). They stay on your device until the time comes.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Lists while writing (not released)
 
 - **Start a line with "- " or "1. "** and the message shows it as a list ([ADR-0150](decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md)), in chats and groups. A new line carries the list on; a new line on an empty item ends it.

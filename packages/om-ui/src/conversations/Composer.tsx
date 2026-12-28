@@ -1,5 +1,5 @@
 import { continueList, formatShortcut, withoutEmptyItem } from "./markup";
-import { ScheduleForm, withTaken, ScheduledList } from "./Schedule";
+import { ScheduleForm, takeHeld, withTaken, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
 import { picksOf, type MentionCandidate } from "./mentions";
@@ -298,12 +298,12 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     ...(canRecordVideo ? [{ label: att.recordVideo, icon: "video" as const, disabled: busy || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(place === undefined ? [] : [{ label: att.shareLocation, icon: "pin" as const, disabled: busy || spot !== null, onSelect: () => { void askLocation(); } }]),
     ...(stickers === undefined ? [] : [{ label: stickers.copy.picker, icon: "smile" as const, onSelect: () => { setStickersOpen(true); } }]),
-    ...(schedule === undefined || items.length > 0 ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
+    ...(schedule === undefined || once || items.some((i) => i.direct === true) ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: busy || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   return (
     <>
-      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); restoreReply(item.replyTo); }} />}
-      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
+      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { void takeHeld(schedule, item, itemsRef.current.length > 0, setItems, setNotice).then((taken) => { if (!taken) return; mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draftRef.current, item.text)); restoreReply(item.replyTo); }); }} />}
+      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={withoutEmptyItem(draft)} files={items} extra={{ ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: items.length > 0 ? [] : mentions.ranges(withoutEmptyItem(draft)) }} held={schedule.items.length} onDone={() => { setScheduling(false); if (items.length > 0) setItems(itemsRef.current.filter((i) => !items.includes(i))); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />

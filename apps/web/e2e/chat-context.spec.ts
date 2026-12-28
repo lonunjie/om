@@ -135,11 +135,15 @@ test("a mention names the other person, reaches them marked as for them, and sta
   await expect(alice.getByRole("log").locator(".om-richtext__mention[data-me]")).toHaveCount(0);
 });
 
-test("a scheduled message is held on this device and goes out at the chosen time as an ordinary message", async ({ browser }) => {
+test("a scheduled message and its file are held on this device and go out at the chosen time as an ordinary message", async ({ browser }) => {
   test.setTimeout(300_000);
   const { alice, bob } = await inviteAndChat(browser, BASE);
   const box = alice.getByRole("textbox", { name: /message/i });
   await box.fill("scheduled hello");
+  await alice.getByRole("button", { name: "More", exact: true }).click();
+  const [chooser] = await Promise.all([alice.waitForEvent("filechooser"), alice.getByRole("button", { name: "Attach a file" }).click()]);
+  await chooser.setFiles({ name: "later.txt", mimeType: "text/plain", buffer: Buffer.from("later") });
+  await expect(alice.getByRole("list", { name: "Ready to send" })).toContainText("later.txt");
   await alice.getByRole("button", { name: "More", exact: true }).click();
   await alice.getByRole("button", { name: "Schedule for later" }).click();
   const form = alice.getByRole("form", { name: "Schedule this message" });
@@ -150,10 +154,12 @@ test("a scheduled message is held on this device and goes out at the chosen time
   const pad = (n: number): string => String(n).padStart(2, "0");
   await form.getByLabel("Send at").fill(`${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`);
   await form.getByRole("button", { name: "Schedule" }).click();
-  await expect(alice.getByRole("region", { name: "Scheduled messages" })).toContainText("scheduled hello");
+  await expect(alice.getByRole("region", { name: "Scheduled messages" })).toContainText("later.txt");
+  await expect(alice.getByRole("list", { name: "Ready to send" })).toHaveCount(0);
   await expect(bob.getByRole("log").getByText("scheduled hello")).toHaveCount(0);
   // It leaves at the chosen minute (40 to 100 s away) and arrives as a normal message; the queue empties.
   await expect(bob.getByRole("log").getByText("scheduled hello")).toBeVisible({ timeout: 150_000 });
+  await expect(bob.getByRole("log").getByText("later.txt")).toBeVisible({ timeout: 60_000 });
   await expect(alice.getByRole("region", { name: "Scheduled messages" })).toHaveCount(0, { timeout: 30_000 });
 });
 

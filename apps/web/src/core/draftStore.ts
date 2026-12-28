@@ -3,13 +3,17 @@
 // by the identity's vault, in the same encrypted store as the chats, under a key Core ignores (it reads only "core/").
 // Locked vault = nothing can be read or written, so drafts stay in memory until the next unlock; nothing reaches the network.
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
-import { ARCHIVED_EMPTY, MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type ChatFolder, folderName, readNotes, type Note, MAX_FOLDER_CHATS, MAX_FOLDERS, type MutedUntil, type ScheduledItem } from "@om/ui";
+import { ARCHIVED_EMPTY, MAX_SCHEDULED, MAX_STAGED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type ChatFolder, folderName, readNotes, type Note, MAX_FOLDER_CHATS, MAX_FOLDERS, type MutedUntil, type ScheduledFile, type ScheduledItem } from "@om/ui";
 
 const PREFIX = "ui/draft/";
 /** When this device last showed each chat, so the list can count what arrived since. It is presentation only: never sent anywhere, never a read receipt. */
 const SEEN_PREFIX = "ui/seen/";
 /** The device-local scheduled-send queue (ADR-0224): compose intent only (words, chat, time), sealed with the rest of this identity's private state. */
 const SCHEDULED_KEY = "ui/scheduled";
+/** The bytes of the files waiting with a queued message (ADR-0423), one sealed value per file: `<prefix><item id>/<n>`. */
+const SCHEDULED_FILE_PREFIX = "ui/scheduled-file/";
+const scheduledFileKey = (itemId: string, n: number): string => `${SCHEDULED_FILE_PREFIX}${itemId}/${String(n)}`;
+const FILE_KINDS: ReadonlySet<unknown> = new Set(["file", "voice", "video_note"]);
 /** Chats muted on this device (ADR-0311): one sealed JSON object of chat id to end time (ms; `MUTE_ALWAYS` for until turned back on). */
 const MUTED_KEY = "ui/muted";
 const MAX_MUTED = 2048;
@@ -51,6 +55,10 @@ export interface DraftStore {
   /** The messages waiting to be sent at a time this identity chose; waits for the vault. Device-local: never synced to another device. */
   loadScheduled(profileId: ProfileId): Promise<readonly ScheduledItem[]>;
   setScheduled(profileId: ProfileId, items: readonly ScheduledItem[]): void;
+  /** Keeps the files of an item about to be queued; `false` if they could not all be sealed and written. */
+  saveScheduledFiles(profileId: ProfileId, itemId: string, files: readonly Uint8Array[]): Promise<boolean>;
+  /** A queued item's files, in order; `null` when they are not all there. They go when the item leaves the queue. */
+  loadScheduledFiles(profileId: ProfileId, itemId: string, count: number): Promise<readonly Uint8Array[] | null>;
   /** Chats muted on this device and until when; ended mutes are left out. Waits for the vault. Device-local: never synced or backed up. */
   loadMuted(profileId: ProfileId): Promise<MutedUntil>;
   /** Mutes a chat until `until` (ms, or `MUTE_ALWAYS`), or unmutes it (`null`). Written at once. */
@@ -143,6 +151,19 @@ function readMentionRanges(raw: unknown, text: string): readonly { readonly star
   return out;
 }
 
+/** The files a queued message holds. One bad entry drops the lot: the item is then only its words. */
+function readHeldFiles(raw: unknown): readonly ScheduledFile[] {
+  if (!Array.isArray(raw) || raw.length > MAX_STAGED) return [];
+  const out: ScheduledFile[] = [];
+  for (const f of raw as readonly unknown[]) {
+    if (typeof f !== "object" || f === null) return [];
+    const { kind, name, mediaType, size, durationMs } = f as Record<string, unknown>;
+    if (!FILE_KINDS.has(kind) || typeof name !== "string" || name.length > 1024 || typeof mediaType !== "string" || mediaType.length > 128 || typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) return [];
+    out.push({ kind: kind as ScheduledFile["kind"], name, mediaType, size, ...(typeof durationMs === "number" && Number.isSafeInteger(durationMs) && durationMs >= 0 ? { durationMs } : {}) });
+  }
+  return out;
+}
+
 /** A stored queue, checked on the way in: anything malformed is dropped, never trusted. */
 export function readScheduled(raw: unknown): readonly ScheduledItem[] {
   if (!Array.isArray(raw)) return [];
@@ -156,14 +177,15 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
     const topicId = r["topicId"];
     const replyTo = r["replyTo"];
     const mentions = readMentionRanges(r["mentions"], r["text"]);
-    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof replyTo === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(replyTo) ? { replyTo } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}) });
+    const files = readHeldFiles(r["files"]);
+    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof replyTo === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(replyTo) ? { replyTo } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(files.length > 0 ? { files } : {}) });
   }
   return out;
 }
 
 interface Flagged { ids: Set<ConversationId>; dirty: boolean }
 const flaggedSets = (e: Entry): readonly (readonly [string, Flagged])[] => [[PINNED_KEY, e.pinned], [UNREAD_KEY, e.unread], [STARRED_KEY, e.starred]];
-interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; loaded: Promise<void> | null }
+interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; /** File values of items that left the queue, to delete once the queue is written. */ deadFiles: Set<string>; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; loaded: Promise<void> | null }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -192,7 +214,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
-    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, loaded: null }; entries.set(profileId, e); }
+    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, deadFiles: new Set(), muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, loaded: null }; entries.set(profileId, e); }
     return e;
   };
 
@@ -206,6 +228,9 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
         const got = await kv.get(SCHEDULED_KEY);
         if (got.ok && got.value !== undefined) { try { e.scheduled = readScheduled(JSON.parse(decoder.decode(got.value))); } catch { /* not a queue: start empty */ } }
       }
+      // Files whose item is gone (a page closed between the two writes) are deleted.
+      const held = new Set(e.scheduled.flatMap((i) => (i.files ?? []).map((_, n) => scheduledFileKey(i.id, n))));
+      for (const key of listed.keys) if (key.startsWith(SCHEDULED_FILE_PREFIX) && !held.has(key)) await kv.delete(key);
       if (!e.mutedDirty && listed.keys.includes(MUTED_KEY)) {
         const got = await kv.get(MUTED_KEY);
         if (got.ok && got.value !== undefined) { try { e.muted = readMuted(JSON.parse(decoder.decode(got.value)), Date.now()); } catch { /* not a list: none muted */ } }
@@ -246,7 +271,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const writePending = async (): Promise<void> => {
     for (const [profileId, e] of entries) {
-      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.foldersDirty && !e.notesDirty) continue;
+      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && e.deadFiles.size === 0 && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.foldersDirty && !e.notesDirty) continue;
       const kv = kvFor(profileId);
       for (const [key, flagged] of flaggedSets(e)) {
         if (!flagged.dirty) continue;
@@ -295,6 +320,12 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
           const text = now();
           const r = e.scheduled.length === 0 ? await kv.delete(SCHEDULED_KEY) : await kv.put(SCHEDULED_KEY, encoder.encode(text));
           if ((r.ok || r.reason === "not_found") && now() === text) e.scheduledDirty = false;
+        } catch { /* try again on the next change */ }
+      }
+      if (!e.scheduledDirty) for (const key of [...e.deadFiles]) {
+        try {
+          const r = await kv.delete(key);
+          if (r.ok || r.reason === "not_found") e.deadFiles.delete(key);
         } catch { /* try again on the next change */ }
       }
       for (const id of [...e.seenDirty]) {
@@ -358,8 +389,35 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
       e.loaded ??= readAll(profileId, e);
       return e.loaded.then(() => e.scheduled);
     },
+    async saveScheduledFiles(profileId, itemId, files) {
+      try {
+        // After the first load, which deletes files no item holds yet.
+        const e = entry(profileId);
+        e.loaded ??= readAll(profileId, e);
+        await e.loaded;
+        const kv = kvFor(profileId);
+        for (const [n, bytes] of files.entries()) {
+          if (!(await kv.put(scheduledFileKey(itemId, n), bytes)).ok) return false;
+        }
+        return true;
+      } catch { return false; }
+    },
+    async loadScheduledFiles(profileId, itemId, count) {
+      try {
+        const kv = kvFor(profileId);
+        const out: Uint8Array[] = [];
+        for (let n = 0; n < count; n += 1) {
+          const got = await kv.get(scheduledFileKey(itemId, n));
+          if (!got.ok || got.value === undefined) return null;
+          out.push(got.value);
+        }
+        return out;
+      } catch { return null; }
+    },
     setScheduled(profileId, items) {
       const e = entry(profileId);
+      const staying = new Set(items.map((i) => i.id));
+      for (const gone of e.scheduled.filter((i) => !staying.has(i.id))) (gone.files ?? []).forEach((_, n) => { e.deadFiles.add(scheduledFileKey(gone.id, n)); });
       e.scheduled = items;
       e.scheduledDirty = true;
       void flush(); // a queued message is written at once: it must survive closing the page

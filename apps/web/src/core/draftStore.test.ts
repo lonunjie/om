@@ -241,6 +241,26 @@ describe("seen markers", () => {
     expect(data.size).toBe(0);
   });
 
+  it("keeps a queued message's files sealed beside the queue, and deletes them when the message leaves it (ADR-0423)", async () => {
+    const { kv, data } = fakeKv();
+    const first = createDraftStore(() => kv);
+    const item = { id: "s1", conversationId: chat("c1"), text: "", dueAt: 1_800_000_000_000, createdAt: 1, files: [{ kind: "file" as const, name: "a.pdf", mediaType: "application/pdf", size: 3 }] };
+    expect(await first.saveScheduledFiles(alice, "s1", [new Uint8Array([1, 2, 3])])).toBe(true);
+    first.setScheduled(alice, [item]);
+    await vi.advanceTimersByTimeAsync(0);
+    const second = createDraftStore(() => kv);
+    expect(await second.loadScheduled(alice)).toEqual([item]);
+    expect(await second.loadScheduledFiles(alice, "s1", 1)).toEqual([new Uint8Array([1, 2, 3])]);
+    second.setScheduled(alice, []);
+    await second.flush();
+    expect([...data.keys()]).toEqual([]);
+    // bytes whose message never made it into the queue are deleted at the next start
+    await second.saveScheduledFiles(alice, "s2", [new Uint8Array([4])]);
+    await createDraftStore(() => kv).loadScheduled(alice);
+    expect([...data.keys()]).toEqual([]);
+    expect(readScheduled([{ ...item, files: [{ kind: "script", name: "x", mediaType: "a/b", size: 1 }] }])[0]?.files).toBeUndefined();
+  });
+
   it("keeps the scheduled queue sealed under its own key, restores it for a new session, and drops a malformed entry", async () => {
     const { kv, data } = fakeKv();
     const first = createDraftStore(() => kv);

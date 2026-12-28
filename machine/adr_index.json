@@ -2636,7 +2636,8 @@
       ],
       "index_title": "Device-local scheduled send in the reference client (accepted by operator delegation 2026-11-19)",
       "amended_by": [
-        "ADR-0414"
+        "ADR-0414",
+        "ADR-0423"
       ]
     },
     {
@@ -4727,7 +4728,9 @@
       "amends": [
         "ADR-0414"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0423"
+      ]
     },
     {
       "id": "ADR-0419",
@@ -4768,6 +4771,18 @@
       "date": "2026-12-28",
       "path": "decisions/ADR-0422-a-large-file-sent-in-pieces.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0423",
+      "title": "A scheduled message can hold files",
+      "status": "Accepted",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0423-a-scheduled-message-can-hold-files.md",
+      "amends": [
+        "ADR-0224",
+        "ADR-0418"
+      ],
       "amended_by": []
     }
   ]

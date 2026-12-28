@@ -465,6 +465,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   [rt, ctx, activeId, vault, providerEnv, restored]);
   const draftSync = useMemo<DraftSync | null>(
     () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); },
+      saveScheduledFiles: (itemId, files) => drafts.saveScheduledFiles(activeId, itemId, files), loadScheduledFiles: (itemId, count) => drafts.loadScheduledFiles(activeId, itemId, count),
       loadMuted: () => drafts.loadMuted(activeId), saveMuted: (conversation, until) => { drafts.setMuted(activeId, conversation, until); },
       loadPinned: () => drafts.loadPinned(activeId), savePinned: (conversation, pinned) => { drafts.setPinned(activeId, conversation, pinned); },
       loadUnread: () => drafts.loadUnread(activeId), saveUnread: (conversation, unread) => { drafts.setUnread(activeId, conversation, unread); },

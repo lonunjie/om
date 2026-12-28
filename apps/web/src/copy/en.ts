@@ -508,6 +508,7 @@ export const conversationCopy: ConversationCopy = {
     pastTime: "Choose a time at least a minute from now.", tooMany: "You have too many scheduled messages. Cancel one first.", tooLong: "This message is too long to schedule.", listLabel: "Scheduled messages",
     item: (when) => `scheduled for ${when}`, cancelItem: (excerpt) => `Cancel scheduled message: ${excerpt}`, editItem: (excerpt) => `Edit scheduled message: ${excerpt}`,
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, reply: "Reply", dismiss: "Dismiss",
+    filesTooBig: "Too many files are waiting. Cancel one first.", filesWaiting: "Send or remove the files in the box first.", notHeld: "The files could not be kept on this device.",
   },
   mentions: {
     listLabel: "People you can mention",
