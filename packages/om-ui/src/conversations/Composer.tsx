@@ -61,6 +61,9 @@ export interface ComposerProps {
    * card for a link in the draft, built only from the title a paste brought or one the person types: nothing is fetched.
    */
   readonly linkPreviews?: boolean;
+  /** A send answered after this box was replaced (another chat was opened): what went out, so the host can take those files out of
+   *  this chat's tray and end that reply. */
+  readonly onSentAway?: (sent: { readonly fileIds: readonly string[]; readonly replyTo?: string }) => void;
   /** Stickers and emoji packs, offered behind "+". */
   readonly expressive?: ExpressiveSurface;
 }
@@ -77,7 +80,7 @@ type Place = { readonly status: "asking" } | { readonly status: "confirm"; reado
 
 const degrees = (e7: number): string => (e7 / 10_000_000).toFixed(4);
 
-export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, incoming, onIncomingTaken, replyTo, onCancelReply, linkPreviews = false, expressive }: ComposerProps) {
+export function Composer({ services, conversationId, copy, peerName, peerAccount, schedule, draft, onDraftChange, inputPrivacy = PRIVATE_DEFAULT, onSent, trailing, capture, staged, onStagedChange, incoming, onIncomingTaken, replyTo, onCancelReply, linkPreviews = false, expressive, onSentAway }: ComposerProps) {
   const att = copy.attachments;
   const refusal = (reason: RejectReason): string => (reason === "peer_recovering" && peerName !== undefined ? copy.composer.peerRecovering(peerName) : copy.composer.rejected[reason]);
   const [busy, setBusy] = useState(false);
@@ -227,7 +230,12 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
         inflight.current = { key, intent };
       }
       const { handle, outcome } = await settle(intent);
-      if (!alive()) { if (clearsDraft(outcome) && draftRef.current === text) onDraftChange("", text); return; }
+      if (!alive()) {
+        if (!clearsDraft(outcome)) return;
+        if (draftRef.current === text) onDraftChange("", text);
+        onSentAway?.({ fileIds: resolved.map((i) => i.id), ...(replyTo ? { replyTo: replyTo.messageId } : {}) });
+        return;
+      }
       if (clearsDraft(outcome)) {
         inflight.current = null;
         if (draftRef.current === text) { onDraftChange("", text); mentions.reset(); }
