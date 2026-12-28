@@ -176,8 +176,8 @@ community. Wire vectors for event kind 22 and object 75 are in
 
 ## Screen wording (2026-12-28, evening)
 
-Done: the screen copy in `apps/web/src/copy/en.ts` is shorter across first run, Settings, chats, groups, devices,
-recovery, calls, channels and backup. Left: the landing page's "why" and "names" text and the plugin, community,
-service and bridge strings were not cut. `en.ts` needs `ux_accessibility_personalization` read in full (the gate does
+Done: the screen copy in `apps/web/src/copy/en.ts` is shorter across the app, errors, plugins, services and
+communities included. Left as they were: the landing page's "why" and "names" text (the project's own voice).
+`en.ts` needs `ux_accessibility_personalization` read in full (the gate does
 not treat it as a copy file), which the late records in [`machine/architecture_map.json`](../../machine/architecture_map.json) cover for these commits.
 

@@ -2594,7 +2594,7 @@ export const landingCopy: LandingCopy = {
   brand: "OM",
   beta: "Beta",
   headline: "The messaging app you own",
-  lead: "OM is a fast, uncluttered, open-source messenger with strong end-to-end encryption, designed so that no single company, server, or app store is indispensable. It is simple enough for your grandma to use, with advanced controls for anyone who wants them.",
+  lead: "A fast, open-source messenger with strong end-to-end encryption. No single company, server or app store is indispensable. Simple enough for your grandma, with advanced controls if you want them.",
   buttons: ["Say hi"],
   // The first screen rotates these (operator, 2026-12-28); the first is also the heading's name. landing.css times six.
   taglines: [
@@ -3357,9 +3357,9 @@ export const bridgeCopy: BridgeCopy = {
   action: { admit: "Add bridge", remove: "Remove bridge" },
   consequence: {
     admit:
-      "The bridge can read all content shared while it is a member. Export limits only control what it can send to the other network.",
+      "A member bridge reads everything shared. Export limits only control what it sends out.",
     remove:
-      "Once removal is complete, the bridge loses access to new messages and future sharing stops. The bridge and the other network may keep copies they already received.",
+      "After removal it gets nothing new. It and the other network may keep copies.",
   },
   membership: {
     proposed: "Bridge proposed",
