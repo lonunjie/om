@@ -18428,6 +18428,27 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-provider-http/src/pool-beacon.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/pool-s3.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-provider-http/src/pool-stores.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-provider-http/src/probe.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
