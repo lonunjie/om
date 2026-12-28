@@ -141,6 +141,8 @@ test("a scheduled message and its file are held on this device and go out at the
   const box = alice.getByRole("textbox", { name: /message/i });
   await box.fill("scheduled hello");
   await alice.getByRole("button", { name: "More", exact: true }).click();
+  // The system file picker cannot be driven; the input fallback can (as in attachments.spec).
+  await alice.evaluate(() => { Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }); });
   const [chooser] = await Promise.all([alice.waitForEvent("filechooser"), alice.getByRole("button", { name: "Attach a file" }).click()]);
   await chooser.setFiles({ name: "later.txt", mimeType: "text/plain", buffer: Buffer.from("later") });
   await expect(alice.getByRole("list", { name: "Ready to send" })).toContainText("later.txt");

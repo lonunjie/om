@@ -124,8 +124,10 @@ export function continueList(e: KeyboardEvent<HTMLTextAreaElement>, change: (nex
   const next = empty ? value.slice(0, start) + value.slice(from) : value.slice(0, from) + marker + value.slice(from);
   const caret = empty ? start : from + marker.length;
   e.preventDefault();
+  // Put in the box at once, so the caret is in place before the next letter, however fast it comes.
+  box.value = next;
+  box.setSelectionRange(caret, caret);
   change(next);
-  requestAnimationFrame(() => { box.setSelectionRange(caret, caret); });
   return true;
 }
 
