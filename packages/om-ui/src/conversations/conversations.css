@@ -154,6 +154,7 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-richtext__quote { margin: 0; padding-inline-start: var(--om-space-2); border-inline-start: 3px solid color-mix(in srgb, currentColor 45%, transparent); }
 .om-richtext__pre { margin: 0; max-inline-size: 100%; overflow-x: auto; padding: var(--om-space-2); border-radius: 6px; background: color-mix(in srgb, currentColor 10%, transparent); font-family: var(--om-font-mono); font-size: 0.875em; white-space: pre; text-align: start; }
 button.om-richtext__spoiler { display: inline; padding: 0; border: 0; border-radius: 3px; font: inherit; color: inherit; text-align: start; cursor: pointer; background: color-mix(in srgb, currentColor 45%, transparent); }
+button.om-richtext__spoiler:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; }
 button.om-richtext__spoiler > span { visibility: hidden; user-select: none; }
 /* The bubble's own text colour keeps its contrast; the line under it says it is a link. */
 .om-autolink { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
