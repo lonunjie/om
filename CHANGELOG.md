@@ -14,6 +14,7 @@
 - **A refused file** can be sent again from the box. Before, every further Send in a group failed until the file was removed and picked again.
 - **Photo viewer:** a photo that could not be fetched is tried again when you come back to it.
 - **View once:** leaving the chat while it is still being fetched no longer uses it up unseen.
+- **Long file names** keep their ending (such as .pdf), so the file still opens where it is saved.
 - **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.

@@ -13,10 +13,28 @@ import { OpenInMaps } from "./OpenInMaps";
 import { ViewOnceMessage } from "./ViewOnce";
 import "./conversations.css";
 
+/** Core keeps this much of a file's name and cuts the end off a longer one. */
+const MAX_NAME_BYTES = 255;
+
 /** The name a sender chose is untrusted display text: keep it to one line segment, never a path. */
 export const safeFileName = (name: string | undefined, fallback: string): string => {
   const base = Array.from((name ?? "").split(/[\\/]/).pop() ?? "").filter((c) => c.charCodeAt(0) > 0x1f && c.charCodeAt(0) !== 0x7f).join("").trim();
-  return base === "" || base === "." || base === ".." ? fallback : base.slice(0, 120);
+  if (base === "" || base === "." || base === "..") return fallback;
+  const chars = Array.from(base);
+  const width = (c: string): number => new TextEncoder().encode(c).length;
+  const whole = chars.reduce((n, c) => n + width(c), 0);
+  if (chars.length <= 120 && whole <= MAX_NAME_BYTES) return base;
+  // A long name is cut in the middle: without its ending ("….pdf") the file would not open where it is saved.
+  const ending = /\.[A-Za-z0-9]{1,10}$/.exec(base)?.[0] ?? "";
+  const stem = chars.slice(0, chars.length - ending.length);
+  let out = "";
+  let room = MAX_NAME_BYTES - ending.length;
+  for (const c of stem.slice(0, 120 - ending.length)) {
+    room -= width(c);
+    if (room < 0) break;
+    out += c;
+  }
+  return out + ending;
 };
 
 /** Mirrors `SaveFileOutcome` of @om/web-platform, which this package does not depend on. */

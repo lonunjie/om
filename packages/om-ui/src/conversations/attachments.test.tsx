@@ -10,6 +10,7 @@ import { createHarness, type HarnessOptions, type SeedMessage } from "@om/core-h
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
 import { Composer, ConversationView, type ComposerCapture, type ConversationServices } from "./index";
+import { safeFileName } from "./Attachments";
 import * as sendPhoto from "../media/sendPhoto";
 
 vi.mock("../media/sendPhoto", async (original) => {
@@ -523,6 +524,14 @@ it("a view-once picture is not spent when the person leaves while it is fetched"
   await fetched.mock.results[0]?.value;
   await new Promise((resolve) => { setTimeout(resolve, 10); });
   expect(dispatch.mock.calls.map(([i]) => i.kind)).toEqual([]);
+});
+
+it("a long file name keeps its ending, within what Core keeps", () => {
+  expect(safeFileName(`${"a".repeat(200)}.pdf`, "File")).toBe(`${"a".repeat(116)}.pdf`);
+  const wide = safeFileName(`${"報".repeat(110)}.docx`, "File");
+  expect(wide.endsWith("報.docx")).toBe(true);
+  expect(new TextEncoder().encode(wide).length).toBeLessThanOrEqual(255);
+  expect(safeFileName("notes.txt", "File")).toBe("notes.txt");
 });
 
 it("a file and reply answered after the box was replaced are reported, so they are not left behind", async () => {
