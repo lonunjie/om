@@ -95,8 +95,6 @@ Still missing, most used first. None of these is built:
 
 | Gap | Needs |
 |---|---|
-| Lists while writing | Core writing and reading the `om.rich-list.v1` extension ([ADR-0150](../../decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md)); the screen can draw a list, Core does not handle the extension yet |
-| Files in a scheduled message | the queue holds no files ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)) |
 | Communities | a first version and its list are built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
@@ -166,10 +164,12 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 An admin makes a community from a group (More controls, Community) and adds other groups they run. Someone in one of
 those groups presses "Join community"; only members receive the list of groups, and ask to join one by its link
 ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md), with its choices and departures). The join is
-answered by the maker's device, so it waits until that device is online. The maker can rename the community. Still missing, from the
-[build plan](../reports/2026-12-28-communities-build-plan.md): more than one
-community admin, the maker approving or removing members, and a release note saying older builds show no
-community. Wire vectors for event kind 22 and object 75 are in
+answered by the maker's device, so it waits until that device is online. The maker can rename the community, and remove
+a member or add them back ([ADR-0424](../../decisions/ADR-0424-the-maker-of-a-community-can-remove-a-member.md)). Any
+release note must say older builds show no community. Still missing, and why is in ADR-0424: approval by the maker
+(the operator's choice), more than one community admin (needs a design decision on two admins changing it at once),
+members in none of its groups, and communities inside communities.
+Wire vectors for event kind 22 and object 75 are in
 [`group-transport-vectors.json.gz`](../../verification/vectors/group-transport-vectors.json.gz) (added 2026-12-28).
 
 ## Next steps
@@ -186,8 +186,9 @@ community. Wire vectors for event kind 22 and object 75 are in
 
 Done, on main, not released, tried in tests only: a scheduled message keeps its group topic, the people it names and the
 message it answers ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)); the maker
-of a community can rename it (ADR-0415 point 8). Left, none started: files in a scheduled message, lists while writing,
-more than one community admin, the maker approving or removing members.
+of a community can rename it (ADR-0415 point 8). Built later the same night: lists while writing (ADR-0150, `lists.rs`),
+files in a scheduled message ([ADR-0423](../../decisions/ADR-0423-a-scheduled-message-can-hold-files.md)) and removing a
+community member (ADR-0424). Not tried on real phones.
 
 ## Screen wording (2026-12-28, evening)
 
