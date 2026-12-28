@@ -196,6 +196,7 @@ fn hello_follows_both_bindings_and_each_side_activates_only_then() {
                     text: format!("early {n}"),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
             },
         );

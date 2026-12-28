@@ -74,6 +74,7 @@ fn send(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, conv: &str, t
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

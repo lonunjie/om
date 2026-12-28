@@ -169,6 +169,7 @@ impl World {
                             text: text.into(),
                             reply_to: None,
                             topic_id: None,
+                            thread_root_id: None,
                         },
                     },
                 );
@@ -184,6 +185,7 @@ impl World {
                     text: text.into(),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
             },
         );
@@ -1899,6 +1901,7 @@ fn first_call_answer_selects_one_of_three_independent_offers() {
                 text: "from the tablet".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

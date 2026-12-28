@@ -79,6 +79,7 @@ fn a_typed_list_arrives_as_a_list_and_follows_an_edit() {
             conversation_id: ab.clone(),
             draft: Draft {
                 topic_id: None,
+                thread_root_id: None,
                 text: typed.into(),
                 reply_to: None,
             },

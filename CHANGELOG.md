@@ -1,3 +1,9 @@
+# 2026-12-28 PHT — Reply threads in groups (not released)
+
+- **Reply in a thread** under a group message ([ADR-0425](decisions/ADR-0425-reply-threads-in-groups.md)). The replies stay under that message, which shows how many there are and how many are new.
+- **For the release note:** older builds do not show messages sent into a thread, so everyone in a group needs the update.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Remove someone from a community (not released)
 
 - **The maker of a community** can remove a member, and add them back, on a group's Community page ([ADR-0424](decisions/ADR-0424-the-maker-of-a-community-can-remove-a-member.md)). Removal does not take them out of any group.

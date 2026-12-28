@@ -61,7 +61,7 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     const { view } = await setup();
     view();
     await tap("meet at six");
-    expect(rows()).toEqual(["Reply", "Copy text", "Pin for everyone", "Select", "Delete", "Remove for everyone"]);
+    expect(rows()).toEqual(["Reply", "Reply in thread", "Copy text", "Pin for everyone", "Select", "Delete", "Remove for everyone"]);
     fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Remove for everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
     // A removed message offers only clearing it from this device.

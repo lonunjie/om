@@ -82,6 +82,7 @@ fn send(p: &mut Pair, from_alice: bool, op: &str, text: &str, reply_to: Option<&
         text: text.into(),
         reply_to: reply_to.map(str::to_string),
         topic_id: None,
+        thread_root_id: None,
     };
     if from_alice {
         p.alice.dispatch(

@@ -1950,6 +1950,9 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if let Some(t) = &m.topic {
         v["topicId"] = json!(t);
     }
+    if let Some(t) = &m.thread_root {
+        v["threadRootId"] = json!(t);
+    }
     if !m.mentions.is_empty() {
         v["mentions"] = json!(m.mentions);
     }

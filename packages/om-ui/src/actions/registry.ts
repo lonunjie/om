@@ -324,6 +324,8 @@ const SPECS: Readonly<Record<string, Spec>> = {
     // A sender-built link card (ADR-0320, ADR-0327): only a title this device already held or the person typed; its link is a word of the text.
     const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
     if (topic === null) return null;
+    const thread = p["threadRootId"] === undefined ? undefined : id(p["threadRootId"]);
+    if (thread === null) return null;
     const lp = p["linkPreview"];
     if (lp !== undefined) {
       if (typeof lp !== "object" || lp === null || Array.isArray(lp)) return null;
@@ -332,10 +334,10 @@ const SPECS: Readonly<Record<string, Spec>> = {
       const title = cleanTitle(o["title"]);
       if (title === "") return null;
       const linkPreview = { url: o["url"], title };
-      return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
+      return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }), ...(thread === undefined ? {} : { threadRootId: thread }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
     }
-    if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
-    return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) } }) };
+    if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }), ...(thread === undefined ? {} : { threadRootId: thread }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
+    return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }), ...(thread === undefined ? {} : { threadRootId: thread }) } }) };
   } },
   // Ordinary groups (ADR-0177). They go to `client.groups.do`, never to the generic CoreIntent path. A person's own tap is the only origin:
   // a suggestion (Omnibar, learned rank) cannot start, answer or leave a group. Leave and remove are consequential: the screen states the scope first.
@@ -581,7 +583,8 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "send-attachments": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
     const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
-    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo", "topicId"]) || r === null || topic === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
+    const thread = p["threadRootId"] === undefined ? undefined : id(p["threadRootId"]);
+    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo", "topicId", "threadRootId"]) || r === null || topic === null || thread === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
     const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
@@ -596,7 +599,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
     if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.filter((i) => i.videoNote === true).length > 1) return null; // one recording of a kind per message
-    return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, attachments: items }) };
+    return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }), ...(thread === undefined ? {} : { threadRootId: thread }) }, attachments: items }) };
   } },
   "send-view-once": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const b = p["blobId"];

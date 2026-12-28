@@ -46,6 +46,7 @@ fn sent() -> Sent {
                 text: "look".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: blob_id.clone(),
@@ -258,6 +259,7 @@ fn received(label: &str, tablet: bool) -> Got {
                 text: "from the beach".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: blob_id.clone(),

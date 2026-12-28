@@ -95,6 +95,7 @@ fn send(
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             mentions: vec![],
             link_preview: LinkPreviewInput {

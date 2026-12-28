@@ -28,6 +28,7 @@ fn send(w: &mut World, alice: bool, op: &str) -> Option<OutcomeClass> {
                 text: "still there?".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

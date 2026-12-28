@@ -1081,7 +1081,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         "SendMessage",
                         conversation_id,
                         &draft.text,
-                        (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
+                        (
+                            draft.reply_to.as_deref(),
+                            draft.topic_id.as_deref(),
+                            draft.thread_root_id.as_deref(),
+                        ),
                         &[],
                         None,
                         true,
@@ -1109,7 +1113,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         "SendMessage",
                         conversation_id,
                         &draft.text,
-                        (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
+                        (
+                            draft.reply_to.as_deref(),
+                            draft.topic_id.as_deref(),
+                            draft.thread_root_id.as_deref(),
+                        ),
                         &named,
                         None,
                         true,
@@ -1169,7 +1177,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     conversation_id,
                     &draft.text,
                     attachments,
-                    (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
+                    (
+                        draft.reply_to.as_deref(),
+                        draft.topic_id.as_deref(),
+                        draft.thread_root_id.as_deref(),
+                    ),
                     "SendAttachments",
                 );
             }
@@ -1182,7 +1194,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     conversation_id,
                     "",
                     attachments,
-                    (None, None),
+                    (None, None, None),
                     "SendViewOnce",
                 );
             }
@@ -2225,7 +2237,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 "SendMessage",
                 conv,
                 &draft.text,
-                (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
+                (
+                    draft.reply_to.as_deref(),
+                    draft.topic_id.as_deref(),
+                    draft.thread_root_id.as_deref(),
+                ),
                 &mentions,
                 present::extensions_value(&ext),
                 false,
@@ -2249,7 +2265,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         kind: &str,
         room: &str,
         text: &str,
-        (reply_to, topic): (Option<&str>, Option<&str>),
+        (reply_to, topic, thread): (Option<&str>, Option<&str>, Option<&str>),
         mentions: &[crate::groups::flow::GroupMention],
         extension: Option<V>,
         // A release from the schedule keeps its item when the group is only busy (ADR-0414): a membership change still
@@ -2268,6 +2284,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     mentions,
                     extension,
                     topic,
+                    thread,
                     presentation: None,
                 },
             )

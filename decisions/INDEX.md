@@ -431,3 +431,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0422 — A large file sent in pieces](ADR-0422-a-large-file-sent-in-pieces.md)
 - [ADR-0423 — A scheduled message can hold files](ADR-0423-a-scheduled-message-can-hold-files.md)
 - [ADR-0424 — The maker of a community can remove a member](ADR-0424-the-maker-of-a-community-can-remove-a-member.md)
+- [ADR-0425 — Reply threads under a group message](ADR-0425-reply-threads-in-groups.md)

@@ -274,6 +274,8 @@ pub(crate) struct RoomMessage<'a> {
     pub extension: Option<V>,
     /// The Room topic it is sent in; without one a reply takes the topic of what it answers.
     pub topic: Option<&'a str>,
+    /// The reply thread it is written in (its first message); without one a reply stays in the thread of what it answers.
+    pub thread: Option<&'a str>,
     /// An expressive send; it takes the place of `extension` when every recipient can render it.
     pub presentation: Option<&'a crate::expressive::Presentation>,
 }
@@ -292,6 +294,9 @@ pub struct GroupMsg {
     /// viewer from the messages it holds; nothing of the original travels with the reply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    /// `thread_root_event_id` of the create: the message of this Room whose reply thread this one is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_root: Option<String>,
     /// One register per (member account, reaction key), the latest by `(sending epoch, EventClock)` wins; a removal is kept so a
     /// late older add cannot revive it (EVENT_MODEL `reaction.set`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -418,6 +423,7 @@ fn tombstone_room_msg(m: &mut GroupMsg) {
     m.lists.clear();
     m.reactions.clear();
     m.reply_to = None;
+    m.thread_root = None;
     m.poll = None;
     m.edited = false;
 }
@@ -3948,9 +3954,37 @@ impl AppState {
     /// The capability a message needed when it was posted (ADR-0121 rule 7): `room.reply` for a reply, `room.post` otherwise.
     fn group_post_cap(&self, conv: &[u8], id: &str) -> &'static str {
         match self.group_shown(conv, id) {
-            Some(m) if m.reply_to.is_some() => CAP_REPLY,
+            Some(m) if m.reply_to.is_some() || m.thread_root.is_some() => CAP_REPLY,
             _ => CAP_POST,
         }
+    }
+
+    /// Put a new message in its reply thread (`message.create` key 5, ADR-0425): the one asked for, else the one of the
+    /// message it answers. A thread is one level deep, so a thread asked for inside a thread is that same thread.
+    /// Returns the thread's first message. Call it before the topic is placed (canonical key order).
+    fn group_place_in_thread(
+        &self,
+        conv: &[u8],
+        body: &mut V,
+        thread: Option<&str>,
+        reply_to: Option<&str>,
+    ) -> R<Option<String>> {
+        let root = match (thread, reply_to) {
+            (Some(t), _) => {
+                let Some(m) = self.group_shown(conv, t) else {
+                    return err("not_found");
+                };
+                Some(m.thread_root.clone().unwrap_or_else(|| m.id.clone()))
+            }
+            (None, Some(r)) => self
+                .group_shown(conv, r)
+                .and_then(|m| m.thread_root.clone()),
+            (None, None) => None,
+        };
+        if let (Some(root), V::M(entries)) = (&root, body) {
+            entries.push((5, V::B(id16(root)?.to_vec())));
+        }
+        Ok(root)
     }
 
     /// Services and bridges in the Room (ADR-0303, ADR-0309): engineering builds only.
@@ -4027,8 +4061,13 @@ impl AppState {
             }
         };
         let mut body = events::message_create_body_reply(Some(text), vec![], reply);
+        let thread = self.group_place_in_thread(conv, &mut body, None, reply_to)?;
         self.group_place_in_topic(conv, &mut body, topic, reply_to);
-        let needs = if reply.is_some() { CAP_REPLY } else { CAP_POST };
+        let needs = if reply.is_some() || thread.is_some() {
+            CAP_REPLY
+        } else {
+            CAP_POST
+        };
         let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
         let list = crate::lists::annotate(None, text, &[]);
         self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, rep)
@@ -4061,8 +4100,13 @@ impl AppState {
             }
         };
         let mut body = events::message_create_body_mentions(Some(text), vec![], reply, &spans);
+        let thread = self.group_place_in_thread(conv, &mut body, None, reply_to)?;
         self.group_place_in_topic(conv, &mut body, topic, reply_to);
-        let needs = if reply.is_some() { CAP_REPLY } else { CAP_POST };
+        let needs = if reply.is_some() || thread.is_some() {
+            CAP_REPLY
+        } else {
+            CAP_POST
+        };
         let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
         let ranges: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
         let list = crate::lists::annotate(None, text, &ranges);
@@ -4480,7 +4524,11 @@ impl AppState {
             }
         };
         let spans = self.group_mention_spans(conv, msg.text, msg.mentions)?;
-        let mut needs = vec![if reply.is_some() { CAP_REPLY } else { CAP_POST }];
+        let mut needs = vec![if reply.is_some() || msg.thread.is_some() {
+            CAP_REPLY
+        } else {
+            CAP_POST
+        }];
         if !msg.files.is_empty() {
             needs.push(CAP_UPLOAD);
         }
@@ -4511,7 +4559,13 @@ impl AppState {
             reply,
             &spans,
         );
-        self.group_place_in_topic(conv, &mut body, msg.topic, msg.reply_to);
+        let thread = self.group_place_in_thread(conv, &mut body, msg.thread, msg.reply_to)?;
+        // A thread stays in the topic of its first message.
+        let topic = match thread.as_deref().and_then(|t| self.group_shown(conv, t)) {
+            Some(root) => root.topic.clone(),
+            None => msg.topic.map(str::to_owned),
+        };
+        self.group_place_in_topic(conv, &mut body, topic.as_deref(), msg.reply_to);
         let ranges: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
         let extension = crate::lists::annotate(extension, msg.text, &ranges);
         let mut reply = GroupReply::default();
@@ -4927,9 +4981,9 @@ impl AppState {
         };
         match ev.kind {
             events::K_CREATE => {
-                // keys 4 and 5 (expiry, thread) are not part of this build: refuse rather than half-apply (key 3, the mention
-                // set, is read below: ADR-0199)
-                if (4..=5).any(|k| ev.body.opt(k).is_some()) {
+                // key 4 (expiry) is not part of this build: refuse rather than half-apply (key 3, the mention set, is read
+                // below: ADR-0199)
+                if ev.body.opt(4).is_some() {
                     return Applied::Refused("unsupported_event");
                 }
                 // A topic not (yet) known here keeps the message: it shows in the group, and under the topic once the
@@ -4994,8 +5048,17 @@ impl AppState {
                         _ => return Applied::Refused("unsupported_event"),
                     },
                 };
+                let thread_root = match ev.body.opt(5) {
+                    None => None,
+                    Some(r) => match r.b() {
+                        Ok(b) if b.len() == 16 => Some(hex(b)),
+                        _ => return Applied::Refused("unsupported_event"),
+                    },
+                };
                 let id = hex(&ev.event_id);
-                if reply_to.as_deref() == Some(id.as_str()) {
+                if reply_to.as_deref() == Some(id.as_str())
+                    || thread_root.as_deref() == Some(id.as_str())
+                {
                     return Applied::Refused("unsupported_event");
                 }
                 // A mention of someone who is not a member of the Room voids the mentions (the text is kept as written).
@@ -5011,11 +5074,13 @@ impl AppState {
                     mentions.clear();
                 }
                 if (has_files && !author.caps.contains(CAP_UPLOAD))
-                    || !author.caps.contains(if reply_to.is_some() {
-                        CAP_REPLY
-                    } else {
-                        CAP_POST
-                    })
+                    || !author
+                        .caps
+                        .contains(if reply_to.is_some() || thread_root.is_some() {
+                            CAP_REPLY
+                        } else {
+                            CAP_POST
+                        })
                 {
                     return Applied::Refused("sender_not_authorized");
                 }
@@ -5044,6 +5109,7 @@ impl AppState {
                     at_ms: author.at_ms,
                     outgoing: author.mine,
                     reply_to,
+                    thread_root,
                     mentions,
                     lists: crate::lists::read(ev.body.opt(0), ev.extensions.as_ref()),
                     view_once,
@@ -5196,7 +5262,7 @@ impl AppState {
                     return Applied::Refused("unsupported_event");
                 }
                 // a delete of one's own content needs authorship only; an edit needs what the post needed (ADR-0121 rule 7)
-                let post_cap = if m.reply_to.is_some() {
+                let post_cap = if m.reply_to.is_some() || m.thread_root.is_some() {
                     CAP_REPLY
                 } else {
                     CAP_POST

@@ -411,6 +411,7 @@ fn a_contact_revoking_a_device_ends_the_pair_seed_but_not_delivery() {
                 text: "still here".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

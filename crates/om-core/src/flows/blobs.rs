@@ -661,8 +661,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         conv: &str,
         text: &str,
         inputs: &[AttachmentInput],
-        // the message answered, and the group topic it is sent in
-        (reply_to, topic): (Option<&str>, Option<&str>),
+        // the message answered, and the group topic and reply thread it is sent in
+        (reply_to, topic, thread): (Option<&str>, Option<&str>, Option<&str>),
         // The intent this send answers: `SendViewOnce` alone sends view-once (ADR-0400); a forward names itself.
         kind: &str,
     ) -> Result<(), CoreError> {
@@ -753,6 +753,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 || voice.is_some()
                 || video.is_some()
                 || reply_to.is_some()
+                || thread.is_some()
                 || super::view_once::media_of(&recs).is_none())
         {
             reject(self, RejectReason::Invalid);
@@ -775,6 +776,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     files: recs,
                     reply_to: reply_to.map(str::to_owned),
                     topic: topic.map(str::to_owned),
+                    thread: thread.map(str::to_owned),
                     extension: present::extensions_value(&ext).map(|v| hex(&cbor::encode(&v))),
                     presentation: None,
                 },

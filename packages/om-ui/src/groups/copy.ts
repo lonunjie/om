@@ -158,6 +158,17 @@ export interface GroupsCopy {
     readonly paused: string;
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
+    /** Reply threads under a message (ADR-0425). */
+    readonly thread: {
+      /** Starts or opens the thread of a message. */
+      readonly action: string;
+      readonly title: string;
+      readonly placeholder: string;
+      /** Under the first message; `fresh` of them came in since the group was last read. */
+      readonly replies: (n: number, fresh: number) => string;
+      /** Above the messages while a thread has replies not seen yet. */
+      readonly fresh: string;
+    };
     /** Shared pins: everyone in the group sees them. */
     readonly star: { readonly star: string; readonly unstar: string; readonly marked: string };
     readonly pin: {

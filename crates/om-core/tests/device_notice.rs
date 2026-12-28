@@ -204,6 +204,7 @@ impl Fleet {
                     text: "hi".into(),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
             },
         );

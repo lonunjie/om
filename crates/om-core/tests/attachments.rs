@@ -135,6 +135,7 @@ fn send(p: &mut Pair, op: &str, text: &str, atts: Vec<AttachmentInput>) {
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: atts,
         },
@@ -388,6 +389,7 @@ fn no_advertised_blob_store_means_no_attachments_and_text_still_works() {
                 text: "hi".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

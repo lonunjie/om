@@ -173,6 +173,7 @@ impl World {
                     text: text.into(),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
             },
         );

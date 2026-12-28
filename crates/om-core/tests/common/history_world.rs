@@ -103,6 +103,7 @@ impl World {
                         text: format!("alice says {i}"),
                         reply_to: None,
                         topic_id: None,
+                        thread_root_id: None,
                     },
                 },
             );
@@ -116,6 +117,7 @@ impl World {
                         text: format!("carol says {i}"),
                         reply_to: None,
                         topic_id: None,
+                        thread_root_id: None,
                     },
                 },
             );

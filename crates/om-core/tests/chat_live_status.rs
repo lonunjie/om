@@ -88,6 +88,7 @@ fn a_chat_without_a_message_says_when_it_came_here() {
                 text: "hi".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

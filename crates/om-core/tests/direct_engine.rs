@@ -128,6 +128,7 @@ fn offer(p: &mut Pair, op: &str, text: &str, plain: &[u8]) -> String {
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: prep.blob_id.clone(),
@@ -392,6 +393,7 @@ fn withdrawing_or_lapsing_stops_serving_and_says_so() {
                 text: "hi".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -503,6 +505,7 @@ fn a_claim_that_lapses_unconfirmed_says_so() {
                 text: "hi".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

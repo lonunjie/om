@@ -1239,6 +1239,13 @@ export const groupsCopy: GroupsCopy = {
     unread: "Unread messages",
     composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "That was not sent. Try again.",
     paused: "Updating. You can write in a moment.", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
+    thread: {
+      action: "Reply in thread",
+      title: "Thread",
+      placeholder: "Reply in thread",
+      replies: (n: number, fresh: number) => `${n === 1 ? "1 reply" : `${String(n)} replies`}${fresh === 0 ? "" : `, ${String(fresh)} new`}`,
+      fresh: "New replies in a thread",
+    },
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },
     removed: "Removed by an admin",

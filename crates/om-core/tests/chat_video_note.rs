@@ -56,6 +56,7 @@ fn a_video_message_is_marked_and_nothing_else_can_be() {
                     text: String::new(),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
                 attachments: vec![AttachmentInput {
                     blob_id: p.blob_id,

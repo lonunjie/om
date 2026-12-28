@@ -4797,6 +4797,15 @@
         "ADR-0415"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0425",
+      "title": "Reply threads under a group message",
+      "status": "Accepted. The operator asked for every unbuilt item (\"Build all the unbuilt items.\", Majal, 2026-12-28); threads were the first on the list.",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0425-reply-threads-in-groups.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

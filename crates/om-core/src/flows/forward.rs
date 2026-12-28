@@ -182,7 +182,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     kind,
                     conv,
                     &source.text,
-                    (None, None),
+                    (None, None, None),
                     &[],
                     None,
                     false,
@@ -207,6 +207,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 piece: source.ext.pieces.is_some(),
             })
             .collect();
-        self.send_attachments(op, conv, &source.text, &inputs, (None, None), kind)
+        self.send_attachments(op, conv, &source.text, &inputs, (None, None, None), kind)
     }
 }

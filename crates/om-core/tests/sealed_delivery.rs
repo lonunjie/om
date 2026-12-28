@@ -107,6 +107,7 @@ fn text(
                 text: t.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -216,6 +217,7 @@ fn relay_never_sees_sender_identity_key_or_ratchet_header_on_established_traffic
                 text: "x".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -228,6 +230,7 @@ fn relay_never_sees_sender_identity_key_or_ratchet_header_on_established_traffic
                 text: "y".repeat(300),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

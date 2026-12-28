@@ -19,7 +19,7 @@ interface IntentBase {
 
 /** What is composed: the text, and optionally the message of the same conversation it replies to (`reply_to`). */
 /** `topicId` is the group topic it is sent in (ADR-0412); a 1:1 chat ignores it. */
-export interface Draft { readonly text: string; readonly replyTo?: MessageId; readonly topicId?: string }
+export interface Draft { readonly text: string; readonly replyTo?: MessageId; readonly topicId?: string; readonly threadRootId?: string }
 export interface SendMessage extends IntentBase { readonly kind: "SendMessage"; readonly conversationId: ConversationId; readonly draft: Draft }
 /** A mention in `draft.text`: the code-point range `[start, end)` that is the label (with its `@`) and the person's AccountID (hex). */
 export interface MentionInput { readonly start: number; readonly end: number; readonly accountId: string }

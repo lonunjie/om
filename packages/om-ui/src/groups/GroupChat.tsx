@@ -4,6 +4,7 @@ import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { chooseTopic, MoveTopicSheet, NewTopicSheet, TopicBar, useTopics } from "./Topics";
+import { openThread, threadsOf, useThread } from "./threads";
 import { RichText } from "../conversations/richtext";
 import { EVERYONE, everyoneRanges, mayMentionEveryone, picksOf, textWithMentions } from "../conversations/mentions";
 import { useMentions } from "../conversations/MentionPicker";
@@ -148,32 +149,70 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [starting, setStarting] = useState(false);
   const topics = useTopics(services, groupId);
   const topicId = topics.open?.id ?? null;
-  /** What the timeline shows: the whole group, or the messages of the open topic. */
-  const inView = topicId === null ? messages : messages.filter((m) => m.topicId === topicId);
+  const openedThread = useThread(services, groupId);
+  const inThread = useMemo(() => threadsOf(messages), [messages]);
+  /** The first message of the thread being looked at; a thread whose first message goes is left. */
+  const root = openedThread === null ? undefined : messages.find((m) => m.id === openedThread);
+  const rootId = root?.id ?? null;
+  const main = messages.filter((m) => !inThread.has(m.id));
+  /** What the timeline shows: one thread, the whole group, or the messages of the open topic. */
+  const inView = root !== undefined ? [root, ...messages.filter((m) => inThread.get(m.id) === root.id)]
+    : topicId === null ? main : main.filter((m) => m.topicId === topicId);
   const [receivedPack, setReceivedPack] = useState<{ messageId: MessageId; index: number; sender: string } | null>(null);
-  const firstUnread = useFirstUnread(readUpTo, detail === null ? null : messages, (m) => (m.outgoing ? null : m.atMs), (m) => m.id);
+  const firstUnread = useFirstUnread(readUpTo, detail === null ? null : main, (m) => (m.outgoing ? null : m.atMs), (m) => m.id);
+  // Where this person had read to when the group was opened; a group met just now has that only a moment later.
+  const [since, setSince] = useState(readUpTo);
+  if (since === undefined && readUpTo !== undefined) setSince(readUpTo);
   // The topic left open last time must not hide what came in since: opening the group then shows all of it (ADR-0412: a view choice).
   const opened = useRef(false);
-  const [since] = useState(readUpTo);
-  const hides = !opened.current && topicId !== null && since !== undefined && messages.some((m) => !m.outgoing && m.atMs > since && m.topicId !== topicId);
+  const hides = !opened.current && topicId !== null && since !== undefined && main.some((m) => !m.outgoing && m.atMs > since && m.topicId !== topicId);
+  /** The newest reply of each thread this person has looked at since the group was opened. */
+  const [seen, setSeen] = useState<ReadonlyMap<string, number>>(new Map());
+  const newestInThread = root === undefined ? 0 : Math.max(0, ...inView.map((m) => m.atMs));
+  useEffect(() => {
+    if (rootId !== null) setSeen((now) => (now.get(rootId) === newestInThread ? now : new Map(now).set(rootId, newestInThread)));
+  }, [rootId, newestInThread]);
+  /** How many replies each thread has, how many are new, and when the latest of the new ones came. */
+  const threadCounts = new Map<string, { readonly n: number; readonly fresh: number; readonly at: number }>();
+  for (const m of messages) {
+    const of = inThread.get(m.id);
+    if (of === undefined) continue;
+    const had = threadCounts.get(of) ?? { n: 0, fresh: 0, at: 0 };
+    const isNew = !m.outgoing && since !== undefined && m.atMs > Math.max(since, seen.get(of) ?? 0);
+    threadCounts.set(of, { n: had.n + 1, fresh: had.fresh + (isNew ? 1 : 0), at: isNew ? Math.max(had.at, m.atMs) : had.at });
+  }
+  const freshThread = [...threadCounts].filter(([, t]) => t.fresh > 0).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+  // Leaving the group's screen leaves the thread: it opens on the group again.
+  useEffect(() => () => { openThread(services, groupId, null); }, [services, groupId]);
   useEffect(() => {
     if (detail === null) return;
     if (hides) chooseTopic(services, groupId, null);
     opened.current = true;
   }, [detail === null, hides, services, groupId]);
-  const count = detail === null || hides ? -1 : inView.length + (topicId === null ? notices.length : 0);
+  const whole = rootId === null && topicId === null;
+  const count = detail === null || hides ? -1 : inView.length + (whole ? notices.length : 0);
   const newest = inView.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
-  const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs), topicId ?? "");
+  const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs), rootId ?? topicId ?? "");
 
   const replyGone = replyingTo != null && detail !== null && !messages.some((m) => m.id === replyingTo && m.redacted !== true);
   useEffect(() => { if (replyGone) onReplyGone?.(); }, [replyGone]);
+  // A quote chosen in one view is not carried into another: it would be sent somewhere its message is not.
+  const view = useRef(rootId);
+  useEffect(() => {
+    if (view.current === rootId) return;
+    view.current = rootId;
+    setEditing(null); setDeleting(null); setPicking(null);
+    if (replyingTo != null && !inView.some((m) => m.id === replyingTo)) onReplyGone?.();
+  }, [rootId]);
 
   const shownFocus = useRef<string | null>(null);
   const hasFocus = focusMessageId !== undefined && inView.some((m) => m.id === focusMessageId);
   const focusElsewhere = focusMessageId !== undefined && !hasFocus && messages.some((m) => m.id === focusMessageId);
   useEffect(() => {
-    if (focusElsewhere && shownFocus.current !== focusMessageId) chooseTopic(services, groupId, null);
+    if (!focusElsewhere || shownFocus.current === focusMessageId) return;
+    chooseTopic(services, groupId, null);
+    openThread(services, groupId, inThread.get(focusMessageId) ?? null);
   }, [focusElsewhere, focusMessageId, services, groupId]);
   useEffect(() => {
     if (focusMessageId === undefined) { shownFocus.current = null; return; }
@@ -193,7 +232,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const group = detail.summary.name;
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const senderLabel = (a: string): string => { const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
-  const entries = timeline(inView, topicId === null ? notices : []);
+  const entries = timeline(inView, whole ? notices : []);
   // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
   const mayPost = detail.canPost !== false;
   // A paused or limited person reads why they cannot write, and until about when (ADR-0371).
@@ -224,8 +263,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   };
   const jumpTo = (target: string): void => {
     let el = document.getElementById(`om-gmsg-${target}`);
-    if (el === null && topicId !== null) {
-      flushSync(() => { chooseTopic(services, groupId, null); });
+    if (el === null) {
+      // It is in another view: a thread, or the whole group.
+      flushSync(() => { chooseTopic(services, groupId, null); openThread(services, groupId, inThread.get(target) ?? null); });
       el = document.getElementById(`om-gmsg-${target}`);
     }
     if (el === null) return;
@@ -259,6 +299,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     return {
       canReact: open && paused === null && !limits.includes("react"),
       canReply: onReply !== undefined && open && mayPost,
+      canThread: rootId === null && open && mayPost && !inThread.has(m.id),
       canEdit: canChange && mayPost && m.viewOnce === undefined,
       canDelete: canChange,
       canStar: stars !== undefined && m.redacted !== true && m.viewOnce === undefined,
@@ -271,7 +312,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     };
   };
   // Its author puts a message in a topic, or whoever runs topics (Core checks each as every member will).
-  const mayMove = (m: GroupMessageView): boolean => detail.canSend && m.redacted !== true && topics.all.some((t) => t.status !== 3)
+  const mayMove = (m: GroupMessageView): boolean => detail.canSend && m.redacted !== true && rootId === null && !inThread.has(m.id) && topics.all.some((t) => t.status !== 3)
     && ((names.isYou(m.senderAccount) && mayPost) || detail.canCreateTopics === true);
   const select = (id?: string): void => {
     setEditing(null); setDeleting(null); setRemoving(null); setForwarding(null); setPicking(null);
@@ -289,6 +330,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const can = offered(m);
     const actions: MessageAction[] = [];
     if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
+    if (can.canThread) actions.push({ key: "thread", label: c.thread.action, icon: "chat", run: () => { openThread(services, groupId, m.id); } });
     if (can.canForward && forwardCopy !== undefined) actions.push({ key: "forward", label: forwardCopy.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(m.id); } });
     if (can.canStar) { const on = stars?.has(asMessageId(m.id)) === true; actions.push({ key: "star", label: on ? c.star.unstar : c.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(asMessageId(m.id), !on); } }); }
     if (mayMove(m)) actions.push({ key: "topic", label: copy.topics.move, icon: "folder", run: () => { setMoving(m.id); } });
@@ -311,16 +353,27 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const changed = (what: "invited" | "removed" | "admin"): void => { setBump((n) => n + 1); if (what !== "admin") setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
   return (
     <section className="om-conv-view" aria-label={group}>
-      <header className="om-conv-view__header">
-        {onBack ? <IconButton className="om-conv-view__back" label={c.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
-        <Avatar name={group} />
-        <div className="om-conv-view__who">
-          <Text as="h2" size="lg" weight="bold">{group}</Text>
-        </div>
-        <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group, c.people(detail.summary.members))} onClick={() => { setSheet(true); }}>
-          <Icon name="users" size={20} />{c.people(detail.summary.members)}
-        </Button>
-      </header>
+      {root === undefined ? (
+        <header className="om-conv-view__header">
+          {onBack ? <IconButton className="om-conv-view__back" label={c.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
+          <Avatar name={group} />
+          <div className="om-conv-view__who">
+            <Text as="h2" size="lg" weight="bold">{group}</Text>
+          </div>
+          <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group, c.people(detail.summary.members))} onClick={() => { setSheet(true); }}>
+            <Icon name="users" size={20} />{c.people(detail.summary.members)}
+          </Button>
+        </header>
+      ) : (
+        // A thread is inside the group: its back button, at every width, returns there (ADR-0425).
+        <header className="om-conv-view__header">
+          <IconButton className="om-group-thread__back" label={c.back} icon={<Icon name="back" />} onClick={() => { openThread(services, groupId, null); }} />
+          <div className="om-conv-view__who">
+            <Text as="h2" size="lg" weight="bold">{c.thread.title}</Text>
+            <Text as="p" size="sm" tone="secondary"><bdi>{group}</bdi></Text>
+          </div>
+        </header>
+      )}
       {callBar}
       {rejoinReviews.map((review) => (
         <GroupRejoinReview key={review.id} services={services} copy={copy} chats={chats} review={review} onChanged={() => { onChanged?.(); }} />
@@ -328,8 +381,15 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {names.sharedNames.map((g) => <Text key={g.name} as="p" size="sm" tone="secondary" className="om-group-samename"><bdi>{(g.kind === "alike" ? copy.sameName.alike : copy.sameName.here)(g.name, g.count)}</bdi></Text>)}
       {failed === null ? null : <p className="om-conv-view__relationship" role="status">{failed}</p>}
       {forwardSaid === null ? null : <p className="om-conv-view__relationship" role="status">{forwardSaid}</p>}
-      <TopicBar services={services} copy={copy} groupId={groupId} topics={topics} canCreate={detail.canCreateTopics === true && detail.canSend} onChanged={() => { setBump((n) => n + 1); }} />
-      <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
+      {root !== undefined ? null : <>
+        <TopicBar services={services} copy={copy} groupId={groupId} topics={topics} canCreate={detail.canCreateTopics === true && detail.canSend} onChanged={() => { setBump((n) => n + 1); }} />
+        <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
+        {freshThread === undefined ? null : (
+          <button type="button" className="om-group-thread__fresh" onClick={() => { openThread(services, groupId, freshThread); }}>
+            <Icon name="chat" size={16} />{c.thread.fresh}
+          </button>
+        )}
+      </>}
       <div role="log" aria-label={c.label} className="om-conv-view__log">
         {entries.length === 0 ? <p className="om-conv-view__empty">{topicId === null ? c.empty : copy.topics.empty}</p> : (
           <ol className="om-conv-view__timeline">
@@ -411,6 +471,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         onClick={() => { reply(m); }}
                       />
                     )}
+                    {!can.canThread ? null : <IconButton className="om-conv-view__reply" label={`${c.thread.action}: ${gist}`} icon={<Icon name="chat" size={18} />} onClick={() => { openThread(services, groupId, m.id); }} />}
                     {!mayMove(m) ? null : (
                       <IconButton className="om-conv-view__reply" label={`${copy.topics.move}: ${gist}`} icon={<Icon name="folder" size={18} />} onClick={() => { setMoving(m.id); }} />
                     )}
@@ -424,6 +485,11 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { closeFor(m.id); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
                   {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
+                  {root !== undefined || !threadCounts.has(m.id) ? null : (
+                    <button type="button" className="om-group-thread__open" data-fresh={(threadCounts.get(m.id)?.fresh ?? 0) > 0 ? "true" : undefined} onClick={() => { openThread(services, groupId, m.id); }}>
+                      <Icon name="chat" size={16} />{c.thread.replies(threadCounts.get(m.id)?.n ?? 0, threadCounts.get(m.id)?.fresh ?? 0)}
+                    </button>
+                  )}
                   {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
                   {lastOfRun || starred ? (
                     <span className="om-conv-view__foot">
@@ -537,7 +603,12 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // What is written while a topic is open goes into it.
   const topics = useTopics(services, groupId);
   const topic = topics.open;
-  const inTopic = topic === null ? {} : { topicId: topic.id };
+  // In a thread, what is written goes into it, wherever its first message was (ADR-0425).
+  const openedThread = useThread(services, groupId);
+  const thread = openedThread !== null && heldMessages.some((m) => m.id === openedThread) ? openedThread : null;
+  const inPlace = thread !== null ? { threadRootId: thread } : topic === null ? {} : { topicId: topic.id };
+  /** A poll, a sticker, a view-once message and a scheduled one have no place in a topic or a thread here. */
+  const whole = thread === null && topic === null;
   const slow = detail?.slowMode ?? null;
   // Null for whoever may remove others' messages: they do not wait (ADR-0371). Each person's own app keeps it.
   const next = detail?.nextMessageMs;
@@ -554,8 +625,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const [onceAsked, setOnceAsked] = useState(false);
   const onceHint = useId();
   const single = items.length === 1 && items[0] !== undefined && /^(image|video|audio)\//.test(items[0].mediaType);
-  // A view-once message, a poll and a sticker have no place for a topic, so they are offered outside one.
-  const once = onceAsked && single && topic === null;
+  const once = onceAsked && single && whole;
   // A switch never carries over to the next file.
   useEffect(() => { if (items.length === 0) setOnceAsked(false); }, [items.length]);
   const cardSend = useRef<{ readonly key: string; readonly intent: CoreIntent } | null>(null);
@@ -622,7 +692,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       const key = sealed?.[0];
       if (sealed === null || key === undefined) return;
       const r = once ? resolveIntent(services, "send-view-once", { conversationId, blobId: key.blobId ?? "" }) : resolveIntent(services, "send-attachments", {
-        ...inTopic,
+        ...inPlace,
         conversationId, text: withoutEmptyItem(text), ...(replyTo ? { replyTo: replyTo.messageId } : {}),
         attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
       });
@@ -632,7 +702,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     } catch { setNotice(c.sendFailed); }
     finally { setBusy(false); }
   };
-  /** A message with a link card goes through Core's link-preview intent, which takes a group as it takes a chat. */
+  /** A message with a link card, or in a thread, goes through the chat's own send intent, which takes a group as it takes a chat. */
   const sendCard = async (params: Readonly<Record<string, unknown>>): Promise<boolean> => {
     const key = JSON.stringify(params);
     let intent = cardSend.current?.key === key ? cardSend.current.intent : null;
@@ -670,7 +740,10 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     const card = link.cardFor(words);
     let refused: string | null = null;
     if (card !== null) {
-      const ok = await sendCard({ conversationId: groupId, text: words, linkPreview: card, ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
+      const ok = await sendCard({ conversationId: groupId, text: words, linkPreview: card, ...inPlace, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
+      if (!ok) refused = "invalid";
+    } else if (thread !== null) {
+      const ok = await sendCard({ conversationId: groupId, text: words, threadRootId: thread, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
       if (!ok) refused = "invalid";
     } else {
       const r = topic !== null
@@ -715,13 +788,13 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     onRestoreReply?.({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who });
   };
   const more: readonly ComposerMoreItem[] = [
-    ...(topic === null ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollProblem(null); setPollOpen(true); } }] : []),
+    ...(whole ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollProblem(null); setPollOpen(true); } }] : []),
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
-    ...(media === undefined || topic !== null ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
+    ...(media === undefined || !whole ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
     // Words, the people named, the message answered, the open topic and the waiting files are held, as a chat's schedule holds them (ADR-0418, ADR-0423).
-    ...(schedule === undefined || once ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
+    ...(schedule === undefined || once || thread !== null ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
   if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
@@ -730,12 +803,12 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   return (
     <>
     {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} placeOf={(item) => topics.all.find((t) => t.id === item.topicId)?.title}
-      onEdit={(item) => { void takeHeld(schedule, item, itemsRef.current.length > 0, setItems, setNotice).then((taken) => { if (!taken) return; chooseTopic(services, groupId, item.topicId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draftRef.current, item.text)); restoreReply(item.replyTo); }); }} />}
-    {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={withoutEmptyItem(draft)} files={items} extra={{ ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: items.length > 0 ? [] : mentions.ranges(withoutEmptyItem(draft)) }} held={schedule.items.length} onDone={() => { setScheduling(false); if (items.length > 0) setItems(itemsRef.current.filter((i) => !items.includes(i))); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
+      onEdit={(item) => { void takeHeld(schedule, item, itemsRef.current.length > 0, setItems, setNotice).then((taken) => { if (!taken) return; openThread(services, groupId, null); chooseTopic(services, groupId, item.topicId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draftRef.current, item.text)); restoreReply(item.replyTo); }); }} />}
+    {schedule !== undefined && scheduling && thread === null ? <ScheduleForm control={schedule} conversationId={conversationId} text={withoutEmptyItem(draft)} files={items} extra={{ ...inPlace, ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: items.length > 0 ? [] : mentions.ranges(withoutEmptyItem(draft)) }} held={schedule.items.length} onDone={() => { setScheduling(false); if (items.length > 0) setItems(itemsRef.current.filter((i) => !items.includes(i))); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />
-      {!single || topic !== null ? null : (
+      {!single || !whole ? null : (
         <div className="om-once-switch">
           <label className="om-contact__calls">
             <input type="checkbox" role="switch" checked={once} disabled={locked} aria-describedby={onceHint} onChange={(e) => { setOnceAsked(e.target.checked); setNotice(null); }} />
@@ -749,7 +822,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       {mentions.picker}
       <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
       <textarea
-        ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={topic === null ? c.placeholder : copy.topics.placeholder(topic.title)} rows={1} value={draft}
+        ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={thread !== null ? c.thread.placeholder : topic === null ? c.placeholder : copy.topics.placeholder(topic.title)} rows={1} value={draft}
         spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={(e) => { if (!pasteFiles(e)) link.onPaste(e); }} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
       />
       {trailing}

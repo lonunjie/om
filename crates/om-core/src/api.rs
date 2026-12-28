@@ -103,6 +103,13 @@ pub struct Draft {
     /// The group topic it is sent in (TopicID, hex); a 1:1 chat has none and ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "topicId")]
     pub topic_id: Option<String>,
+    /// The first message of the group reply thread it is written in (`thread_root_event_id`); a 1:1 chat ignores it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "threadRootId"
+    )]
+    pub thread_root_id: Option<String>,
 }
 
 /// The preview the composer offers to send (ADR-0320). Every field is checked and bounded by Core.

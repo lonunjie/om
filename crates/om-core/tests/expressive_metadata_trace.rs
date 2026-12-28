@@ -156,6 +156,7 @@ fn send_file(p: &mut Pair, op: &str, plaintext: &[u8], media_type: &str, filenam
                 text: "here".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: prepared.blob_id.clone(),
@@ -314,6 +315,7 @@ fn pack_send_receive_and_install_look_like_an_ordinary_attachment_to_every_provi
                 text: "first".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

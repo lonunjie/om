@@ -1157,6 +1157,7 @@ fn send_text(c: &mut Contact, op: &str, text: &str) -> Option<OutcomeClass> {
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     )

@@ -400,6 +400,7 @@ fn past_the_contact_limit_the_least_recently_active_are_left_out() {
                 text: "hi".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

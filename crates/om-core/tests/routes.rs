@@ -82,6 +82,7 @@ fn say(d: &mut Duo, from_alice: bool, text: &str) {
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -176,6 +177,7 @@ fn a_deposit_names_the_relay_and_carries_the_capability_not_the_mailbox() {
                 text: "route check".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -433,6 +435,7 @@ fn an_active_version_3_relationship_migrates_to_explicit_legacy_routes_and_keeps
                 text: "still here".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

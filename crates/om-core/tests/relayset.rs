@@ -311,6 +311,7 @@ fn say(d: &mut Duo, from_alice: bool, text: &str) {
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -498,6 +499,7 @@ fn a_blocked_home_does_not_stall_the_peer_it_fails_over_to_the_next_route_with_t
                 text: "and straight away".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -528,6 +530,7 @@ fn a_message_in_flight_when_the_home_goes_down_is_delivered_once_after_failover_
                 text: "in flight".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -578,6 +581,7 @@ fn moving_off_a_home_publishes_a_version_without_it_and_keeps_polling_it_for_the
                 text: "sent to the old route".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );

@@ -113,6 +113,7 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
                 text: "first".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -135,6 +136,7 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
                 text: text.into(),
                 reply_to: Some(first_b),
                 topic_id: None,
+                thread_root_id: None,
             },
             mentions: vec![MentionInput {
                 start: 4,
@@ -198,6 +200,7 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
                 text: "hello".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
@@ -283,6 +286,7 @@ fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
                 text: "two files".into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![
                 AttachmentInput {
@@ -378,6 +382,7 @@ fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
                 text: String::new(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments: vec![AttachmentInput {
                 blob_id: photo,

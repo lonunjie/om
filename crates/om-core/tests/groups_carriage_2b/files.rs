@@ -50,6 +50,7 @@ fn send(p: &mut P, op: &str, conv: &[u8], text: &str, attachments: Vec<Attachmen
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             attachments,
         },
@@ -213,6 +214,7 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
                 text: format!("see {url}"),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
             mentions: vec![],
             link_preview: LinkPreviewInput {
@@ -409,6 +411,7 @@ fn a_scheduled_send_into_a_group_is_made_once_and_marked_for_its_sender() {
                     text: "see you at *eight*".into(),
                     reply_to: None,
                     topic_id: None,
+                    thread_root_id: None,
                 },
             },
         );
@@ -476,6 +479,7 @@ fn a_scheduled_send_keeps_its_topic_and_the_members_still_there() {
             draft: Draft {
                 text: text.into(),
                 reply_to: None,
+                thread_root_id: None,
                 topic_id: Some(topics[0].id.clone()),
             },
             mentions,
@@ -492,5 +496,69 @@ fn a_scheduled_send_keeps_its_topic_and_the_members_still_there() {
         assert_eq!(sent.topic.as_deref(), Some(topics[0].id.as_str()));
         let named: Vec<_> = sent.mentions.iter().map(|m| m.account.clone()).collect();
         assert_eq!(named, std::slice::from_ref(&bob), "device {i}");
+    }
+}
+
+/// A reply thread (`thread_root_event_id`, ADR-0425): every member sees which message it belongs to, a quote inside it
+/// stays in it, a thread has one level, and one that names a message that is not
+/// here is refused.
+#[test]
+fn a_reply_thread_reaches_every_member() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1], room::RECOMMENDED);
+    drain(&mut ps, 0);
+    let send =
+        |ps: &mut [P], i: usize, op: &str, text: &str, root: Option<&str>, to: Option<&str>| {
+            let p = &mut ps[i];
+            p.rt.dispatch(
+                &p.ctx,
+                op,
+                IntentBody::SendMessage {
+                    conversation_id: hex(&conv),
+                    draft: Draft {
+                        text: text.into(),
+                        reply_to: to.map(str::to_owned),
+                        topic_id: None,
+                        thread_root_id: root.map(str::to_owned),
+                    },
+                },
+            );
+            let done = outcome(p, op);
+            drain(ps, i);
+            done
+        };
+    let id = |ps: &[P], text: &str| {
+        messages(&ps[0], &conv)
+            .iter()
+            .find(|m| m.text == text)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let ok = Some(OutcomeClass::Committed);
+    assert_eq!(send(&mut ps, 0, "t:0", "dinner?", None, None), ok);
+    let root = id(&ps, "dinner?");
+    assert_ne!(
+        send(&mut ps, 1, "t:x", "x", Some(&"00".repeat(16)), None),
+        ok
+    );
+    assert_eq!(send(&mut ps, 1, "t:1", "yes", Some(&root), None), ok);
+    let first = id(&ps, "yes");
+    assert_eq!(send(&mut ps, 0, "t:2", "good", Some(&first), None), ok);
+    assert_eq!(send(&mut ps, 1, "t:3", "see you", None, Some(&first)), ok);
+    for i in [0, 1] {
+        let all = messages(&ps[i], &conv);
+        assert!(all.iter().all(|m| m.text != "x"));
+        let of = |text: &str| {
+            all.iter()
+                .find(|m| m.text == text)
+                .unwrap()
+                .thread_root
+                .clone()
+        };
+        assert_eq!(of("dinner?"), None);
+        for text in ["yes", "good", "see you"] {
+            assert_eq!(of(text).as_deref(), Some(root.as_str()), "device {i}");
+        }
     }
 }

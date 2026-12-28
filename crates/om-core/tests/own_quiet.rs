@@ -16,6 +16,7 @@ fn send(w: &mut World, from: usize, op: &str, conversation_id: &str, text: &str)
                 text: text.into(),
                 reply_to: None,
                 topic_id: None,
+                thread_root_id: None,
             },
         },
     );
