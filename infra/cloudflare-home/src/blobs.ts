@@ -262,16 +262,18 @@ export class BlobSpool extends DurableObject<Env> {
 
   /** JSON: the pools held here, or the objects of one kind in one pool. A device that lost everything finds its lists this way. */
   poolList(of?: Pick<PoolName, "pool" | "kind">): Promise<Reply> {
-    return reply(async () => {
-      this.bucket();
-      if (!of) {
-        const rows = all<{ p: string }>(this.sql, "SELECT DISTINCT substr(key, 6, 64) AS p FROM pool WHERE done = 1 ORDER BY p");
-        return utf8(JSON.stringify({ pools: rows.map((r) => r.p) }));
-      }
-      const prefix = `pool/${of.pool}/${of.kind}/`;
-      // "0" follows "/", so the range holds exactly the names under the prefix.
-      const rows = all<{ key: string; len: number }>(this.sql, "SELECT key, len FROM pool WHERE done = 1 AND key >= ? AND key < ? ORDER BY key", prefix, `${prefix.slice(0, -1)}0`);
-      return utf8(JSON.stringify({ objects: rows.map((r) => ({ id: r.key.slice(prefix.length), size: r.len })) }));
-    });
+    return reply(() => Promise.resolve(this.listed(of)));
+  }
+
+  private listed(of?: Pick<PoolName, "pool" | "kind">): Uint8Array {
+    this.bucket();
+    if (!of) {
+      const rows = all<{ p: string }>(this.sql, "SELECT DISTINCT substr(key, 6, 64) AS p FROM pool WHERE done = 1 ORDER BY p");
+      return utf8(JSON.stringify({ pools: rows.map((r) => r.p) }));
+    }
+    const prefix = `pool/${of.pool}/${of.kind}/`;
+    // "0" follows "/", so the range holds exactly the names under the prefix.
+    const rows = all<{ key: string; len: number }>(this.sql, "SELECT key, len FROM pool WHERE done = 1 AND key >= ? AND key < ? ORDER BY key", prefix, `${prefix.slice(0, -1)}0`);
+    return utf8(JSON.stringify({ objects: rows.map((r) => ({ id: r.key.slice(prefix.length), size: r.len })) }));
   }
 }
