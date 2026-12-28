@@ -27,10 +27,13 @@ const needsAdmission = (url: string, method: string): boolean => {
   return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
 };
 
+/** A file gets more time than a small request: at least this many bytes a second must get through (a slow phone connection). */
+const SLOWEST_BYTES_PER_MS = 16;
+
 export async function exchange(
   opts: HttpOptions,
   url: string,
-  init: { readonly method: "GET" | "POST" | "PUT" | "DELETE"; readonly body?: Uint8Array; readonly bearer?: Uint8Array; readonly maxReplyBytes?: number; /** Extra transport headers (never a capability). */ readonly headers?: Readonly<Record<string, string>> },
+  init: { readonly method: "GET" | "POST" | "PUT" | "DELETE"; readonly body?: Uint8Array; readonly bearer?: Uint8Array; readonly maxReplyBytes?: number; /** Extra transport headers (never a capability). */ readonly headers?: Readonly<Record<string, string>>; /** Bytes of a file moved either way, which take longer than `timeoutMs` on a slow connection. */ readonly fileBytes?: number },
 ): Promise<Exchange> {
   const headers: Record<string, string> = { ...init.headers };
   if (init.body !== undefined) headers["content-type"] ??= "application/cbor";
@@ -42,7 +45,7 @@ export async function exchange(
       method: init.method, headers,
       ...(init.body === undefined ? {} : { body: init.body as Uint8Array<ArrayBuffer> }),
       credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", mode: "cors",
-      signal: AbortSignal.timeout(opts.timeoutMs),
+      signal: AbortSignal.timeout(opts.timeoutMs + Math.ceil((init.fileBytes ?? 0) / SLOWEST_BYTES_PER_MS)),
     });
   } catch {
     return { kind: "network" };

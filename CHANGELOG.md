@@ -24,6 +24,7 @@
 - **A file sent just before opening another chat** no longer stays in the box as if unsent, and the reply it answered ends.
 - **Scheduling a very long message** now says why it can't be done.
 - **Voice and video messages:** a phone call that takes the microphone no longer loses the recording or freezes the bar: what was said goes to review. Discard pressed before the microphone was allowed now holds. A full minute of video, and voice notes up to about 15 minutes, fit what a Beacon takes; before, they were recorded and then refused as too big.
+- **Files on a slow connection:** a file that needed more than 20 seconds was stopped and started over, forever; a download was too. Both now get time for their size, and messages go in and out while a file is on its way.
 - **A refused file** can be sent again from the box. Before, every further Send in a group failed until the file was removed and picked again.
 - **Photo viewer:** a photo that could not be fetched is tried again when you come back to it.
 - **View once:** leaving the chat while it is still being fetched no longer uses it up unseen.

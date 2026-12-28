@@ -555,7 +555,30 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     return any;
   }
 
+  /** The file going up now, per profile: one at a time, beside everything else, so that a large one on a slow connection holds up no message. */
+  const uploads = new Map<ProfileId, Promise<boolean>>();
+  /** A flush asked for while a drain runs: it goes round once more instead of waiting for its upload. */
+  const asked = new Set<ProfileId>();
+  /** Ends a drain's wait for its upload. */
+  const nudges = new Map<ProfileId, () => void>();
+
+  /** Starts the next upload unless one is on its way; `failed` holds what did not get through in this drain (left for the retry). */
+  function uploadNext(ctx: ProfileExecutionContext, ops: readonly NetOp[], failed: Set<string>): Promise<boolean> | undefined {
+    const running = uploads.get(ctx.profileId);
+    if (running !== undefined) return running;
+    const op = ops.find((o) => o.call.call === "put_blob" && !failed.has(String(o.id)));
+    if (op === undefined) return undefined;
+    const run = runOp(ctx, op).catch(() => false).then((moved) => {
+      uploads.delete(ctx.profileId);
+      if (!moved) failed.add(String(op.id));
+      return moved;
+    });
+    uploads.set(ctx.profileId, run);
+    return run;
+  }
+
   async function drainLoop(profileId: ProfileId): Promise<void> {
+    const failed = new Set<string>();
     for (let round = 0; round < 50 && !disposed; round++) {
       const ctx = ctxOf(core.call({ cmd: "context_for", profileId }) as ProfileExecutionContext);
       // ADR-0193: device-enrollment notices that are due go out (a no-op that commits nothing when none is owed).
@@ -565,18 +588,33 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       if (groupDriver !== undefined && groupCore.available() && groupCore.invites(ctx).some((i) => i.link !== undefined && i.state === "accepted")) await settleRoomMint(ctx, true);
       const ops = core.call({ cmd: "net_ops", ctx }) as NetOp[];
       let moved = false;
-      for (const op of ops) if (await runOp(ctx, op)) moved = true;
+      const upload = uploadNext(ctx, ops, failed);
+      for (const op of ops) if (op.call.call !== "put_blob" && (await runOp(ctx, op))) moved = true;
       if (await pollOnce(ctx)) moved = true;
       if (await serveFileWants(ctx)) moved = true;
       if (groupDriver !== undefined && (await groupDriver.flush(ctx))) moved = true; // group frames, the 1:1 lane, held frames, route updates
-      if (!moved) {
-        if ((core.call({ cmd: "net_ops", ctx }) as NetOp[]).length > 0) scheduleRetry(profileId);
-        return;
+      if (moved) continue;
+      if (upload !== undefined) {
+        // Only the file is left to wait for. New work (a message written meanwhile, a poll) goes round again at once; waiting is no round.
+        if (!asked.delete(profileId)) {
+          if ((core.call({ cmd: "net_ops", ctx }) as NetOp[]).some((o) => o.call.call !== "put_blob")) scheduleRetry(profileId);
+          await Promise.race([upload, new Promise<void>((resolve) => { nudges.set(profileId, resolve); })]);
+          nudges.delete(profileId);
+          asked.delete(profileId);
+        }
+        round -= 1;
+        continue;
       }
+      if ((core.call({ cmd: "net_ops", ctx }) as NetOp[]).length > 0) scheduleRetry(profileId);
+      return;
     }
+    // Stopped for its length, not for want of work.
+    await uploads.get(profileId);
+    scheduleRetry(profileId);
   }
 
   function flush(profileId: ProfileId): Promise<void> {
+    if (draining.has(profileId)) { asked.add(profileId); nudges.get(profileId)?.(); }
     const waiting = following.get(profileId);
     if (waiting) return waiting;
     const running = draining.get(profileId);
@@ -586,7 +624,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       following.set(profileId, next);
       return next;
     }
-    const p = drainLoop(profileId).catch(() => undefined).finally(() => { draining.delete(profileId); });
+    const p = drainLoop(profileId).catch(() => undefined).finally(() => { draining.delete(profileId); asked.delete(profileId); });
     draining.set(profileId, p);
     return p;
   }

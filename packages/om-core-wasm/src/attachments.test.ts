@@ -176,6 +176,43 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
     expect(((await alice.kv.list()) as { keys: readonly string[] }).keys.filter((k) => k.startsWith("stage/"))).toEqual([]);
   });
 
+  it("a message written while a file is still going up is not held up by it", async () => {
+    const provider = createMemoryProvider();
+    const { alice, bob, aConv, bConv } = await connect(provider);
+    const perform = provider.perform.bind(provider);
+    let finish = (): void => undefined;
+    const slow = new Promise<void>((resolve) => { finish = resolve; });
+    let uploads = 0;
+    provider.perform = async (call, extra) => { if (call.call === "put_blob") { uploads += 1; await slow; } return perform(call, extra); };
+    const blobs: { blobId: string }[] = [];
+    for (const seed of [1, 2]) {
+      const prep = await alice.rt.attachments.prepare(alice.ctx, bytesOf(3000, seed), { mediaType: "application/pdf" });
+      if (!prep.ok) throw new Error(JSON.stringify(prep));
+      blobs.push({ blobId: prep.blobId });
+    }
+    await alice.rt.dispatch({ kind: "SendAttachments", ctx: alice.ctx, operationId: op("big"), conversationId: asConversationId(aConv), draft: { text: "the files" }, attachments: blobs });
+    const first = alice.rt.flush(alice.id);
+    while (uploads === 0) await new Promise((resolve) => { setTimeout(resolve, 1); });
+    await alice.rt.dispatch({ kind: "SendMessage", ctx: alice.ctx, operationId: op("words"), conversationId: asConversationId(aConv), draft: { text: "coming up" } });
+    const committed = async (id: string): Promise<void> => {
+      void alice.rt.flush(alice.id);
+      for (let i = 0; i < 200 && (await outcome(alice, id))?.kind !== "Committed"; i++) await new Promise((resolve) => { setTimeout(resolve, 5); });
+      expect(await outcome(alice, id)).toEqual({ kind: "Committed" });
+    };
+    await committed("words");
+    await alice.rt.dispatch({ kind: "SendMessage", ctx: alice.ctx, operationId: op("more"), conversationId: asConversationId(aConv), draft: { text: "and another" } });
+    await committed("more");
+    await bob.rt.flush(bob.id);
+    expect(await timeline(bob, bConv)).toContain("in:coming up");
+    // One file at a time, so that two do not share a slow connection.
+    expect(uploads).toBe(1);
+    finish();
+    await first;
+    await settle(alice, bob);
+    expect(await outcome(alice, "big")).toEqual({ kind: "Committed" });
+    expect((await timeline(bob, bConv)).filter((t) => t === "in:the files")).toHaveLength(1);
+  });
+
   it("a timeout after the store stored it is reconciled by an exact retry: one object, the message arrives once; staged bytes survive a restart", async () => {
     const provider = createMemoryProvider();
     const { alice, bob, aConv, bConv } = await connect(provider);

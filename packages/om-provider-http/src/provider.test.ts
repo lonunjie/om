@@ -510,6 +510,21 @@ describe("files (om.blob.spool.v1), stubbed Home", () => {
     expect((m.get(0) as Uint8Array).length).toBe(48);
   });
 
+  it("gives a file the time its size needs on a slow connection, up and down, and a small request no more than before", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout");
+    const ct = new Uint8Array(256 * 1024).fill(7);
+    const ownerCap = rand(48);
+    const digest = toHex(await blobCiphertextDigest(ct));
+    const p = mk((url, init) => (init.method === "POST" ? putReply({ ownerCap: toHex(ownerCap), digest }) : url.includes("/v1/blobs/") ? new Response(ct as BodyInit) : new Response("{}")));
+    await p.perform({ call: "put_blob", blobId: toHex(rand(32)), ownerCap: toHex(ownerCap), requestId: toHex(rand(16)), digest, length: ct.length }, { ciphertext: ct });
+    // 256 KiB at 128 kbit/s takes 16 s, on top of the ordinary second here.
+    expect(limit.mock.calls.at(-1)?.[0]).toBe(1000 + 16_384);
+    const readCap = rand(48);
+    await p.perform({ call: "get_blob", locations: [`https://home.example/v1/blobs/${toHex(readCap.slice(0, 16))}`], readCap: toHex(readCap), digest, length: ct.length });
+    expect(limit.mock.calls.at(-1)?.[0]).toBe(1000 + 16_384);
+    limit.mockRestore();
+  });
+
   it("maps payload_too_large to too_large, a full spool to quota, an absent feature to unsupported; a timeout stays unknown", async () => {
     const { ct, call } = await sealed();
     const cases: [HomeError, unknown][] = [

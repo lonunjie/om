@@ -42,7 +42,7 @@ export interface HttpProviderOptions {
   readonly config: ProviderConfig;
   readonly secrets: SecretStore;
   readonly fetch?: typeof fetch;
-  /** Per-request timeout (default 20 s). A timeout after a mutating request is `timeout` (unknown), never a rejection. */
+  /** Per-request timeout (default 20 s; a file gets more, by its size). A timeout after a mutating request is `timeout` (unknown), never a rejection. */
   readonly timeoutMs?: number;
   /**
    * Wake channel (om.relay.wake.v1): how to open a WebSocket. Default is the platform's `WebSocket` when it has one. `false`
@@ -781,6 +781,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       method: "POST",
       body: encodeBlobPutRequest({ requestId: fromHex(c.requestId), cap: ownerCap, ciphertext }),
       headers: { [BLOB_DIGEST_HEADER]: encodeBlobDigestHeader(digest) },
+      fileBytes: ciphertext.length,
     });
     if (isResult(r)) return r;
     if (r.kind === "home") {
@@ -814,7 +815,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       if (place === undefined || t === undefined) continue;
       const not = await ready(t);
       if (not) { if (not === UNAVAILABLE) unreachable = true; continue; }
-      const r = await read(`${t.base}/v1/blobs/${place.locator}`, { method: "GET", bearer: readCap }, t);
+      const r = await read(`${t.base}/v1/blobs/${place.locator}`, { method: "GET", bearer: readCap, fileBytes: c.length }, t);
       if (isResult(r)) { unreachable = true; continue; }
       if (r.kind === "home") continue; // not_found, expired, unauthorized: try the next location, else the object is gone
       // Never hand bytes to Core that are not the object the message committed to (Core checks again before it decrypts).
