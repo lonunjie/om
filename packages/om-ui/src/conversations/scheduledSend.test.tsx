@@ -8,6 +8,8 @@ import { asConversationId, asPersonId, asProfileId, type CoreIntent } from "@om/
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
+import { ScheduleForm } from "./Schedule";
+import { MAX_SCHEDULED_CHARS } from "./scheduledSend";
 import { useConversationDigests } from "./hooks";
 import { Composer, ScheduledList, scheduledOperationId, useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "./index";
 
@@ -195,5 +197,11 @@ describe("scheduled send: crash cuts", () => {
     expect(ops[0]).toBe("sched:s1:0");
     expect(ops[1]).toBe("sched:s1:1");
   });
-});
 
+  it("says why a very long message cannot be scheduled", () => {
+    const control: ScheduleControl = { copy: testCopy.schedule, items: [], notices: [], now: () => 1000, add: () => undefined, cancel: () => undefined, dismiss: () => undefined };
+    render(<ScheduleForm control={control} conversationId={CONV} text={"a".repeat(MAX_SCHEDULED_CHARS + 1)} held={0} onDone={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByRole("alert").textContent).toBe(testCopy.schedule.tooLong);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: testCopy.schedule.confirm }).disabled).toBe(true);
+  });
+});
