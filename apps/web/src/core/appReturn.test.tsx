@@ -9,7 +9,7 @@ afterEach(cleanup);
 describe("a sign-in coming back outside the app (ADR-0364)", () => {
   const back = `https://om.example/?code=c1&state=${APP_STATE_PREFIX}s1`;
   it("offers the app only for a sign-in the app began, and only outside it", () => {
-    expect(appReturnUrl(back, false)).toBe(`intent://om.example/?code=c1&state=${APP_STATE_PREFIX}s1#Intent;scheme=https;package=org.lonunjie.om;end`);
+    expect(appReturnUrl(back, false)).toBe(`intent://om.example/?code=c1&state=${APP_STATE_PREFIX}s1#Intent;scheme=https;package=app.omchat;end`);
     expect(appReturnUrl(back, true)).toBeUndefined();
     expect(appReturnUrl("https://om.example/?code=c1&state=s1", false)).toBeUndefined();
     expect(appReturnUrl("https://om.example/", false)).toBeUndefined();

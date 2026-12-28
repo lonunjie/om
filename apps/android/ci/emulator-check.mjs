@@ -11,7 +11,9 @@ import { driver, walkSetup } from "../../web/ci/smoke-flow.mjs";
 const [apk, out] = process.argv.slice(2);
 if (!apk || !out) throw new Error("usage: emulator-check.mjs <apk> <out dir>");
 mkdirSync(out, { recursive: true });
-const APP = "org.lonunjie.om";
+const APP = "app.omchat";
+// The activity's class keeps the Java package (build.gradle `namespace`), which is not the app's package name.
+const ACTIVITY = `${APP}/org.lonunjie.om.MainActivity`;
 
 const adb = (...args) => execFileSync("adb", args, { maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const shell = (...args) => adb("shell", ...args).toString();
@@ -60,7 +62,7 @@ try {
   // Written as it happens, so it survives a device that stops answering.
   logcat = spawn("adb", ["logcat"], { stdio: ["ignore", openSync(join(out, "logcat.txt"), "w"), "inherit"] });
   console.log("installed");
-  shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
+  shell("am", "start", "-W", "-n", ACTIVITY);
   console.log("started");
   await until("the first screen", () => evaluate(`document.body.innerText.includes("Say hi")`), 120_000);
   await sleep(2000);
@@ -92,12 +94,17 @@ try {
   console.log("ok back leaves");
 
   // The same first run as the iOS Simulator check. No message: the packaged bundle has no Beacon to reach the test one with.
-  shell("am", "start", "-W", "-n", `${APP}/.MainActivity`);
+  shell("am", "start", "-W", "-n", ACTIVITY);
   const d = driver(evaluate);
   await d.see("^Say hi$");
   await d.noPasskeys();
   await d.click("^Say hi$");
-  await d.until("setup", async () => await d.has("^Start new$") || await d.has("Your name") || d.has("set up your Beacon|get you set up"), 90_000);
+  // The first screen is static HTML until the app has loaded, and a press before that does nothing: press again while it shows.
+  await d.until("setup", async () => {
+    if (await d.has("^Start new$") || await d.has("Your name") || await d.has("set up your Beacon|get you set up")) return true;
+    await d.call("click", "^Say hi$");
+    return false;
+  }, 90_000);
   if (await d.has("^Start new$") || await d.has("Your name")) {
     await walkSetup(d, "Alice");
     console.log("ok first run to Chats");

@@ -27,6 +27,9 @@ needs an ADR that amends ADR-0178, which this delegated ADR cannot do.
    `/relay-release/`. Same origin name, so origin-based checks (the copy-site notice) behave as on the
    site; the WebView's storage is the app's own, so installing the app is a new device link, as the distribution
    strategy's "PWA-to-native migration" requires.
+   **Amended 2026-12-28 (operator, who picked the domain omchat.app):** the app's package name is `app.omchat`, not
+   `org.lonunjie.om`. Nothing had been uploaded under the old name. The Java `namespace` is internal and unchanged, and so is
+   the web address: the app still runs as `om.lonunjie.org` until the web app itself moves, which is a separate change.
 2. **Store builds package a signed web release.** A build for anyone else carries the bytes of a signed `om-web-X.Y.Z`
    release: CI checks the release zip with *this repository's* [`verify-release.mjs`](../apps/web/build/verify-release.mjs) (which pins the release roots) before
    packaging it, and the signing script refuses to sign unless every packaged web file equals that signed release's

@@ -9,13 +9,16 @@ plugins {
   id "com.android.application"
 }
 
-def webPackage = new groovy.json.JsonSlurper().parse(rootProject.file("../web/package.json"))
-def webVersion = webPackage.version as String
+def omWebDir = rootProject.file(providers.gradleProperty("omWebDir").getOrElse("../web/dist"))
+// The app's version is the version of the web release it packages (the bundle's own manifest), not of this checkout: an older
+// signed release packaged by a newer host must still say what it carries. A folder without a manifest falls back to the checkout.
+def bundleManifest = new File(omWebDir, "bundle-manifest.json")
+def versionSource = bundleManifest.isFile() ? bundleManifest : rootProject.file("../web/package.json")
+def webVersion = new groovy.json.JsonSlurper().parse(versionSource).version as String
 def versionParts = webVersion.tokenize(".").collect { it as int }
-if (versionParts.size() != 3) throw new GradleException("apps/web/package.json version must look like 1.2.3, found $webVersion")
+if (versionParts.size() != 3) throw new GradleException("The web version must look like 1.2.3, found $webVersion in $versionSource")
 def omBuild = (providers.gradleProperty("omBuild").getOrElse("0")) as int
 if (omBuild < 0 || omBuild > 99) throw new GradleException("omBuild must be 0 to 99")
-def omWebDir = rootProject.file(providers.gradleProperty("omWebDir").getOrElse("../web/dist"))
 def generatedAssets = layout.buildDirectory.dir("generated/omweb/assets").get().asFile
 def generatedRes = layout.buildDirectory.dir("generated/omweb/res").get().asFile
 
@@ -24,7 +27,9 @@ android {
   compileSdk 36
 
   defaultConfig {
-    applicationId "org.lonunjie.om"
+    // The name on Google Play and on the phone (permanent once uploaded). It follows OM's domain, omchat.app; the Java package
+    // above (`namespace`) is internal and keeps its old name.
+    applicationId "app.omchat"
     minSdk 26
     targetSdk 36
     // 0.3.3 build 0 -> 30300; 1.2.3 build 4 -> 1020304. Always grows with the web version.
