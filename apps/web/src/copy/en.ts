@@ -170,7 +170,7 @@ export const conversationCopy: ConversationCopy = {
     remove: (start) => `Delete note: ${start}`, deleteConfirm: "Delete", keep: "Keep", full: "Notes are full. Delete one to add more.",
   },
   star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
-  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "Couldn't copy the message" },
+  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "Couldn't copy the message", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file couldn't be kept" },
   react: {
     action: "React",
     picker: "Choose a reaction",
@@ -1002,7 +1002,7 @@ export interface AppStrings {
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string; readonly pool: string };
   /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
@@ -1146,6 +1146,56 @@ const duration = (seconds: number): string => {
   return `${String(n)} ${unit}${n === 1 ? "" : "s"}`;
 };
 /** The wait and the failure when groups are loaded for the first time on a device (the module is fetched on demand, ADR-0187). */
+/** Settings > Chats and storage > Your own storage (ADR-0419). */
+export const storagePoolCopy = {
+  heading: "Your own storage",
+  intro: "Keep files from your chats in storage you own. It only ever holds them sealed",
+  recoveryKey: "Recovery key",
+  turnOn: "Turn on",
+  working: "Copying…",
+  back: { summary: "Get my files back", secret: "Recovery key or files code", beacon: "From my Beacon", action: "Get files back" },
+  code: { heading: "Write this code down. Without it your files cannot be got back", done: "I wrote it down" },
+  places: {
+    heading: "Where files are kept",
+    beacon: "My Beacon",
+    useBeacon: "Use my Beacon",
+    beaconNote: "Needs R2 turned on in your Cloudflare account. Cloudflare may ask for a payment card",
+    needTwo: "Add two places so every file has two copies",
+    unreachable: "Can't reach it",
+    remove: "Remove",
+    removeNamed: (name: string): string => `Remove ${name}`,
+  },
+  s3: {
+    summary: "Add S3 storage or a NAS",
+    address: "Address, like https://host/bucket",
+    accessKey: "Access key",
+    secretKey: "Secret key",
+    region: "Region (if it has one)",
+    note: "The keys stay on this device. The storage must allow this app to reach it (CORS)",
+    add: "Add",
+  },
+  files: {
+    heading: "Kept files",
+    none: "Open a chat, hold a message with a file and choose Keep in my storage",
+    unnamed: "File",
+    copies: (n: number): string => (n >= 2 ? `${String(n)} copies` : n === 1 ? "Only 1 copy" : "Not copied yet"),
+    removeNamed: (name: string): string => `Remove ${name} from my storage`,
+  },
+  off: { summary: "Turn off", note: "This device forgets your storage. What is stored there stays", action: "Turn off on this device" },
+  problems: {
+    unreachable: "Can't reach that storage",
+    unauthorized: "The storage did not accept those keys",
+    invalid: "Check the address and keys",
+    wrong_key: "That key does not match",
+    not_found: "Nothing of yours was found there",
+    off: "Storage is off",
+    already_on: "Storage is already on",
+    no_recovery_key: "This account has no recovery key",
+    not_kept: "This file can't be kept",
+    full: "That storage is full",
+  },
+} as const;
+
 export const groupsLoadCopy = {
   title: "Getting groups ready",
   loading: "Getting groups ready",
@@ -1705,6 +1755,7 @@ export const appStrings: AppStrings = {
     support: "support om help spread the word share tell friends invite post donate contribute heart",
     beaconSees: "what your beacon can see privacy metadata",
     storageUsed: "storage space used size",
+    pool: "storage own files keep copies nas s3 r2 cloud drive videos",
   },
   settingsPages: {
     profile: { title: "Profile", hint: "Name, address and profiles", words: "me my name address account identity profile photo picture avatar switch" },
@@ -1769,6 +1820,7 @@ export const appStrings: AppStrings = {
     "help.licenses": "licenses licences open source third party notices credits legal",
     "beacon.whatItSees": "what can it see privacy metadata visible who knows beacon relay delivery",
     "storage.used": "storage space used size disk full clear quota",
+    "storage.pool": "own storage files keep copies nas s3 r2 cloud videos backup",
     "advanced.diagnostics": "diagnostics debug version build troubleshoot technical copy",
     "advanced.editAll": "edit all settings raw key value config expert reset default",
   },
@@ -1816,6 +1868,7 @@ export const appStrings: AppStrings = {
     "help.licenses": "Open-source licenses",
     "beacon.whatItSees": "What your Beacon can see",
     "storage.used": "Space used",
+    "storage.pool": "Your own storage",
     "advanced.diagnostics": "Diagnostics",
     "advanced.editAll": "Edit all settings",
   },

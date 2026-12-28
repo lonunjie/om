@@ -168,6 +168,10 @@ export interface ConversationCopy {
     readonly title: string;
     readonly close: string;
     readonly copyText: string;
+    /** Keep a message's files in the person's own storage (ADR-0419), where they turned it on. */
+    readonly keep: string;
+    readonly kept: string;
+    readonly keepFailed: string;
     readonly copied: string;
     readonly copyFailed: string;
   };
