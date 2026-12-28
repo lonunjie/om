@@ -9,9 +9,10 @@ change often, so trust Play Console over this page when they differ.
 
 ## What a first build can carry
 
-The app holds one **signed web release**. The only current one is **0.4.1** (version code `40100`). Work merged to `main` after it,
-such as group topics, forwarding and "delete for me", reaches the app only with the next web release. The Android host itself is
-built from the checkout you run the command in.
+The app holds one **signed web release**. **Wait for the next web release** for the first upload. The current one, **0.4.1**,
+still knows the app by its old package name, so a sign-in started in the app would not come back into it (the script warns
+about this). The next release also brings the work merged after 0.4.1, such as group topics, forwarding and "delete for me".
+The Android host itself is built from the checkout you run the command in.
 
 The script refuses a web release whose signing delegation has ended.
 
@@ -28,17 +29,18 @@ The developer email on your store page is public. Use one you are happy to publi
 
 ### 2. Create the app
 
-**Settle OM's web domain before this step.** The package name is permanent, and the app keeps a person's data under its web
-address. The code today says `org.lonunjie.om` and `om.lonunjie.org`. If OM moves to another domain, change the app first
-(`applicationId` and `WEB_HOST` in `apps/android/app/build.gradle`, the link filter in the manifest, `assetlinks.json`, the
-privacy policy) and create the Play app with the new name.
+**Do these first.** The package name is `app.omchat`, after the domain omchat.app, and it is permanent.
+
+- Buy omchat.app, so the name you lock in is one you keep.
+- The app still runs as `om.lonunjie.org`, and keeps a person's data under that address. If that address changes later
+  (`WEB_HOST` and the link filter in the manifest), testers lose what the app stored, so move the web app before they rely on it.
 
 **Create app**:
 
 | Field | Value |
 |---|---|
 | App name | `OM (Oh Messenger)` |
-| Package name | the `applicationId` above (**permanent**, it can never be changed or reused) |
+| Package name | `app.omchat` (**permanent**, it can never be changed or reused) |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | Free |
@@ -65,7 +67,7 @@ The API cannot do the first upload: it only works on an app that already has one
 ([Google](https://developers.google.com/android-publisher/edits)). On the build computer:
 
 ```sh
-deploy/android-release.sh 0.4.1 --keystore <vault>/om-upload.jks --sign-only
+deploy/android-release.sh <version> --keystore <vault>/om-upload.jks --sign-only
 ```
 
 Then in Play Console: **Test and release > Testing > Internal testing > Create new release**, upload the `.aab` the command names,
@@ -112,8 +114,8 @@ sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
 ```sh
 export OM_UPLOAD_KEYSTORE=<vault>/om-upload.jks OM_PLAY_KEY=<vault>/om-play.json
-deploy/android-release.sh 0.4.1 --build 1 --dry-run   # checks and builds; signs and uploads nothing
-deploy/android-release.sh 0.4.1 --build 1             # asks for the keystore password, then uploads to internal testing
+deploy/android-release.sh <version> --build 1 --dry-run   # checks and builds; signs and uploads nothing
+deploy/android-release.sh <version> --build 1             # asks for the keystore password, then uploads to internal testing
 ```
 
 - Give a version, a release folder or the release zip. `release-sign-and-stage.sh` keeps each new release in

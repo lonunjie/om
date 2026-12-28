@@ -27,7 +27,9 @@ android {
   compileSdk 36
 
   defaultConfig {
-    applicationId "org.lonunjie.om"
+    // The name on Google Play and on the phone (permanent once uploaded). It follows OM's domain, omchat.app; the Java package
+    // above (`namespace`) is internal and keeps its old name.
+    applicationId "app.omchat"
     minSdk 26
     targetSdk 36
     // 0.3.3 build 0 -> 30300; 1.2.3 build 4 -> 1020304. Always grows with the web version.

@@ -135,6 +135,10 @@ if [[ $release =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$release" != "$version" ]; t
 IFS=. read -r major minor patch <<<"$version"
 code=$(((10#$major * 10000 + 10#$minor * 100 + 10#$patch) * 100 + build))
 printf 'web release %s, app version code %s, track %s\n' "$version" "$code" "$track"
+package=$(sed -n 's/^[[:space:]]*applicationId[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$om/apps/android/app/build.gradle")
+if ! grep -rqF -- "$package" "$folder/site/assets"; then
+  printf 'WARNING: web release %s does not know the app name %s, so a sign-in started in the app will not come back into it.\n' "$version" "$package"
+fi
 out=${out:-"$HOME/om-android/$version-$code"}
 
 upload_args=(--version-code "$code" --track "$track")

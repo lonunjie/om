@@ -27,7 +27,7 @@ let existing: number[] = [];
 
 /** What the stand-in answers: a status and a JSON body. */
 const route = (method: string, url: string, authorization: string | undefined, body: Buffer): readonly [number, unknown] => {
-  const path = url.replace("/androidpublisher/v3/applications/org.lonunjie.om", "");
+  const path = url.replace("/androidpublisher/v3/applications/app.omchat", "");
   calls.push(`${method} ${path}`);
   if (url === "/token") {
     const jwt = new URLSearchParams(body.toString()).get("assertion") ?? "";

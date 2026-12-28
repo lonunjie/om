@@ -77,7 +77,9 @@ host around a signed web release, signs it with the upload key and uploads it to
 [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md) has the operator's steps and
 [`deploy/play-listing/`](../../deploy/play-listing/listing.md) the store texts, graphics and draft privacy and data safety answers.
 The script has been run end to end against stand-ins for Gradle and Google with the real 0.4.1 release; **not yet on the build
-computer, with a real key or against Play**. The first upload is by hand. `assetlinks.json` belongs in
+computer, with a real key or against Play**. The package name is `app.omchat` (the operator picked omchat.app); the web app
+has not moved, and release 0.4.1 still returns sign-ins to the old name, so the first upload waits for the next web release.
+The first upload is by hand. `assetlinks.json` belongs in
 `apps/web/public/.well-known/`, so a web release carries it.
 
 Still open for a track wider than internal testing: a privacy policy link inside the app (Play requires one), screenshots, the
