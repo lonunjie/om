@@ -172,6 +172,37 @@ describe("voice-note recording and one-shot location", () => {
     expect(await denied.api.startRecording()).toBe("denied");
   });
 
+  it("keeps what was recorded when the browser ended the recording itself (a phone call took the microphone)", async () => {
+    const st = stream();
+    let takeMicrophone = (): void => undefined;
+    class Interrupted extends FakeRecorder {
+      over = false;
+      constructor() { super(); takeMicrophone = () => { this.stop(); }; }
+      override stop(): void { if (this.over) throw new Error("InvalidStateError"); this.over = true; super.stop(); }
+    }
+    const mic = createWebPlatform(env(st, { MediaRecorder: Interrupted })).microphone();
+    if (mic.state === "unavailable") throw new Error("expected api");
+    const rec = await mic.api.startRecording();
+    if (typeof rec === "string") throw new Error(rec);
+    takeMicrophone(); // the browser's own stop
+    await (rec as { readonly ended?: Promise<void> }).ended;
+    expect([...(await rec.stop()).bytes]).toEqual([1, 2, 3]);
+    expect(st.stops).toEqual(["t"]);
+  });
+
+  it("a full minute of video, and minutes of speech, fit what a Beacon takes", async () => {
+    const asked: { videoBitsPerSecond?: number; audioBitsPerSecond?: number }[] = [];
+    class Counting extends FakeRecorder { constructor(_s: unknown, o: (typeof asked)[number] = {}) { super(); asked.push(o); } }
+    const p = createWebPlatform(env(stream(), { MediaRecorder: Counting }));
+    const [cam, mic] = [p.camera(), p.microphone()];
+    if (cam.state === "unavailable" || mic.state === "unavailable") throw new Error("expected api");
+    await cam.api.startRecording?.();
+    await mic.api.startRecording();
+    const size = (o: (typeof asked)[number] | undefined, seconds: number): number => (((o?.videoBitsPerSecond ?? 0) + (o?.audioBitsPerSecond ?? 128_000)) / 8) * seconds;
+    expect(size(asked[0], 60)).toBeLessThan(4 * 1024 * 1024 * 0.9);
+    expect(size(asked[1], 15 * 60)).toBeLessThan(4 * 1024 * 1024 * 0.9);
+  });
+
   it("without a recorder the microphone family is partial and recording says it failed, honestly", async () => {
     const mic = createWebPlatform({ navigator: { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [] }) } } }).microphone();
     expect(mic.state).toBe("partial");

@@ -59,6 +59,9 @@ export const MAX_STAGED = 8;
 /** A video message stops by itself after this long (ADR-0402). */
 export const MAX_VIDEO_MS = 60_000;
 
+/** What a host's recording may also tell: `ended` settles when capture is over, also when it ended by itself. `stop` still answers what was recorded. */
+interface SelfEnding { readonly ended?: Promise<void> }
+
 type Recording = { readonly video?: boolean } & ({ readonly status: "starting" } | { readonly status: "on"; readonly rec: AudioRecording; readonly startedAt: number; readonly preview?: unknown });
 
 let stagedSeq = 0;
@@ -196,20 +199,26 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
   useEffect(() => () => { recRef.current?.cancel(); recRef.current = null; }, [conversationId]);
 
   const videoRef = useRef(false);
+  /** Counts starts and discards: a microphone that answers after its recording was discarded is let go at once. */
+  const attempt = useRef(0);
   const start = async (video: boolean): Promise<void> => {
     const begin = video ? camera?.startRecording?.bind(camera) : microphone?.startRecording.bind(microphone);
     if (begin === undefined || recording !== null || hasVoice) return;
     const said = video ? att.videoNote : att.voice;
     videoRef.current = video;
+    const mine = ++attempt.current;
     setNotice(null);
     setRecording({ status: "starting", video });
     setElapsed(0);
     let r: AudioRecording | "denied" | "failed";
     try { r = await begin(); } catch { r = "failed"; }
-    if (!alive()) { if (typeof r === "object") r.cancel(); return; }
+    if (!alive() || attempt.current !== mine) { if (typeof r === "object") r.cancel(); return; }
     if (r === "denied" || r === "failed") { setRecording(null); setNotice(r === "denied" ? said.denied : said.failed); return; }
     recRef.current = r;
     setRecording({ status: "on", video, rec: r, startedAt: Date.now(), ...("preview" in r ? { preview: r.preview } : {}) });
+    // It ended by itself: what was recorded goes to review, and nobody talks into a microphone that is off.
+    const started: AudioRecording & SelfEnding = r;
+    void started.ended?.then(() => { if (recRef.current === started) void stopVoice(); });
   };
   const startVoice = (): Promise<void> => start(false);
   const startVideo = (): Promise<void> => start(true);
@@ -231,6 +240,7 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
   };
   useEffect(() => { if (recording?.video === true && recording.status === "on" && elapsed >= MAX_VIDEO_MS) void stopVoice(); }, [elapsed, recording]);
   const discardVoice = (): void => {
+    attempt.current += 1;
     recRef.current?.cancel();
     recRef.current = null;
     setRecording(null);

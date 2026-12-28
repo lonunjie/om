@@ -63,11 +63,13 @@ async function mediaAccess(env: WebEnv, kind: "audio" | "video"): Promise<"grant
 
 const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"] as const;
 const VIDEO_TYPES = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"] as const;
-// A video message is small and square where the camera allows: a minute stays near 5 MB.
-const VIDEO_BITS = { videoBitsPerSecond: 600_000, audioBitsPerSecond: 48_000 };
+// A video message is small and square where the camera allows: a whole minute stays under the 4 MiB a Beacon takes, with room to spare.
+const VIDEO_BITS = { videoBitsPerSecond: 440_000, audioBitsPerSecond: 32_000 };
+// Speech needs little. A browser's own choice (often 128 kbit/s) passes the same 4 MiB after about four minutes.
+const VOICE_BITS = { audioBitsPerSecond: 32_000 };
 
 /** Starts a recording. The permission prompt happens here, at the moment of need, and every track is stopped on every exit path. */
-async function startRecording(env: WebEnv, video = false): Promise<(AudioRecording & { readonly preview: unknown }) | "denied" | "failed"> {
+async function startRecording(env: WebEnv, video = false): Promise<(AudioRecording & { readonly preview: unknown; /** Settles when capture is over, also when it ended by itself. */ readonly ended: Promise<void> }) | "denied" | "failed"> {
   const getUserMedia = env.navigator?.mediaDevices?.getUserMedia;
   const Recorder = env.MediaRecorder;
   if (getUserMedia === undefined || Recorder === undefined) return "failed";
@@ -80,36 +82,45 @@ async function startRecording(env: WebEnv, video = false): Promise<(AudioRecordi
   const release = (): void => { for (const t of stream.getTracks()) t.stop(); };
   try {
     const mimeType = (video ? VIDEO_TYPES : RECORDER_TYPES).find((t) => Recorder.isTypeSupported?.(t) === true);
-    const options = { ...(mimeType === undefined ? {} : { mimeType }), ...(video ? VIDEO_BITS : {}) };
+    const options = { ...(mimeType === undefined ? {} : { mimeType }), ...(video ? VIDEO_BITS : VOICE_BITS) };
     const rec = new Recorder(stream, options);
     const chunks: BlobLike[] = [];
     let startedAt = Date.now();
-    let finish: ((r: { bytes: Uint8Array; mimeType: string; durationMs: number } | null) => void) | null = null;
+    type Recorded = { readonly bytes: Uint8Array; readonly mimeType: string; readonly durationMs: number };
+    // Settled once, whether the person stops it or it stops by itself (a phone call took the microphone, it was unplugged):
+    // what was recorded until then is kept for `stop`.
+    let settle: (r: Recorded | null) => void = () => undefined;
+    const recorded = new Promise<Recorded | null>((resolve) => { settle = resolve; });
+    let over = false;
     rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     rec.onstop = () => {
+      over = true;
       release();
       const durationMs = Date.now() - startedAt;
       const fallback = video ? "video/webm" : "audio/webm";
       const type = (rec.mimeType !== "" ? rec.mimeType : (chunks[0]?.type ?? mimeType ?? fallback)).split(";")[0] ?? fallback;
-      void Promise.all(chunks.map((c) => c.arrayBuffer())).then((parts) => {
+      Promise.all(chunks.map((c) => c.arrayBuffer())).then((parts) => {
         const bytes = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
         let off = 0;
         for (const p of parts) { bytes.set(new Uint8Array(p), off); off += p.byteLength; }
-        finish?.({ bytes, mimeType: type, durationMs });
-      });
+        settle({ bytes, mimeType: type, durationMs });
+      }, () => { settle(null); });
     };
-    rec.onerror = () => { release(); finish?.(null); };
+    rec.onerror = () => { over = true; release(); settle(null); };
     startedAt = Date.now();
     rec.start();
     let ended = false;
     return {
       preview: video ? stream : null,
-      stop: () => new Promise((resolve, reject) => {
-        if (ended) { reject(new Error("already ended")); return; }
+      ended: recorded.then(() => undefined),
+      stop: async () => {
+        if (ended) throw new Error("already ended");
         ended = true;
-        finish = (r) => { if (r === null || r.bytes.length === 0) reject(new Error("nothing recorded")); else resolve(r); };
-        try { rec.stop(); } catch { release(); reject(new Error("could not stop")); }
-      }),
+        if (!over) { try { rec.stop(); } catch { release(); throw new Error("could not stop"); } }
+        const r = await recorded;
+        if (r === null || r.bytes.length === 0) throw new Error("nothing recorded");
+        return r;
+      },
       cancel: () => {
         if (ended) return;
         ended = true;

@@ -202,6 +202,33 @@ describe("voice notes", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Microphone blocked");
   });
 
+  it("discarding while the microphone is still being asked for lets it go when it answers", async () => {
+    const { h, make } = setup();
+    const r = recorder();
+    let allow = (): void => undefined;
+    const mic: MicrophoneApi = { ...r.mic, startRecording: () => new Promise((resolve) => { allow = () => { void r.mic.startRecording().then(resolve); }; }) };
+    render(<Screen services={make(h)} capture={{ microphone: mic }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Record a voice note" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    allow();
+    await waitFor(() => { expect(r.cancel).toHaveBeenCalledOnce(); });
+    expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
+  });
+
+  it("a recording that ends by itself goes to review", async () => {
+    const { h, make } = setup();
+    const r = recorder();
+    let end = (): void => undefined;
+    const ended = new Promise<void>((resolve) => { end = resolve; });
+    const mic: MicrophoneApi = { ...r.mic, startRecording: () => Promise.resolve({ stop: r.stop, cancel: r.cancel, ended } as AudioRecording) };
+    render(<Screen services={make(h)} capture={{ microphone: mic }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Record a voice note" }));
+    await screen.findByRole("group", { name: "Recording" });
+    end();
+    expect(await screen.findByRole("list", { name: "Ready to send" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
+  });
+
   it("leaving the conversation while recording ends the recording", async () => {
     const { h, make } = setup();
     const r = recorder();
