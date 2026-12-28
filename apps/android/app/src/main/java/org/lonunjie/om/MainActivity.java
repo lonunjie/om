@@ -24,8 +24,10 @@ import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.ServiceWorkerClientCompat;
 import androidx.webkit.ServiceWorkerControllerCompat;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -94,6 +96,7 @@ public final class MainActivity extends Activity {
     SignInTab.add(this, bridge);
     alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
     bridge.attach(web, BuildConfig.WEB_HOST);
+    skipHomeScreenStep();
 
     web.setWebViewClient(new HostClient());
     web.setWebChromeClient(new HostChrome());
@@ -109,6 +112,18 @@ public final class MainActivity extends Activity {
       // A share that started the app; not one replayed from the recent apps list. The page asks for it once it is up.
       if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) shares.receive(getIntent());
     }
+  }
+
+  /**
+   * This app is already installed, so the web app's "add OM to your Home Screen" first-run step (ADR-UIUX-0022, meant for a
+   * browser tab) does not apply. Web releases up to 0.4.1 cannot tell, so the step is marked as passed before their scripts run,
+   * in the same stored preference that its "Not now" button writes. No byte of the packaged release changes.
+   */
+  private void skipHomeScreenStep() {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+    WebViewCompat.addDocumentStartJavaScript(web,
+        "try { localStorage.setItem('om-home-screen-first-skipped-v1', '1'); } catch (e) {}",
+        Collections.singleton("https://" + BuildConfig.WEB_HOST));
   }
 
   @Override
