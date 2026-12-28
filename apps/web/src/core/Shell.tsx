@@ -236,6 +236,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   };
   // Files and voice notes waiting to be sent. Memory only: they survive switching chats but never reach disk, and locking or switching identity drops them.
   const [replies, setReplies] = useState<ReadonlyMap<ConversationId, ReplyTarget>>(() => new Map());
+  const endReply = (id: ConversationId): void => { setReplies((m) => { const n = new Map(m); n.delete(id); return n; }); };
   const [staged, setStaged] = useState<ReadonlyMap<ConversationId, readonly StagedItem[]>>(() => new Map());
   // Link previews (ADR-0327): off unless turned on in Settings; the composer then offers a card built from what this device holds.
   const [linkPreviews, setLinkPreviewsState] = useState<boolean>(readLinkPreviews);
@@ -1372,7 +1373,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               callBar={groupCall === undefined ? undefined : <RoomCallHost call={groupCall} groupId={asGroupId(selected)} services={services} />}
               onBack={toChats} onLeft={() => { groups.refresh(); toChats(); }} refreshKey={groupTick} onChanged={groups.refresh} events={groupEvents}
               rejoinReviews={groups.rejoin.reviews.filter((r) => r.conversationId === asGroupId(selected))}
-              onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null}
+              onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} onReplyGone={() => { endReply(selected); }}
               onCopyText={copyMessage}
               focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined}
               mute={muteFor(selected)}
@@ -1398,7 +1399,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 </ul>
               ) : undefined}
               onCopyText={copyMessage}
-              onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
+              onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} onReplyGone={() => { endReply(selected); }} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
           )
         }
         composerZone={channelOpen ? channelSurface.composer : selected !== null && selectedIsGroup(selected) ? (
@@ -1409,7 +1410,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }} linkPreviews={linkPreviews}
             onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
-            replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
+            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
           />
@@ -1426,7 +1427,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               setReplies((m) => { if (sent.replyTo === undefined || m.get(selected)?.messageId !== sent.replyTo) return m; const n = new Map(m); n.delete(selected); return n; });
             }}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
-            replyTo={replies.get(selected) ?? null} onCancelReply={() => { setReplies((m) => { const n = new Map(m); n.delete(selected); return n; }); }}
+            replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }}
             linkPreviews={linkPreviews && !disappearing}
             {...(expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active") ? { expressive } : {})}
             trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}

@@ -84,6 +84,8 @@ export interface GroupChatProps {
   readonly onReply?: (target: ReplyTarget) => void;
   /** The message a reply is being written to, marked in the timeline. */
   readonly replyingTo?: MessageId | null;
+  /** The message being answered is no longer here (deleted or expired): Core would refuse the reply, so it ends and the words stay. */
+  readonly onReplyGone?: () => void;
   /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
   readonly onCopyText?: ((text: string) => Promise<boolean>) | undefined;
   readonly expressive?: ExpressiveSurface | undefined;
@@ -116,7 +118,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -163,6 +165,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const newest = inView.at(-1);
   // Yours only when the newest thing is your message, not a notice after it.
   const stick = useStickToEnd(count, newest?.outgoing === true && notices.every((n) => n.atMs <= newest.atMs), topicId ?? "");
+
+  const replyGone = replyingTo != null && detail !== null && !messages.some((m) => m.id === replyingTo && m.redacted !== true);
+  useEffect(() => { if (replyGone) onReplyGone?.(); }, [replyGone]);
 
   const shownFocus = useRef<string | null>(null);
   const hasFocus = focusMessageId !== undefined && inView.some((m) => m.id === focusMessageId);

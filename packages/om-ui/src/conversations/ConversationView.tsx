@@ -81,6 +81,8 @@ export interface ConversationViewProps {
   readonly onReply?: (target: ReplyTarget) => void;
   /** The message a reply is being written to, marked in the timeline. */
   readonly replyingTo?: MessageId | null;
+  /** The message being answered is no longer here (deleted or expired): Core would refuse the reply, so it ends and the words stay. */
+  readonly onReplyGone?: () => void;
   /** Mute this chat on this device (ADR-0311), offered in the contact sheet; a muted chat shows a quiet mark in the header. */
   readonly mute?: MuteControl | undefined;
   /** Archive this chat on this device (ADR-0316), offered in the contact sheet. */
@@ -101,7 +103,7 @@ const RUN_GAP_MS = 5 * 60 * 1000;
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -135,6 +137,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const newestOutgoing = newest?.direction === "outgoing";
   const firstUnread = useFirstUnread(readUpTo, timeline, (i) => (i.direction === "incoming" ? i.sentAt : null), (i) => i.messageId);
   const stick = useStickToEnd(count, newestOutgoing);
+  const replyGone = replyingTo != null && timeline !== null && !timeline.some((i) => i.messageId === replyingTo);
+  useEffect(() => { if (replyGone) onReplyGone?.(); }, [replyGone]);
 
   // A search hit opens the chat at the exact message: scroll it to the middle, mark it for a moment (no motion if reduced), once per target.
   const [marked, setMarked] = useState<MessageId | null>(null);

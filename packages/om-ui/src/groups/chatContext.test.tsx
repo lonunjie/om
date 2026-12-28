@@ -40,7 +40,7 @@ function Room({ services, gid }: { readonly services: ConversationServices; read
   return (
     <GroupChat
       services={services} copy={copy} groupId={gid} chats={[]} refreshKey={key} events={events} onChanged={() => { setKey((k) => k + 1); }} onLeft={() => undefined}
-      onReply={setReply} replyingTo={reply?.messageId ?? null}
+      onReply={setReply} replyingTo={reply?.messageId ?? null} onReplyGone={() => { setReply(null); }}
       footer={<GroupComposer attachmentCopy={testCopy.attachments} services={services} copy={copy} groupId={gid} draft={draft} onDraftChange={setDraft} onSent={() => { setKey((k) => k + 1); }} replyTo={reply} onCancelReply={() => { setReply(null); }} />}
     />
   );
@@ -78,6 +78,17 @@ describe("everyday chat in a group (D143)", () => {
     expect(quote).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Replying to Ana" })).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it("the reply ends when the message it answers is deleted", async () => {
+    const { h, services, gid } = await joined();
+    await h.groups.do(services.ctx, { kind: "send_text", conversationId: gid, text: "first" });
+    render(<Room services={services} gid={gid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reply: first" }));
+    expect(screen.getByText("Replying to yourself")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Delete: first" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete for everyone" }));
+    await waitFor(() => { expect(screen.queryByText("Replying to yourself")).toBeNull(); });
   });
 
   it("a reply started while an earlier message is still going out stays, and so does what was typed since", async () => {

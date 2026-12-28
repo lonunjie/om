@@ -41,7 +41,7 @@ function Screen({ services }: { readonly services: ConversationServices }) {
   const [reply, setReply] = useState<ReplyTarget | null>(null);
   return (
     <ConversationView
-      services={services} conversationId={CONV} copy={testCopy} onReply={setReply} replyingTo={reply?.messageId ?? null}
+      services={services} conversationId={CONV} copy={testCopy} onReply={setReply} replyingTo={reply?.messageId ?? null} onReplyGone={() => { setReply(null); }}
       footer={<Composer services={services} conversationId={CONV} copy={testCopy} peerName="Maria" draft={draft} onDraftChange={setDraft} replyTo={reply} onCancelReply={() => { setReply(null); }} />}
     />
   );
@@ -71,6 +71,18 @@ describe("reply", () => {
     expect(sent?.reply?.available).toBe(true);
     expect(sent?.reply?.preview).toBe("Dinner at seven?");
     expect(await screen.findAllByRole("button", { name: /In reply to Maria: Dinner at seven\?/ })).toHaveLength(3);
+  });
+
+  it("the reply ends when the message it answers is deleted, so the words can still be sent", async () => {
+    const { h, services } = setup();
+    render(<Screen services={services} />);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Reply: Hm" }))[0] as HTMLElement);
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "what?");
+    await userEvent.click(screen.getByRole("button", { name: "Delete: Hm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete for me" }));
+    await waitFor(() => { expect(screen.queryByText("Replying to Maria")).toBeNull(); });
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(async () => { expect((await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV })).timeline.some((i) => i.text === "what?")).toBe(true); });
   });
 
   it("a reply started while an earlier message is still going out stays", async () => {
