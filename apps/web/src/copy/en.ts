@@ -1534,7 +1534,7 @@ export const loadingLines = {
   calm: [
     "Feeding the carrier pigeons",
     "Sharpening pencils for your love letters",
-    "Tip: \u2018k\u2019 is not a love letter",
+    "Tip: a thumbs up is not a love letter",
     "Saving a seat for grandma",
     "Dusting off the inside jokes",
     "Tip: your mom would like a call",
