@@ -8,20 +8,7 @@ Start from [`AGENTS.md`](../../AGENTS.md); the long list of screen and flow item
 
 Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/release-log/public-log.jsonl)).
 
-## Must fix before any release
-
-**Communities are visible to people who are not members of them.** Everyone in a linked group gets the community's
-name, its other groups' names and their join links (which name those admins' Beacons). The design gives a private
-community's list to community members only, and joining a group joins no community. Decided 2026-12-28 under the
-operator's standing "decide according to the constitution": follow the design. Not fixed yet, because it needs new wire:
-
-1. A way to join a community (ask, and the maker approves), so it has members besides its maker.
-2. The community's state sent to members only, for example over their 1:1 chat with the maker. A group would carry only
-   its own link to the community.
-3. Screens for both.
-
-If a release comes first, hide the two Community rows in `packages/om-ui/src/groups/GroupDetails.tsx`, so nobody can make
-one. No released build has communities today.
+## On main, not released
 
 - Ask your other device to put a file back (`e0fef2a`).
 - The same for files other people sent you ([ADR-0416](../../decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md)):
@@ -111,11 +98,13 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 
 ## Communities: a first version is built (ADR-0415, not released)
 
-An admin makes a community from a group (More controls, Community) and adds other groups they run; people in any of its
-groups see the list and ask to join by a group's link ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md),
-with its departures from the design). Still missing, from the [build plan](../reports/2026-12-28-communities-build-plan.md):
-a community list on the main screen, more than one community admin, people in a community who are in none of its groups,
-renaming, vectors for event kind 22, and a release note saying older builds show no community.
+An admin makes a community from a group (More controls, Community) and adds other groups they run. Someone in one of
+those groups presses "Join community"; only members receive the list of groups, and ask to join one by its link
+([ADR-0415](../../decisions/ADR-0415-communities-first-version.md), with its choices and departures). The join is
+answered by the maker's device, so it waits until that device is online. Still missing, from the
+[build plan](../reports/2026-12-28-communities-build-plan.md): a community list on the main screen, more than one
+community admin, the maker approving or removing members, renaming, vectors for event kind 22 and object 75, and a
+release note saying older builds show no community.
 
 ## Next steps
 

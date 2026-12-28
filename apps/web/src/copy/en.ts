@@ -1110,6 +1110,8 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   too_many_links: "This device already answers as many links as it can. End one first.",
   // Communities (ADR-0415).
   in_another_community: "This group is already in another community. Take it out there first.",
+  maker_not_here: "Its admin is not in this group, so you cannot ask from here",
+  already_joined: "You are already in it",
   too_many: "That is as many as this community can hold.",
   room_has_service_member: "A group with a connected service cannot have links.",
   no_controller_head: "Open OM on the device that holds your account first, then try again here.",
@@ -1310,13 +1312,15 @@ export const groupsCopy: GroupsCopy = {
   },
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   community: {
-    title: "Community", intro: "Keep related groups together. People in them see the community and each group's name",
+    title: "Community", intro: "Keep related groups together. People who join it see each group's name",
     none: "This group is not in a community", name: "Community name", create: "Create community",
     addTo: (n) => `Add to ${n}`, useForAnnouncements: "Show it as the announcements group", announcements: "Announcements",
     joined: "You are in it", askToJoin: "Ask to join", askToJoinLabel: (n) => `Ask to join ${n}`, asked: "Waiting for an admin",
     askAdmin: "Ask an admin to add you", addMore: "To add a group, open it and choose More controls, then Community",
     remove: "Remove", removeLabel: (n) => `Remove ${n} from the community`, removeAsk: (n) => `Remove ${n} from the community?`,
-    removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Take this group out of the community?", keep: "Keep it",
+    removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Leave this community?", keep: "Keep it",
+    joinNote: "Join to see its other groups", join: "Join community", joinAsked: "Asked. You are in once its admin is online",
+    takeOut: "Take group out", takeOutAsk: "Take this group out of the community?", quitNote: "Your groups and messages stay",
   },
   links: {
     title: "Group links", intro: "Anyone who has a link can ask to join. An admin lets them in, unless this group lets anyone join",

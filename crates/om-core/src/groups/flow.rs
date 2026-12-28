@@ -741,6 +741,14 @@ pub enum GroupIntent {
     CommunityLeave {
         conversation_id: Vec<u8>,
     },
+    /// Ask to join the community this group is part of.
+    CommunityJoin {
+        conversation_id: Vec<u8>,
+    },
+    /// Leave a community this person is a member of.
+    CommunityQuit {
+        space_id: String,
+    },
     Invite {
         conversation_id: Vec<u8>,
         relationship_id: String,
@@ -1408,6 +1416,13 @@ pub enum GroupWire {
         state: String,
         directory: Vec<(String, String, String)>,
     },
+    /// To one device of a group co-member (ADR-0415): a community's signed state, or a request to join or leave it.
+    /// Carried as the `space_object` frame (kind 16), so only that device reads it.
+    SpaceObject {
+        conversation_id: String,
+        space_id: String,
+        signed: String,
+    },
     /// To the group's devices: the Commit, its signed binding and the intent it carries (D-g13).
     Commit {
         conversation_id: String,
@@ -1722,7 +1737,7 @@ fn carriage_event(plain: &[u8]) -> Option<events::Event> {
 
 /// The `required_capabilities` an outgoing event of `kind` carries: only the two carriage kinds have one.
 fn carriage_capabilities(kind: u64) -> Option<V> {
-    if kind == community::K_SPACE_STATE {
+    if kind == community::K_SPACE_LINK {
         return Some(community::required_capabilities());
     }
     #[cfg(feature = "scope-engines")]
@@ -2134,6 +2149,12 @@ impl AppState {
             } => self.community_remove(ctx, &space_id, &conversation_id, &mut rep)?,
             GroupIntent::CommunityLeave { conversation_id } => {
                 self.community_leave(ctx, &conversation_id, &mut rep)?
+            }
+            GroupIntent::CommunityJoin { conversation_id } => {
+                self.community_join(ctx, &conversation_id, &mut rep)?
+            }
+            GroupIntent::CommunityQuit { space_id } => {
+                self.community_quit(ctx, &space_id, &mut rep)?
             }
             GroupIntent::LinkCancel { invite_id } => {
                 self.group_link_cancel(&invite_id, ctx.now_ms / 1000)?
@@ -4744,7 +4765,7 @@ impl AppState {
     /// reordering and repetition converge.
     fn group_apply_event(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
         // a community's state is no message: it is taken in `community_received`, and written by the intents
-        if ev.kind == community::K_SPACE_STATE {
+        if ev.kind == community::K_SPACE_LINK {
             return Applied::Nothing;
         }
         #[cfg(feature = "scope-engines")]
@@ -5563,6 +5584,14 @@ impl AppState {
                 &un(&commit)?,
                 &mut rep,
             )?,
+            (
+                GroupWire::SpaceObject {
+                    conversation_id,
+                    signed,
+                    ..
+                },
+                Sender::Device(_),
+            ) => self.community_object_in(ctx, &un(&conversation_id)?, &un(&signed)?, &mut rep)?,
             _ => rep.events.push(GroupEvent::Dropped("wrong_channel")),
         }
         Ok(rep)
@@ -5965,7 +5994,7 @@ impl AppState {
                 rep.events.push(GroupEvent::Dropped("links_not_allowed"));
                 return Ok(());
             }
-            if ev.kind == community::K_SPACE_STATE {
+            if ev.kind == community::K_SPACE_LINK {
                 self.group_hlc_seen(conv, ev.clock, ctx.now_ms);
                 self.community_received(ctx, conv, &caps, &ev, rep);
                 return Ok(());
@@ -6311,9 +6340,7 @@ impl AppState {
                             .contains("room.invite")
                         && !has_automated(&g),
                     join_requests,
-                    community: self
-                        .community_of(&g.conversation_id)
-                        .map(|(id, name)| CommunityRef { id, name }),
+                    community: self.community_of(&me, &g.conversation_id),
                     summary: summary(&g),
                     people,
                     former,

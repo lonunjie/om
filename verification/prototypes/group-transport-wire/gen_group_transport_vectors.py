@@ -186,11 +186,13 @@ SUPPORT_ANSWER = g.top("GroupRuleSupport", [2, B(v4.CONV)], [3, [1, 2]], [4, Fal
 
 KIND = {"commit": 1, "leave_request": 2, "app": 3, "welcome": 4, "admit_request": 5, "route_update": 6, "large": 10,
         "key_update": 11, "readd_request": 12, "recovery": 13, "member_invite": 14,
-        "link_share": 15}
+        "link_share": 15, "space_object": 16}
 BODIES = {"commit": BODY_COMMIT, "leave_request": BODY_LEAVE, "app": BODY_APP, "welcome": BODY_WELCOME,
           "admit_request": BODY_ADMIT, "route_update": BODY_ROUTE_UPDATE, "large": BODY_LARGE, "key_update": BODY_KEY_UPDATE,
           "readd_request": BODY_READD, "recovery": BODY_RECOVERY, "member_invite": BODY_MEMBER_INVITE,
-          "link_share": BODY_LINK_SHARE}
+          "link_share": BODY_LINK_SHARE,
+          # ADR-0415: a signed community state or join request, opaque to the frame
+          "space_object": M([0, B(det("signed-space-object", 700))])}
 
 
 def body_bytes(b):
@@ -421,7 +423,7 @@ def gen():
     F = "GroupTransportFrame"
     base = FRAMES["leave_request"]
     neg(F, "frame-kind-0", "value_range", mset(base, 2, 0))
-    neg(F, "frame-kind-16", "value_range", mset(base, 2, 16))
+    neg(F, "frame-kind-17", "value_range", mset(base, 2, 17))
     neg(F, "frame-kind-missing", "missing_field", mdel(base, 2))
     neg(F, "frame-kind-wrong-type", "wrong_type", mset(base, 2, "commit"))
     neg(F, "body-empty", "value_range", mset(base, 3, B(b"")))

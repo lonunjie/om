@@ -28,7 +28,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
   const [problem, setProblem] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [announcements, setAnnouncements] = useState(false);
-  const [ask, setAsk] = useState<"leave" | CommunityGroupView | null>(null);
+  const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | null>(null);
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const conversationId = detail.summary.conversationId;
   const all = communitiesOf(services);
@@ -54,21 +54,23 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     </label>
   );
   const said = problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>;
+  const question = ask === null ? "" : ask === "quit" ? c.leaveAsk : ask === "takeOut" ? c.takeOutAsk : c.removeAsk(ask.name);
+  const confirm = ask === null ? null : (
+    <div role="group" aria-label={question} className="om-request__confirm">
+      <Text as="p">{question}</Text>
+      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : c.removeNote}</Text>
+      <Button variant="secondary" onClick={() => { setAsk(null); }}>{c.keep}</Button>
+      <Button variant="danger" disabled={busy} onClick={() => {
+        const done = ask === "quit" ? run("group-community-quit", { spaceId: detail.community?.id ?? "" })
+          : ask === "takeOut" ? run("group-community-leave", { conversationId })
+          : run("group-community-remove", { spaceId: current?.id ?? "", conversationId: ask.conversationId });
+        void done.then((ok) => { if (ok !== null) setAsk(null); });
+      }}>{ask === "quit" ? c.leave : ask === "takeOut" ? c.takeOut : c.remove}</Button>
+    </div>
+  );
+  const takeOut = mayPut ? <Button variant="quiet" disabled={busy} onClick={() => { setAsk("takeOut"); }}>{c.takeOut}</Button> : null;
 
   if (current !== undefined) {
-    const confirm = ask === null ? null : (
-      <div role="group" aria-label={ask === "leave" ? c.leaveAsk : c.removeAsk(ask.name)} className="om-request__confirm">
-        <Text as="p">{ask === "leave" ? c.leaveAsk : c.removeAsk(ask.name)}</Text>
-        <Text as="p" size="sm" tone="secondary">{c.removeNote}</Text>
-        <Button variant="secondary" onClick={() => { setAsk(null); }}>{c.keep}</Button>
-        <Button variant="danger" disabled={busy} onClick={() => {
-          const done = ask === "leave"
-            ? run("group-community-leave", { conversationId })
-            : run("group-community-remove", { spaceId: current.id, conversationId: ask.conversationId });
-          void done.then((ok) => { if (ok !== null) setAsk(null); });
-        }}>{ask === "leave" ? c.leave : c.remove}</Button>
-      </div>
-    );
     return (
       <>
         <Text as="h3" size="md" weight="bold"><bdi>{current.name}</bdi></Text>
@@ -90,7 +92,23 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
         </ul>
         {confirm ?? (current.mine
           ? <Text as="p" size="sm" tone="secondary">{c.addMore}</Text>
-          : mayPut ? <Button variant="quiet" disabled={busy} onClick={() => { setAsk("leave"); }}>{c.leave}</Button> : null)}
+          : <><Button variant="quiet" disabled={busy} onClick={() => { setAsk("quit"); }}>{c.leave}</Button>{takeOut}</>)}
+        {said}
+      </>
+    );
+  }
+  // Part of a community this person is not in: only its members are sent the list of its groups.
+  if (detail.community !== undefined) {
+    return (
+      <>
+        <Text as="h3" size="md" weight="bold"><bdi>{detail.community.name}</bdi></Text>
+        {detail.community.asked === true ? <Text as="p" role="status">{c.joinAsked}</Text> : (
+          <>
+            <Text as="p" size="sm" tone="secondary">{c.joinNote}</Text>
+            <Button variant="primary" disabled={busy} onClick={() => { void run("group-community-join", { conversationId }); }}>{c.join}</Button>
+          </>
+        )}
+        {confirm ?? takeOut}
         {said}
       </>
     );
