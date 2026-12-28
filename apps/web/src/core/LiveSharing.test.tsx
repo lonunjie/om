@@ -75,6 +75,18 @@ describe("keeping a live location moving (ADR-0405)", () => {
     expect(location.current).not.toHaveBeenCalled();
   });
 
+  it("tries again when ending a share whose time is up did not work", async () => {
+    const { sent, services, location } = setup();
+    let refuse = true;
+    const record = (i: CoreIntent) => { sent.push(i); return Promise.resolve({ operationId: i.operationId }); };
+    (services as unknown as { client: { dispatch: typeof record } }).client.dispatch = (i) => (refuse ? Promise.reject(new Error("storage")) : record(i));
+    render(<LiveSharing services={services} chats={[chat(Date.now() - 1)]} location={location} copy={copy} onOpen={() => undefined} />);
+    await pass(LIVE_EVERY_MS / 2);
+    refuse = false;
+    await pass(5 * LIVE_EVERY_MS);
+    expect(sent.map((i) => i.kind)).toEqual(["StopLiveLocation"]);
+  });
+
   it("measures distance well enough to tell 30 metres", () => {
     const at = { latE7: 145_000_000, lonE7: 1_210_000_000 };
     expect(metresApart(at, { ...at, latE7: at.latE7 + 2_000 })).toBeCloseTo(22, 0);

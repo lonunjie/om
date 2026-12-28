@@ -37,17 +37,25 @@ export function LiveSharing({ services, chats, location, copy, onOpen }: {
   const sent = useRef(new Map<MessageId, Sent>());
   const ended = useRef(new Set<MessageId>());
   const [noPlace, setNoPlace] = useState(false);
+  const [tries, setTries] = useState(0);
 
   // Time is up: end it, so the last place is replaced on both sides. Once per share; a failed try is made again next time.
   const over = all.filter((s) => s.until <= now).map((s) => s.messageId).join();
   useEffect(() => {
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     for (const s of all.filter((x) => x.until <= now)) {
       if (ended.current.has(s.messageId)) continue;
       ended.current.add(s.messageId);
-      void stopLive(services, s.conversationId, s.messageId, copy.endedNote).then((ok) => { if (!ok) ended.current.delete(s.messageId); });
+      void stopLive(services, s.conversationId, s.messageId, copy.endedNote).then((ok) => {
+        if (ok) return;
+        ended.current.delete(s.messageId);
+        if (live) again ??= setTimeout(() => { setTries((n) => n + 1); }, LIVE_EVERY_MS);
+      });
     }
-  // The ids say when there is something new to end.
-  }, [services, over, copy.endedNote]);
+    return () => { live = false; clearTimeout(again); };
+  // The ids say when there is something new to end; `tries` that an earlier try failed.
+  }, [services, over, tries, copy.endedNote]);
 
   const active = running.length > 0;
   useEffect(() => {

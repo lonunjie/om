@@ -16,6 +16,7 @@
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - **Group topics:** opening a topic, or going back to all messages, shows the newest one and no longer says "New messages" when nothing arrived.
 - **Group topics:** coming back to a group with unread messages outside the topic you left open shows the whole group. Before, they were marked read without being shown.
+- **Live location:** if ending a share whose time is up did not work, OM tries again each minute. Before, the last place could stay with the other person until you reopened OM.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Files others sent, from your other device (not released)
