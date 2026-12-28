@@ -43,7 +43,7 @@ for (const size of SIZES) {
       await noPasskeys(page);
       await onboard(page, { stopAt: "invite" });
       await openProtection(page);
-      await expect(page.getByText("All three levels use the same strong encryption.")).toBeVisible();
+      await expect(page.getByText("All levels use the same strong encryption")).toBeVisible();
       await expect(row(page, "Recommended").getByText("In use")).toBeVisible();
       await noViolations(page);
       await shot(page, `43-protection-${size.name}`);
