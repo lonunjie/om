@@ -32,7 +32,7 @@ for (const size of SIZES) {
       await openSheet(page, "nearby=on");
       const toggle = page.getByRole("switch", { name: /Find each other on the same Wi-Fi/ });
       await expect(toggle).not.toBeChecked();
-      await expect(page.getByText("They can tell when you are nearby", { exact: false })).toBeVisible();
+      await expect(page.getByText("They can tell when you’re nearby", { exact: false })).toBeVisible();
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/nearby-off-${String(size.width)}.png` });
       await toggle.focus();
       await page.keyboard.press("Space");
@@ -47,7 +47,7 @@ for (const size of SIZES) {
       await openSheet(page, "nearby=policy");
       const toggle = page.getByRole("switch", { name: /Find each other on the same Wi-Fi/ });
       await expect(toggle).toBeDisabled();
-      await expect(page.getByText(/Not available right now/)).toBeVisible();
+      await expect(page.getByText(/Needs an active chat/)).toBeVisible();
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/nearby-policy-${String(size.width)}.png` });
     });
 

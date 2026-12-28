@@ -192,7 +192,7 @@ test("a person's second device gets the history and the new kinds, and what one 
     const phoneLog = phone.getByRole("log");
     await expect(phoneLog.getByText("hello bob")).toBeVisible({ timeout: 60_000 });
     // History carries words only: the file message says so instead of showing as blank.
-    await expect(phoneLog.getByText("A photo, file or voice message that is not on this device")).toBeVisible();
+    await expect(phoneLog.getByText("A photo, file or voice message not on this device")).toBeVisible();
 
     await bob.goto("/");
     await reopen(bob, 60_000);

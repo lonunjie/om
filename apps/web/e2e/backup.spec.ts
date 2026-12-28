@@ -128,7 +128,7 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   await page2.getByRole("option").click();
   await expect(page2.getByRole("log").getByText("hello from alice")).toBeVisible();
   await expect(page2.getByRole("log").getByText("hi alice, this is bob")).toBeVisible();
-  await expect(page2.getByText(/Restored from a backup file/).first()).toBeVisible();
+  await expect(page2.getByText(/Restored copy/).first()).toBeVisible();
   await expect(page2.getByRole("textbox", { name: /message/i })).toHaveCount(0); // history only: nothing to reply with
 
   // Restoring the same file again adds nothing; the history is still there after a reload.

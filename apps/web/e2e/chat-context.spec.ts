@@ -76,7 +76,7 @@ test("an edit shows on both sides marked Edited, and delete for everyone removes
 
   // Alice deletes it for everyone, after being told what that means.
   await pressMessageAction(alice.getByRole("button", { name: "Delete: hello bob, fixed" }));
-  await expect(alice.getByRole("group", { name: "Delete this message?" })).toContainText("may still have a copy");
+  await expect(alice.getByRole("group", { name: "Delete this message?" })).toContainText("may keep a copy");
   await alice.getByRole("button", { name: "Delete for everyone" }).click();
   await expect(alice.getByRole("log").getByText("hello bob, fixed")).toHaveCount(0, { timeout: 30_000 });
   await expect(bob.getByRole("log").getByText("hello bob, fixed")).toHaveCount(0, { timeout: 60_000 });

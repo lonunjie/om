@@ -125,7 +125,7 @@ describe("message requests (ADR-0360)", () => {
     expect(window.location.pathname).toBe("/requests");
     const cards = await screen.findAllByRole("region", { name: "Message request" });
     expect(cards).toHaveLength(2);
-    expect(within(cards[0] as HTMLElement).getByText(/used your public address/i)).toBeTruthy();
+    expect(within(cards[0] as HTMLElement).getByText(/From your public address/i)).toBeTruthy();
     await user.click(within(cards[0] as HTMLElement).getByRole("button", { name: "Ignore for now" }));
     expect(screen.getAllByRole("region", { name: "Message request" })).toHaveLength(1);
     await user.click(screen.getByText("Ignored (1)"));

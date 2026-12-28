@@ -88,7 +88,7 @@ test("in a Room of three: reply, reactions, edit and delete work for everyone, o
 
   // Delete for everyone, after being told what it means; the reply to it then says its original is gone.
   await pressMessageAction(alice.page.getByRole("button", { name: "Delete: carol, are you in tonight?" }));
-  await expect(alice.page.getByRole("group", { name: "Delete this message?" })).toContainText("may still have a copy");
+  await expect(alice.page.getByRole("group", { name: "Delete this message?" })).toContainText("may keep a copy");
   await alice.page.getByRole("button", { name: "Delete for everyone" }).click();
   for (const p of [alice, bob, carol]) await expect(roomLog(p).locator(".om-group-text").filter({ hasText: /^carol, are you in tonight\?$/ })).toHaveCount(0, { timeout: 60_000 });
   await expect(roomLog(bob).getByText("Original message unavailable")).toBeVisible({ timeout: 30_000 });
