@@ -6402,3 +6402,21 @@ fn someone_who_joins_the_group_later_may_join_its_community() {
     // B never asked, so B holds nothing
     assert!(communities(&devs[1]).is_empty());
 }
+
+/// A community lists each group under the name it had when it was added; a later name reaches everyone in the community,
+/// also those who are not in that group.
+#[test]
+fn a_group_renamed_after_it_joined_a_community_is_listed_by_its_name_now() {
+    let (mut devs, conv) = room();
+    community_with(&mut devs, &conv, false);
+    ask_to_join(&mut devs, 1, &conv);
+    let version = |d: &Dev| d.app.communities.values().next().unwrap().version;
+    let before = version(&devs[0]);
+    run(&mut devs, 0, named(&conv, "Film club")).unwrap();
+    for (i, d) in devs.iter().take(3).enumerate() {
+        assert_eq!(communities(d)[0].groups[0].name, "Film club", "device {i}");
+        let held = d.app.communities.values().next().unwrap();
+        assert_eq!(held.groups[0].name, "Film club", "device {i}");
+        assert_eq!(held.version, before + 1, "device {i}");
+    }
+}

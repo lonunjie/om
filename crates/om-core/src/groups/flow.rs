@@ -3044,6 +3044,9 @@ impl AppState {
         }
         let after = self.group_journal_accept(intent_id, &mut *ctx.engine)?;
         self.group_after_change(&conv, &before, &after, &actor, ctx.now_ms, rep);
+        if before.profile.name != after.profile.name {
+            self.community_group_renamed(ctx, &conv, rep);
+        }
         let welcome = e.candidate.as_ref().and_then(|c| c.welcome.clone());
         self.group_scope_accepted(intent_id, welcome.as_deref(), &after, rep)?;
         // An accepted Add releases the Welcome over the 1:1 (the head state and the directory travel with it).
@@ -5909,6 +5912,9 @@ impl AppState {
                     );
                 }
                 self.group_after_change(conv, &before, &after, &account, ctx.now_ms, rep);
+                if before.profile.name != after.profile.name {
+                    self.community_group_renamed(ctx, conv, rep);
+                }
                 self.group_calls_committed(ctx, conv, committer);
                 self.group_calls_sync(ctx, conv, rep);
                 // someone, or a member's new device, came in and the one who let them may not say what the group has:
@@ -6170,9 +6176,10 @@ impl AppState {
                 Ok(GroupView::Groups(v))
             }
             GroupQuery::Communities => {
-                let mut joined = BTreeSet::new();
+                let mut joined = BTreeMap::new();
                 for r in self.groups.values() {
-                    joined.insert(summary(&r.open()?).conversation_id);
+                    let g = summary(&r.open()?);
+                    joined.insert(g.conversation_id, g.name);
                 }
                 Ok(GroupView::Communities(self.community_views(&me, &joined)))
             }

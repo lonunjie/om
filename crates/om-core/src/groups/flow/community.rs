@@ -707,6 +707,44 @@ impl AppState {
         Ok(())
     }
 
+    /// A group has a new name: the maker's device that signed the community says it in the next version, for the people
+    /// who are not in the group. No other device does, so that two never sign the same version.
+    pub(super) fn community_group_renamed(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        rep: &mut GroupReply,
+    ) {
+        let room = h(conv);
+        let Some(name) = (self.group_state(conv).ok()).and_then(|g| clean_name(&g.profile.name))
+        else {
+            return;
+        };
+        let this = h(ctx.engine.device_id());
+        let stale: Vec<String> = (self.communities.iter())
+            .filter(|(_, c)| c.host == this)
+            .filter(|(_, c)| (c.groups.iter()).any(|g| g.conversation_id == room && g.name != name))
+            .map(|(space, _)| space.clone())
+            .collect();
+        for space in stale {
+            let Ok(rec) = self.community_mine(&ctx.my_account, &space) else {
+                continue;
+            };
+            let mut groups = rec.groups;
+            for g in groups.iter_mut().filter(|g| g.conversation_id == room) {
+                g.name.clone_from(&name);
+            }
+            if self
+                .community_next(ctx, &space, None, None, Some(groups), rep)
+                .is_ok()
+            {
+                rep.events.push(GroupEvent::CommunityChanged {
+                    conversation_id: conv.to_vec(),
+                });
+            }
+        }
+    }
+
     /// Someone, or a member's new device, came into a group that is part of a community. One account that may speak for
     /// the group tells them: whoever let the newcomer in if they may, else the first member account that may. The maker's
     /// device sends the state again to members' devices, one of which may be new.
@@ -1063,7 +1101,7 @@ impl AppState {
     pub(super) fn community_views(
         &self,
         me: &str,
-        joined: &BTreeSet<String>,
+        joined: &BTreeMap<String, String>,
     ) -> Vec<CommunityView> {
         let mut all: Vec<CommunityView> = self
             .communities
@@ -1074,10 +1112,12 @@ impl AppState {
                     .groups
                     .iter()
                     .map(|g| {
-                        let joined = joined.contains(&g.conversation_id);
+                        // a group this person is in goes by its name now, before the maker's device has said it
+                        let now = joined.get(&g.conversation_id);
+                        let joined = now.is_some();
                         CommunityGroupView {
                             conversation_id: g.conversation_id.clone(),
-                            name: g.name.clone(),
+                            name: now.unwrap_or(&g.name).clone(),
                             announcements: g.announcements,
                             joined,
                             link: g.link.clone().filter(|_| !joined),
