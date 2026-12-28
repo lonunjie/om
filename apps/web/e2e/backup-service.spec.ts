@@ -5,7 +5,7 @@
 // Rust scenarios and infra/cloudflare-home/test/two-homes.e2e.test.ts (V-020), which run Core and the same adapter against two real Homes.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, E2E_ADMISSION_SECRET_2, LOCKED_RELAY, LOCKED_RELAY_2 } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, reopen, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, reopen, walkSetup, qrInviteLink } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4179" });
 
@@ -49,9 +49,8 @@ async function openAdvanced(page: Page): Promise<void> {
   await page.goto("/settings/delivery"); // a fresh load: the key kept in this browser opens by itself
   await reopen(page);
   await expect(page.getByRole("heading", { name: "How your messages travel" }).first()).toBeVisible();
-  // ADR-UIUX-0019: more than one service is a Tier 2 setting, in the Beacon page's folded "More".
-  const more = page.locator("details[data-settings-pass=more]");
-  if (await more.getAttribute("open") === null) await more.locator("summary").click();
+  // ADR-UIUX-0019: more than one service is a Tier 2 setting, on the Beacon page's second screen (ADR-UIUX-0024).
+  await page.getByRole("button", { name: "Calls, extra Beacons and privacy" }).click();
   await page.getByRole("button", { name: "More than one Beacon", exact: true }).click();
 }
 
@@ -118,9 +117,8 @@ test("add a backup delivery service, see both, then move away from the first", a
   // Both services work for the thing that needs a mailbox: an invite (a fresh load, so Core starts against both).
   await page.goto("/");
   await reopen(page);
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  expect(await qrInviteLink(page)).toContain("/#invite/");
   expect(refused).toEqual([]);
 
   // Move away from the first: asked first, then done; the backup becomes the main service after the next connection.

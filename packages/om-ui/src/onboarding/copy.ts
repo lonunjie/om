@@ -133,6 +133,12 @@ export interface OnboardingCopy {
     readonly expires: (epochMs: number) => string;
     readonly showQr: string;
     readonly qrLabel: string;
+    /** "My QR code" as its own screen: the picture, and ways to hand it on. */
+    readonly qrScreen: {
+      readonly title: string; readonly making: string; readonly share: string; readonly save: string;
+      /** Said when a picture leaves and the first scan will now wait for a yes. */
+      readonly askFirst: string; readonly imageFailed: string; readonly retry: string;
+    };
     readonly scan: string;
     readonly scanDenied: string;
     readonly scanNothing: string;

@@ -19,6 +19,9 @@ describe("places and addresses", () => {
     { kind: "safety-code" },
     { kind: "requests" },
     { kind: "status" },
+    { kind: "settings", page: "privacy", more: true },
+    { kind: "settings", page: "profile", more: true },
+    { kind: "qr" },
   ];
   it("every place round-trips through its address", () => {
     for (const p of places) {

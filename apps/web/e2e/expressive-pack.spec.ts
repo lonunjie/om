@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink } from "./helpers.ts";
 
 const APP = "http://localhost:4179";
 const vectors = JSON.parse(readFileSync(new URL("../../../verification/vectors/pack-file-vectors.json", import.meta.url), "utf8")) as {
@@ -47,9 +47,8 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   expect(link).toMatch(/#invite\/[A-Za-z0-9_-]+$/);
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });

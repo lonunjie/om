@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMISSION_HASH, E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { noPasskeys, OWN_RELAY_CHOICE, walkSetup } from "./helpers.ts";
+import { noPasskeys, OWN_RELAY_CHOICE, walkSetup, qrInviteLink } from "./helpers.ts";
 import { CLOUDFLARE_SIGNUP, DEPLOY, GITHUB_SIGNUP, GITLAB_SIGNUP, SETUP_APP, rehearseSetup } from "./relay-setup-fixture.ts";
 
 test.use({ baseURL: SETUP_APP, serviceWorkers: "block" });
@@ -142,21 +142,21 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   const tab = await openDeployment(page);
   await expect(tab.getByRole("heading", { name: "Repository access needs attention" })).toBeVisible();
   await page.getByText("If setup stops", { exact: true }).click();
-  await expect(page.getByText(/If you land on GitHub or setup stops/)).toBeVisible();
-  await expect(page.getByText(/If setup stops after you allow only selected repositories/)).toBeVisible();
+  await expect(page.getByText(/Landed on GitHub or stopped/)).toBeVisible();
+  await expect(page.getByText(/Stopped after picking repositories/)).toBeVisible();
   await tab.getByRole("link", { name: "Review GitHub access" }).click();
   await tab.getByRole("button", { name: "Allow all repositories" }).click();
   await tab.getByRole("link", { name: "Return to Cloudflare" }).click();
   await expect(tab.getByRole("heading", { name: "Configure deployment" })).toBeVisible();
 
   await submitDeployment(tab, LOCKED_RELAY, "Setup value rejected");
-  await expect(page.getByText(/If setup rejects the value, copy it again/)).toBeVisible();
+  await expect(page.getByText(/Value rejected\? Copy it again/)).toBeVisible();
   await tab.getByRole("link", { name: "Back to deployment" }).click();
   await submitDeployment(tab, shown, "Free plan limit reached");
-  await expect(page.getByText(/If Cloudflare says you reached a free plan limit/)).toBeVisible();
+  await expect(page.getByText(/Free plan limit\?/)).toBeVisible();
   await tab.getByRole("link", { name: "Back to deployment" }).click();
   await submitDeployment(tab, shown, "Deployment failed");
-  await expect(page.getByText(/If deployment fails, read the last error/)).toBeVisible();
+  await expect(page.getByText(/Deploy failed\?/)).toBeVisible();
   await tab.getByRole("link", { name: "Back to deployment" }).click();
   await submitDeployment(tab, shown, "Deployment complete");
 
@@ -177,9 +177,8 @@ test("selected repositories stall in the rehearsal, then full access on a test a
   await walkSetup(page, { stopAt: "invite" });
   await expect(page.getByText("Not connected yet")).toHaveCount(0);
   // Making an invite creates a mailbox at the locked Home: it only works with the admission secret kept for this address.
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  await expect(page.locator("code[translate=no]").first()).toContainText("/#invite/");
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  expect(await qrInviteLink(page)).toContain("/#invite/");
   expect(refused).toEqual([]);
   expect(wire.some((w) => w.startsWith("POST /v1/"))).toBe(true);
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();

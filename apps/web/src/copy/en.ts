@@ -39,7 +39,7 @@ const NEEDS_ACTION: Readonly<Record<UserActionCode, string>> = {
 };
 
 export const NOTICE_LABELS: Readonly<Record<SecurityNoticeCode, string>> = {
-  safety_number_changed: "This contact's safety number changed. Check it with them in person or another trusted way before you rely on this chat.",
+  safety_number_changed: "Their safety number changed. Check it with them in person before you trust this chat.",
   device_added: "A new device was added to this contact's account.",
   unverified_contact: "You have not verified this contact yet.",
   session_reset: "A message from this contact couldn't be decrypted, so OM asked for it again.",
@@ -137,7 +137,7 @@ export const conversationCopy: ConversationCopy = {
     clearBody: "Every message here goes from this device only. Others keep their copy, and anything still sending stays.",
     clearDone: "Chat cleared",
     clearFailed: "The chat could not be cleared.",
-    deleteBody: "Delete for me removes it from this device only. Delete for everyone removes it for everyone in this chat, though someone who already read it may still have a copy.",
+    deleteBody: "Delete for me removes it from this device only. Someone who read it may still keep a copy.",
     deleteConfirm: "Delete for everyone",
     deleteFailed: "The message could not be deleted.",
   },
@@ -183,7 +183,7 @@ export const conversationCopy: ConversationCopy = {
   closed: (name) => `${name} closed this profile. You can still read this chat, but new messages can’t reach them.`,
   contact: {
     report: "Report this person",
-    reportHint: "Opens a private form on GitHub. Nothing from your chat is sent; you choose what to include. This does not block them.",
+    reportHint: "A private form on GitHub. Nothing from the chat is sent, and this does not block them.",
     open: (name) => `About ${name}`,
     title: (name) => `About ${name}`,
     close: "Close",
@@ -193,7 +193,7 @@ export const conversationCopy: ConversationCopy = {
     allowCallsFailed: "Couldn’t change this setting.",
     nearby: {
       label: "Find each other on the same Wi-Fi",
-      hint: "When you are both on the same Wi-Fi, your devices can find each other and send messages and files straight across, even without internet. They can tell when you are nearby. It stays off unless you turn it on, and only for this person.",
+      hint: "On the same Wi-Fi, send straight between your devices, even without internet. They can tell when you are nearby. Only for this person.",
       on: "On for this person.",
       off: "Off.",
       notNow: "Not available right now. It needs this chat to be active and your protection to be set to Recommended.",
@@ -210,7 +210,7 @@ export const conversationCopy: ConversationCopy = {
         codeLabel: "Your code",
         copyCode: "Copy my code",
         copied: "Copied.",
-        noCamera: "No camera? Copy your code and send it to them another way, then paste theirs below. The code only works for the two of you.",
+        noCamera: "No camera? Send them your code another way, then paste theirs below.",
         readTheirs: "Then read the code on their screen.",
         part: (n, total) => `Code ${String(n)} of ${String(total)}. Let them scan each one.`,
         nextPart: "Show the next code",
@@ -241,7 +241,7 @@ export const conversationCopy: ConversationCopy = {
     },
     disappearing: {
       heading: "Disappearing messages",
-      hint: "Deleted from both of your devices and never backed up. They see your choice with your next message. A copy or photo can still be made",
+      hint: "Deleted for both and never backed up. They see it with your next message. A copy or photo can still be made.",
       label: "Delete new messages after",
       off: "Off",
       after: (s: number) => DISAPPEAR_NAMES[s] ?? `${String(Math.round(s / 60))} minutes`,
@@ -253,7 +253,7 @@ export const conversationCopy: ConversationCopy = {
       heading: "Block",
       hint: "They aren’t told. While they’re blocked, their messages are dropped and you can’t send to them.",
       block: "Block",
-      prompt: "Block this person? Messages they send while blocked are dropped and don’t come back, even if you unblock later.",
+      prompt: "Block them? Messages they send while blocked are gone for good.",
       confirm: "Block",
       cancel: "Keep talking",
       blockedNow: "You blocked this person. Their messages aren’t shown and you can’t send to them.",
@@ -277,7 +277,7 @@ export const conversationCopy: ConversationCopy = {
     },
     typing: {
       heading: "Typing",
-      scope: "These apply to all your chats on this device. Typing shows only while you and the other person are already connected directly, so most of the time nothing is shown.",
+      scope: "For all chats on this device. Typing shows only on a direct connection, so you will rarely see it.",
       sendLabel: "Let people see when I’m typing",
       sendHint: "The other person can see when you are writing to them, even if you never send it.",
       showLabel: "Show when someone is typing",
@@ -297,7 +297,7 @@ export const conversationCopy: ConversationCopy = {
     failed: "This could not be saved, so nothing changed. Try again.",
     verification: {
       open: "Verify account",
-      hint: "In person or through another way you already trust, ask them to open Verify account on their device. Enter the ID they see under Your account ID.",
+      hint: "Ask them in person to open Verify account, then enter their account ID",
       theirAccount: "Their account ID",
       ownAccount: "Your account ID",
       input: "Account ID they give you",
@@ -341,7 +341,7 @@ export const conversationCopy: ConversationCopy = {
     label: "Send and see read receipts",
     hint: "Both ways, or not at all",
     moreLabel: "About read receipts",
-    more: ["People in your one-to-one chats see when you have read a message, and you see when they have, if they turned this on too.", "It starts with new messages. Groups have no read receipts. This applies to this device."],
+    more: ["One-to-one chats. You both see it, only when both turn it on.", "It starts with new messages. Groups have no read receipts. This applies to this device."],
     unavailable: "At your protection level, OM sends no receipts. Choose Recommended to use them.",
     failed: "OM could not change this. Try again.",
   },
@@ -353,7 +353,7 @@ export const conversationCopy: ConversationCopy = {
       label: "Show when I'm online, and see others",
       hint: "Both ways, or not at all",
       moreLabel: "About online and last seen",
-      more: ["People in your one-to-one chats see when OM is open on your device and when it last was, if they turned this on too, and you see the same about them.", "Your Beacon, which already sees when you connect, keeps that last time. Theirs comes from their Beacon, which can tell when you look.", "A Beacon that needs an update shows nothing. Groups have none. This applies to this device."],
+      more: ["One-to-one chats. You both see online and last seen, only when both turn it on.", "Each Beacon keeps its owner’s last time and can tell when the other looks", "A Beacon that needs an update shows nothing. Groups have none. This applies to this device."],
       unavailable: "At your protection level, OM does not share this. Choose Recommended to use it.",
       failed: "OM could not change this. Try again.",
     },
@@ -371,10 +371,10 @@ export const conversationCopy: ConversationCopy = {
     needsAction: NEEDS_ACTION,
   },
   relationship: {
-    awaiting_acceptance: "Waiting for them to accept. They need to open OM to see your request; you can message them as soon as they do.",
+    awaiting_acceptance: "Waiting for them to accept. They see your request when they open OM.",
     accepted_unbound: "Setting up. This person is not verified yet, and you can't send messages until it is done.",
     establishing: "Almost ready. Finishing the secure connection.",
-    restored: "Restored from a backup file. You can read these messages but not reply here, and OM cannot check that they are genuine. To talk again, ask for a new invite.",
+    restored: "From a backup file, so read only and unchecked. To talk again, ask for a new invite.",
   },
   pressure: {
     notice: "You are receiving a lot of requests from strangers. People you invited can still reach you.",
@@ -393,7 +393,7 @@ export const conversationCopy: ConversationCopy = {
     addressHint: "They used your public address. They typed the name themselves, so accept only if you know them.",
     blockCancel: "Cancel",
     report: "Report",
-    reportPrompt: "Report this sender? OM blocks them first, then you can tell us what happened in a private form on GitHub. Nothing from your chat is sent; you choose what to include.",
+    reportPrompt: "Report them? OM blocks them first. Then a private GitHub form opens, with nothing from your chat.",
     reportConfirm: "Block and report",
     reportDone: "Blocked. You can now describe what happened.",
     reportLink: "Open the private report form",
@@ -415,7 +415,7 @@ export const conversationCopy: ConversationCopy = {
     size: fileSize,
     fullQuality: "Send in full quality",
     fullQualityNote: "Sends the file as it is, including hidden details such as where the photo was taken.",
-    heicAsFile: "This browser can\u2019t convert HEIC photos, so it will go as the original file, with its hidden details such as location.",
+    heicAsFile: "This HEIC photo goes as the original file, hidden details such as location included",
     tooBig: (max) => (max === null ? "This file is too big to send right now." : `This file is too big to send right now. Files up to ${fileSize(max)} can be sent.`),
     refusal: (r) => {
       switch (r.error) {
@@ -477,7 +477,7 @@ export const conversationCopy: ConversationCopy = {
       duration: clock,
     },
     videoNote: { recording: "Recording video", note: "Video message", review: "Watch before you send", play: "Play video message", loading: "Opening video message", denied: "OM needs your camera and microphone to record. Allow them in your browser settings, then try again.", failed: "Recording did not start. Try again." },
-    linkPreview: { card: (host: string) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
+    linkPreview: { card: (host: string) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link. It uses the title copied with it, or yours. None in disappearing chats." } },
     location: {
       heading: "Share your location?",
       asking: "Finding where you are",
@@ -503,7 +503,7 @@ export const conversationCopy: ConversationCopy = {
   status: statusEn,
   schedule: {
     action: "Schedule for later", title: "Schedule this message", when: "Send at", confirm: "Schedule", cancel: "Cancel",
-    deviceNote: "OM sends this from this device. It goes out at that time only while OM is open on this device. If OM is closed then, it goes out the next time you open OM, and you are told it went out late. Other people just see a normal message.",
+    deviceNote: "Sent from this device while OM is open. If it is closed then, it goes out next time you open OM.",
     pastTime: "Choose a time at least a minute from now.", tooMany: "You have too many scheduled messages. Cancel one first.", listLabel: "Scheduled messages",
     item: (when) => `scheduled for ${when}`, cancelItem: (excerpt) => `Cancel scheduled message: ${excerpt}`, editItem: (excerpt) => `Edit scheduled message: ${excerpt}`,
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, dismiss: "Dismiss",
@@ -520,7 +520,7 @@ export const conversationCopy: ConversationCopy = {
 
 const METHOD: Readonly<Record<WrappingMethod, string>> = {
   "webauthn-prf": "Your chats are protected by a passkey: your fingerprint, face or screen code, or your password manager.",
-  "device-key": "Your chats are protected by a private key kept in this browser. Nothing asks for a fingerprint or code to open them here.",
+  "device-key": "Your chats open here without a fingerprint or code",
 };
 const WRAPPING_REASON: Readonly<Record<WrappingReason, string>> = {
   prf_verified: "Your passkey works for locking data.",
@@ -592,7 +592,7 @@ const HOME_RESULT: HomeCopy["result"] = {
     unhealthy: "It reports that it is not working, so it cannot be chosen now. Try again later.",
     unknown: "It does not say how it is doing, so OM cannot tell whether it is working.",
   },
-  unreachable: "OM could not reach this address. Check it, your connection, and try again. If the address is right, the Beacon may be offline or may not accept connections from this app.",
+  unreachable: "Could not reach this address. Check it and your connection. The Beacon may also be offline or refusing this app.",
   failing: (status) => `This address answered with a server error (${String(status)}). The Beacon may be having trouble; try again later.`,
   notAHome: "This address answered, but it is not an OM Beacon.",
   wrongVersion: (offered) => `This Beacon only speaks a version OM does not understand${offered === "" ? "" : ` (it offers: ${offered})`}. Update OM, or choose a different Beacon.`,
@@ -618,7 +618,7 @@ const PHOTO_PICKER = {
   change: "Change your photo",
   remove: "Remove photo",
   notAPicture: "OM can\u2019t open that file as a picture. Choose a photo such as a JPG, PNG or WebP.",
-  heicUnsupported: "This is a HEIC photo, and this browser can\u2019t open those. Choose a JPG or PNG, or take a screenshot of the photo and use that.",
+  heicUnsupported: "This browser can\u2019t open HEIC photos. Use a JPG, PNG or a screenshot of it.",
   tooLarge: "That picture is too big. Choose one under 60 MB.",
 } as const;
 
@@ -645,8 +645,8 @@ const onboardingBase: OnboardingCopy = {
     moreOptions: "More options",
     method: METHOD,
     reason: WRAPPING_REASON,
-    reducedAtRest: "Your passkey is shared between your devices by the company or app that keeps it. Anyone who can sign in to that account could open your chats. Protection here is weaker.",
-    deviceKeyLimit: "The protection stays in this browser and nothing asks for a fingerprint or code. Anyone who can copy this browser's data could open your chats.",
+    reducedAtRest: "Weaker here: anyone who can sign in to the account that syncs your passkey could open your chats",
+    deviceKeyLimit: "No fingerprint or code here. Anyone who can copy this browser's data could open your chats.",
     nativeRecommended: "For the strongest protection, use the OM app for your phone or computer when it is available.",
     limitsHeading: "What this browser cannot do",
     limits: LIMITS,
@@ -669,17 +669,17 @@ const onboardingBase: OnboardingCopy = {
     passphrase: {
       toggle: "Also add a password of my own",
       hint: "A password adds a second lock. You type it each time you open OM.",
-      warning: "If you forget this password, nobody can reset it and the chats on this device cannot be opened. You can still get your account back with your safety code.",
+      warning: "Forget it and these chats can't be opened. Your safety code still gets your account back.",
       label: "Password",
       confirmLabel: "Type it again",
       tooShort: (min) => `Use at least ${String(min)} characters. A few unrelated words work well.`,
       mismatch: "The two passwords do not match.",
-      slowNote: "Opening OM will take a few extra seconds, longer on an older phone. The short wait is what keeps your chats safe if someone copies this browser's data.",
+      slowNote: "Opening takes a few seconds longer. It keeps your chats safe if this browser's data is copied.",
     },
   },
   recovery: {
     heading: "Your safety code",
-    body: "If you lose this device, this code gets your account back. Write it down on paper and keep it somewhere safe, like important papers at home. OM shows it only once, and nobody at OM can recover it for you.",
+    body: "This gets your account back if you lose this device. Write it on paper and keep it safe. It shows only once.",
     shownAnnouncement: "Your safety code is now on screen.",
     keyLabel: "Safety code",
     group: (n, total) => `Group ${String(n)} of ${String(total)}`,
@@ -688,7 +688,7 @@ const onboardingBase: OnboardingCopy = {
     copy: "Copy code",
     copied: "Copied. Clear it from your clipboard after you save it.",
     copyUnavailable: "Copying is not available in this browser. Write the code down by hand.",
-    copiedOpen: "Copied. Other apps on this device may be able to read what you copy, so paste the code somewhere safe now, then clear your clipboard.",
+    copiedOpen: "Copied. Paste it somewhere safe now, then clear your clipboard: other apps may read it.",
     copyFailed: "Copying failed. Write the code down by hand.",
     toVerify: "I wrote it down",
     verifyHeading: "Check what you wrote",
@@ -710,11 +710,15 @@ const onboardingBase: OnboardingCopy = {
     copyFailed: "Copying did not work. Select the link and copy it by hand.",
     sharedByCopy: "Link copied",
     linkLabel: "Your invite link",
-    autoAdd: "Add whoever opens it first",
-    autoAddHint: "No need to accept them yourself. Works for one person, for one day. Turn it off if others might see the link",
+    autoAdd: "Add them without asking",
+    autoAddHint: "The first person to open it, within a day. Turn off if others might see it",
     expires: (ms) => `Expires ${timeFormat.format(ms)}`,
     showQr: "Show my QR",
     qrLabel: "QR code for your invite",
+    qrScreen: {
+      title: "My QR code", making: "Making your code", share: "Share", save: "Save image",
+      askFirst: "Pictures travel, so OM will ask you before adding whoever scans this one", imageFailed: "That did not work. Try again", retry: "Try again",
+    },
     scan: "Scan QR code",
     scanDenied: "Camera access was not allowed. You can paste a link instead.",
     scanNothing: "No code was found. Try again or paste a link.",
@@ -766,7 +770,7 @@ const onboardingBase: OnboardingCopy = {
     heading: "About your Beacon",
     loading: "Loading",
     loadFailed: "Couldn't load these facts",
-    intro: "A Beacon passes your messages along. It keeps each one, locked, until the other person's device picks it up. It can't read them, and your chats and keys stay on your devices.",
+    intro: "A Beacon passes your locked messages along. It can't read them, and your chats and keys stay on your devices.",
     tier: (tier) => (tier === "none" ? "No Beacon yet, so OM can't send anything" : "A Beacon is set up"),
     observers: OBSERVER,
     migrationAvailable: "You can move to a different Beacon later",
@@ -784,7 +788,7 @@ const onboardingBase: OnboardingCopy = {
       failed: {
         not_a_link: "This link does not work here. Show a new code on your other device and try again.",
         unreachable: "Your Beacon did not answer. Check your connection and try again.",
-        too_old: "Your Beacon needs an update before another device can use it. On your other device, open Settings, then Your Beacon, and update it. Then try again here.",
+        too_old: "Update your Beacon first: on your other device, Settings, Your Beacon. Then try again.",
         failed: "This device could not save your Beacon. Try again.",
       },
     },
@@ -803,14 +807,14 @@ const onboardingBase: OnboardingCopy = {
       protect: "Protect that Cloudflare account with a passkey if it offers one: whoever gets into it can change your Beacon.",
       open: "Open Cloudflare setup",
       opensNewTab: "(opens in a new tab)",
-      openAgain: "If you land on GitHub or setup stops, come back to OM and open Cloudflare setup again. Check what the new tab asks you to do. Your setup value stays the same, even if OM was closed in between.",
+      openAgain: "Landed on GitHub or stopped? Open Cloudflare setup again. Check what the new tab asks you to do. Your setup value stays the same.",
       help: {
         heading: "If setup stops",
-        repositoryAccess: "If setup stops after you allow only selected repositories, check the access you granted. You can try a separate GitHub account for this setup or choose GitLab if Cloudflare offers it.",
+        repositoryAccess: "Stopped after picking repositories? Check the access you gave, or use a separate GitHub account.",
         gitLabUnavailable: "If you use GitLab and do not see it as a choice, go back to Before you start to review your account options.",
-        quota: "If Cloudflare says you reached a free plan limit, check the limit in your Cloudflare account. If the page shows a reset time, wait until then and try again.",
-        failed: "If deployment fails, read the last error in Cloudflare. Fix the issue shown there and try again. Copy the address after Cloudflare reports success.",
-        wrongValue: "If setup rejects the value, copy it again from OM. Replace what you entered in the setup value box in Cloudflare and try again.",
+        quota: "Free plan limit? Check it in Cloudflare, wait for the reset if one shows, and try again.",
+        failed: "Deploy failed? Fix the last error Cloudflare shows and try again. Copy the address once it succeeds.",
+        wrongValue: "Value rejected? Copy it again from OM into Cloudflare.",
       },
       accounts: {
         heading: "Before you start",
@@ -838,9 +842,9 @@ const onboardingBase: OnboardingCopy = {
         line: "Free. You can sign in there with Google or Apple",
         intro: "OM sets up your Beacon in your own free Cloudflare account. You do not need GitHub.",
         permission: "While it sets up, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes nothing you already have, and hands the permission back when it is done. Cloudflare only lets OM's own website talk to it, so the setup steps pass through OM's website for that minute. It keeps nothing.",
-        account: "No Cloudflare account yet? You can make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
+        account: "No account? Make a free one on the sign-in page. Stop if Cloudflare asks for payment details.",
         calls: "OM also turns on help for calls in your account, so larger group calls work and calls get through more networks. Cloudflare includes 1,000 GB a month for free, and OM stops at 900. In a direct call, a Cloudflare server tells your device its internet address, so Cloudflare sees that address and when you call. The keys for this pass through OM's website, which keeps nothing. The permission covers everything Cloudflare calls Realtime in your account; OM changes only what it makes there.",
-        callsOff: "Cloudflare did not turn on help for calls. Calls with more than 4 devices, and calls on some networks, may not connect. Everything else works. You can try again in Settings, Your Beacon, More.",
+        callsOff: "Help for calls stayed off. Calls with more than 4 devices, or on some networks, may fail. Try again under Your Beacon in Settings.",
         learnMore: "More about this sign-in",
         start: "Continue to Cloudflare",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
@@ -855,7 +859,7 @@ const onboardingBase: OnboardingCopy = {
         chooseHeading: "Your accounts",
         chooseIntro: "You have more than one account. Choose the one to use.",
         use: (name: string) => `Use ${name}`,
-        notAnswering: "Your setup is done but does not answer yet. A new one can take a minute or two. Wait a little, then press Check again.",
+        notAnswering: "Set up, but not answering yet. New ones take a minute or two.",
         address: (baseUrl: string) => `Its address: ${baseUrl}`,
         checkAgain: "Check again",
         failed: {
@@ -863,22 +867,22 @@ const onboardingBase: OnboardingCopy = {
           refused: "The sign-in turned OM down. That is a problem on our side, not yours. Use Other ways for now.",
           expired: "That sign-in did not finish here. Sign in again.",
           sign_in: "The sign-in did not finish. Try again in a minute, or use Other ways.",
-          blocked: "You signed in, but OM could not finish from this browser, so nothing was set up or changed. Use Other ways instead.",
+          blocked: "This browser couldn't finish, so nothing changed. Use Other ways.",
           release: "OM could not check that its files are signed, so nothing was set up. Try again later, or use Other ways.",
           no_account: "The sign-in did not show an account to set it up in. Sign in at cloudflare.com once, then try again.",
           no_free_name: "Your account already has many OM Beacons. Remove one you do not use at cloudflare.com, then try again.",
           not_confirmed: "Nothing was changed. Sign in again with the account you want to use.",
           wrong_account: "That sign-in is for a different Cloudflare account. Sign in with the one your Beacon is in.",
           cannot_update: "This can't be updated from here, so nothing was changed.",
-          same_account: "Your main Beacon is in this Cloudflare account. A backup here would stop with it, so nothing was made. Sign in with another account.",
-          calls_refused: "Cloudflare did not turn on help for calls, so nothing was changed. It may want payment details for this first. OM never adds them for you, and does not need them for anything else.",
+          same_account: "Your main Beacon is in this account, so a backup here would fail with it. Use another account.",
+          calls_refused: "Cloudflare kept help for calls off, so nothing was changed. It may want payment details first. OM never adds them for you.",
           maybe_changed: "The answer was lost, so your Beacon may or may not have changed. Sign in again to finish.",
           deleted_not_made: "Your old Beacon was deleted, but the new one is not finished. Sign in again to finish.",
           deploy: "Setup did not finish. Nothing you already had was changed. Try again in a minute, or use Other ways.",
           save: "Your Beacon is set up, but it could not be saved on this device. Try again.",
           start: "The sign-in page could not be opened. Try again.",
         },
-        revokeFailed: "OM could not give the permission back to Cloudflare. To remove it yourself, open your Cloudflare profile and remove OM from the apps that can use your account.",
+        revokeFailed: "OM could not return the permission. Remove OM from the connected apps in your Cloudflare profile.",
         ready: "Your Beacon is ready.",
         continue: "Continue",
         again: "Try signing in again",
@@ -887,7 +891,7 @@ const onboardingBase: OnboardingCopy = {
         // ADR-0376: the account already has an OM Beacon this device did not make.
         existing: {
           heading: "You already use OM",
-          body: "Your Cloudflare account already has an OM Beacon, so nothing new was made. Add this device to the OM you already use, and it will use the same Beacon.",
+          body: "You already have a Beacon, so nothing new was made. Add this device to your OM instead.",
           addHint: "Have your other device with you. On it, open Settings, Devices, then Add a device.",
           add: "Add this device",
           lost: "I lost my other device",
@@ -899,13 +903,13 @@ const onboardingBase: OnboardingCopy = {
           confirm: {
             recover: {
               heading: "Get back into your Beacon",
-              body: "This device takes over your Beacon, and your other devices lose control of it. What is stored on it stays. Next, OM helps you get your account back.",
+              body: "This device takes over your Beacon, and your other devices lose control of it. Its data stays.",
               yes: "Take over this Beacon",
               no: "Back",
             },
             start_over: {
               heading: "Delete this Beacon and start over",
-              body: "Everything on it is lost: undelivered messages, guests' mailboxes, channel pages and your recovery record. Your other devices stop working with it. This can't be undone.",
+              body: "Everything on it is lost: undelivered messages, guests' mailboxes, channel pages and your recovery record. Other devices stop working with it. No undo.",
               yes: "Delete and start over",
               no: "Keep it",
             },
@@ -924,7 +928,7 @@ const onboardingBase: OnboardingCopy = {
       otherWay: "Set up with Cloudflare and GitHub",
       otherWayLine: "Free. Needs a free GitHub account too.",
       otherWayInfo: [
-        "Cloudflare copies OM's Beacon into your GitHub account, then runs it in your Cloudflare account. You copy one value from OM into Cloudflare along the way, and OM shows you where.",
+        "Cloudflare copies OM's Beacon to your GitHub and runs it. You paste one value along the way.",
         "GitLab may work too, but we have not tried it yet.",
       ],
       otherWayMore: "More about setting up with GitHub",
@@ -934,7 +938,7 @@ const onboardingBase: OnboardingCopy = {
     setup: {
       heading: "Set up your Beacon",
       valueLabel: "Your setup value",
-      valueNote: "It is not a secret. It makes sure only you can add things to your Beacon. The matching key stays on this device.",
+      valueNote: "Not a secret. It lets only you add things to your Beacon.",
       preparing: "Making your setup value",
       prepareFailed: "Your setup value could not be made on this device. Go back and try again.",
       copy: "Copy setup value",
@@ -942,13 +946,13 @@ const onboardingBase: OnboardingCopy = {
       copyFailed: "Copying failed. Select the value and copy it by hand.",
       addressLabel: "Address of your Beacon",
       addressHint: "OM checks the address before using it.",
-      setupValueInAddress: "That looks like your setup value. Paste the address shown when the deployment is done. It ends in workers.dev.",
+      setupValueInAddress: "That looks like your setup value. Paste the address ending in workers.dev.",
       check: "Check and continue",
       checking: "Checking the address",
       saveFailed: "This address could not be saved on this device. Nothing was changed. Try again.",
-      notLocked: "This Beacon does not ask for your setup value yet, so anyone who learns its address could use it. OM will not use it like this.",
-      justDeployed: "If the deployment finished only a few minutes ago, it may not answer yet. Wait a minute and press Check and continue again.",
-      wrongPageInAddress: "That is the address of a sign-in or setup page, not of your Beacon. Paste the address that ends in workers.dev, shown when the deployment is done.",
+      notLocked: "This Beacon doesn't check your setup value, so anyone with its address could use it",
+      justDeployed: "Just deployed? Give it a minute, then check again.",
+      wrongPageInAddress: "That's a setup page. Paste your Beacon's address, ending in workers.dev.",
       welcomeBack: "Welcome back. Your setup value is the same as before. If the deployment is done, paste its address below.",
       back: "Back",
     },
@@ -1003,8 +1007,8 @@ export interface AppStrings {
   readonly photo: { readonly picker: PhotoPickerCopy; readonly card: (inviter: string | undefined) => string; readonly cardLabel: string; readonly cardAdd: string; readonly cardLater: string; readonly failed: string };
   /** What each registered setting or action is called on its own: in the Omnibar and in "Edit all settings" (no full stop). */
   readonly settingsNames: Readonly<Record<SettingKey, string>>;
-  /** The fold at the bottom of a Settings page that holds its Tier 2 settings. */
-  readonly settingsMore: string;
+  /** Each page's second screen (Tier 2): the row that opens it and that screen's title, named by what is on it. */
+  readonly settingsMoreTitles: Readonly<Record<SettingsPageId, string>>;
   /** Help and about (ADR-UIUX-0019 job 2): version and build, the site that serves the app, install, what's new, licences. */
   readonly settingsAbout: {
     readonly heading: string;
@@ -1043,6 +1047,7 @@ export interface AppStrings {
   /** Another app shared something to OM (ADR-0364); the person picks the chat. */
   readonly shareIn: { readonly title: string; readonly what: (files: number, text: boolean) => string; readonly skipped: (n: number) => string; readonly cancel: string };
   readonly backToSettings: string;
+  readonly backTo: (place: string) => string;
   readonly safetyCode: { readonly reminder: string; readonly action: string };
   /** The new-conversation action beside the chat list (NAVIGATION_AND_OMNIBAR.md, default shell). */
   readonly newConversation: { readonly action: string; readonly title: string; readonly close: string };
@@ -1093,7 +1098,7 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   journal_busy: "The group is being updated. Try again in a moment.",
   groups_unavailable: "Groups are not available on this device yet.",
   loosening_needs_confirmation: "That makes the group less strict, so it needs your confirmation first. Nothing changed.",
-  quorum_not_supported: "This group needs more than one admin to agree before it can be made less strict, and OM cannot collect that yet. Nothing changed.",
+  quorum_not_supported: "Loosening this group needs more admins to agree, which OM can't do yet. Nothing changed.",
   room_too_large: "This group is too large to add another person right now. Nothing was changed.",
   setting_not_reachable: "That setting cannot be changed here. Nothing changed.",
   security_profile_reserved: "That protection level is not available.",
@@ -1133,7 +1138,7 @@ export const groupsLoadCopy = {
   failedHeading: "Groups could not start",
   failed: {
     unavailable: "The group files could not be downloaded. Check your connection and try again.",
-    refused: "The group files did not match this version of OM, so OM did not use them. Reload the page to get the current version, then try again.",
+    refused: "These group files don't match this version of OM. Reload and try again.",
   },
   retry: "Try again",
   close: "Close",
@@ -1244,7 +1249,7 @@ export const groupsCopy: GroupsCopy = {
     takeOver: "Choose who takes over",
     takeOverNote: "You are the only owner of this group. Someone else needs to be an owner before you leave.",
     takeOverAsk: (n) => `Make ${n} an owner?`,
-    takeOverAskNote: "They will be able to do everything you can, including choosing admins and removing people. Everyone in the group will see this.",
+    takeOverAskNote: "They can do all you can, including removing people. Everyone sees this.",
     takeOverConfirm: "Make owner",
     removeNote: "They will stop getting new messages. They keep the messages they already received.",
     historyNote: "People who join later see only what is said after they join.",
@@ -1582,11 +1587,11 @@ export const appStrings: AppStrings = {
   conversationOpened: "Conversation opened",
   notConnected: {
     heading: "Not connected yet",
-    body: "OM is running on this device, but it is not connected yet. You can create your identity here; messages cannot be sent or received until it is.",
+    body: "Not connected yet. Messages can't be sent or received until it is.",
   },
   vaultUnavailable: {
     heading: "This browser cannot protect your data",
-    body: "OM needs secure storage and encryption support that this browser does not provide, so it will not start. Try an up-to-date browser, and not a private window.",
+    body: "This browser can't keep your chats safe. Use an up-to-date browser, not a private window.",
   },
   requests: (n) => plural(n, "request", "requests"),
   settings: "Settings",
@@ -1599,7 +1604,7 @@ export const appStrings: AppStrings = {
   toastDismiss: "Dismiss",
   coreFailed: {
     heading: "OM could not start",
-    body: "The messaging engine did not load. Reload the page; if this keeps happening, your data is unchanged and safe on this device.",
+    body: "OM did not load. Reload the page. Your data is safe.",
   },
   appName: "OM",
   settingsHeading: "Settings",
@@ -1754,7 +1759,11 @@ export const appStrings: AppStrings = {
     "advanced.diagnostics": "Diagnostics",
     "advanced.editAll": "Edit all settings",
   },
-  settingsMore: "More",
+  settingsMoreTitles: {
+    profile: "Delete this profile", notifications: "Which chats notify you", privacy: "Visibility and auto-lock",
+    storage: "Import, export and space", devices: "Devices", appearance: "Spacing, motion and wallpaper",
+    beacon: "Calls, extra Beacons and privacy", help: "Version and licenses", advanced: "Advanced",
+  },
   settingsAbout: {
     heading: "About this app",
     version: (version, build) => `OM web ${version}, build ${build}`,
@@ -1786,7 +1795,7 @@ export const appStrings: AppStrings = {
   },
   beaconSees: {
     heading: "What your Beacon can see",
-    cannot: "Your Beacon cannot read your messages, photos or files. They are locked on your device before they leave it, and only the people in the chat can open them.",
+    cannot: "Messages, photos and files are locked on your device. Only the people in the chat can open them.",
     sees: [
       "When a message arrives and is picked up, and roughly how big it is",
       "How big a locked photo or file is, never its name or what's in it",
@@ -1807,7 +1816,7 @@ export const appStrings: AppStrings = {
   settingsAdvanced: {
     diagnostics: {
       heading: "Diagnostics",
-      intro: "Facts about this copy of OM that help when something goes wrong. They stay on this device unless you copy them somewhere yourself, and they hold no names, chats or addresses.",
+      intro: "Helps with problems. No names, chats or addresses, and nothing leaves unless you copy it.",
       copy: "Copy diagnostics",
       copied: "Copied",
       copyFailed: "Could not copy. Select the text above instead.",
@@ -1828,7 +1837,7 @@ export const appStrings: AppStrings = {
       reset: "Reset to default",
       isDefault: "Default",
       open: "Open its page",
-      tier: (n) => (n === 1 ? "top of its page" : n === 2 ? "under More" : n === 3 ? "Advanced" : "only here"),
+      tier: (n) => (n === 1 ? "top of its page" : n === 2 ? "its page, second screen" : n === 3 ? "Advanced" : "only here"),
       onPage: (page) => `On ${page}`,
     },
   },
@@ -1863,8 +1872,9 @@ export const appStrings: AppStrings = {
     cancel: "Cancel",
   },
   backToSettings: "Back to settings",
+  backTo: (place) => `Back to ${place}`,
   safetyCode: {
-    reminder: "If you lose this device, only your safety code can get your account back. Keep a paper copy; it takes a minute and shows only once.",
+    reminder: "Only your safety code gets your account back if this device is lost",
     action: "Save my safety code",
   },
   newConversation: { action: "New conversation", title: "New conversation", close: "Close" },
@@ -1897,10 +1907,9 @@ export const omnibarCopy: OmnibarCopy = {
 };
 
 export const scannerCopy = {
-  heading: "Scan a QR code",
-  hint: "Hold your camera steady in front of the other person's OM QR code. Nothing is recorded or saved.",
+  heading: "Scan a contact’s OM QR",
   cancel: "Cancel",
-  cameraFailed: "The camera could not start. You can paste the invite link instead.",
+  cameraFailed: "The camera did not start. Paste the invite link instead",
   videoLabel: "Camera view",
 } as const;
 
@@ -1939,7 +1948,7 @@ export const devicesCopy: DevicesCopy = {
     promote: "Make this a main device",
     remove: "Remove with approval",
     promotionBody: "A main device can approve account changes and help you get your account back.",
-    newCodeFirst: "Your safety code needs replacing first. With two main devices OM can't make a new one yet. Make a new safety code, then come back to add this main device. Nothing has changed.",
+    newCodeFirst: "Make a new safety code first, then add this main device. Nothing changed.",
     removalBody: "Both main devices must approve this removal. Once removed, this device stops receiving new messages and can't be used on this account again.",
     removalHere: "This will remove the device you're using from your account for good.",
     join: "Open a device approval",
@@ -1956,9 +1965,9 @@ export const devicesCopy: DevicesCopy = {
   loading: "Loading your devices",
   loadFailed: "Your devices could not be loaded. Try again in a moment.",
   controlState: {
-    control_conflict: "Two of your devices made conflicting changes. OM is holding device and recovery changes until this is settled.",
-    safety_freeze: "Safety Freeze is on. Your devices disagree about who is in control, so OM has paused device and recovery changes until enough of your devices agree. Messaging continues.",
-    fork_detected: "Your account's security history split in two. OM has paused device and recovery changes until your devices settle it together.",
+    control_conflict: "Your devices disagree, so device and recovery changes wait",
+    safety_freeze: "Safety Freeze: your devices disagree, so device and recovery changes wait until enough agree. Messaging continues.",
+    fork_detected: "Your account history split. Device and recovery changes wait until your devices settle it.",
   },
   noticesLabel: "New devices on your account",
   deviceLinkedNotice: (label, ms) => `A new device was added to your account: ${label}, ${timeFormat.format(ms)}. If this was not you, open it and remove it.`,
@@ -1968,10 +1977,10 @@ export const devicesCopy: DevicesCopy = {
   otherHeading: "Your other devices",
   noOtherDevices: "No other devices are linked.",
   historyDegraded: {
-    sender: "Some older chats couldn't be copied to your new device. Time ran out before everything was sent, and nothing more will be. This device still has them.",
-    receiver: "Some older chats couldn't be copied to this device. Time ran out before everything arrived, and nothing more will come. Your other devices still have them.",
+    sender: "Some older chats didn't reach your new device in time. This device still has them.",
+    receiver: "Some older chats didn't arrive in time. Your other devices still have them.",
   },
-  linkLater: "Using the same account on a second device is not ready yet. Until it is, set OM up on each device and invite each one.",
+  linkLater: "A second device isn't ready yet. Set up OM on each and invite each one.",
   removedHeading: "Removed devices",
   role: { control: "Main device", messaging: "Can send and read messages" },
   state: { active: "Active", quarantined: "Suspended", revocation_pending: "Removal waiting for approval", revoked: "Removed for good" },
@@ -2039,8 +2048,8 @@ export const devicesCopy: DevicesCopy = {
     notSetUpDetail: (label) => `${label} was added but never finished setting up. Remove it, then add the device again.`,
     tooManyOwed: "Some of your devices haven't been told about earlier changes yet. Reconnect or remove one first.",
     accountTooLarge: "Your account is too large to add another device from here right now. Nothing was changed.",
-    recoveredAlone: "You got this account back with your safety code alone. OM cannot add another device to it yet. Nothing was changed.",
-    historyNotCheckable: "A new device cannot check this account's full history, so OM cannot add another device to it yet. Nothing was changed.",
+    recoveredAlone: "An account recovered by safety code alone can't add devices yet. Nothing changed.",
+    historyNotCheckable: "A new device couldn't check this account's history, so it can't be added yet. Nothing changed.",
   },
   link: {
     start: "Add a device",
@@ -2241,6 +2250,13 @@ export const approveRecoveryCopy: ApproveRecoveryCopy = {
   },
   outcome: joinCopy.outcome,
 };
+
+/** The words on the invite QR card, which also travel with the saved picture. */
+export const inviteCardCopy = {
+  caption: "Scan to message me on OM",
+  detail: (expiresAt: number): string => `Works once, until ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(expiresAt)}`,
+  fileName: "OM-QR.png",
+} as const;
 
 export const onboardingCopy: OnboardingCopy = {
   ...onboardingBase,
@@ -2465,21 +2481,21 @@ export const recoveryCopy: RecoveryCopy = {
 
 export const deviceScannerCopy = {
   ...scannerCopy,
-  hint: "Hold your camera steady in front of the QR code on your other device. Nothing is recorded or saved.",
-  cameraFailed: "The camera could not start. You can type the link from your other device instead.",
+  heading: "Scan the QR on your other device",
+  cameraFailed: "The camera did not start. Type the link from your other device instead",
 } as const;
 
 /** "Connect now" (ADR-0325): reading the code on the other person's screen. */
 export const nearbyScannerCopy = {
   ...scannerCopy,
-  hint: "Hold your camera steady in front of the code on their screen. Nothing is recorded or saved.",
-  cameraFailed: "The camera could not start. You can paste their code instead.",
+  heading: "Scan the code on their screen",
+  cameraFailed: "The camera did not start. Paste their code instead",
 } as const;
 
 export const recoveryScannerCopy = {
   ...scannerCopy,
-  hint: "Hold your camera steady in front of the QR code on your other device. Nothing is recorded or saved.",
-  cameraFailed: "The camera could not start. You can type the link from your other device instead.",
+  heading: "Scan the QR on your other device",
+  cameraFailed: "The camera did not start. Type the link from your other device instead",
 } as const;
 
 /** The landing page. Rendered twice from this one source: prerendered into index.html (for visitors and crawlers without JS) and in the app. */
@@ -3126,8 +3142,8 @@ export const groupCallCopy: GroupCallCopy = {
     connection: "This call couldn’t connect.",
     refused: "This group doesn’t allow you to start or join a call.",
     noRelay: "Your connection doesn’t offer a private route for people who aren’t your contacts.",
-    noForwarder: "This call is too big to join privately: none of your contacts in it is carrying it.",
-    allowance: "The person carrying this call has used up their calling allowance for this month.",
+    noForwarder: "This call is too big to join. It needs one of your contacts in it to host.",
+    allowance: "The host has used up this month's calling allowance",
   },
   notAudited: "Group calls are a test feature. Not independently audited; no security claims.",
 };

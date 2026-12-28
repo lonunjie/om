@@ -44,11 +44,14 @@ test("Omnibar: open from a chat, find a setting, Ctrl+K from anywhere; new conve
   const sheet = alice.getByRole("dialog", { name: "New conversation" });
   await expect(sheet.getByRole("button", { name: "Copy link" })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Show my QR" })).toBeVisible();
-  await sheet.getByRole("button", { name: "Show my QR" }).click();
-  await expect(sheet.getByRole("figure", { name: "QR code for your invite" })).toBeVisible();
   await shot(alice, "22-new-conversation");
-  await alice.keyboard.press("Escape");
+  // "Show my QR" has a screen of its own: the code, share or save it, or scan theirs.
+  await sheet.getByRole("button", { name: "Show my QR" }).click();
   await expect(sheet).toBeHidden();
+  await expect(alice.getByRole("heading", { name: "My QR code" })).toBeVisible();
+  await expect(alice.getByRole("figure", { name: "QR code for your invite" }).locator("svg")).toBeVisible();
+  await shot(alice, "23-my-qr");
+  await alice.getByRole("button", { name: "Back to chats" }).click();
 
   // The Omnibar reaches the same flow ("Scan QR code" from the list).
   await alice.getByRole("button", { name: /Omnibar/ }).click();

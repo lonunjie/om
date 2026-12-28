@@ -26,11 +26,11 @@ test("a password can be added, locks the app on demand and after a reload, and c
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page.getByText("Locked by your password")).toBeVisible({ timeout: 60_000 });
 
-  // Choosing when to lock is remembered on this device (a Tier 2 setting: in the page's folded "More", ADR-UIUX-0019).
-  const more = page.locator("details[data-settings-pass=more]");
-  if (await more.getAttribute("open") === null) await more.locator("> summary").click();
+  // Choosing when to lock is remembered on this device (a Tier 2 setting: on the page's second screen, ADR-UIUX-0024).
+  await page.getByRole("button", { name: "Visibility and auto-lock" }).click();
   await page.getByRole("radio", { name: "After 1 minute" }).check();
   expect(await page.evaluate(() => globalThis.localStorage.getItem("om.lock.idle-minutes"))).toBe("1");
+  await page.getByRole("button", { name: "Back to Privacy and safety" }).click();
 
   // Lock now: the welcome step has the password field in front of the person, a wrong password says so, the right one returns to the same page.
   await page.getByRole("button", { name: "Lock now" }).click();

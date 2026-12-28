@@ -17,7 +17,7 @@ import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
   GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
-  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type OnboardingPlatform,
+  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
@@ -45,8 +45,9 @@ import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, P
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
+import { QrArea } from "../qr/QrArea";
 import { CopyNotice } from "../CopyNotice";
-import { CHATS, placeTitle, placeUrl, usePlace, type SettingsPage, type SettingsSection } from "../route/place";
+import { CHATS, placeTitle, placeUrl, usePlace, type Place, type SettingsPage, type SettingsSection } from "../route/place";
 import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, settingEntry, type SettingKey, type SettingsPageId } from "./settingsRegistry";
 import { SettingsPassProvider, Tiered, passOfTier, type SettingsPass } from "./settingsTiers";
 import { Diagnostics, EditAllSettings, type RawValue, type RawValues } from "./AdvancedScreen";
@@ -591,6 +592,21 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     setOmniOpen(false);
     setNewChat({ focus, link });
   }, []);
+  // "Show my QR" has a screen of its own. Whoever joins while it is open (scanned in person) opens as a chat.
+  const [qrSeed, setQrSeed] = useState<InviteSeed | null>(null);
+  const openQr = useCallback((seed: InviteSeed | null = null): void => {
+    setQrSeed(seed);
+    setOmniOpen(false);
+    setNewChat(null);
+    setAcceptedAfter(chatIdsNow.current);
+    go({ kind: "qr" });
+  }, [go]);
+  const onQr = place.kind === "qr";
+  const wasOnQr = useRef(onQr);
+  useEffect(() => {
+    if (wasOnQr.current && !onQr) setAcceptedAfter(null);
+    wasOnQr.current = onQr;
+  }, [onQr]);
   // Cmd/Ctrl+K opens the same Omnibar as the visible control (and closes it again).
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent): void => {
@@ -703,14 +719,27 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return e !== undefined && sectionOn[e.section] && keyNeeds[key] !== false;
   };
   const pageOn = (page: SettingsPageId): boolean => page === "profile" || sectionsOf(page).some((s) => sectionOn[s]);
-  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || chatGone;
+  // A page's Tier 2 settings are on its second screen (ADR-UIUX-0024): whether this key, or this section alone, is there.
+  const onSecondScreen = (section: SettingsSection | undefined, key: SettingKey | undefined): boolean => {
+    if (key !== undefined) { const e = settingEntry(key); return e !== undefined && passOfTier(e.tier) === "more"; }
+    if (section === undefined) return false;
+    const passes = SETTINGS_REGISTRY.filter((e) => e.section === section && keyOn(e.key)).map((e) => passOfTier(e.tier));
+    return passes.includes("more") && !passes.includes("top");
+  };
+  const hasSecondScreen = (page: SettingsPageId): boolean => sectionsOf(page).some((s) => sectionOn[s] && SETTINGS_REGISTRY.some((e) => e.section === s && keyOn(e.key) && passOfTier(e.tier) === "more"));
+  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || (place.kind === "qr" && invite === undefined) || chatGone;
+  // A second screen with nothing on it is its page; an old address whose section moved to the second screen goes there.
+  const moved: Place | null = place.kind !== "settings" || place.page === "menu" ? null
+    : place.more === true ? (hasSecondScreen(place.page) ? null : { kind: "settings", page: place.page })
+    : place.section !== undefined && onSecondScreen(place.section, undefined) ? { kind: "settings", page: place.page, more: true } : null;
   // An old Settings address, or an Omnibar result that names an old page or one setting, opens the new page there; a setting in
   // the page's "More" fold opens the fold.
   const sectionToShow = useRef<{ readonly section?: SettingsSection; readonly key?: SettingKey } | undefined>(undefined);
   if (place.kind === "settings" && place.section !== undefined) sectionToShow.current = { section: place.section };
   const openSettings = useCallback((page: SettingsPage, section?: SettingsSection, key?: SettingKey): void => {
     sectionToShow.current = section === undefined && key === undefined ? undefined : { ...(section === undefined ? {} : { section }), ...(key === undefined ? {} : { key }) };
-    go({ kind: "settings", page });
+    go(page !== "menu" && onSecondScreen(section, key) ? { kind: "settings", page, more: true } : { kind: "settings", page });
+    // `onSecondScreen` reads only what is offered now; the callback stays stable for the Omnibar's list.
   }, [go]);
   const onUseExisting = canUseExisting ? (): void => { setUsingExisting(true); openSettings("devices", "devices", "devices.useExisting"); } : undefined;
   useEffect(() => {
@@ -739,7 +768,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, [settings]);
   useEffect(() => { if (noSuchPlace) go(CHATS, { replace: true }); }, [noSuchPlace, go]);
   // The address bar shows the place's own address ("/index.html" and "/nope" become "/"), so what is shown can be copied and reopened.
-  useEffect(() => { if (!noSuchPlace && placeUrl(place) !== raw) go(place, { replace: true }); }, [raw, place, noSuchPlace, go]);
+  useEffect(() => { if (!noSuchPlace && placeUrl(moved ?? place) !== raw) go(moved ?? place, { replace: true }); }, [raw, place, moved, noSuchPlace, go]);
 
   // The installed app's "New chat" shortcut (the manifest) opens the same sheet as the button; the query is read before the address is tidied.
   const [newChatAsked] = useState(() => globalThis.location.search === "?new=chat");
@@ -773,7 +802,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const myAddress = addresses.status === "ready" ? addresses.value.value[0]?.address : undefined;
   const attention = safetyCode !== undefined;
   // Chats is a place, not "back": going there must not walk the history through the settings pages that were open.
-  const toChatsRoot = (): void => { go(CHATS); };
+  const toChatsRoot = (): void => { go(CHATS, { motion: "back" }); };
   useEffect(() => { if (share !== null) go(CHATS); }, [share, go]);
   useEffect(() => {
     if (share === null) return;
@@ -833,7 +862,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (invite !== undefined) {
       out.push({ id: "invite", kind: "action", label: t.omniActions.invite, keywords: t.omniKeywords.invite, suggested: true, run: () => { openNew("share"); } });
       out.push({ id: "scan", kind: "action", label: t.omniActions.scan, keywords: t.omniKeywords.scan, suggested: true, run: () => { openNew("scan"); } });
-      out.push({ id: "qr", kind: "action", label: t.omniActions.showQr, keywords: t.omniKeywords.showQr, suggested: true, run: () => { openNew("qr"); } });
+      out.push({ id: "qr", kind: "action", label: t.omniActions.showQr, keywords: t.omniKeywords.showQr, suggested: true, run: () => { openQr(); } });
     }
     if (groupsOffered) {
       // UI-10: the entry is bound to the profile it was made for; run after a switch and it does nothing.
@@ -862,7 +891,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openQr, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -935,7 +964,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     <Sheet title={t.newConversation.title} closeLabel={t.newConversation.close} onClose={() => { setNewChat(null); }}>
       <InviteFirst
         services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} otherCode={scannedChannel} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
-        focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })}
+        focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })} onShowQr={openQr}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
       {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
@@ -960,6 +989,31 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             </div>
           )}
         />
+      </>
+    );
+  }
+  if (place.kind === "qr" && invite !== undefined) {
+    const done = (): void => { back(CHATS); };
+    return (
+      <>
+        <AppShell
+          {...common}
+          conversationOpen
+          onBack={done}
+          list={<Text>{t.loading}</Text>}
+          detail={(
+            <div className="om-page">
+              <SubPage label={t.backToChats} onBack={done} backEverywhere>
+                <QrArea
+                  services={services} platform={invite.platform} copy={onboardingCopy.invite} name={me?.label ?? t.appName} seed={qrSeed}
+                  scanQr={inviteScan.scanQr} otherCode={scannedChannel} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
+                  onAccepted={() => undefined}
+                />
+              </SubPage>
+            </div>
+          )}
+        />
+        {inviteScan.dialog}
       </>
     );
   }
@@ -1085,6 +1139,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       }
     };
     const shown = settings === "menu" ? [] : sectionsOf(settings).filter((s) => sectionOn[s]);
+    const second = place.kind === "settings" && place.more === true && settings !== "menu";
     // Each page shows its sections twice (ADR-UIUX-0019): at the top with their Tier 1 settings (Tier 3 on Advanced), and in the
     // folded "More" at the bottom with their Tier 2 settings. A section with nothing in a pass is left out of it.
     const sectionsIn = (pass: SettingsPass): readonly SettingsSection[] => shown.filter((s) => SETTINGS_REGISTRY.some((e) => e.section === s && keyOn(e.key) && passOfTier(e.tier) === pass));
@@ -1095,21 +1150,23 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const headsAtTwo = (pass: SettingsPass, section: SettingsSection): boolean =>
       ["beaconSees", "storageUsed", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
     // A page showing only such a part still needs its own level-one heading.
-    const titled = settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
+    const titled = second || settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
     const passSection = (pass: SettingsPass, section: SettingsSection) => (
       <section key={section} className={section === "delete" ? "om-settings-section om-settings-section--danger" : "om-settings-section"} data-settings-section={section}>
         <SettingsPassProvider value={pass}><HeadingShift value={titled && !headsAtTwo(pass, section) ? 1 : 0}>{sectionBody(section)}</HeadingShift></SettingsPassProvider>
       </section>
     );
-    // A return from the vendor's sign-in (ADR-0349) finishes in "More than one Beacon", which lives in the fold: open it then.
-    const moreOpen = settings === "beacon" && signInReturned;
+    // A return from the vendor's sign-in (ADR-0349) finishes in a Tier 2 part of the Beacon page: show that part here then,
+    // without changing the address, whose query the return still needs.
+    const inline = settings === "beacon" && signInReturned && !second;
+    const back2 = (): void => { back(second ? { kind: "settings", page: settings as SettingsPage } : { kind: "settings", page: "menu" }); };
     return (
       <>
         <AppShell
           {...common}
           conversationOpen={settings !== "menu"}
-          onBack={() => { back({ kind: "settings", page: "menu" }); }}
+          onBack={back2}
           list={(
             <SettingsMenu
               page={settings} onOpen={(page) => { openSettings(page); }} pages={ALL_PAGES.filter(pageOn)} sectionOn={sectionOn}
@@ -1120,25 +1177,38 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           )}
           detail={settings === "menu" ? <div className="om-page om-page--empty"><span className="om-empty-art" aria-hidden="true"><Icon name="settings" size={72} /></span></div> : (
             <div className="om-page">
-              <SubPage key={settings} label={t.backToSettings} onBack={() => { back({ kind: "settings", page: "menu" }); }}>
+              <SubPage key={second ? `${settings}/more` : settings} label={second ? t.backTo(t.settingsPages[settings].title) : t.backToSettings} onBack={back2} backEverywhere={second}>
                 <div className="om-stack om-settings-page" data-settings-page={settings}>
-                  {titled ? <Text as="h1" size="xl" weight="bold">{t.settingsPages[settings].title}</Text> : null}
-                  {settings === "profile" ? (
-                    <div className="om-settings-profile">
-                      <span className="om-settings-profile__avatar" data-setting="profile.photo">
-                        <PhotoPicker name={name} photo={mine.photo} copy={t.photo.picker} size="md" onPick={changePhoto} onRemove={() => { changePhoto(null); }} />
-                        {photoProblem ? <span role="alert" className="om-photo-picker__problem">{t.photo.failed}</span> : null}
-                      </span>
-                      <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{myAddress ?? t.settingsProfile.noAddress}</span></span>
-                    </div>
-                  ) : null}
-                  {settings === "profile" && DISCOVERY && invite !== undefined ? <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} /> : null}
-                  <div className="om-stack" data-settings-pass="top">{top.map((section) => passSection("top", section))}</div>
-                  {more.length === 0 ? null : (
-                    <details className="om-settings-more" data-settings-pass="more" open={moreOpen}>
-                      <summary className="om-settings-more__summary"><span>{t.settingsMore}</span><Icon name="chevron" size={20} /></summary>
-                      <div className="om-stack">{more.map((section) => passSection("more", section))}</div>
-                    </details>
+                  {second ? (
+                    <>
+                      <Text as="h1" size="xl" weight="bold">{t.settingsMoreTitles[settings]}</Text>
+                      <div className="om-stack" data-settings-pass="more">{more.map((section) => passSection("more", section))}</div>
+                    </>
+                  ) : (
+                    <>
+                      {titled ? <Text as="h1" size="xl" weight="bold">{t.settingsPages[settings].title}</Text> : null}
+                      {settings === "profile" ? (
+                        <div className="om-settings-profile">
+                          <span className="om-settings-profile__avatar" data-setting="profile.photo">
+                            <PhotoPicker name={name} photo={mine.photo} copy={t.photo.picker} size="md" onPick={changePhoto} onRemove={() => { changePhoto(null); }} />
+                            {photoProblem ? <span role="alert" className="om-photo-picker__problem">{t.photo.failed}</span> : null}
+                          </span>
+                          <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{myAddress ?? t.settingsProfile.noAddress}</span></span>
+                        </div>
+                      ) : null}
+                      {settings === "profile" && DISCOVERY && invite !== undefined ? <MyAddress services={services} platform={invite.platform} copy={discoveryCopy.mine} /> : null}
+                      <div className="om-stack" data-settings-pass="top">{top.map((section) => passSection("top", section))}</div>
+                      {more.length === 0 ? null : inline ? <div className="om-stack" data-settings-pass="more">{more.map((section) => passSection("more", section))}</div> : (
+                        <ul className="om-menu__list om-settings-second">
+                          <li>
+                            <button type="button" className={settings === "profile" ? "om-menu__row om-menu__row--danger" : "om-menu__row"} data-settings-more onClick={() => { go({ kind: "settings", page: settings, more: true }); }}>
+                              <span className="om-menu__text"><span className="om-menu__title">{t.settingsMoreTitles[settings]}</span></span>
+                              <Icon name="chevron" size={20} />
+                            </button>
+                          </li>
+                        </ul>
+                      )}
+                    </>
                   )}
                 </div>
               </SubPage>
@@ -1233,7 +1303,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 <OmMark size="4rem" className="om-empty-mark" />
                 <InviteFirst
                   services={services} platform={invite.platform} copy={onboardingCopy.invite} renderQr={invite.renderQr} scanQr={inviteScan.scanQr} otherCode={scannedChannel} {...(invite.shareLink ? { shareLink: invite.shareLink } : {})}
-                  onAccepted={() => undefined}
+                  onAccepted={() => undefined} onShowQr={openQr}
                 />
                 {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
               </div>
@@ -1375,9 +1445,9 @@ const withChannels = (chats: readonly ConversationSummary[], channelRows: readon
  * A page opened from a menu: a round arrow beside the heading (like X's settings), no words. Phones only: beside the list (900 px and
  * up) there is nothing to go back to. The arrow carries its name for screen readers and a circle highlight for sighted users.
  */
-function SubPage({ label, onBack, children }: { readonly label: string; readonly onBack: () => void; readonly children: ReactNode }) {
+function SubPage({ label, onBack, backEverywhere, children }: { readonly label: string; readonly onBack: () => void; /** Also beside the list: the page is deeper than a list row. */ readonly backEverywhere?: boolean; readonly children: ReactNode }) {
   return (
-    <div className="om-subpage">
+    <div className={backEverywhere === true ? "om-subpage om-subpage--deep" : "om-subpage"}>
       <IconButton className="om-subpage__back" label={label} icon={<Icon name="back" />} onClick={onBack} />
       <div className="om-subpage__body">{children}</div>
     </div>

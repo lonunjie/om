@@ -1,7 +1,7 @@
 // Live location and Status (ADR-0405) between two people through the local reference Home: the real Core, a real position
 // from the browser, and nothing readable on the wire.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, toList, switchIdentity } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, toList, switchIdentity, qrInviteLink } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4177", permissions: ["geolocation"], geolocation: { latitude: 14.5, longitude: 121 } });
 
@@ -24,9 +24,8 @@ test("a live location moves and stops, and a status reaches the person picked", 
   await noPasskeys(page);
 
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck();
+  const link = await qrInviteLink(page);
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite" });
   await page.getByText("Have an invite?").click();

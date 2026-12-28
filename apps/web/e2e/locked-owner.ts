@@ -1,7 +1,7 @@
 // The owner of the locked local Home (8789): first run with the setup value that Home was started with, and an invite. Used by the guest and shared-Beacon specs.
 import { expect, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, walkSetup, qrInviteLink } from "./helpers.ts";
 
 /** A locked Home as the owner reaches it, and the setup value it was started with. */
 export interface OwnBeacon { readonly address: string; readonly secret: Buffer }
@@ -36,9 +36,8 @@ export async function lockedOwner(page: Page, beacon = LOCAL, name = "Lena"): Pr
 /** The owner, and the invite link their app shows. */
 export async function ownerWithInvite(page: Page, beacon = LOCAL): Promise<string> {
   await lockedOwner(page, beacon);
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = ((await page.locator("code[translate=no]").first().textContent()) ?? "").trim();
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]{32}/); // a guest pass rides in the link
   return link;
 }

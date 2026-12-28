@@ -191,3 +191,13 @@ export async function reopen(page: Page, timeout = 30_000): Promise<void> {
   }
   await expect(up).toBeVisible({ timeout: 1_000 });
 }
+
+/** The invite link from "Show my QR": the code's own screen (ADR-UIUX-0024), then back to the chats. */
+export async function qrInviteLink(page: Page, from: Page | Locator = page): Promise<string> {
+  await from.getByRole("button", { name: "Show my QR" }).click();
+  const figure = page.getByRole("figure", { name: "QR code for your invite" });
+  await expect(figure.locator("svg")).toBeVisible({ timeout: 60_000 });
+  const link = (await figure.getAttribute("data-invite-link")) ?? "";
+  await page.getByRole("button", { name: "Back to chats" }).click();
+  return link;
+}

@@ -214,13 +214,15 @@ describe("Settings pages from the engineering entry only (ADR-0299)", () => {
       chooseImportSource: () => Promise.resolve({ status: "cancelled" }),
       importHistory: () => Promise.resolve({ status: "cancelled" }),
     };
-    await mount([], [], undefined, undefined, "/settings/storage");
+    await mount([], [], undefined, undefined, "/settings/storage/more");
     expect(await screen.findByRole("heading", { name: "Space used" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Import and export" })).toBeNull();
     cleanup();
     await mount([], [], undefined, undefined, "/settings", portability);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /Chats and storage/ }));
+    await user.click(await screen.findByRole("button", { name: "Import, export and space" }));
+    expect(window.location.pathname).toBe("/settings/storage/more");
     expect(await screen.findByRole("heading", { name: "Import and export" })).toBeTruthy();
   });
 
@@ -268,13 +270,16 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
     await user.click(await screen.findByRole("button", { name: "Me No OM address yet, open your profile" }));
     expect(window.location.pathname).toBe("/settings/profile");
     expect(await screen.findByRole("heading", { name: "Profile", level: 1 })).toBeTruthy();
-    const sections = [...document.querySelectorAll("[data-settings-section]")].map((e) => e.getAttribute("data-settings-section"));
-    expect(sections).toEqual(["addProfile", "delete"]);
+    const sections = (): (string | null)[] => [...document.querySelectorAll("[data-settings-section]")].map((e) => e.getAttribute("data-settings-section"));
+    expect(sections()).toEqual(["addProfile"]);
     await user.click(screen.getByRole("button", { name: /Add another profile/ }));
     expect(extra.onAddProfile).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete this profile" }));
+    expect(window.location.pathname).toBe("/settings/profile/more");
+    await vi.waitFor(() => { expect(sections()).toEqual(["delete"]); });
     cleanup();
     await mount([], [], undefined, undefined, "/settings/delete", undefined, display, extra);
-    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/profile"); });
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/profile/more"); });
     expect(document.querySelector("[data-settings-section=delete]")).not.toBeNull();
   });
 
@@ -306,8 +311,9 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
       exportHistory: () => Promise.resolve({ status: "cancelled" }), chooseImportSource: () => Promise.resolve({ status: "cancelled" }), importHistory: () => Promise.resolve({ status: "cancelled" }),
     };
     const seen = new Set<string>();
-    for (const page of ["profile", "privacy", "storage", "devices", "appearance", "help", "advanced"]) {
-      await mount([], [], undefined, plugins, `/settings/${page}`, portability, display, extra);
+    for (const address of ["profile", "profile/more", "privacy", "privacy/more", "storage", "storage/more", "devices", "appearance", "appearance/more", "help", "help/more", "advanced"]) {
+      const page = address.split("/")[0] ?? address;
+      await mount([], [], undefined, plugins, `/settings/${address}`, portability, display, extra);
       await vi.waitFor(() => { expect(document.querySelector(`[data-settings-page="${page}"]`)).not.toBeNull(); });
       await new Promise((r) => setTimeout(r, 50));
       for (const el of document.querySelectorAll("[data-settings-section]")) {
@@ -335,32 +341,34 @@ describe("tiers on each page (ADR-UIUX-0019, job 2)", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  it("shows Tier 1 at the top of a page and Tier 2 only inside its folded More", async () => {
+  it("shows Tier 1 on a page and Tier 2 on the second screen its named row opens (ADR-UIUX-0024)", async () => {
     const display: DisplayServices = { value: DEFAULT_DISPLAY, set: vi.fn() };
     await mount([], [], undefined, undefined, "/settings/appearance", undefined, display, extra);
     await vi.waitFor(() => { expect(document.querySelector("[data-settings-page=appearance]")).not.toBeNull(); });
-    const top = document.querySelector("[data-settings-pass=top]");
-    const more = document.querySelector<HTMLDetailsElement>("details[data-settings-pass=more]");
-    expect(more).not.toBeNull();
-    expect(more?.open).toBe(false);
-    for (const el of document.querySelectorAll("[data-settings-pass] [data-setting]")) {
-      const entry = settingEntry(el.getAttribute("data-setting") ?? "");
-      expect(entry?.tier, entry?.key).toBe(el.closest("[data-settings-pass]") === top ? 1 : 2);
-    }
-    expect(top?.querySelector("[data-setting='appearance.theme']")).not.toBeNull();
-    expect(more?.querySelector("[data-setting='appearance.density']")).not.toBeNull();
-    expect(screen.getByText("More")).toBeTruthy();
+    const tiers = (tier: number): void => {
+      for (const el of document.querySelectorAll("[data-settings-pass] [data-setting]")) {
+        const entry = settingEntry(el.getAttribute("data-setting") ?? "");
+        expect(entry?.tier, entry?.key).toBe(tier);
+      }
+    };
+    tiers(1);
+    expect(document.querySelector("[data-setting='appearance.theme']")).not.toBeNull();
+    expect(document.querySelector("[data-setting='appearance.density']")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Spacing, motion and wallpaper" }));
+    expect(window.location.pathname).toBe("/settings/appearance/more");
+    expect(await screen.findByRole("heading", { name: "Spacing, motion and wallpaper", level: 1 })).toBeTruthy();
+    tiers(2);
+    expect(document.querySelector("[data-setting='appearance.density']")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Back to Appearance" })).toBeTruthy();
   });
 
-  it("puts Delete this profile in the Profile page's More fold, last", async () => {
-    await mount([], [], undefined, undefined, "/settings/profile", undefined, undefined, extra);
-    await vi.waitFor(() => { expect(document.querySelector("[data-settings-page=profile]")).not.toBeNull(); });
-    const more = document.querySelector("details[data-settings-pass=more]");
-    expect(more?.querySelector("[data-setting='profile.delete']")).not.toBeNull();
-    expect(document.querySelector("[data-settings-pass=top] [data-setting='profile.delete']")).toBeNull();
+  it("goes back to the page from a second screen with nothing on it", async () => {
+    await mount([], [], undefined, undefined, "/settings/devices/more", undefined, undefined, extra);
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/devices"); });
   });
 
-  it("opens one setting from Ctrl/Cmd+K, unfolding More when it lives there", async () => {
+  it("opens one setting from Ctrl/Cmd+K, on the second screen when it lives there", async () => {
     const display: DisplayServices = { value: DEFAULT_DISPLAY, set: vi.fn() };
     await mount([contact("1", "Sam")], [], undefined, undefined, "/", undefined, display, extra);
     await screen.findByRole("option", { name: /Sam/ });
@@ -369,8 +377,8 @@ describe("tiers on each page (ADR-UIUX-0019, job 2)", () => {
     const box = await screen.findByRole("combobox", { name: "Omnibar" });
     await user.type(box, "spacing");
     await user.click(within(screen.getByRole("listbox", { name: "Results" })).getByRole("option", { name: /Spacing/ }));
-    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/appearance"); });
-    await vi.waitFor(() => { expect(document.querySelector<HTMLDetailsElement>("details[data-settings-pass=more]")?.open).toBe(true); });
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/settings/appearance/more"); });
+    await vi.waitFor(() => { expect(document.querySelector("[data-settings-pass=more] [data-setting='appearance.density']")).not.toBeNull(); });
   });
 
   it("lists every offered setting in Edit all settings, resets a look choice, and sends the rest to its page", async () => {

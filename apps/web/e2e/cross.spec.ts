@@ -10,7 +10,8 @@ test("onboarding with a passphrase, QR code, Settings > Devices and Recovery", a
   expect(lockMs).toBeLessThan(45_000);
 
   await page.getByRole("button", { name: "Show my QR" }).click();
-  await expect(page.getByRole("figure", { name: "QR code for your invite" }).locator("svg path")).toBeVisible();
+  await expect(page.getByRole("figure", { name: "QR code for your invite" }).locator("svg")).toBeVisible();
+  await page.getByRole("button", { name: "Back to chats" }).click();
 
   await openSettings(page);
   await page.getByRole("button", { name: "Devices" }).click();

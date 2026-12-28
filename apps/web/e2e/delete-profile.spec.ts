@@ -34,8 +34,7 @@ async function makeChannel(page: Page): Promise<string> {
 }
 
 async function openDelete(page: Page): Promise<void> {
-  await page.goto("/settings/profile");
-  await page.locator("summary").filter({ hasText: /^More$/ }).click({ timeout: 60_000 });
+  await page.goto("/settings/profile/more");
   await expect(page.getByText("I understand this can't be undone")).toBeVisible({ timeout: 60_000 });
 }
 async function pressDelete(page: Page): Promise<void> {

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, toList, switchIdentity } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, toList, switchIdentity, qrInviteLink } from "./helpers.ts";
 
 // Permissions are granted by name only where the engine knows the name: Playwright's Firefox rejects "microphone" at context creation.
 // Geolocation is granted everywhere; the microphone, and the voice-note leg that needs it, only on Chromium (fake device flags in the config).
@@ -57,9 +57,8 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
 
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await addIdentity(page);

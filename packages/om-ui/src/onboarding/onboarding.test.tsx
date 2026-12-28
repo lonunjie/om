@@ -20,6 +20,7 @@ import { OnboardingFlow } from "./OnboardingFlow";
 import { RecoveryKeyStep } from "./RecoveryKeyStep";
 import { AcceptInvite } from "./AcceptInvite";
 import { InviteFirst } from "./InviteFirst";
+import { QrScreen } from "./QrScreen";
 import { HomeFacts } from "./HomeFacts";
 import { ProtectionSummary } from "./ProtectionSummary";
 import type { OnboardingPlatform } from "./platform";
@@ -689,6 +690,31 @@ describe("invite links people can actually open", () => {
     await click("Accept invitation");
     await waitFor(() => { expect(r.done).toHaveBeenCalledTimes(1); });
     expect((await r.h.pendingOperations(r.ctx)).some((o) => o.intentKind === "AcceptInvitation" && o.outcome.kind === "Committed")).toBe(true);
+  });
+});
+
+describe("My QR code screen", () => {
+  it("makes the code at once, and a picture that leaves makes the first scan ask again", async () => {
+    const r = rig();
+    const tp = makePlatform({ share: "shared" });
+    const autoAsked = async (): Promise<number> => (await r.h.pendingOperations(r.ctx)).filter((o) => o.intentKind === "SetInviteAutoAccept").length;
+    let atSave = 0;
+    const save = vi.fn(async () => { atSave = await autoAsked(); return true; });
+    render(<QrScreen services={{ client: r.h, registry: createActionRegistry(), ctx: r.ctx }} platform={tp.platform} copy={testCopy.invite} onAccepted={() => undefined} renderCard={(link) => <svg role="img" aria-label={link} />} image={{ save }} />);
+    const figure = await screen.findByRole("figure", { name: "Your invite QR code" });
+    expect(figure.getAttribute("data-invite-link")).toBeTruthy();
+    const toggle = screen.getByRole<HTMLInputElement>("switch", { name: /Add them automatically/ });
+    expect(toggle.checked).toBe(true);
+    expect(await autoAsked()).toBe(1);
+    expect(screen.queryByRole("button", { name: "Share picture" })).toBeNull();
+    await click("Save picture");
+    await waitFor(() => { expect(save).toHaveBeenCalledTimes(1); });
+    expect(atSave).toBe(2); // switched off before the picture left
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText("You will be asked first")).toBeTruthy();
+    await click("Save picture");
+    await waitFor(() => { expect(save).toHaveBeenCalledTimes(2); });
+    expect(await autoAsked()).toBe(2);
   });
 });
 

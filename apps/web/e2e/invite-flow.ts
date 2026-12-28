@@ -2,7 +2,7 @@
 // (the deployed Home). Two separate browser contexts (two devices, two storages); the only thing passed between them is the
 // link a person would send through any chat app.
 import { expect, type Browser, type Page } from "@playwright/test";
-import { noPasskeys, walkSetup } from "./helpers.ts";
+import { noPasskeys, walkSetup, qrInviteLink } from "./helpers.ts";
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -34,12 +34,10 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
 
   // Alice copies her link with one tap and gets told what to do with it.
   await shot(alice, "01-alice-ready");
-  await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
+  await alice.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
   await alice.getByRole("button", { name: "Copy link" }).click();
   await expect(alice.getByText(/Link copied/)).toBeAttached(); // a green tick for the eye, the words for a screen reader
-  await alice.getByRole("button", { name: "Show my QR" }).click();
-  await shot(alice, "02-alice-link");
-  const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  const link = await qrInviteLink(alice);
   expect(link).toMatch(new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/#invite/[A-Za-z0-9_-]{22,}$`));
   if (browser.browserType().name() === "chromium") expect(await alice.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await expect(alice.getByRole("button", { name: "Settings" })).toBeVisible();

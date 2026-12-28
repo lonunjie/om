@@ -9,7 +9,7 @@
 // infra/cloudflare-home/test/push.test.ts against the real Worker bundle.
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, reopen, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, reopen, walkSetup, qrInviteLink } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4179" });
 
@@ -83,9 +83,8 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   if (other === undefined) throw new Error("no second browser profile");
   await noPasskeys(other);
   await firstRun(other);
-  await other.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await other.getByRole("button", { name: "Show my QR" }).click();
-  const link = ((await other.locator("code[translate=no]").first().textContent()) ?? "").trim();
+  await other.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(other);
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);
 
   const all: string[] = [];

@@ -8,6 +8,10 @@ Invite media is a first-contact UX surface. It must be easy to scan/share, clear
 
 ## 2. QR reliability is more important than branding
 
+> **2026-12-28, operator ([`ADR-UIUX-0024`](../design-decisions/ADR-UIUX-0024-second-screens-qr-card-and-motion.md)):** the
+> invite card may carry the OM mark in the middle, rounded modules and OM-blue corner eyes, with a browser test that decodes
+> the saved picture. Everything else below still holds; other QR codes (device link, recovery) stay plain.
+
 OM QR rendering MUST:
 - preserve a clear four-module quiet zone on every side;
 - use high-contrast dark modules on a light backing surface by default;

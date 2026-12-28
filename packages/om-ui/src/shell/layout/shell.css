@@ -38,6 +38,11 @@
 :dir(rtl) .om-shell[data-layout="compact"] .om-shell__detail { animation-name: om-page-in-rtl; }
 @keyframes om-page-in { from { opacity: 0; transform: translateX(2.5rem); } to { opacity: 1; transform: none; } }
 @keyframes om-page-in-rtl { from { opacity: 0; transform: translateX(-2.5rem); } to { opacity: 1; transform: none; } }
+/* Back says where you came from: what reappears slides in from the start side (the app marks the direction on the root,
+   route/place.ts). A page inside the detail pane animates itself, so the pane does not move twice. */
+:root[data-nav="back"] .om-shell[data-layout="compact"] .om-shell__list { animation: om-page-in-rtl var(--om-motion-standard) var(--om-ease-spatial) backwards; }
+:root[data-nav="back"] .om-shell[data-layout="compact"]:dir(rtl) .om-shell__list { animation-name: om-page-in; }
+.om-shell[data-layout="compact"] .om-shell__detail:has(.om-subpage) { animation: none; }
 
 .om-shell__composer {
   grid-column: 1;

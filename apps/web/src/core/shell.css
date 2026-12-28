@@ -84,11 +84,15 @@ a.om-menu__row { text-decoration: none; }
 /* A page opened from a menu: a round arrow on the heading's line, no label (phones only). The heading makes room for it; the page keeps its full width. */
 .om-subpage { position: relative; }
 /* Beside the list, a newly opened page slides in (on a phone the whole pane does, in the shell). */
-.om-shell:not([data-layout="compact"]) .om-subpage { animation: om-page-in var(--om-motion-slow) var(--om-ease-spatial) backwards; }
+.om-subpage { animation: om-page-in var(--om-motion-standard) var(--om-ease-spatial) backwards; }
+:root[data-nav="back"] .om-shell[data-layout="compact"] .om-subpage { animation-name: om-page-in-rtl; }
+:dir(rtl) .om-subpage { animation-name: om-page-in-rtl; }
+:root[data-nav="back"] .om-shell[data-layout="compact"]:dir(rtl) .om-subpage { animation-name: om-page-in; }
 .om-subpage__back { position: absolute; inset-block-start: 0; inset-inline-start: calc(-1 * var(--om-space-2)); }
 .om-subpage__body h1, .om-subpage__body .om-onb__heading { min-block-size: var(--om-target-min); display: flex; align-items: center; margin-block: 0; }
 .om-shell[data-layout="compact"] .om-subpage__body h1, .om-shell[data-layout="compact"] .om-subpage__body .om-onb__heading { padding-inline-start: 2.5rem; }
-.om-shell:not([data-layout="compact"]) .om-subpage__back { display: none; }
+.om-shell:not([data-layout="compact"]) .om-subpage:not(.om-subpage--deep) .om-subpage__back { display: none; }
+.om-shell:not([data-layout="compact"]) .om-subpage--deep h1 { padding-inline-start: 2.5rem; }
 
 /* The signed-in person, in place of the word "Settings". */
 .om-me { flex: none; inline-size: var(--om-target-min); padding: 0; border-radius: 50%; }
@@ -178,6 +182,8 @@ a.om-menu__row { text-decoration: none; }
 .om-settings-profile { display: flex; align-items: center; gap: var(--om-space-3); }
 .om-settings-section + .om-settings-section { padding-block-start: var(--om-space-4); border-block-start: 1px solid var(--om-hairline); }
 .om-settings-section--danger { margin-block-start: var(--om-space-6, var(--om-space-4)); }
+.om-settings-second { margin-block-start: var(--om-space-4); }
+.om-menu__row--danger .om-menu__title { color: var(--om-color-danger-fg); }
 
 /* A Settings page's "More" fold (ADR-UIUX-0019): Tier 2 settings, closed until asked for. One level deep, never a menu. */
 .om-settings-more { border-block-start: 1px solid var(--om-hairline); padding-block-start: var(--om-space-2); }

@@ -143,7 +143,7 @@ test("a scheduled message is held on this device and goes out at the chosen time
   await alice.getByRole("button", { name: "More", exact: true }).click();
   await alice.getByRole("button", { name: "Schedule for later" }).click();
   const form = alice.getByRole("form", { name: "Schedule this message" });
-  await expect(form).toContainText("only while OM is open on this device");
+  await expect(form).toContainText("while OM is open");
   // The form is minute-granular and refuses a time under 30 s away, so aim at the first whole minute at least 40 s ahead (never a fixed
   // offset, which truncates to a minute that is too close or already past, depending on the second the test happens to reach this line).
   const at = new Date(Math.ceil((Date.now() + 40_000) / 60_000) * 60_000);

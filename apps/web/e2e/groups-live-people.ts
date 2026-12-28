@@ -4,7 +4,7 @@
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { chooseOwnRelay, noPasskeys, reopen, startNew, toList, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, noPasskeys, reopen, startNew, toList, walkSetup, qrInviteLink } from "./helpers.ts";
 
 export const GROUPS_APP = "http://localhost:4180";
 export const RELAY = "http://127.0.0.1:8788";
@@ -127,9 +127,8 @@ export async function startLockedPerson(browser: Browser, name: string): Promise
 
 /** The person's own invite link, from the first-run invite screen (and leaves that screen). */
 export async function firstLink(p: Person): Promise<string> {
-  await p.page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await p.page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await p.page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await p.page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(p.page);
   expect(link).toMatch(/\/#invite\//);
   await expect(p.page.getByRole("button", { name: "Settings" })).toBeVisible();
   return link;
@@ -140,12 +139,9 @@ export async function nextLink(p: Person): Promise<string> {
   await toList(p.page);
   await p.page.getByRole("button", { name: "New conversation" }).click();
   const sheet = p.page.getByRole("dialog", { name: "New conversation" });
-  await sheet.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await sheet.getByRole("button", { name: "Show my QR" }).click();
-  await expect(sheet.getByRole("figure", { name: "QR code for your invite" })).toBeVisible();
-  const link = (await sheet.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await sheet.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(p.page, sheet);
   expect(link).toMatch(/\/#invite\//);
-  await p.page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   return link;
 }

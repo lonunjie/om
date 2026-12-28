@@ -25,6 +25,11 @@ and [`specs/INVITE_AND_EMPTY_STATE.md`](specs/INVITE_AND_EMPTY_STATE.md). Words:
 > reduced motion. The same day: identities are behind that photo (never a bar at the bottom), the bottom field says "Search",
 > and **every UI change runs the phone browser tests** (`phone-chromium` and `phone-webkit`), rerunning any failure.
 
+> **Operator, 2026-12-28** ([`ADR-UIUX-0024`](design-decisions/ADR-UIUX-0024-second-screens-qr-card-and-motion.md)):
+> Settings has no "More" fold; a page's Tier 2 is a second screen behind a row named after it. A press brings what it opened
+> into view. "Show my QR" is its own screen with a branded card; saving or sharing the picture makes the first scan ask.
+> Back and forward slide. Keep words to what the person needs to decide.
+
 ## 1. The test every screen must pass
 
 > Bulletproof underneath; boringly easy on top. Could a person who cannot configure Wi-Fi use this correctly and securely?

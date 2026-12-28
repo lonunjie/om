@@ -3,7 +3,7 @@
 // each other through it, and a reload does not lose the install's right to its own mailboxes. Everything the Home sees
 // is captured on the wire and checked for plaintext and for capabilities in URLs.
 import { expect, test, type Page } from "@playwright/test";
-import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList, switchIdentity } from "./helpers.ts";
+import { noPasskeys, onboard, walkSetup, addIdentity, reopen, toList, switchIdentity, qrInviteLink } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4177" });
 
@@ -25,9 +25,8 @@ test("two identities talk through the configured reference Home; the Home sees o
   await onboard(page, { stopAt: "invite" });
   await expect(page.getByText("E2E LOCAL RELAY, NOT PRODUCTION")).toBeVisible();
   await expect(page.getByText("Not connected yet")).toHaveCount(0);
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   expect(link).toMatch(/^https?:\/\/[^/]+\/#invite\/[A-Za-z0-9_-]+(?:~[A-Za-z0-9_-]+){0,2}$/);
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
 

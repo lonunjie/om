@@ -4,7 +4,7 @@
 // Checked: the bytes are equal, only ciphertext was kept, the durable write comes before the receipt, the sender ends confirmed, and a cut
 // mid-transfer resumes instead of starting over.
 import { expect, test, type Page } from "@playwright/test";
-import { addIdentity, noPasskeys, onboard, walkSetup, switchIdentity } from "./helpers.ts";
+import { addIdentity, noPasskeys, onboard, walkSetup, switchIdentity, qrInviteLink } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4176" });
 
@@ -34,9 +34,8 @@ interface Outcome { readonly ok: boolean; readonly reason?: string; readonly equ
 async function contacts(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite" });
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   expect(link).toMatch(/\/#invite\//);
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite" });

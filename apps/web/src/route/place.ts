@@ -5,6 +5,8 @@
 //   /chats#<id>        one chat                  /settings/notifications  Settings > Notifications
 //   /requests          message requests
 //   /status            statuses (ADR-0405)
+//   /qr                your QR code and the scanner
+//   /settings/<page>/more  a page's less used settings, on a screen of their own (ADR-UIUX-0024)
 //   /settings          Settings                  /settings/privacy        Settings > Privacy and safety
 //   /safety-code       the safety-code steps     /settings/storage        Settings > Chats and storage
 //                                                /settings/devices        Settings > Devices
@@ -26,7 +28,8 @@ export type SettingsPage = "menu" | "profile" | "notifications" | "privacy" | "s
 export type SettingsSection = "alerts" | "lock" | "protection" | "recovery" | "backup" | "history" | "devices" | "display" | "delivery" | "help" | "madeOf" | "support" | "about" | "plugins" | "diagnostics" | "rawEditor" | "beaconSees" | "storageUsed" | "addProfile" | "delete" | "photo";
 export type Place =
   | { readonly kind: "chats"; readonly chat: string | null }
-  | { readonly kind: "settings"; readonly page: SettingsPage; /** Only from an old address: the section to bring into view. Never part of the address. */ readonly section?: SettingsSection }
+  | { readonly kind: "settings"; readonly page: SettingsPage; /** The page's second screen (Tier 2). */ readonly more?: true; /** Only from an old address: the section to bring into view. Never part of the address. */ readonly section?: SettingsSection }
+  | { readonly kind: "qr" }
   | { readonly kind: "safety-code" }
   | { readonly kind: "requests" }
   | { readonly kind: "status" };
@@ -53,12 +56,16 @@ const trim = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
 export function parsePlace(pathname: string, hash: string): Place {
   const path = trim(pathname);
-  for (const page of Object.keys(SETTINGS_PATH) as SettingsPage[]) if (SETTINGS_PATH[page] === path) return { kind: "settings", page };
+  for (const page of Object.keys(SETTINGS_PATH) as SettingsPage[]) {
+    if (SETTINGS_PATH[page] === path) return { kind: "settings", page };
+    if (page !== "menu" && `${SETTINGS_PATH[page]}/more` === path) return { kind: "settings", page, more: true };
+  }
   const legacy = LEGACY_SETTINGS[path];
   if (legacy !== undefined) return { kind: "settings", page: legacy.page, section: legacy.section };
   if (path === "/safety-code") return { kind: "safety-code" };
   if (path === "/requests") return { kind: "requests" };
   if (path === "/status") return { kind: "status" };
+  if (path === "/qr") return { kind: "qr" };
   if (path === "/chats") {
     let id = "";
     try { id = decodeURIComponent(hash.replace(/^#/, "")); } catch { /* a malformed fragment is no chat */ }
@@ -69,7 +76,8 @@ export function parsePlace(pathname: string, hash: string): Place {
 
 export function placeUrl(place: Place): string {
   switch (place.kind) {
-    case "settings": return SETTINGS_PATH[place.page];
+    case "settings": return place.more === true ? `${SETTINGS_PATH[place.page]}/more` : SETTINGS_PATH[place.page];
+    case "qr": return "/qr";
     case "safety-code": return "/safety-code";
     case "requests": return "/requests";
     case "status": return "/status";
@@ -89,6 +97,24 @@ const EVENT = "om:place";
 interface HistoryMark { readonly om: number }
 const depth = (): number => ((globalThis.history.state as Partial<HistoryMark> | null)?.om ?? 0);
 
+/** Which way the last change of place went, for the arrival motion (shell.css): deeper slides in from the end, back from the start. */
+export type Motion = "forward" | "back";
+let lastDepth = 0;
+const setMotion = (motion: Motion | null): void => {
+  const root = (globalThis as Partial<typeof globalThis>).document?.documentElement;
+  if (root === undefined) return;
+  if (motion === null) delete root.dataset["nav"];
+  else root.dataset["nav"] = motion;
+};
+// Registered before any subscriber, so the direction is set before the new place renders.
+if (typeof globalThis.addEventListener === "function") {
+  globalThis.addEventListener("popstate", () => {
+    const now = depth();
+    setMotion(now < lastDepth ? "back" : "forward");
+    lastDepth = now;
+  });
+}
+
 const snapshot = (): string => globalThis.location.pathname + globalThis.location.hash;
 const subscribe = (notify: () => void): (() => void) => {
   globalThis.addEventListener("popstate", notify);
@@ -102,22 +128,24 @@ const subscribe = (notify: () => void): (() => void) => {
 };
 
 /** Go to a place: a new history entry, or (replace) the current one when the old address should not stay reachable. */
-export function navigate(place: Place, opts: { readonly replace?: boolean } = {}): void {
+export function navigate(place: Place, opts: { readonly replace?: boolean; readonly motion?: Motion } = {}): void {
   const url = placeUrl(place);
   if (url === snapshot()) return;
+  setMotion(opts.motion ?? (opts.replace === true ? null : "forward"));
   try {
     if (opts.replace === true) globalThis.history.replaceState({ om: depth() }, "", url);
     else globalThis.history.pushState({ om: depth() + 1 }, "", url);
   } catch {
     return; // a sandbox that forbids history leaves the person where they are
   }
+  lastDepth = depth();
   globalThis.dispatchEvent(new Event(EVENT));
 }
 
 /** Back to where the person came from inside the app; when this address was opened directly, to `fallback` instead of out of the app. */
 export function goBack(fallback: Place): void {
   if (depth() > 0) globalThis.history.back();
-  else navigate(fallback, { replace: true });
+  else navigate(fallback, { replace: true, motion: "back" });
 }
 
 export function usePlace(): { readonly place: Place; /** The address as it is in the bar, before it is made canonical. */ readonly raw: string; readonly go: typeof navigate; readonly back: typeof goBack } {

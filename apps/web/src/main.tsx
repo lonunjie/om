@@ -10,6 +10,7 @@ import { startDiagLog, diagLog } from "./core/diagLog";
 import { appVersion } from "./core/HelpScreen";
 import { announceMountedStatuses, setFileSaver } from "@om/ui";
 import { hostFileSaver } from "./core/hostSave";
+import { revealOnExpand } from "./core/revealOnExpand";
 import { hostBridge } from "@om/web-platform";
 import { appReturnUrl } from "./core/appReturn";
 import { AppReturnScreen } from "./core/AppReturnScreen";
@@ -23,6 +24,9 @@ startDiagLog(diagLog, appVersion());
 
 // Status lines that appear with their words are said through a region that was there before them.
 announceMountedStatuses();
+
+// Whatever a press opens comes into view (ADR-UIUX-0024).
+revealOnExpand();
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();

@@ -4,7 +4,7 @@
 // passed between the contexts except what a person would carry: the invite link and the safety code. The dev-harness spec (peer-recovery.spec.ts)
 // covers the same screens with a stand-in Core; this one proves the real Core holds the text.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { appUp, closeSettings, noPasskeys, toList, walkSetup } from "./helpers.ts";
+import { appUp, closeSettings, noPasskeys, toList, walkSetup, qrInviteLink } from "./helpers.ts";
 import { connectToHome, saveSafetyCode } from "./recovery-steps.ts";
 
 const APP = "http://localhost:4179";
@@ -25,9 +25,8 @@ test("a text written while a contact is recovering is held on the real Core, nev
   const fresh = async (): Promise<BrowserContext> => { const c = await browser.newContext({ baseURL: APP }); contexts.push(c); return c; };
   try {
     const alice = await start(await fresh(), "Alice");
-    await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-    await alice.getByRole("button", { name: "Show my QR" }).click();
-    const link = ((await alice.locator("code[translate=no]").first().textContent()) ?? "").trim();
+    await alice.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+    const link = await qrInviteLink(alice);
     expect(link).toMatch(/\/#invite\//);
 
     const bob = await start(await fresh(), "Bob");

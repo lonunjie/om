@@ -1383,6 +1383,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/qr-card.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/qr-video.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2517,6 +2524,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/revealOnExpand.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/revealOnExpand.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/roomsRelease.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -3092,6 +3113,20 @@
     },
     {
       "path": "apps/web/src/official.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/qr/InviteCard.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/qr/QrArea.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -14900,6 +14935,13 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0024-second-screens-qr-card-and-motion.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/metadata-exposure.logical.schema.json",
       "class": "design_artifact",
       "domain": "metadata_privacy",
@@ -20003,6 +20045,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/onboarding/QrScreen.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/onboarding/RecoveryKeyStep.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -20123,6 +20172,13 @@
     },
     {
       "path": "packages/om-ui/src/onboarding/recovery.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/useInvite.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

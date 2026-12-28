@@ -4,7 +4,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
 import { newDevice } from "./invite-flow.ts";
-import { chooseOwnRelay, reopen, walkSetup } from "./helpers.ts";
+import { chooseOwnRelay, reopen, walkSetup, qrInviteLink } from "./helpers.ts";
 
 const BASE = "http://localhost:4179";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpe8wAAAABJRU5ErkJggg==", "base64");
@@ -41,9 +41,8 @@ async function person(browser: Browser, name: string): Promise<Page> {
 }
 
 async function connect(alice: Page, bob: Page): Promise<void> {
-  await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
-  await alice.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await alice.getByRole("switch", { name: "Add them without asking" }).uncheck();
+  const link = await qrInviteLink(alice);
   await bob.getByText("Have an invite?").click();
   await bob.getByLabel("Invitation link").fill(link);
   await bob.getByRole("button", { name: "Accept invitation" }).click();
@@ -85,9 +84,8 @@ test("new message kinds wait for someone who is away, and survive reloads", asyn
   const alice = await person(browser, "Alice");
   const bob = await person(browser, "Bob");
   try {
-    await alice.getByRole("switch", { name: "Add whoever opens it first" }).uncheck();
-    await alice.getByRole("button", { name: "Show my QR" }).click();
-    const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+    await alice.getByRole("switch", { name: "Add them without asking" }).uncheck();
+    const link = await qrInviteLink(alice);
     await bob.getByText("Have an invite?").click();
     await bob.getByLabel("Invitation link").fill(link);
     await bob.getByRole("button", { name: "Accept invitation" }).click();

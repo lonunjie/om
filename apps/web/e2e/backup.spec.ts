@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { addIdentity, noPasskeys, onboard, reopen, walkSetup, toList, closeSettings, switchIdentity as pickIdentity, openSettings } from "./helpers.ts";
+import { addIdentity, noPasskeys, onboard, reopen, walkSetup, toList, closeSettings, switchIdentity as pickIdentity, openSettings, qrInviteLink } from "./helpers.ts";
 
 const CORE = "http://localhost:4176";
 test.use({ baseURL: CORE });
@@ -22,9 +22,8 @@ async function switchIdentity(page: Page): Promise<void> {
 async function talk(page: Page): Promise<void> {
   await noPasskeys(page);
   await onboard(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add whoever opens it first" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await page.getByRole("button", { name: "Show my QR" }).click();
-  const link = (await page.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
+  const link = await qrInviteLink(page);
   await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });

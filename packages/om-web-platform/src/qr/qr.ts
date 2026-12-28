@@ -14,10 +14,10 @@ export interface QrFrame {
 }
 
 /** Dark-module matrix without a quiet zone (the renderer adds it), or null when the text cannot be encoded. */
-export function qrModules(text: string): readonly (readonly boolean[])[] | null {
+export function qrModules(text: string, ecc: "medium" | "quartile" = "medium"): readonly (readonly boolean[])[] | null {
   if (text === "" || text.length > QR_MAX_PAYLOAD_CHARS) return null;
   try {
-    return encodeQR(text, "raw", { ecc: "medium", border: 0 });
+    return encodeQR(text, "raw", { ecc, border: 0 });
   } catch {
     return null;
   }

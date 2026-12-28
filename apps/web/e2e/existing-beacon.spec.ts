@@ -82,8 +82,7 @@ test("a backup in the account of the main Beacon: refused by address and by sign
   const openBackups = async (): Promise<void> => {
     await page.goto("/settings/delivery");
     await reopen(page);
-    const more = page.locator("details[data-settings-pass=more]");
-    if (await more.getAttribute("open") === null) await more.locator("summary").click();
+    await page.getByRole("button", { name: "Calls, extra Beacons and privacy" }).click();
     await page.getByRole("button", { name: "More than one Beacon", exact: true }).click();
   };
   await openBackups();

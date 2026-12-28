@@ -8,6 +8,8 @@ export * from "./RecoveryKeyStep";
 export * from "./ProtectionSummary";
 export * from "./AcceptInvite";
 export * from "./InviteFirst";
+export * from "./QrScreen";
+export type { InviteSeed, UseInviteOptions } from "./useInvite";
 export * from "./OnboardingFlow";
 export * from "./UnlockVault";
 export * from "./OnboardingFrame";
