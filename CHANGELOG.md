@@ -1,3 +1,8 @@
+# 2026-12-28 PHT — Rename a community (not released)
+
+- **The maker of a community** can give it another name, from a group's Community page ([ADR-0415](decisions/ADR-0415-communities-first-version.md)). Members and people in its groups see the new name.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Scheduled messages keep their topic and names (not released)
 
 - **A message scheduled in a group topic** goes to that topic ([ADR-0418](decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)); before, the choice was not offered there. The people named with @ are still named when it goes out; someone who has left is not.

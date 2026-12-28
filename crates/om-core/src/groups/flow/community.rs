@@ -436,6 +436,7 @@ impl AppState {
         &mut self,
         ctx: &mut GroupCtx<'_>,
         space: &str,
+        name: Option<&str>,
         members: Option<Vec<Hex>>,
         groups: Option<Vec<CommunityGroup>>,
         rep: &mut GroupReply,
@@ -449,7 +450,7 @@ impl AppState {
             &un(space)?,
             held.version + 1,
             Some(prev),
-            &held.name,
+            name.unwrap_or(&held.name),
             members.unwrap_or_else(|| held.members.clone()),
             groups.unwrap_or_else(|| held.groups.clone()),
         )?;
@@ -629,8 +630,38 @@ impl AppState {
             announcements,
             link,
         });
-        self.community_next(ctx, space, None, Some(groups), rep)?;
+        self.community_next(ctx, space, None, None, Some(groups), rep)?;
         self.community_tell(ctx, conv, space, true, rep);
+        Ok(())
+    }
+
+    /// A new name, signed as the next version and said again in each listed group, where people who have not joined read it.
+    pub(super) fn community_rename(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        space: &str,
+        name: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let name = clean_name(name).ok_or(GroupError("bad_name"))?;
+        let held = self.community_mine(&ctx.my_account, space)?;
+        if held.name == name {
+            return Ok(());
+        }
+        self.community_next(ctx, space, Some(&name), None, None, rep)?;
+        for group in &held.groups {
+            let Ok(conv) = un(&group.conversation_id) else {
+                continue;
+            };
+            let said_here = self
+                .group_community
+                .get(&group.conversation_id)
+                .is_some_and(|c| c.linked && c.space_id == space);
+            // Where this person may no longer speak for the group, its members keep the old name until an admin adds it again.
+            if said_here && self.community_may_speak_for(ctx, &conv).is_ok() {
+                self.community_tell(ctx, &conv, space, true, rep);
+            }
+        }
         Ok(())
     }
 
@@ -650,7 +681,7 @@ impl AppState {
         if groups.len() == before {
             return err("not_found");
         }
-        self.community_next(ctx, space, None, Some(groups), rep)?;
+        self.community_next(ctx, space, None, None, Some(groups), rep)?;
         self.community_tell(ctx, conv, space, false, rep);
         Ok(())
     }
@@ -941,7 +972,7 @@ impl AppState {
             members.push(account);
             members.sort();
         }
-        self.community_next(ctx, &space, Some(members), None, rep)?;
+        self.community_next(ctx, &space, None, Some(members), None, rep)?;
         rep.events.push(GroupEvent::CommunityChanged {
             conversation_id: conv.to_vec(),
         });

@@ -34,6 +34,10 @@ own. Core could verify such a state (slice 2 and 3) but nothing made one, nothin
    state must come from the governance held and be newer; the next version must name the hash held, and a device that
    missed versions takes a later one. A state that no longer lists this person removes the community from the device.
 
+8. **Renaming** (added 2026-12-28, no wire change). The maker may give the community another name. The next version of
+   the state carries it to members, and the maker's device says `space.link` again in each listed group it may still speak
+   for, so people who have not joined read the new name too. In a group it may no longer speak for, they keep the old one.
+
 ## Choices the design leaves open
 
 - **Admission.** The design says who receives a private community's list, not how someone becomes a member. Anyone in a

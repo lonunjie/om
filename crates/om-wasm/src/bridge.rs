@@ -985,6 +985,10 @@ enum GroupIntentJson {
         space_id: String,
         conversation_id: String,
     },
+    CommunityRename {
+        space_id: String,
+        name: String,
+    },
     CommunityLeave {
         conversation_id: String,
     },
@@ -1265,6 +1269,9 @@ impl GroupIntentJson {
                 space_id,
                 conversation_id: unhex(&conversation_id)?,
             },
+            Self::CommunityRename { space_id, name } => {
+                GroupIntent::CommunityRename { space_id, name }
+            }
             Self::CommunityLeave { conversation_id } => GroupIntent::CommunityLeave {
                 conversation_id: unhex(&conversation_id)?,
             },

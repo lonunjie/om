@@ -52,6 +52,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
   const [announcements, setAnnouncements] = useState(false);
   const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | null>(null);
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
   const conversationId = detail.summary.conversationId;
   const all = communitiesOf(services);
   const current = detail.community === undefined ? undefined : all.find((x) => x.id === detail.community?.id);
@@ -96,6 +97,19 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     return (
       <>
         <Text as="h3" size="md" weight="bold"><bdi>{current.name}</bdi></Text>
+        {!current.mine ? null : renaming === null ? <Button variant="quiet" disabled={busy} onClick={() => { setRenaming(current.name); }}>{c.rename}</Button> : (
+          <form aria-label={c.rename} className="om-request__confirm" onSubmit={(e) => {
+            e.preventDefault();
+            if (renaming.trim() !== "") void run("group-community-rename", { spaceId: current.id, name: renaming }).then((ok) => { if (ok !== null) setRenaming(null); });
+          }}>
+            <label className="om-group-form__field">
+              <span>{c.name}</span>
+              <input className="om-group-form__input" value={renaming} maxLength={64} onChange={(e) => { setRenaming(e.target.value); }} />
+            </label>
+            <Button variant="secondary" onClick={() => { setRenaming(null); }}>{c.keep}</Button>
+            <Button variant="primary" type="submit" disabled={busy || renaming.trim() === ""}>{c.saveName}</Button>
+          </form>
+        )}
         <ul className="om-group-links">
           {current.groups.map((g) => (
             <li key={g.conversationId} className="om-group-settings__row">

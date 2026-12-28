@@ -439,6 +439,10 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const g = id(p["conversationId"]); const c = id(p["spaceId"]);
     return !exactly(p, ["conversationId", "spaceId"]) || g === null || c === null ? null : { group: { kind: "community_remove", spaceId: c, conversationId: asGroupId(g) } };
   } },
+  "group-community-rename": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const name = p["name"];
+    return !exactly(p, ["spaceId", "name"]) || c === null || typeof name !== "string" || name.trim() === "" || name.length > 128 ? null : { group: { kind: "community_rename", spaceId: c, name } };
+  } },
   "group-community-leave": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]);
     return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_leave", conversationId: asGroupId(g) } };

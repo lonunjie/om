@@ -98,6 +98,7 @@ export type GroupIntent =
   | { readonly kind: "community_create"; readonly name: string }
   | { readonly kind: "community_add"; readonly spaceId: string; readonly conversationId: GroupId; readonly announcements: boolean }
   | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
+  | { readonly kind: "community_rename"; readonly spaceId: string; readonly name: string }
   | { readonly kind: "community_leave"; readonly conversationId: GroupId }
   | { readonly kind: "community_join"; readonly conversationId: GroupId }
   | { readonly kind: "community_quit"; readonly spaceId: string }

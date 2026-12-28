@@ -308,6 +308,8 @@ export interface GroupsCopy {
     readonly asked: string;
     readonly askAdmin: string;
     readonly addMore: string;
+    readonly rename: string;
+    readonly saveName: string;
     readonly remove: string;
     readonly removeLabel: (group: string) => string;
     readonly removeAsk: (group: string) => string;

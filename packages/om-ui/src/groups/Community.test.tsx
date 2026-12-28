@@ -110,6 +110,20 @@ describe("communities", () => {
     expect(asked).toEqual([{ kind: "community_quit", spaceId: "c0ffee" }]);
   });
 
+  it("lets the maker give the community another name", async () => {
+    const { asked } = await open({
+      mayPut: true, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }] }],
+    });
+    await press(/^Community/);
+    await press(/^Rename/);
+    const box = within(screen.getByRole("dialog")).getByRole("textbox", { name: "Community name" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Our street");
+    await press(/^Save name/);
+    expect(asked).toEqual([{ kind: "community_rename", spaceId: "c0ffee", name: "Our street" }]);
+  });
+
   it("removes a group only after a second press", async () => {
     const { gid, asked } = await open({
       mayPut: true, part: true,

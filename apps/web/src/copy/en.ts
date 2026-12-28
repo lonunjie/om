@@ -1319,7 +1319,7 @@ export const groupsCopy: GroupsCopy = {
     none: "This group is not in a community", name: "Community name", create: "Create community",
     addTo: (n) => `Add to ${n}`, useForAnnouncements: "Show it as the announcements group", announcements: "Announcements",
     joined: "You are in it", askToJoin: "Ask to join", askToJoinLabel: (n) => `Ask to join ${n}`, asked: "Waiting for an admin",
-    askAdmin: "Ask an admin to add you", addMore: "To add a group: open it, More controls, Community",
+    askAdmin: "Ask an admin to add you", addMore: "To add a group: open it, More controls, Community", rename: "Rename", saveName: "Save",
     remove: "Remove", removeLabel: (n) => `Remove ${n} from the community`, removeAsk: (n) => `Remove ${n} from the community?`,
     removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Leave this community?", keep: "Keep it",
     joinNote: "Join to see its other groups", join: "Join community", joinAsked: "Asked. You're in once its admin is online",

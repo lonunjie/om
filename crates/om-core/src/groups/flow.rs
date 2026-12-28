@@ -737,6 +737,11 @@ pub enum GroupIntent {
         space_id: String,
         conversation_id: Vec<u8>,
     },
+    /// The community's maker gives it another name.
+    CommunityRename {
+        space_id: String,
+        name: String,
+    },
     /// An admin of the group takes it out of its community.
     CommunityLeave {
         conversation_id: Vec<u8>,
@@ -2147,6 +2152,9 @@ impl AppState {
                 space_id,
                 conversation_id,
             } => self.community_remove(ctx, &space_id, &conversation_id, &mut rep)?,
+            GroupIntent::CommunityRename { space_id, name } => {
+                self.community_rename(ctx, &space_id, &name, &mut rep)?
+            }
             GroupIntent::CommunityLeave { conversation_id } => {
                 self.community_leave(ctx, &conversation_id, &mut rep)?
             }

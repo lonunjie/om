@@ -6264,6 +6264,32 @@ fn ask_to_join(devs: &mut [Dev], who: usize, conv: &[u8]) {
 }
 
 #[test]
+fn a_new_community_name_reaches_members_and_people_who_have_not_joined() {
+    let (mut devs, conv) = room();
+    let space = community_with(&mut devs, &conv, false);
+    ask_to_join(&mut devs, 1, &conv);
+    // only the maker renames it
+    let d = &mut devs[1];
+    let rename = |name: &str| GroupIntent::CommunityRename {
+        space_id: space.clone(),
+        name: name.into(),
+    };
+    assert_eq!(
+        d.app
+            .group_do(ctx!(d), rename("Mine now"))
+            .err()
+            .map(|e| e.0),
+        Some("not_authorized")
+    );
+    go(&mut devs, 0, rename(" Our street "));
+    for (i, d) in devs.iter().enumerate() {
+        assert_eq!(part_of(d, &conv).unwrap().name, "Our street", "device {i}");
+    }
+    assert_eq!(communities(&devs[0])[0].name, "Our street");
+    assert_eq!(communities(&devs[1])[0].name, "Our street");
+}
+
+#[test]
 fn only_members_of_a_community_receive_it() {
     let (mut devs, conv) = room();
     let space = community_with(&mut devs, &conv, true);
