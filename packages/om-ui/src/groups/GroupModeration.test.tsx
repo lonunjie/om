@@ -112,6 +112,15 @@ describe("group moderation", () => {
     ]);
   });
 
+  it("keeps when limits end while another one is added", async () => {
+    const { sheet, asked } = await open(manager([owner, { ...target, limits: ["react"], limitsUntil: SOON }]));
+    await go("People", "Ana", "Change limits");
+    const form = within(sheet).getByRole("group", { name: "Limit what Ana can do" });
+    await userEvent.click(within(form).getByRole("checkbox", { name: "Cannot send messages" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save limits" }));
+    expect(asked).toMatchObject([{ setting: { limits: { account: "acct-ana", limits: ["post", "react"], until: SOON } } }]);
+  });
+
   it("shows none of these controls where Core allows none, as in a group made before them", async () => {
     const { sheet } = await open(manager([owner, ana]));
     await go("People", "Ana");

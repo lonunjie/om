@@ -88,9 +88,12 @@ export function LimitsForm({ copy, person, name, busy, onCancel, onSave, now = D
   const m = copy.moderation;
   const held = person.limits ?? [];
   const [limits, setLimits] = useState<readonly GroupLimit[]>(held);
-  const [value, setValue] = useState<Length>("0");
-  const [custom, setCustom] = useState("");
-  const until = limits.length === 0 ? null : endOf(value, custom, now());
+  // Limits that already end some time start from that end: saving another one must not make them last until lifted.
+  const [ends] = useState(() => (person.limitsUntil != null && person.limitsUntil * 1000 > now() ? person.limitsUntil : null));
+  const heldText = ends === null ? "" : localValue(ends * 1000);
+  const [value, setValue] = useState<Length>(ends === null ? "0" : "custom");
+  const [custom, setCustom] = useState(heldText);
+  const until = limits.length === 0 ? null : ends !== null && value === "custom" && custom === heldText ? ends : endOf(value, custom, now());
   return (
     <div role="group" aria-label={m.limitsAsk(name)} tabIndex={-1} className="om-request__confirm">
       <Text as="p">{m.limitsAsk(name)}</Text>
