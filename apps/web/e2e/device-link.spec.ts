@@ -33,7 +33,7 @@ async function offerLink(page: Page, o: { readonly byAddress?: boolean } = {}): 
   await expect(qr).toBeVisible({ timeout: 60_000 });
   // Visibly not a contact invitation: a text badge and a warning, not only a colour.
   await expect(qr).toContainText("Adds a device to your account");
-  await expect(page.getByText("This is not an invitation to chat.")).toBeVisible();
+  await expect(page.getByText("Not a chat invite.")).toBeVisible();
   const link = (await page.locator("code.om-devices__link").textContent())?.trim() ?? "";
   expect(link).toMatch(/^om:link\/[A-Za-z0-9_-]{16,200}$/);
   expect(link.length).toBeLessThanOrEqual(256);
@@ -77,7 +77,7 @@ test("a second device joins with the code and link, after both show the same sec
   await expect(first.getByText("The new device is linked.").first()).toBeVisible({ timeout: 60_000 });
   await expect(second.getByRole("button", { name: "Settings" })).toBeVisible({ timeout: 60_000 });
   await first.getByRole("button", { name: "Back to devices" }).first().click();
-  await expect(first.getByText(/A new device was added to your account/)).toBeVisible({ timeout: 30_000 });
+  await expect(first.getByText(/New device: /)).toBeVisible({ timeout: 30_000 });
 });
 
 test("the new device shows the older messages of the existing device (history snapshot)", async ({ browser }) => {

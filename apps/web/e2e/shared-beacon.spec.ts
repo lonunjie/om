@@ -43,7 +43,7 @@ test("a second device uses the first one's Beacon without a sign-in, also after 
   const asked: string[] = [];
   second.on("request", (r) => { asked.push(r.url()); });
   await joinWith(second, await showLink(owner));
-  await expect(owner.getByText("It will use your Beacon", { exact: false })).toBeVisible({ timeout: 60_000 });
+  await expect(owner.getByText("It uses your Beacon", { exact: false })).toBeVisible({ timeout: 60_000 });
   await expect(owner.locator("output").first()).toHaveText((await second.locator("output").first().textContent()) ?? "");
   await owner.getByRole("button", { name: "The codes match. Link it" }).click();
   await expect(owner.getByText("The new device is linked.").first()).toBeVisible({ timeout: 60_000 });

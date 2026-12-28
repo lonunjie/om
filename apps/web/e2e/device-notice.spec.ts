@@ -55,11 +55,11 @@ test("a device that cannot be told yet shows Not told yet, with Try now, and the
   const owed = first.getByRole("button").filter({ hasText: "Not told yet" });
   await expect(owed).toHaveCount(1);
   await owed.click();
-  await expect(first.getByText(/hasn't heard about the new device yet/)).toBeVisible();
+  await expect(first.getByText(/OM will tell .+ when it connects/)).toBeVisible();
   const tryNow = first.getByRole("button", { name: "Try now" });
   await expect(tryNow).toBeVisible();
   await tryNow.click();
-  await expect(first.getByText(/hasn't heard about the new device yet/)).toBeVisible(); // still not told: nothing is cleared silently
+  await expect(first.getByText(/OM will tell .+ when it connects/)).toBeVisible(); // still not told: nothing is cleared silently
   await first.getByRole("button", { name: "Back to devices" }).first().click();
   await expect(first.getByRole("button").filter({ hasText: "Not told yet" })).toHaveCount(1);
 

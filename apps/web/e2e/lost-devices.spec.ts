@@ -30,7 +30,7 @@ test("a person who lost every device reaches the key screen by keyboard, after t
   expect(violations).toEqual([]);
   // Nothing is sent for an empty key.
   await page.getByRole("button", { name: "Find my account" }).click();
-  await expect(page.getByText("No saved account was found for this key.")).toBeVisible();
+  await expect(page.getByText("No account found for this key.")).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("heading", { name: "Get your account back" })).toBeHidden();
 });
