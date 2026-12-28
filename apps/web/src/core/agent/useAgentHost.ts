@@ -2,8 +2,8 @@
 // answers, the sends waiting for a yes, and the activity log. Nothing runs without a connect code and a connection
 // Core still holds.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AgentsView, ConversationId, OutcomeClass } from "@om/platform-api";
-import { useLiveQuery, type ConversationServices } from "@om/ui";
+import type { AgentsView, ConversationId, GroupId, OutcomeClass } from "@om/platform-api";
+import { groupApiOf, useLiveQuery, type ConversationServices } from "@om/ui";
 import { startAgentLink, type LinkState } from "./link";
 import { EMPTY_AGENT_RECORD, MAX_AGENT_LOG, type AgentRecord } from "./record";
 import { answerAgent, type AgentPorts } from "./tools";
@@ -64,6 +64,15 @@ export function useAgentHost(services: ConversationServices, store: AgentStore |
       agents: () => latest.current.services.client.query({ kind: "GetAgents", ctx: latest.current.services.ctx }),
       conversations: () => latest.current.services.client.query({ kind: "GetConversationList", ctx: latest.current.services.ctx }),
       conversation: (conversationId) => latest.current.services.client.query({ kind: "GetConversationView", ctx: latest.current.services.ctx, conversationId }),
+      rooms: () => Promise.resolve((groupApiOf(latest.current.services)?.list(latest.current.services.ctx) ?? []).map((g) => ({ id: g.conversationId as string as ConversationId, name: g.name }))),
+      roomTimeline: (id) => {
+        const { services: now } = latest.current;
+        const api = groupApiOf(now);
+        const room = id as string as GroupId;
+        const detail = api?.get(now.ctx, room);
+        const names = new Map([...(detail?.former ?? []), ...(detail?.people ?? [])].map((p) => [p.account, p.you ? "you" : (p.display ?? "someone")]));
+        return Promise.resolve({ messages: api?.messages(now.ctx, room) ?? [], nameOf: (account) => names.get(account) ?? "someone" });
+      },
       draftOf: (id) => latest.current.drafts.of(id),
       setDraft: (id, text) => { latest.current.drafts.set(id, text); },
       approve: (_id, name, text) => new Promise<boolean>((resolve) => {

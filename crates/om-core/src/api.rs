@@ -1248,8 +1248,7 @@ pub struct ConversationSummary {
     pub blocked: bool,
 }
 
-/// What an agent may do in one chat (ADR-0421). Each includes the ones before it. Sending without the person checking
-/// is not here: it needs the agent's own signed authorship, which is not built.
+/// What an agent may do in one chat (ADR-0421). Each includes the ones before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentAccess {

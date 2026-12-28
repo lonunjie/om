@@ -61,6 +61,19 @@
     always sees it on their own screen, and the chat info line stays.
 19. The person may delete such a message for everyone, and may not edit it into words of their own.
 
+## Slice 5: groups
+
+20. **A group is chosen like any chat,** with the same four levels. The agent reads what this device holds of it.
+    **No admin approval is asked** (ADR-0421 open item 1; the operator has not said, and may veto it). The person's own
+    rights apply to what the agent sends: posting, slow mode and no links.
+21. **Everyone sees the line.** The notice of point 16 also goes inside the group's encryption to every member's
+    device, and is said again when the group's devices change, so a new member hears it. The group's info page lists
+    who has an agent there.
+22. **A message the agent sends alone** is the same service-authored event as in a one-to-one chat, carried in the
+    person's device's place in the group. Its grant names that Room (ADR-0262 scope kind 2), so the other contacts of
+    the person learn nothing about which groups the agent has.
+23. An older build ignores the notice and does not show the agent's message.
+
 ## Departures
 
 - **The agent signs nothing.** ADR-0421's table has its messages signed with its own key; here the program holds no
@@ -73,19 +86,20 @@
   that an active control device of the contact's account signed the grant for that account, not the exact account
   state the grant names.
 - **No signed revocation.** Removing access drops the grant and tells contacts.
-- **Groups.** Only one-to-one chats can be given.
+- **In a group the receiver checks** that the grant was signed by the very device that sent it, which the group
+  authenticates as that member's. It does not check that device's control role against the member's account state.
+  Agents are not Room members or Room services: there is no installation, no `service_policy` check and no
+  `room.install_service`.
 - **The other devices learn of a connection from the device's own record** (slice 2 point 7), not from
   AccountControlState as ADR-0129 rule 6 asks of the signed grant. The record is authenticated and the notice has no
   dismiss control.
 - **Connected services** as its own list does not exist; the Agent access screen is where agent connections are
   listed and removed.
-- When groups are built, the default is that a group needs **no admin approval** for an agent, kept easy to change.
-  The operator has not said; they may veto it.
 
 ## Limits
 
 - The end date follows the device's clock.
-- A copy of a chat restored from a backup, or passed to a newly linked device, shows no mark.
+- A copy of a chat restored from a backup, or passed to a newly linked device or a new group member, shows no mark.
 - Recent Chrome asks the person once before a public website may reach a program on their computer. The tests run the
   app on this computer, where no question is asked, so this has not been tried on the public address.
 - Connecting two profiles in one browser to the same program lets that program see whichever profile is open. Connect
@@ -95,5 +109,5 @@
 ## Design sources read
 
 Read: ADR-0421, ADR-0129, ADR-0262; the whole of client endpoint distribution, one-to-one cryptography, identity and
-recovery, metadata privacy, time and ordering, and interface design; summaries for first contact and delivery. Not read:
+recovery, metadata privacy, time and ordering, groups, and interface design; summaries for first contact and delivery. Not read:
 the other domains, and the ecosystem documents beyond the service and agent ones those decisions list.

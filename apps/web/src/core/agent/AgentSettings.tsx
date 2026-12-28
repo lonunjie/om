@@ -1,8 +1,8 @@
 // Settings > Devices > Agent access (ADR-0421): connect the person's own agent, choose what it gets chat by chat, see
 // what it did, and take it away. Core decides everything; this screen only asks.
 import { useId, useState } from "react";
-import type { AgentAccess, ConversationSummary } from "@om/platform-api";
-import { Button, Sheet, Text, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
+import type { AgentAccess, ConversationId, ConversationSummary } from "@om/platform-api";
+import { Button, Sheet, Text, useGroups, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
 import { agentCopy as t } from "../../copy/en";
 import { isConnectCode } from "./link";
 import type { AgentHost, PendingSend } from "./useAgentHost";
@@ -16,6 +16,7 @@ const nameOf = (c: ConversationSummary): string => c.nickname ?? c.displayName;
 
 export function AgentSettings({ services, host }: { readonly services: ConversationServices; readonly host: AgentHost }) {
   const chats = useLiveQuery(services, { kind: "GetConversationList", ctx: services.ctx }, "agent-chats");
+  const groups = useGroups(services).groups;
   const op = useOperation(services);
   const [name, setName] = useState<string>(t.defaultName);
   const [days, setDays] = useState<number>(30);
@@ -26,6 +27,12 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
   const view = host.view;
   if (view === null || chats.status !== "ready") return <Text>{t.loading}</Text>;
   const list = chats.value.value;
+  // One-to-one chats the person can write in, then their groups.
+  const choosable = [
+    ...list.filter((c) => c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => ({ id: c.id, name: nameOf(c) })),
+    ...groups.map((g) => ({ id: g.conversationId as string as ConversationId, name: g.name })),
+  ];
+  const called = (id: string | undefined): string => choosable.find((c) => c.id === id)?.name ?? t.aChat;
   const mine = view.mine;
   const rejected = op.state.phase === "observing" && op.state.outcome?.kind === "Rejected" ? op.state.outcome.reason : null;
   const failed = op.state.phase === "failed" || rejected !== null;
@@ -83,12 +90,12 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
             </form>
           )}
           <Text as="h3" size="md" weight="bold">{t.chats}</Text>
-          {list.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
+          {choosable.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
             <ul className="om-agent__list">
-              {list.filter((c) => c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => (
+              {choosable.map((c) => (
                 <li key={c.id} className="om-agent__row">
-                  <span><bdi>{nameOf(c)}</bdi></span>
-                  <select aria-label={t.accessFor(nameOf(c))} disabled={op.locked} value={mine.chats.find((x) => x.conversationId === c.id)?.access ?? ""}
+                  <span><bdi>{c.name}</bdi></span>
+                  <select aria-label={t.accessFor(c.name)} disabled={op.locked} value={mine.chats.find((x) => x.conversationId === c.id)?.access ?? ""}
                     onChange={(e) => { const access = e.target.value as AgentAccess | ""; void op.run("set-agent-chat", { conversationId: c.id, ...(access === "" ? {} : { access }) }); }}>
                     <option value="">{t.access.none}</option>
                     <option value="read">{t.access.read}</option>
@@ -115,15 +122,12 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
           <Text as="h3" size="md" weight="bold">{t.activity}</Text>
           {host.record.log.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noActivity}</Text> : (
             <ul className="om-agent__list" data-agent-log="true">
-              {host.record.log.slice(-20).reverse().map((e, i) => {
-                const chat = list.find((c) => c.id === e.conversationId);
-                return (
-                  <li key={`${String(e.at)}-${String(i)}`} className="om-agent__row">
-                    <span>{t.did[e.kind](chat === undefined ? t.aChat : nameOf(chat))}</span>
-                    <Text as="span" size="sm" tone="secondary">{moment.format(e.at)}</Text>
-                  </li>
-                );
-              })}
+              {host.record.log.slice(-20).reverse().map((e, i) => (
+                <li key={`${String(e.at)}-${String(i)}`} className="om-agent__row">
+                  <span>{t.did[e.kind](called(e.conversationId))}</span>
+                  <Text as="span" size="sm" tone="secondary">{moment.format(e.at)}</Text>
+                </li>
+              ))}
             </ul>
           )}
         </>
@@ -137,10 +141,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
               <li key={o.deviceId} className="om-agent__row">
                 <span>
                   <bdi>{t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
-                  {o.chats.map((c) => {
-                    const chat = list.find((x) => x.id === c.conversationId);
-                    return <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{chat === undefined ? t.aChat : nameOf(chat)}</bdi>: {t.access[c.access]}</Text>;
-                  })}
+                  {o.chats.map((c) => <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{called(c.conversationId)}</bdi>: {t.access[c.access]}</Text>)}
                 </span>
                 {o.removing ? <Text as="span" size="sm" role="status">{t.removing}</Text>
                   : <Button disabled={op.locked} onClick={() => { void op.run("remove-agent", { deviceId: o.deviceId }); }}>{t.remove}</Button>}

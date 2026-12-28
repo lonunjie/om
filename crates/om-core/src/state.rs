@@ -899,7 +899,7 @@ pub struct ResetState {
     pub primary_fetching: bool,
 }
 
-fn is_zero_u8(n: &u8) -> bool {
+pub(crate) fn is_zero_u8(n: &u8) -> bool {
     *n == 0
 }
 

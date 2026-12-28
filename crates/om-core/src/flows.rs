@@ -2323,6 +2323,35 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Ok(())
     }
 
+    /// A text the person's agent sends into a group by itself (ADR-0421 section 2).
+    fn send_room_agent_text(
+        &mut self,
+        op: &OperationId,
+        kind: &str,
+        room: &str,
+        text: &str,
+        author: &agent::Author,
+    ) -> Result<(), CoreError> {
+        let conv = h32(room).map_err(|_| CoreError::Invalid("room id"))?;
+        let sent =
+            self.in_room(|app, ctx| app.group_send_agent_message(ctx, &conv, text, author))?;
+        match sent {
+            Ok(id) => self.record(op, kind, OutcomeClass::Committed, Some(id)),
+            Err(e) => {
+                let reason = match e.0 {
+                    "bad_text" => RejectReason::Invalid,
+                    "not_found" | "unknown_group" => RejectReason::NotFound,
+                    "not_authorized" => RejectReason::Unauthorized,
+                    "links_not_allowed" => RejectReason::PolicyDenied,
+                    "slow_mode" => RejectReason::RateLimited,
+                    _ => RejectReason::Unavailable,
+                };
+                self.record(op, kind, OutcomeClass::Rejected { reason }, None);
+            }
+        }
+        Ok(())
+    }
+
     fn send_message_mentioning(
         &mut self,
         op: &OperationId,

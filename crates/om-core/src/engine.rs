@@ -1635,7 +1635,15 @@ impl<R: RngCore + CryptoRng> Core<R> {
             let now = self.clock.now_ms();
             return Ok((slot.state.app.group_link_preview(text, now)).map(GroupView::LinkPreview));
         }
-        Ok(slot.state.app.group_query_as(&me, q))
+        let mut view = slot.state.app.group_query_as(&me, q);
+        if let Ok(GroupView::Group(detail)) = &mut view {
+            detail.agents = crate::flows::agent::room_agents(
+                &slot.state,
+                &detail.summary.conversation_id,
+                self.clock.now_ms(),
+            );
+        }
+        Ok(view)
     }
 
     /// The BlobStore's advertised limits (from `ProviderCapabilities.limits` of `om.blob.spool.v1`); `None` when the store

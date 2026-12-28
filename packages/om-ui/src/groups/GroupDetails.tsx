@@ -5,6 +5,7 @@ import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import { Sheet } from "../shell/layout/Sheet";
+import { SecurityNoticeBanner } from "../shell/theme/SecurityNoticeBanner";
 import { ClearChatRow } from "../conversations/ClearChatRow";
 import { MuteRow } from "../conversations/MuteRow";
 import { ArchiveRow } from "../conversations/ArchiveRow";
@@ -181,6 +182,14 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                   : c.ownDevice[own.state]}</bdi></Text>
               </section>
             )}
+            {/* Everyone in the group sees who has an AI agent in it (ADR-0421). */}
+            {(detail.agents ?? []).map((a) => {
+              const t = copy.agents;
+              const label = a.you
+                ? (a.access === "read" ? t.yours : a.access === "send" ? t.yoursSends : t.yoursWrites)
+                : (a.access === "read" ? t.theirs : a.access === "send" ? t.theirsSends : t.theirsWrites)(names.nameOf(a.account) ?? copy.notices.someone);
+              return <SecurityNoticeBanner key={`${a.account}-${String(a.you)}`} reasonCode={a.you ? "agent_yours" : "agent_theirs"} label={label} />;
+            })}
             {detail.canManageProfile === true || !detail.description ? null : <Text as="p"><bdi>{detail.description}</bdi></Text>}
             {may.you?.owner === true && owners === 1 && members > 1 ? <Text as="p" size="sm" tone="secondary">{c.secondOwner}</Text> : null}
             <ul className="om-group-navs">

@@ -1218,6 +1218,14 @@ export const groupsLoadCopy = {
   close: "Close",
 } as const;
 export const groupsCopy: GroupsCopy = {
+  agents: {
+    theirs: (name) => `${name} uses an AI agent that can read this group.`,
+    theirsWrites: (name) => `${name} uses an AI agent that can read this group and help write replies.`,
+    theirsSends: (name) => `${name} uses an AI agent that can read this group and send messages in it on its own.`,
+    yours: "Your AI agent can read this group.",
+    yoursWrites: "Your AI agent can read this group and help write replies.",
+    yoursSends: "Your AI agent can read this group and send messages in it on its own.",
+  },
   poll: {
     create: "Create a poll", title: "New poll", question: "Question", questionPlaceholder: "Ask the group", option: (n) => `Option ${String(n)}`, addOption: "Add an option", removeOption: (n) => `Remove option ${String(n)}`,
     duplicate: "Each option must be different.", multiple: "People can choose more than one answer", visibilityLabel: "Show the results",
@@ -1291,6 +1299,7 @@ export const groupsCopy: GroupsCopy = {
     },
   },
   chat: {
+    byAgent: "AI agent",
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
     empty: "No messages yet. Say hello", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
     jump: { newest: "Go to newest message", fresh: "New messages" },

@@ -357,6 +357,10 @@ pub struct GroupMsg {
     /// arrived as the older JSON text keeps `(0, 0, 0)`, so any edit is later than it.
     #[serde(default)]
     pub ord_epoch: u64,
+    /// Sent by a member's agent by itself (ADR-0421 section 2): 1 shows the mark, 2 does not (its person turned it
+    /// off), 0 is the member's own message.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_u8")]
+    pub agent: u8,
     #[serde(default)]
     pub clock_ms: u64,
     #[serde(default)]
@@ -1096,6 +1100,15 @@ pub struct FormerView {
     pub you: bool,
 }
 
+/// A member whose agent can read the group, or send in it (ADR-0421 section 3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupAgent {
+    pub account: String,
+    pub access: crate::api::AgentAccess,
+    pub you: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupDetail {
@@ -1127,6 +1140,9 @@ pub struct GroupDetail {
     pub can_manage_delivery: bool,
     /// Devices in the group.
     pub devices: usize,
+    /// Who has an agent in this group (ADR-0421 section 3), this person first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<GroupAgent>,
     /// This device asks to be alerted by the group while the app is closed, where it is delivered through a Beacon.
     pub alerts: bool,
     /// This person holds `room.create_topic` and may post (ADR-0412).
@@ -1765,6 +1781,11 @@ struct Author {
 
 /// A plaintext of a kind that carries a `required_capabilities` entry: a community's state (22, ADR-0415), or kind 19 or 20
 /// (ADR-0307), which only an engineering build decodes.
+/// An event of ours, whoever authored it: ourselves or our agent.
+fn room_event(plain: &[u8]) -> Option<events::Event> {
+    events::parse(plain).or_else(|| events::parse_agent(plain).map(|a| a.event))
+}
+
 fn carriage_event(plain: &[u8]) -> Option<events::Event> {
     if let Some(ev) = community::parse_carry(plain) {
         return Some(ev);
@@ -4072,7 +4093,7 @@ impl AppState {
         };
         let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
         let list = crate::lists::annotate(None, text, &[]);
-        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, rep)
+        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, None, rep)
     }
 
     /// A text with mentions: every mentioned account must be a current member of the Room and the ranges must be valid;
@@ -4112,7 +4133,7 @@ impl AppState {
         let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
         let ranges: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
         let list = crate::lists::annotate(None, text, &ranges);
-        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, rep)
+        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, None, rep)
     }
 
     fn group_create_poll(
@@ -4247,6 +4268,13 @@ impl AppState {
             return err("bad_text");
         }
         let target = self.group_own(ctx, conv, message_id)?;
+        // What the agent wrote is not rewritten into the person's own words (ADR-0421 section 2).
+        if self
+            .group_shown(conv, message_id)
+            .is_some_and(|m| m.agent != 0)
+        {
+            return err("not_authorized");
+        }
         let body = V::M(vec![
             (0, V::B(target.to_vec())),
             (1, events::formatted_text(text)),
@@ -4257,7 +4285,7 @@ impl AppState {
         }
         let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
         let list = crate::lists::annotate(None, text, &[]);
-        self.group_emit_with_extensions(ctx, conv, events::K_EDIT, body, list, &g, rep)
+        self.group_emit_with_extensions(ctx, conv, events::K_EDIT, body, list, &g, None, rep)
     }
 
     fn group_delete(
@@ -4578,6 +4606,7 @@ impl AppState {
             body,
             extension,
             &group,
+            None,
             &mut reply,
         )?;
         let Some(GroupEvent::MessageSent { id, .. }) = reply.events.first() else {
@@ -4610,7 +4639,7 @@ impl AppState {
         rep: &mut GroupReply,
     ) -> R<()> {
         let g = self.group_post_check(conv, &ctx.my_account, needs.as_slice())?;
-        self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, rep)
+        self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, None, rep)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4622,6 +4651,7 @@ impl AppState {
         body: V,
         extension: Option<V>,
         g: &GroupState,
+        agent: Option<&crate::flows::agent::Author>,
         rep: &mut GroupReply,
     ) -> R<()> {
         let me = Principal::account(ctx.my_account.clone());
@@ -4665,7 +4695,22 @@ impl AppState {
                 .filter(|_| disappears(kind))
                 .map(|t| (ctx.now_ms / 1000).saturating_add(t)),
         );
-        let ev = if carriage_capabilities(kind).is_some() {
+        let plain = match agent {
+            None => plain,
+            Some(a) => events::as_agent(&plain, &a.service, &a.endpoint, &a.grant)
+                .ok_or(GroupError("bad_event"))?,
+        };
+        let ev = if agent.is_some() {
+            let mut ev = events::parse_agent(&plain)
+                .ok_or(GroupError("bad_event"))?
+                .event;
+            // Carried in this device's place in the group.
+            ev.author_device = my_dev
+                .as_slice()
+                .try_into()
+                .map_err(|_| GroupError("bad_event"))?;
+            ev
+        } else if carriage_capabilities(kind).is_some() {
             carriage_event(&plain).ok_or(GroupError("bad_event"))?
         } else {
             if crate::flows::registry()
@@ -4759,6 +4804,105 @@ impl AppState {
         Ok(())
     }
 
+    fn group_set_agent(&mut self, conv: &[u8], id: &str, mark: u8) {
+        if let Some(m) = self
+            .group_msgs
+            .get_mut(&h(conv))
+            .and_then(|log| log.iter_mut().find(|m| m.id == id))
+        {
+            m.agent = mark;
+        }
+    }
+
+    /// The devices in a group other than by name: a change means someone may not have heard what was said before.
+    pub(crate) fn group_devices_digest(&self, conv: &[u8]) -> String {
+        let devices: Vec<String> = self.group_dir(conv).into_keys().collect();
+        h(&crate::crypto::sha256(&[devices.join(",").as_bytes()]))
+    }
+
+    /// Say the agent notice to every other device of the group, inside its encryption (ADR-0421 section 3).
+    pub(crate) fn group_agent_notice(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        plain: &[u8],
+    ) -> R<()> {
+        if self.group_leaving.contains(&h(conv)) {
+            return err("leaving");
+        }
+        if self.group_has_revoked_leaf(conv) {
+            return err("revoked_leaf_pending");
+        }
+        let gid = self.group_mls_id(conv)?;
+        let ct = mls(ctx.engine.encrypt_application(env!(ctx), &gid, plain))?;
+        let epoch = mls(ctx.engine.epoch(&gid))?;
+        self.group_crypto_save(&*ctx.engine);
+        let wire = std::sync::Arc::new(GroupWire::App {
+            conversation_id: h(conv),
+            ciphertext: h(&ct),
+        });
+        let my_dev = h(ctx.engine.device_id());
+        let mut rep = GroupReply::default();
+        for (d, r) in self.group_dir(conv) {
+            if d != my_dev {
+                rep.out.push(Outbound {
+                    to: Target::Device {
+                        account: un(&r.account)?,
+                        device: un(&d)?,
+                    },
+                    wire: wire.clone(),
+                });
+            }
+        }
+        if !rep.out.is_empty() {
+            self.group_carriage.app_resend.insert(
+                super::carriage::app_key(&h(&ct)),
+                super::carriage::AppResend {
+                    conversation_id: h(conv),
+                    epoch,
+                    plain: h(plain).into(),
+                    was: vec![],
+                },
+            );
+        }
+        self.carry_outbox_add(&rep, ctx.now_ms / 1000)
+    }
+
+    /// A text the person's agent sends by itself (ADR-0421 section 2), under the person's own rights in the group.
+    pub(crate) fn group_send_agent_message(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        text: &str,
+        author: &crate::flows::agent::Author,
+    ) -> R<String> {
+        if text.is_empty() || text.len() > MAX_TEXT_BYTES {
+            return err("bad_text");
+        }
+        let group = self.group_post_check(conv, &ctx.my_account, &[CAP_POST])?;
+        let mut body = events::message_create_body_mentions(Some(text), vec![], None, &[]);
+        self.group_place_in_topic(conv, &mut body, None, None);
+        let extension = crate::lists::annotate(None, text, &[]);
+        let mut reply = GroupReply::default();
+        self.group_emit_with_extensions(
+            ctx,
+            conv,
+            events::K_CREATE,
+            body,
+            extension,
+            &group,
+            Some(author),
+            &mut reply,
+        )?;
+        let Some(GroupEvent::MessageSent { id, .. }) = reply.events.first() else {
+            return err("bad_event");
+        };
+        let id = id.clone();
+        self.group_set_agent(conv, &id, 1);
+        self.carry_outbox_add(&reply, ctx.now_ms / 1000)?;
+        Ok(id)
+    }
+
     /// ADR-0173 rule 3 applied to an epoch move: an application frame still queued in the outbox was encrypted at the
     /// epoch it was written in, and receivers open only the current epoch, so a frame written offline (or held behind a
     /// missing route) while another member's Commit moved the Room would be refused by everyone as `wrong_epoch`. Each
@@ -4791,7 +4935,7 @@ impl AppState {
             };
             // Receivers judge a frame by the Room as it is at the epoch they open it in, so one this person may no
             // longer send would be refused by every one of them: drop it here and say so, never send it again.
-            if let Some(ev) = events::parse(&plain)
+            if let Some(ev) = room_event(&plain)
                 && !self.group_may_still_send(&conv, &ctx.my_account, &ev)
             {
                 self.group_drop_queued(&conv, &key, &ev);
@@ -6164,6 +6308,12 @@ impl AppState {
         if own_devices::is_support(&d.plaintext) {
             return self.group_support_in(ctx, conv, &d.sender, &d.plaintext, rep);
         }
+        if crate::flows::agent::is_notice(&d.plaintext) {
+            let pk = un(&rec.pk)?;
+            self.agent
+                .on_group_notice(conv, &rec.account, &d.sender, &pk, &d.plaintext);
+            return Ok(());
+        }
         let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));
         let typed = d.plaintext.first() != Some(&b'{');
         if !typed && !caps.contains(CAP_POST) {
@@ -6174,10 +6324,29 @@ impl AppState {
         // The older text payload is JSON (`{"k":"text",...}`); everything else is a canonical typed `ConversationEvent` (a CBOR
         // map, so its first byte can never be `{`). D143.
         if typed {
-            let Some(ev) = crate::flows::registry()
-                .check("ConversationEvent", &d.plaintext, false)
-                .ok()
-                .and_then(|_| events::parse(&d.plaintext))
+            // A member's agent sends as itself, for that member (ADR-0421 section 2), under the same checks.
+            let agent = events::parse_agent(&d.plaintext);
+            let by_agent = agent.as_ref().zip(d.sender.as_slice().try_into().ok()).map(
+                |(a, sender): (_, [u8; 16])| {
+                    let mark = if account == ctx.my_account {
+                        1
+                    } else {
+                        self.agent.mark_of(&h(conv), a, sender, ctx.now_ms)
+                    };
+                    let mut ev = a.event.clone();
+                    ev.author_device = sender;
+                    (ev, mark)
+                },
+            );
+            let mark = by_agent.as_ref().map_or(0, |a| a.1);
+            let Some(ev) = by_agent
+                .map(|a| a.0)
+                .or_else(|| {
+                    crate::flows::registry()
+                        .check("ConversationEvent", &d.plaintext, false)
+                        .ok()
+                        .and_then(|_| events::parse(&d.plaintext))
+                })
                 .or_else(|| carriage_event(&d.plaintext))
             else {
                 rep.events.push(GroupEvent::Dropped("unsupported_event"));
@@ -6212,6 +6381,11 @@ impl AppState {
             let applied = self.group_apply_received_event(conv, &author, &ev, &d.plaintext);
             if !matches!(applied, Applied::Refused(_)) {
                 self.group_hlc_seen(conv, ev.clock, ctx.now_ms);
+            }
+            if mark != 0
+                && let Applied::Created(id) = &applied
+            {
+                self.group_set_agent(conv, id, mark);
             }
             match applied {
                 Applied::Created(id) => rep.events.push(GroupEvent::MessageReceived {
@@ -6545,6 +6719,7 @@ impl AppState {
                     join_requests,
                     community: self.community_of(&me, &g.conversation_id),
                     summary: summary(&g),
+                    agents: vec![], // filled by the engine, which knows the time
                     people,
                     former,
                     can_send: self.group_may_send(&conversation_id)
