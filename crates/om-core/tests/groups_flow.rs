@@ -6079,3 +6079,118 @@ fn a_late_message_of_a_device_revoked_since_is_refused() {
         assert!(!arrived(d, &conv, "from a lost phone"));
     }
 }
+
+fn communities(d: &Dev) -> Vec<om_core::groups::flow::CommunityView> {
+    match d
+        .app
+        .group_query_as(&d.account, GroupQuery::Communities)
+        .unwrap()
+    {
+        GroupView::Communities(c) => c,
+        _ => unreachable!(),
+    }
+}
+
+/// A makes a community and puts the group into it; returns its id.
+fn community_with(devs: &mut [Dev], conv: &[u8], announcements: bool) -> String {
+    let ev = go(
+        devs,
+        0,
+        GroupIntent::CommunityCreate {
+            name: " Neighbours ".into(),
+        },
+    );
+    let space = ev
+        .iter()
+        .find_map(|(_, e)| match e {
+            GroupEvent::CommunityMade { space_id } => Some(om_core::crypto::hex(space_id)),
+            _ => None,
+        })
+        .unwrap();
+    go(
+        devs,
+        0,
+        GroupIntent::CommunityAdd {
+            space_id: space.clone(),
+            conversation_id: conv.to_vec(),
+            announcements,
+        },
+    );
+    space
+}
+
+#[test]
+fn a_community_is_seen_by_its_group_and_only_its_maker_changes_it() {
+    let (mut devs, conv) = room();
+    let space = community_with(&mut devs, &conv, true);
+    for (i, d) in devs.iter().enumerate() {
+        let seen = communities(d);
+        assert_eq!(seen.len(), 1, "device {i}");
+        assert_eq!(seen[0].name, "Neighbours");
+        assert_eq!(seen[0].mine, i == 0, "device {i}");
+        assert_eq!(seen[0].groups.len(), 1);
+        assert_eq!(seen[0].groups[0].name, "Book club");
+        assert!(seen[0].groups[0].joined && seen[0].groups[0].announcements);
+        assert_eq!(detail(d, &conv).community.unwrap().id, space);
+        assert!(msgs(d, &conv).is_empty(), "it is no chat message");
+    }
+    // a plain member changes neither the community nor the group's say
+    let d = &mut devs[1];
+    for intent in [
+        GroupIntent::CommunityRemove {
+            space_id: space.clone(),
+            conversation_id: conv.clone(),
+        },
+        GroupIntent::CommunityLeave {
+            conversation_id: conv.clone(),
+        },
+    ] {
+        assert_eq!(
+            d.app.group_do(ctx!(d), intent).err().map(|e| e.0),
+            Some("not_authorized")
+        );
+    }
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityRemove {
+            space_id: space,
+            conversation_id: conv.clone(),
+        },
+    );
+    for (i, d) in devs.iter().enumerate() {
+        assert!(detail(d, &conv).community.is_none(), "device {i}");
+        assert_eq!(communities(d).len(), usize::from(i == 0), "device {i}");
+    }
+}
+
+#[test]
+fn a_group_that_leaves_a_community_stops_being_listed() {
+    let (mut devs, conv) = room();
+    community_with(&mut devs, &conv, false);
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityLeave {
+            conversation_id: conv.clone(),
+        },
+    );
+    for (i, d) in devs.iter().enumerate() {
+        assert!(detail(d, &conv).community.is_none(), "device {i}");
+    }
+    assert!(communities(&devs[0])[0].groups.is_empty());
+}
+
+#[test]
+fn someone_who_joins_later_learns_of_the_community() {
+    let (devs, conv, _) = adding_c_after(true, |devs, conv| {
+        community_with(devs, conv, true);
+    });
+    let seen = communities(&devs[3]);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].name, "Neighbours");
+    assert_eq!(
+        detail(&devs[3], &conv).community.unwrap().name,
+        "Neighbours"
+    );
+}

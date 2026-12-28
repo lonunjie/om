@@ -61,7 +61,7 @@ Still missing, most used first. None of these is built:
 |---|---|
 | Lists while writing | Core writing RichTextV1 list blocks from typed lines (receiving already renders them) |
 | Mentions, files or a topic in a scheduled message | the queue holds plain words only ([ADR-0224](../../decisions/ADR-0224-device-local-scheduled-send.md)) |
-| Communities | a way to send a community to its members (no frozen wire object carries it), Core writing and signing it in release builds (it only checks it today), joining, and screens. Engineering module only ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) rule 11) |
+| Communities | a first version is built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
 
@@ -94,11 +94,13 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
 
-## Communities: where to start
+## Communities: a first version is built (ADR-0415, not released)
 
-The operator said "Build everything" (2026-12-28). It was not started, because it is several times the size of topics and
-a half-built one should not reach main. Follow the [build plan](../reports/2026-12-28-communities-build-plan.md): it
-fits WhatsApp's shape (an announcements group plus linked groups) to the design and orders the work.
+An admin makes a community from a group (More controls, Community) and adds other groups they run; people in any of its
+groups see the list and ask to join by a group's link ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md),
+with its departures from the design). Still missing, from the [build plan](../reports/2026-12-28-communities-build-plan.md):
+a community list on the main screen, more than one community admin, people in a community who are in none of its groups,
+renaming, vectors for event kind 22, and a release note saying older builds show no community.
 
 ## Next steps
 

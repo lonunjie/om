@@ -1,6 +1,6 @@
 # Communities: build plan (2026-12-28)
 
-Not built. The operator asked for communities ("Build everything"), and the shape to aim for is WhatsApp's: an
+A first version was built the same day ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); it differs from this plan where that record says. The operator asked for communities ("Build everything"), and the shape to aim for is WhatsApp's: an
 announcements group plus linked groups. This note fits that shape to the design and orders the work.
 
 **Design sources read:** in full, [`SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md`](../architecture/groups/SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md),

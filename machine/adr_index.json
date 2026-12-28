@@ -4687,6 +4687,15 @@
         "ADR-0368"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0415",
+      "title": "Communities: a first version carried by its groups",
+      "status": "Accepted for building (delegated). The operator asked for communities (\"build it now\", Majal, 2026-12-28); the details below are by the agen",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0415-communities-first-version.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

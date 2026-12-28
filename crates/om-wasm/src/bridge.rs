@@ -965,6 +965,23 @@ enum GroupIntentJson {
     LinkCancel {
         invite_id: String,
     },
+    /// ADR-0415: communities.
+    CommunityCreate {
+        name: String,
+    },
+    CommunityAdd {
+        space_id: String,
+        conversation_id: String,
+        #[serde(default)]
+        announcements: bool,
+    },
+    CommunityRemove {
+        space_id: String,
+        conversation_id: String,
+    },
+    CommunityLeave {
+        conversation_id: String,
+    },
     /// ADR-0330: raise the Room's limit in place (profile 3 to 4); refused `large_rooms_off` unless `init` had
     /// `largeRooms`.
     RaiseLimit {
@@ -1219,6 +1236,26 @@ impl GroupIntentJson {
             },
             Self::LinkJoin { text } => GroupIntent::LinkJoin { text },
             Self::LinkCancel { invite_id } => GroupIntent::LinkCancel { invite_id },
+            Self::CommunityCreate { name } => GroupIntent::CommunityCreate { name },
+            Self::CommunityAdd {
+                space_id,
+                conversation_id,
+                announcements,
+            } => GroupIntent::CommunityAdd {
+                space_id,
+                conversation_id: unhex(&conversation_id)?,
+                announcements,
+            },
+            Self::CommunityRemove {
+                space_id,
+                conversation_id,
+            } => GroupIntent::CommunityRemove {
+                space_id,
+                conversation_id: unhex(&conversation_id)?,
+            },
+            Self::CommunityLeave { conversation_id } => GroupIntent::CommunityLeave {
+                conversation_id: unhex(&conversation_id)?,
+            },
             Self::AskToRejoin {
                 relationship_id,
                 room_hint,
@@ -1591,6 +1628,7 @@ enum GroupQueryJson {
         conversation_id: String,
     },
     Invites,
+    Communities,
     /// What a group link says, read on this device alone (ADR-0373).
     LinkPreview {
         text: String,
@@ -1719,6 +1757,12 @@ fn group_event_json(e: &GroupEvent) -> Value {
         GroupEvent::Dropped(reason) => json!({ "kind": "dropped", "reason": reason }),
         GroupEvent::TopicsChanged { conversation_id } => {
             json!({ "kind": "topics_changed", "conversationId": hex(conversation_id) })
+        }
+        GroupEvent::CommunityMade { space_id } => {
+            json!({ "kind": "community_made", "spaceId": hex(space_id) })
+        }
+        GroupEvent::CommunityChanged { conversation_id } => {
+            json!({ "kind": "community_changed", "conversationId": hex(conversation_id) })
         }
         GroupEvent::ScopeChanged { conversation_id } => {
             json!({ "kind": "scope_changed", "conversationId": hex(conversation_id) })
@@ -1906,6 +1950,7 @@ fn group_view_json(v: &GroupView) -> Value {
         GroupView::Notices(n) => json!({ "kind": "notices", "notices": n }),
         GroupView::Topics(t) => json!({ "kind": "topics", "topics": t }),
         GroupView::Scope(s) => json!({ "kind": "scope", "scope": s }),
+        GroupView::Communities(c) => json!({ "kind": "communities", "communities": c }),
     }
 }
 
@@ -3586,6 +3631,7 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     GroupQueryJson::Groups => GroupQuery::Groups,
                     GroupQueryJson::Rejoin => GroupQuery::Rejoin,
                     GroupQueryJson::Invites => GroupQuery::Invites,
+                    GroupQueryJson::Communities => GroupQuery::Communities,
                     GroupQueryJson::LinkPreview { text } => GroupQuery::LinkPreview { text },
                     GroupQueryJson::Group { conversation_id } => GroupQuery::Group {
                         conversation_id: unhex(&conversation_id)?,

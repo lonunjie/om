@@ -1110,6 +1110,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/groups-live-community.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/groups-live-files.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -4683,6 +4690,13 @@
       "path": "crates/om-core/src/groups/flow.rs",
       "class": "product_code",
       "domain": "groups",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/flow/community.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -9133,6 +9147,13 @@
     },
     {
       "path": "decisions/ADR-0414-scheduled-send-in-groups.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0415-communities-first-version.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -19492,6 +19513,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/groups/Community.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/groups/CommunityPage.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/groups/GroupChat.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -21441,6 +21476,13 @@
       "path": "spec/cddl/session-reset.cddl",
       "class": "spec_artifact",
       "domain": "crypto_1to1",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
+    },
+    {
+      "path": "spec/cddl/space-carriage.cddl",
+      "class": "spec_artifact",
+      "domain": "communities_broadcast_topics",
       "license": "Apache-2.0",
       "authority": "normative_wire_schema"
     },

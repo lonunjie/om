@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+// Communities (ADR-0415): the group's community page. The harness does not simulate communities, so a wrapper adds them and
+// records what was asked.
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asConversationId, asGroupId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
+import type { CommunityView, GroupDetailView, GroupIntent } from "@om/platform-api";
+import { createHarness } from "@om/core-harness";
+import { createActionRegistry } from "../actions/registry";
+import type { ConversationServices } from "../conversations/services";
+import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { GroupChat } from "./GroupChat";
+
+const ME = asProfileId("me");
+const ANA = asConversationId("c-ana");
+const TEXT = `om:group/${"A".repeat(40)}`;
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none)", media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+async function open(over: { readonly mayPut: boolean; readonly communities: (gid: string) => readonly CommunityView[]; readonly part: boolean }) {
+  const h = createHarness({ env: {}, clock: () => 1000 });
+  h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
+  h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
+  const base = h.groups;
+  const asked: GroupIntent[] = [];
+  await base.do(h.contextFor(ME), { kind: "accept", inviteId: base.invites(h.contextFor(ME))[0]?.id ?? "" });
+  const gid = base.list(h.contextFor(ME))[0]?.conversationId;
+  if (gid === undefined) throw new Error("no group");
+  const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(base) as typeof base, {
+    get: (ctx: Parameters<typeof base.get>[0], id: Parameters<typeof base.get>[1]): GroupDetailView | null => {
+      const d = base.get(ctx, id);
+      return d === null ? null : { ...d, canManageProfile: over.mayPut, ...(over.part ? { community: { id: "c0ffee", name: "Neighbours" } } : {}) };
+    },
+    do: (_ctx: unknown, intent: GroupIntent) => {
+      asked.push(intent);
+      return Promise.resolve({ ok: true as const, events: intent.kind === "community_create" ? [{ kind: "community_made" as const, spaceId: "beef01" }] : [], out: [] });
+    },
+    communities: () => over.communities(gid),
+  });
+  let n = 0;
+  const services: ConversationServices = { client: { ...h, groups }, registry: createActionRegistry({ newOperationId: () => asOperationId(`op-${String(++n)}`) }), ctx: h.contextFor(ME) };
+  render(<GroupChat services={services} copy={copy} groupId={gid} chats={[]} onLeft={() => undefined} />);
+  await userEvent.click(screen.getByRole("button", { name: /^People in Family/ }));
+  await screen.findByRole("dialog");
+  return { gid, asked };
+}
+const press = async (name: RegExp) => { await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name })); };
+
+describe("communities", () => {
+  it("lets an admin make one around the group", async () => {
+    const { gid, asked } = await open({ mayPut: true, part: false, communities: () => [] });
+    await press(/^More controls/);
+    await press(/^Community/);
+    await userEvent.type(within(screen.getByRole("dialog")).getByRole("textbox", { name: "Community name" }), "Neighbours");
+    await press(/^Create community/);
+    expect(asked).toEqual([
+      { kind: "community_create", name: "Neighbours" },
+      { kind: "community_add", spaceId: "beef01", conversationId: gid, announcements: false },
+    ]);
+    const r = await axe.run(screen.getByRole("dialog"), { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+  });
+
+  it("shows the other groups, and asks to join by the group's link", async () => {
+    const other = asGroupId("0b");
+    const { asked } = await open({
+      mayPut: false, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: false, groups: [
+        { conversationId: asGroupId(gid), name: "Family", announcements: true, joined: true, link: null },
+        { conversationId: other, name: "Garden", announcements: false, joined: false, link: TEXT },
+      ] }],
+    });
+    await press(/^Community/);
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText("Announcements")).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: /^Remove/ })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: /^Leave community/ })).toBeNull();
+    await press(/^Ask to join Garden/);
+    expect(asked).toEqual([{ kind: "link_join", text: TEXT }]);
+    expect(within(sheet).getByRole("status").textContent).toBe("Waiting for an admin");
+  });
+
+  it("removes a group only after a second press", async () => {
+    const { gid, asked } = await open({
+      mayPut: true, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }] }],
+    });
+    await press(/^Community/);
+    await press(/^Remove Family/);
+    expect(asked).toEqual([]);
+    await press(/^Remove$/);
+    expect(asked).toEqual([{ kind: "community_remove", spaceId: "c0ffee", conversationId: gid }]);
+  });
+});

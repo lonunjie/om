@@ -16,6 +16,7 @@ import type { ConversationServices } from "../conversations/services";
 import type { GroupsCopy } from "./copy";
 import type { PeopleNames } from "./hooks";
 import { GroupLeave } from "./GroupLeave";
+import { CommunityPage } from "./CommunityPage";
 import { GroupLinks } from "./GroupLinks";
 import { GroupMembers, peopleRows, personLine } from "./GroupMembers";
 import { GroupPerson, hasPersonActions } from "./GroupPerson";
@@ -28,7 +29,7 @@ import { groupApiOf, runGroupAction, type GroupSharing } from "./services";
 import "./groups.css";
 
 type View =
-  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "links" | "safety" | "recent" | "profile" }
+  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "community" | "links" | "safety" | "recent" | "profile" }
   | { readonly k: "person"; readonly account: string };
 
 export interface GroupDetailsProps {
@@ -110,7 +111,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
 
   const title: Readonly<Record<View["k"], string>> = {
     top: copy.members.title(group), people: c.people, person: person?.text ?? c.people, send: rows.send.title, add: rows.add.title, more: c.more,
-    admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, links: copy.links.title, recent: c.recent, profile: c.nameAndDescription,
+    admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, community: copy.community.title, links: copy.links.title, recent: c.recent, profile: c.nameAndDescription,
   };
   // Where the host keeps the list of changes separately from the timeline, ask it; newest first.
   const recent = (): readonly GroupNoticeView[] => {
@@ -159,6 +160,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
             {may.you?.owner === true && owners === 1 && members > 1 ? <Text as="p" size="sm" tone="secondary">{c.secondOwner}</Text> : null}
             <ul className="om-group-navs">
               {nav(c.people, "people", copy.chat.people(detail.summary.members))}
+              {detail.community === undefined ? null : nav(copy.community.title, "community", detail.community.name)}
               {may.full ? nav(rows.send.title, "send", p.membersMaySend !== false ? rows.send.everyone : rows.send.admins) : null}
               {may.full ? nav(rows.add.title, "add", p.membersMayInvite ? rows.add.anyone : rows.add.admins) : null}
               {onNewTopic === undefined || detail.canCreateTopics !== true ? null : (
@@ -179,6 +181,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
           <>
             <ul className="om-group-navs">
               {nav(c.admins, "admins")}
+              {detail.community !== undefined || detail.canManageProfile !== true || groupApiOf(services)?.communities === undefined ? null : nav(copy.community.title, "community")}
               {may.full ? nav(c.membersCan, "can") : null}
               {may.setting("join") ? nav(c.joining, "joining") : null}
               {detail.links === undefined || (detail.canMakeLink !== true && detail.links.length === 0) ? null : nav(copy.links.title, "links")}
@@ -212,6 +215,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
         {view.k === "can" ? settings(["send", "add", "upload", "react", "pin", "change_info"]) : null}
         {view.k === "joining" ? settings(may.full ? ["join", "device"] : ["join"]) : null}
         {view.k === "safety" ? <>{settings(["level", "history", "timer"])}<ModerationSettings services={services} copy={copy} detail={detail} label={label} onChanged={() => { onChanged("admin"); }} /></> : null}
+        {view.k === "community" ? <CommunityPage services={services} copy={copy} detail={detail} onChanged={() => { onChanged("admin"); }} /> : null}
         {view.k === "links" ? <GroupLinks services={services} copy={copy} detail={detail} label={label} isYou={names.isYou} sharing={sharing} onChanged={() => { onChanged("admin"); }} /> : null}
         {view.k === "recent" ? (() => {
           const all = recent();
