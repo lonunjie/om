@@ -54,7 +54,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
   const rooms = (groups?.list(services.ctx) ?? [])
     .filter((g) => (g.conversationId as string) !== sourceConversationId && groups?.get(services.ctx, g.conversationId)?.canPost !== false)
     .map((g) => ({ id: asConversationId(g.conversationId), name: g.name }));
-  const chats = list.status === "ready" ? list.value.filter((c) => c.id !== sourceConversationId && c.relationship === "active").map((c) => ({ id: c.id, name: shownName(c) })) : [];
+  const chats = list.status === "ready" ? list.value.filter((c) => c.id !== sourceConversationId && c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => ({ id: c.id, name: shownName(c) })) : [];
   const targets = [...chats, ...rooms];
   const send = (to: ConversationId, name: string): void => {
     setBusy(true);

@@ -48,6 +48,25 @@ describe("forward", () => {
     expect(container.querySelector("[aria-expanded='true']")).toBeNull();
   });
 
+  it("does not offer a person who is blocked or who closed their identity: nothing can be sent to them", async () => {
+    const { h, services } = setup();
+    let state: { readonly blocked?: true; readonly closed?: true } = {};
+    const query = async (q: Parameters<typeof h.query>[0]): Promise<unknown> => {
+      const r = await h.query(q);
+      return q.kind === "GetConversationList" ? (r as readonly { readonly id: string }[]).map((c) => (c.id === SAM ? { ...c, ...state } : c)) : r;
+    };
+    const client = Object.assign(Object.create(h) as typeof h, { query: query as typeof h.query });
+    const source = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: MARIA });
+    const messageId = source.timeline[0]?.messageId ?? asMessageId("?");
+    for (const s of [{}, { blocked: true }, { closed: true }] as const) {
+      state = s;
+      const { unmount } = render(<ForwardPicker services={{ ...services, client }} sourceConversationId={MARIA} messageId={messageId} copy={testCopy.forward} onClose={() => undefined} />);
+      if (Object.keys(s).length === 0) expect(await screen.findByRole("button", { name: "Forward to Sam" })).toBeTruthy();
+      else { expect(await screen.findByText(testCopy.forward.none)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Forward to Sam" })).toBeNull(); }
+      unmount();
+    }
+  });
+
   it("forwards a photo and a voice note, each sealed again for the other chat", async () => {
     const h = createHarness({ env: {}, clock: () => 1000 });
     h.seedProfile({

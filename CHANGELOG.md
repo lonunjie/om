@@ -37,6 +37,7 @@
 - **Mentions:** someone you picked with @ is still mentioned when you leave the chat and come back to the draft, and naming someone who has since left the group no longer stops the message.
 - **Replying:** if the message you are answering is deleted or disappears, the reply ends and your words stay; before, Send kept failing.
 - **Search results** of a long message show the words that matched, also when it has several paragraphs; before, they could show only its beginning.
+- **Forward to** no longer lists people you blocked or who closed their identity, since nothing can be sent to them.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - **Group topics:** opening a topic, or going back to all messages, shows the newest one and no longer says "New messages" when nothing arrived.
 - **Group topics:** coming back to a group with unread messages outside the topic you left open shows the whole group. Before, they were marked read without being shown.
