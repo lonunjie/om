@@ -4,6 +4,8 @@
 - **Title and first screen:** "OM: the chat app that’s truly yours"; "Say hi to the people you love" and five more lines take turns.
 - **Waiting screen:** more lines, some of them playful tips, and two bubbles that say hi.
 - **Play store draft:** the app name is "OM" and the short description is the new title (Play names stop at 30 characters).
+- **Phones:** a tap on Send, Post or Create just after a screen slid in could land beside the button and do nothing. Fixed.
+- **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Files others sent, from your other device (not released)
