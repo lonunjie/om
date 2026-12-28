@@ -2476,8 +2476,8 @@ export const recoveryCopy: RecoveryCopy = {
         "It finishes after the waiting time, or sooner if one of your devices approves it.",
         "When it finishes, devices that were not part of it lose control of your account.",
       ],
-      history: ["This brings back past messages only. It does not change who controls your account."],
-      provider: ["This reconnects your delivery service only. It does not change who controls your account."],
+      history: ["Brings back past messages only, not account control."],
+      provider: ["Reconnects your delivery service only, not account control."],
     },
     confirm: "Start recovery",
     cancel: "Cancel",
@@ -2488,7 +2488,7 @@ export const recoveryCopy: RecoveryCopy = {
     consequences: {
       incoming: [
         "The recovery will not finish.",
-        "Whoever started it may have your safety code or passkey. OM will help you replace it.",
+        "They may have your safety code or passkey. OM helps you replace it.",
       ],
       outgoing: ["The recovery stops. You can start a new one later."],
     },
@@ -2503,15 +2503,15 @@ export const recoveryCopy: RecoveryCopy = {
     days: (days) => (days <= 0 ? "less than a day" : days === 1 ? "about a day" : `about ${String(days)} days`),
     waiting: {
       title: (name) => `${name} is recovering their account on a new device`,
-      body: (days) => `OM is waiting ${days} to be sure it is really them. Until then, anything from their new device stays on hold. Messages you write will be delivered once the new device is confirmed.`,
+      body: (days) => `OM is waiting ${days} to be sure it is really them. Messages you write will be delivered once the new device is confirmed.`,
       check: (name) => `Check with ${name}`,
-      checkDetail: (name) => `Call ${name} or meet them to be sure. Their other devices can stop this if it is not them.`,
+      checkDetail: (name) => `Call or meet ${name} to be sure. Their other devices can stop this if it is not them.`,
       decline: "This isn't them",
-      declineNote: (name) => `If you turn this down, your chat with ${name} stays as it is and nothing from the new device is opened. ${name} can ask again.`,
+      declineNote: (name) => `Your chat stays as it is and nothing new is opened. ${name} can ask again.`,
     },
     ready: {
       title: (name) => `The wait is over. Is this really ${name}?`,
-      consent: (name) => `Say yes only if you checked with ${name} another way. OM will then use their new device for this chat, and their safety code will change.`,
+      consent: (name) => `Say yes only if you checked with ${name} another way; their safety code will change.`,
       confirm: "Yes, it's them",
       decline: "This isn't them",
       checking: "One more check is needed before this can finish.",
@@ -3177,9 +3177,9 @@ export const groupCallCopy: GroupCallCopy = {
   youElsewhere: (n: number) => n === 0 ? "You’re in this call on your other device"
     : `You’re in this call on your other device, with ${n === 1 ? "1 other person" : `${String(n)} other people`}`,
   aloneOnTwoDevices: "You’re in the call on two devices. Waiting for others to join.",
-  mutedForOtherDevice: "Your microphone is off here because your other device is already in this call. Unmute it if you want to talk from this one.",
+  mutedForOtherDevice: "Muted: your other device is already in this call. Unmute to talk here.",
   preparing: "Getting your call ready…",
-  tooMany: "This call is too big for everyone to connect directly, so some can’t be reached.",
+  tooMany: "Too big to connect everyone directly",
   peer: {
     connecting: "Connecting…",
     active: "Connected",
@@ -3193,8 +3193,8 @@ export const groupCallCopy: GroupCallCopy = {
     device: "The microphone or camera isn’t available.",
     connection: "This call couldn’t connect.",
     refused: "This group doesn’t allow you to start or join a call.",
-    noRelay: "Your connection doesn’t offer a private route for people who aren’t your contacts.",
-    noForwarder: "This call is too big to join. It needs one of your contacts in it to host.",
+    noRelay: "No private route here for people who aren’t contacts",
+    noForwarder: "Too big to join unless a contact hosts it",
     allowance: "The host has used up this month's calling allowance",
   },
   notAudited: "Group calls are a test feature. Not independently audited; no security claims.",
@@ -3241,13 +3241,13 @@ export const callCopy = {
   retry: "Try again",
   cancel: "Cancel",
   preparing: "Getting your call ready…",
-  noDirect: "Your protection settings need a private route for calls. This connection doesn’t offer one.",
+  noDirect: "Your protection settings need a private route, and this connection has none",
   missed: "Missed call",
   missedSeveral: "Missed calls",
   time: (ms: number) => conversationCopy.view.formatTime(ms),
   errors: {
     unsupported: "This browser can’t make protected calls.",
-    privacy: "Your protection settings need a private route for calls. This connection doesn’t offer one.",
+    privacy: "Your protection settings need a private route, and this connection has none",
     permission: "Your browser didn’t allow access to the microphone or camera.",
     privateUnavailable: "A private route isn’t available right now.",
     relayConnection: "This call couldn’t connect.",
@@ -3275,7 +3275,7 @@ export const expressiveCopy: ExpressiveCopy = {
   close: "Close",
   loading: "Loading…",
   loadFailed: "Sticker packs couldn’t be loaded. Try again.",
-  empty: "No stickers on this device yet. Add a sticker pack from a file, or open one someone sends you.",
+  empty: "No stickers yet. Add a pack from a file or one someone sends.",
   emptyItems: "There are no items for this action in this pack.",
   recents: "Recent",
   favourites: "Favourites",
@@ -3289,7 +3289,7 @@ export const expressiveCopy: ExpressiveCopy = {
   send: (label) => `Send ${label}`,
   allowUploadReuse: "Allow reuse of this upload",
   blobExposure: {
-    shared_blob_linkage: "If you reuse this upload, your storage service and people who receive it in more than one chat can link those chats.",
+    shared_blob_linkage: "Reusing it lets your storage service and recipients link those chats.",
   },
   react: (label) => `React with ${label}`,
   sending: "Getting your sticker ready…",
@@ -3306,7 +3306,7 @@ export const expressiveCopy: ExpressiveCopy = {
   back: "Back",
   remove: (pack) => `Remove ${pack}`,
   removeQuestion: (pack) => `Remove ${pack} from this device?`,
-  removeEffect: "The pack will leave your picker on this device. Items already sent stay in the conversation.",
+  removeEffect: "Items already sent stay in the chat.",
   removing: "Removing pack…",
   removeFailed: "The pack couldn’t be removed. Try again.",
   removed: "Pack removed from this device.",
@@ -3325,7 +3325,7 @@ export const expressiveCopy: ExpressiveCopy = {
   installing: "Saving pack on this device…",
   installFailed: "The pack couldn’t be saved. Open it for review again.",
   installed: "Pack saved on this device.",
-  perDevice: "Sticker packs, favourites and recent items are kept on this device.",
+  perDevice: "Packs, favourites and recents stay on this device",
   signedBy: "Signed by",
   unsigned: "No signer is listed for this pack.",
   creator: "Creator listed by the pack",
@@ -3565,7 +3565,7 @@ export const portabilityCopy: PortabilityCopy = {
     passphrase: "Passphrase",
     confirmPassphrase: "Type the passphrase again",
     passphraseGuidance: (min) =>
-      `Use at least ${String(min)} characters. A few unrelated words are easy to remember and hard to guess. If you lose the passphrase, nobody can open this archive, not even OM.`,
+      `At least ${String(min)} characters. Lose the passphrase and nobody, not even OM, can open this.`,
     passphraseTooShort: (min) =>
       `Use at least ${String(min)} characters.`,
     passphraseTooLong: (max) => `Use no more than ${String(max)} characters.`,
@@ -3580,12 +3580,12 @@ export const portabilityCopy: PortabilityCopy = {
       "A second way to open the archive if you forget the passphrase. You’ll see the key once, right after saving.",
     recoveryKeyTitle: "Your recovery key",
     recoveryKeyKeep:
-      "Write it down, print it or keep it in your password manager. It opens this archive without the passphrase, so keep it as safe as the archive. OM can’t show it to you again.",
+      "Save it now: it won’t show again. It opens the archive without the passphrase.",
     recoveryKeyCopy: "Copy recovery key",
     recoveryKeyCopied:
       "Copied. Paste it into your password manager now.",
     recoveryKeyCopiedOpen:
-      "Copied. Other apps on this device may be able to read what you copy, so paste the key into your password manager now, then clear your clipboard.",
+      "Copied. Paste it into your password manager, then clear the clipboard: other apps can read it.",
     recoveryKeyCopyFailed:
       "Couldn’t copy the key. Select it and copy it yourself, or write it down.",
     save: "Save unencrypted export",
@@ -3634,7 +3634,7 @@ export const portabilityCopy: PortabilityCopy = {
   repack: {
     title: "Update this archive",
     hint:
-      "Save a new copy in the newest format, so newer versions of OM keep opening it. Your original file isn’t changed or deleted.",
+      "Saves a copy in the newest format. Your original stays.",
     protectedHint:
       "Choose a passphrase for the new copy. It can be the same one as before.",
     plainHint:
