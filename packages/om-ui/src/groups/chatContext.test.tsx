@@ -80,6 +80,14 @@ describe("everyday chat in a group (D143)", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("Reply puts the cursor in the box, so the next key is the answer", async () => {
+    const { services, gid } = await joined();
+    render(<Room services={services} gid={gid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reply: Dinner at seven?" }));
+    await userEvent.keyboard("yes");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message the group" }).value).toBe("yes");
+  });
+
   it("the reply ends when the message it answers is deleted", async () => {
     const { h, services, gid } = await joined();
     await h.groups.do(services.ctx, { kind: "send_text", conversationId: gid, text: "first" });

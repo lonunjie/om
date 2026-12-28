@@ -1,5 +1,7 @@
 # 2026-12-28 PHT — Schedule a reply (not released)
 
+- Choosing Reply now puts the cursor in the writing box, so you can type at once.
+- A chat you have never written in, such as a friend who joined with your link while OM was closed, now shows as unread.
 - **A reply can be scheduled** ([ADR-0418](decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)). If the message it answers is deleted before then, your words still go, without the quote.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 

@@ -49,6 +49,16 @@ export function useKeepWriting(chat: string, input: RefObject<HTMLTextAreaElemen
   }, [chat, input]);
 }
 
+/** Choosing a message to answer moves into the writing box, as opening an edit does. A reply already there when the box appears moves nothing. */
+export function useFocusOnReply(replyTo: string | undefined, input: RefObject<HTMLTextAreaElement | null>): void {
+  const before = useRef(replyTo);
+  useEffect(() => {
+    if (replyTo === before.current) return;
+    before.current = replyTo;
+    if (replyTo !== undefined) input.current?.focus({ preventScroll: true });
+  }, [replyTo, input]);
+}
+
 const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])";
 
 /** Open modal surfaces, newest last: only the top one answers Escape and Tab. */

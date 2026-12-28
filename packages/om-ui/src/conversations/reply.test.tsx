@@ -85,6 +85,14 @@ describe("reply", () => {
     await waitFor(async () => { expect((await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV })).timeline.some((i) => i.text === "what?")).toBe(true); });
   });
 
+  it("Reply puts the cursor in the box, so the next key is the answer", async () => {
+    const { services } = setup();
+    render(<Screen services={services} />);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Reply: Dinner at seven?" }))[0] as HTMLElement);
+    await userEvent.keyboard("yes");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" }).value).toBe("yes");
+  });
+
   it("a reply started while an earlier message is still going out stays", async () => {
     const { h, services } = setup();
     let go: () => void = () => undefined;
