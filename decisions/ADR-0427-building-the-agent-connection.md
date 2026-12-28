@@ -74,6 +74,20 @@
     the person learn nothing about which groups the agent has.
 23. An older build ignores the notice and does not show the agent's message.
 
+## Slice 6: every chat at once
+
+The operator, 2026-12-28: "For the adventurous, there should be a warning button/setting with confirmation to enable
+it for the whole account. Where the bot/agent can control all the chats, one on one or groups, whatever the user has
+access to." This amends ADR-0421 section 1, "Access is chosen per chat".
+
+24. **Off for every connection.** It is turned on only on the Agent access screen, after a warning that says the agent
+    reads every chat and sends without asking, that anyone who messages the person could try to trick it into sharing
+    other chats, and that everyone they chat with sees they use an agent.
+25. **It covers** every one-to-one chat and group, later ones too, at "send on its own", with the hourly limit of
+    point 14. Requests not yet accepted and blocked contacts are not chats and are not covered. The choices made chat
+    by chat are kept and apply again when it is turned off.
+26. Devices, recovery and security settings stay out of reach. The chat info line and the mark behave as above.
+
 ## Departures
 
 - **The agent signs nothing.** ADR-0421's table has its messages signed with its own key; here the program holds no

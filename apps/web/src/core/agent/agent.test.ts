@@ -32,7 +32,7 @@ function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boo
   const alone: string[] = [];
   const asked: string[] = [];
   let draft = options.draft ?? "";
-  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, marked: true, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
+  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, marked: true, all: false, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
   const p: AgentPorts = {
     agents: () => Promise.resolve(view),
     conversations: () => Promise.resolve([carol, { ...carol, id: "c2" as ConversationId, displayName: "Dave" }]),

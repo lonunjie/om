@@ -657,6 +657,11 @@ pub enum IntentBody {
     SetAgentMark {
         on: bool,
     },
+    /// Every chat there is, groups and later ones too, sending on its own. Off for a new connection; the client warns
+    /// first. The choices made chat by chat are kept for when it is turned off.
+    SetAgentAll {
+        on: bool,
+    },
     /// A message the agent sends by itself, in a chat it may send in. It is authored by the agent, never by the person.
     SendAgentMessage {
         conversation_id: ConversationId,
@@ -824,6 +829,7 @@ impl IntentBody {
             IntentBody::SetAgentChat { .. } => "SetAgentChat",
             IntentBody::RemoveAgent { .. } => "RemoveAgent",
             IntentBody::SetAgentMark { .. } => "SetAgentMark",
+            IntentBody::SetAgentAll { .. } => "SetAgentAll",
             IntentBody::SendAgentMessage { .. } => "SendAgentMessage",
             IntentBody::OfferControllerChange { .. } => "OfferControllerChange",
             IntentBody::JoinControllerChange { .. } => "JoinControllerChange",
@@ -1315,6 +1321,8 @@ pub struct AgentView {
     pub chats: Vec<AgentChatView>,
     /// Contacts see a mark on what it sends by itself.
     pub marked: bool,
+    /// It has every chat and sends on its own.
+    pub all: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1339,6 +1347,8 @@ pub struct RemoteAgentView {
     pub chats: Vec<AgentChatView>,
     /// This device asked for it to be removed and has not heard back.
     pub removing: bool,
+    /// It has every chat and sends on its own.
+    pub all: bool,
 }
 
 /// What the conversation header needs to show one tracked recovery of the contact's account. No digest, epoch or

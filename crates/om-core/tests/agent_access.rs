@@ -366,3 +366,38 @@ fn its_words_are_not_rewritten_and_it_cannot_send_without_end() {
     send_as_agent(&mut w, LAPTOP, &lc, "an hour on");
     assert_eq!(marks(&w, CAROL, &cl, "an hour on"), [("in", true)]);
 }
+
+/// The whole-account switch: every chat, later ones too, sending on its own, until it is turned off again.
+#[test]
+fn the_whole_account_switch_covers_later_chats_and_gives_back_the_old_choices() {
+    let mut w = World::new("agent-all");
+    let (lc, cl) = w.meet(LAPTOP, CAROL);
+    connect(&mut w, LAPTOP, 24);
+    give(&mut w, LAPTOP, &lc, Some(AgentAccess::Read));
+    let all = |on| IntentBody::SetAgentAll { on };
+    assert_eq!(run(&mut w, LAPTOP, all(true)), OutcomeClass::Committed);
+    assert_eq!(chat_agents(&w, CAROL, &cl), theirs(AgentAccess::Send));
+
+    let (ld, dl) = w.meet(LAPTOP, DAVE);
+    w.settle();
+    w.settle();
+    assert_eq!(chat_agents(&w, DAVE, &dl), theirs(AgentAccess::Send));
+    let mine = agents(&w, LAPTOP).mine.unwrap();
+    assert!(mine.all);
+    assert_eq!(mine.chats.len(), 2);
+    assert!(
+        mine.chats
+            .iter()
+            .all(|c| c.access == AgentAccess::Send && c.ready)
+    );
+    let send = IntentBody::SendAgentMessage {
+        conversation_id: ld.clone(),
+        text: "hi".into(),
+    };
+    let sent = run(&mut w, LAPTOP, send);
+    assert!(!matches!(sent, OutcomeClass::Rejected { .. }), "{sent:?}");
+
+    assert_eq!(run(&mut w, LAPTOP, all(false)), OutcomeClass::Committed);
+    assert_eq!(chat_agents(&w, CAROL, &cl), theirs(AgentAccess::Read));
+    assert_eq!(chat_agents(&w, DAVE, &dl), None);
+}

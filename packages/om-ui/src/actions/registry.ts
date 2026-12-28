@@ -797,6 +797,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
     return { intent: (ctx, op) => ({ kind: "SetAgentMark", ctx, operationId: op, on }) };
   } },
+  "set-agent-all": { destructive: false, parse: (p) => {
+    const on = p["on"];
+    if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetAgentAll", ctx, operationId: op, on }) };
+  } },
   "send-agent-message": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]);
     const text = p["text"];

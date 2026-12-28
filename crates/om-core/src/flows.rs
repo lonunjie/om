@@ -1419,6 +1419,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             } => self.set_agent_chat(conversation_id, *access),
             IntentBody::RemoveAgent { device_id } => self.remove_agent(device_id.as_deref()),
             IntentBody::SetAgentMark { on } => self.set_agent_mark(*on),
+            IntentBody::SetAgentAll { on } => self.set_agent_all(*on),
 
             IntentBody::SuspendDevice { device_id, .. } => {
                 self.device_transition(device_id, control::Action::Suspend)

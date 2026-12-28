@@ -96,6 +96,9 @@ struct Connection {
     expires_at: u64,
     /// By the chat's account-wide key (`preferences::item_key`), so our other devices read the same list.
     chats: BTreeMap<String, AgentAccess>,
+    /// Every chat, later ones too, sending on its own. `chats` is kept for when this is turned off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    all: bool,
     /// The agent's ServiceID and endpoint (hex), and the signed RepresentationGrant (hex). Empty in the records our
     /// other devices hold: only the connecting device sends for it.
     #[serde(default)]
@@ -156,6 +159,14 @@ fn told_code(access: u8, unmarked: bool) -> u8 {
 }
 
 impl Connection {
+    /// What it has in the chat with this key.
+    fn access(&self, key: &str) -> Option<AgentAccess> {
+        if self.all {
+            return Some(AgentAccess::Send);
+        }
+        self.chats.get(key).copied()
+    }
+
     /// As what the agent authors with, under `grant` (hex): the personal one, or a Room's.
     fn author_with(&self, grant: &str) -> Option<Author> {
         let envelope = unhex(grant).ok()?;
@@ -192,11 +203,11 @@ impl AgentState {
     ) -> Option<AgentAccess> {
         let remote = self.others.iter().filter_map(|(d, r)| {
             let c = r.connection.as_ref().filter(|c| c.expires_at > now_ms)?;
-            let access = c.chats.get(key).copied()?;
+            let access = c.access(key)?;
             eligible_device(d).then_some(access)
         });
         self.live(now_ms)
-            .and_then(|c| c.chats.get(key).copied())
+            .and_then(|c| c.access(key))
             .into_iter()
             .chain(remote)
             .max()
@@ -438,6 +449,7 @@ fn record_payload(account: &[u8; 32], seq: u64, connection: Option<&Connection>)
                     .map(|(k, a)| V::A(vec![V::T(k.clone()), V::U(a.code().into())]))
                     .collect(),
             ),
+            V::Bool(c.all),
         ])
     });
     cbor::encode(&V::M(vec![
@@ -454,7 +466,7 @@ fn decode_connection(v: &V) -> Option<Option<Connection>> {
     if matches!(v, V::Null) {
         return Some(None);
     }
-    let [id, name, connected_at, expires_at, chats] = v.a().ok()? else {
+    let [id, name, connected_at, expires_at, chats, V::Bool(all)] = v.a().ok()? else {
         return None;
     };
     let (id, name) = (id.t().ok()?, name.t().ok()?);
@@ -480,6 +492,7 @@ fn decode_connection(v: &V) -> Option<Option<Connection>> {
         connected_at: connected_at.u().ok()?,
         expires_at: expires_at.u().ok()?,
         chats: map,
+        all: *all,
         ..Connection::default()
     }))
 }
@@ -628,6 +641,31 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ))
     }
 
+    pub(super) fn set_agent_all(&mut self, on: bool) -> OutcomeClass {
+        let now = self.now_ms;
+        if on && !self.may_grant() {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::Unauthorized,
+            };
+        }
+        let agent = &mut self.st.app.agent;
+        let Some(c) = agent.mine.as_mut().filter(|c| c.expires_at > now) else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        };
+        if c.all != on {
+            c.all = on;
+            if !on {
+                c.room_grants
+                    .retain(|room, _| c.chats.get(room) == Some(&AgentAccess::Send));
+            }
+            agent.changed();
+            self.sync_agent();
+        }
+        OutcomeClass::Committed
+    }
+
     pub(super) fn set_agent_mark(&mut self, on: bool) -> OutcomeClass {
         let now = self.now_ms;
         let agent = &mut self.st.app.agent;
@@ -665,7 +703,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 let key = preferences::item_key(self.st.app.relationships.get(conv)?)?;
                 (key, self.st.app.agent.told.get(conv).copied(), &c.grant)
             };
-            let access = c.chats.get(&key).copied()?;
+            let access = c.access(&key)?;
             (access == AgentAccess::Send && told == Some(told_code(access.code(), c.unmarked)))
                 .then(|| c.author_with(grant))
                 .flatten()
@@ -875,10 +913,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let agent = &self.st.app.agent;
         let mine = agent.live(now);
         let unmarked = mine.is_some_and(|c| c.unmarked);
+        let every = mine.is_some_and(|c| c.all);
         let rooms: std::collections::BTreeSet<String> = agent
             .room_told
             .keys()
             .chain(mine.into_iter().flat_map(|c| c.chats.keys()))
+            .chain(self.st.app.groups.keys().filter(|_| every))
             .filter(|room| self.st.app.groups.contains_key(*room))
             .cloned()
             .collect();
@@ -888,7 +928,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 continue;
             };
             let access = mine
-                .and_then(|c| c.chats.get(&room).copied())
+                .and_then(|c| c.access(&room))
                 .map_or(0, AgentAccess::code);
             let code = told_code(access, unmarked);
             let told = agent.room_told.get(&room);
@@ -983,7 +1023,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 continue;
             }
             let access = preferences::item_key(r)
-                .and_then(|k| mine?.chats.get(&k).copied())
+                .and_then(|k| mine?.access(&k))
                 .map_or(0, AgentAccess::code);
             let code = told_code(access, unmarked);
             let told = |key: &str| agent.told.get(key).copied().unwrap_or(0);
@@ -1199,22 +1239,35 @@ pub(crate) fn agents_view(st: &ProfileState, now_ms: u64, can_connect: bool) -> 
             .find(|r| preferences::item_key(r).as_deref() == Some(key))?;
         Some((r.id.clone(), agent.told.get(&r.id).copied().unwrap_or(0)))
     };
+    // The chats a connection has, as this device names them.
+    let chats_of = |c: &Connection| -> Vec<(String, AgentAccess, u8)> {
+        if c.all {
+            let direct = st.app.relationships.values();
+            let direct = direct
+                .filter(|r| r.peer_closed_at.is_none())
+                .filter_map(preferences::item_key);
+            return (direct.chain(st.app.groups.keys().cloned()))
+                .filter_map(|key| conv_of(&key))
+                .map(|(conv, told)| (conv, AgentAccess::Send, told))
+                .collect();
+        }
+        (c.chats.iter())
+            .filter_map(|(key, access)| conv_of(key).map(|(conv, told)| (conv, *access, told)))
+            .collect()
+    };
     let mine = agent.live(now_ms).map(|c| AgentView {
         name: c.name.clone(),
         connected_at: c.connected_at,
         expires_at: c.expires_at,
         marked: !c.unmarked,
-        chats: c
-            .chats
-            .iter()
-            .filter_map(|(key, access)| {
-                let (conversation_id, told) = conv_of(key)?;
-                Some(AgentChatView {
-                    conversation_id,
-                    access: *access,
-                    // The chat info has been told before anything is handed to the program.
-                    ready: told / 2 >= access.code(),
-                })
+        all: c.all,
+        chats: chats_of(c)
+            .into_iter()
+            .map(|(conversation_id, access, told)| AgentChatView {
+                conversation_id,
+                access,
+                // The chat info has been told before anything is handed to the program.
+                ready: told / 2 >= access.code(),
             })
             .collect(),
     });
@@ -1237,15 +1290,13 @@ pub(crate) fn agents_view(st: &ProfileState, now_ms: u64, can_connect: bool) -> 
                 name: c.name.clone(),
                 connected_at: c.connected_at,
                 expires_at: c.expires_at,
-                chats: c
-                    .chats
-                    .iter()
-                    .filter_map(|(key, access)| {
-                        Some(AgentChatView {
-                            conversation_id: conv_of(key)?.0,
-                            access: *access,
-                            ready: true,
-                        })
+                all: c.all,
+                chats: chats_of(c)
+                    .into_iter()
+                    .map(|(conversation_id, access, _)| AgentChatView {
+                        conversation_id,
+                        access,
+                        ready: true,
                     })
                     .collect(),
                 removing: r.removing,

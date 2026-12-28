@@ -213,6 +213,8 @@ export interface SetAgentChat extends IntentBase { readonly kind: "SetAgentChat"
 export interface RemoveAgent extends IntentBase { readonly kind: "RemoveAgent"; readonly deviceId?: DeviceId }
 /** Whether contacts see a mark on what the agent sends by itself. */
 export interface SetAgentMark extends IntentBase { readonly kind: "SetAgentMark"; readonly on: boolean }
+/** Every chat, groups and later ones too, sending on its own. The client warns first. */
+export interface SetAgentAll extends IntentBase { readonly kind: "SetAgentAll"; readonly on: boolean }
 /** A message the agent sends by itself, in a chat it may send in. It is authored by the agent, never by the person. */
 export interface SendAgentMessage extends IntentBase { readonly kind: "SendAgentMessage"; readonly conversationId: ConversationId; readonly text: string }
 export interface OfferControllerChange extends IntentBase { readonly kind: "OfferControllerChange"; readonly deviceId: DeviceId; readonly remove: boolean }
@@ -237,7 +239,7 @@ export interface StopLiveLocation extends IntentBase { readonly kind: "StopLiveL
 export interface SendStatus extends IntentBase { readonly kind: "SendStatus"; readonly conversationId: ConversationId; readonly text: string; readonly until: number }
 
 export type CoreIntent =
-  | ConnectAgent | SetAgentChat | RemoveAgent | SetAgentMark | SendAgentMessage | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
+  | ConnectAgent | SetAgentChat | RemoveAgent | SetAgentMark | SetAgentAll | SendAgentMessage | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
   | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | DeleteForMe | ClearChat | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | PinNavigationTarget | RestoreHistory
@@ -248,7 +250,7 @@ export type CoreIntent =
 export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
-  "ConnectAgent", "SetAgentChat", "RemoveAgent", "SetAgentMark", "SendAgentMessage", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
+  "ConnectAgent", "SetAgentChat", "RemoveAgent", "SetAgentMark", "SetAgentAll", "SendAgentMessage", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
   "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "DeleteForMe", "ClearChat", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "PinNavigationTarget", "RestoreHistory",

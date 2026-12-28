@@ -21,6 +21,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
   const [name, setName] = useState<string>(t.defaultName);
   const [days, setDays] = useState<number>(30);
   const [code, setCode] = useState("");
+  const [asking, setAsking] = useState(false);
   const nameId = useId();
   const daysId = useId();
   const markId = useId();
@@ -90,7 +91,12 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
             </form>
           )}
           <Text as="h3" size="md" weight="bold">{t.chats}</Text>
-          {choosable.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
+          {mine.all ? (
+            <div>
+              <Text as="p" role="status">{t.every.on}</Text>
+              <div><Button disabled={op.locked} onClick={() => { void op.run("set-agent-all", { on: false }); }}>{t.every.off}</Button></div>
+            </div>
+          ) : choosable.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
             <ul className="om-agent__list">
               {choosable.map((c) => (
                 <li key={c.id} className="om-agent__row">
@@ -107,7 +113,19 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
               ))}
             </ul>
           )}
-          {!mine.chats.some((c) => c.access === "send") ? null : (
+          {mine.all ? null : <div><Button variant="quiet" disabled={op.locked} onClick={() => { setAsking(true); }}>{t.every.open}</Button></div>}
+          {!asking ? null : (
+            <Sheet title={t.every.title} closeLabel={t.every.no} onClose={() => { setAsking(false); }}>
+              <div className="om-agent">
+                {t.every.warning.map((w) => <Text key={w} as="p">{w}</Text>)}
+                <div className="om-agent__actions">
+                  <Button variant="danger" disabled={op.locked} onClick={() => { setAsking(false); void op.run("set-agent-all", { on: true }); }}>{t.every.yes}</Button>
+                  <Button onClick={() => { setAsking(false); }}>{t.every.no}</Button>
+                </div>
+              </div>
+            </Sheet>
+          )}
+          {!mine.all && !mine.chats.some((c) => c.access === "send") ? null : (
             <div>
               <Text as="p" size="sm">{t.sendHint}</Text>
               <label className="om-contact__calls">
@@ -141,7 +159,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
               <li key={o.deviceId} className="om-agent__row">
                 <span>
                   <bdi>{t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
-                  {o.chats.map((c) => <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{called(c.conversationId)}</bdi>: {t.access[c.access]}</Text>)}
+                  {o.all ? <Text as="span" size="sm" tone="secondary" className="om-agent__chat">{t.every.on}</Text> : o.chats.map((c) => <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{called(c.conversationId)}</bdi>: {t.access[c.access]}</Text>)}
                 </span>
                 {o.removing ? <Text as="span" size="sm" role="status">{t.removing}</Text>
                   : <Button disabled={op.locked} onClick={() => { void op.run("remove-agent", { deviceId: o.deviceId }); }}>{t.remove}</Button>}

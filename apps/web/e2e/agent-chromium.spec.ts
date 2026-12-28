@@ -155,6 +155,22 @@ test("an agent sends in a group on its own: everyone sees the line, and the mess
     const info = bob.page.getByRole("dialog");
     await expect(info.getByText("Alice uses an AI agent that can read this group and send messages in it on its own.")).toBeVisible({ timeout: 60_000 });
 
+    await alice.page.getByLabel("Access to Family").selectOption("");
+    await expect(info.getByText(/uses an AI agent/)).toHaveCount(0, { timeout: 60_000 });
+
+    // The whole-account switch asks first, then covers every chat and group.
+    await alice.page.getByRole("button", { name: "Give it every chat" }).click();
+    const warning = alice.page.getByRole("dialog", { name: "Give your agent every chat?" });
+    await expect(warning).toContainText("could try to trick it");
+    await warning.getByRole("button", { name: "Give it every chat" }).click();
+    await expect(alice.page.getByText("It has every chat, new ones too, and sends on its own.")).toBeVisible();
+    await expect(async () => {
+      expect((await ask("list_chats")).result).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: "Family", may: "send" }), expect.objectContaining({ name: "Bob", may: "send" }),
+      ]));
+    }).toPass({ timeout: 60_000 });
+    await expect(info.getByText("Alice uses an AI agent that can read this group and send messages in it on its own.")).toBeVisible({ timeout: 60_000 });
+
     await alice.page.getByRole("button", { name: "Disconnect" }).click();
     await expect(info.getByText(/uses an AI agent/)).toHaveCount(0, { timeout: 60_000 });
   } finally {

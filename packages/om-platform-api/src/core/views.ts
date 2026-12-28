@@ -106,10 +106,10 @@ export interface AgentsView {
   readonly mine?: AgentView;
   readonly others: readonly RemoteAgentView[];
 }
-export interface AgentView { readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; /** Contacts see a mark on what it sends by itself. */ readonly marked: boolean }
+export interface AgentView { readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; /** Contacts see a mark on what it sends by itself. */ readonly marked: boolean; /** It has every chat and sends on its own. */ readonly all: boolean }
 /** `ready`: the contact has been told, so the chat may be handed to the program. */
 export interface AgentChatView { readonly conversationId: ConversationId; readonly access: AgentAccess; readonly ready: boolean }
-export interface RemoteAgentView { readonly deviceId: string; readonly deviceLabel: string; readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; readonly removing: boolean }
+export interface RemoteAgentView { readonly deviceId: string; readonly deviceLabel: string; readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; readonly removing: boolean; readonly all: boolean }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */
 export type PeerRecoveryState = "waiting" | "ready" | "accepted" | "vetoed" | "declined" | "stale";
