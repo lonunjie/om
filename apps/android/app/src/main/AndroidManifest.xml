@@ -45,12 +45,12 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
-      <!-- Invite and chat links on om.lonunjie.org open here once the site's /.well-known/assetlinks.json names this app. -->
+      <!-- Invite and chat links on omchat.app open here once the site's /.well-known/assetlinks.json names this app. -->
       <intent-filter android:autoVerify="true">
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="https" android:host="om.lonunjie.org" />
+        <data android:scheme="https" android:host="omchat.app" />
       </intent-filter>
       <!-- Sharing to OM (ADR-0364): the person still picks the chat and presses send. */* covers text and links. -->
       <intent-filter>

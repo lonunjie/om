@@ -9167,6 +9167,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0417-the-web-app-moves-to-omchat-app.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -9329,6 +9336,13 @@
     },
     {
       "path": "deploy/monitor/workflow.yml",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/pages-omchat.sh",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -11772,6 +11786,13 @@
     },
     {
       "path": "docs/releases/om-web-0.4.1.md",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "docs/releases/om-web-0.4.2.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

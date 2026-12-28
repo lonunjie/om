@@ -79,6 +79,16 @@ The browser suite runs on GitHub ([`browser-tests.yml`](.github/workflows/browse
 machines) by default (operator, 2026-12-22). Use `make web-e2e-local` only when GitHub cannot be used, or to rerun one spec
 while debugging.
 
+**The operator is OM's only user (2026-12-28).** Move fast: no backwards compatibility, no migration paths or transition
+periods for older builds, addresses or stored data.
+
+**Build and test on GitHub, not on a local machine (operator, 2026-12-28).** Most of this project's work is moving to the
+cloud; GitHub's runners do in parallel what takes one computer far longer. Locally, run only what is quick and targeted
+(the tests of what you changed, typecheck, lint, the validator). For everything else, commit, push a branch and dispatch:
+`gh workflow run verify.yml --ref <branch>` (full checks and release kit), `make web-e2e` (browser suite),
+`gh workflow run android.yml --ref <branch>` (Android). Do not start a full `pnpm test`, a full wasm build or `make verify`
+locally when GitHub can run it. Release signing stays on the local machine that holds the agents' vault.
+
 ### Design gate (read the design before you build; operator rule, 2026-11-03)
 
 The design is practically complete, so the usual way to go wrong is not a missing design but building from memory of it.

@@ -69,7 +69,7 @@ try {
   shot("1-first-screen");
   shell("uiautomator", "dump", "/sdcard/ui.xml");
   writeFileSync(join(out, "first-screen.xml"), adb("exec-out", "cat", "/sdcard/ui.xml"));
-  if (await evaluate("location.origin") !== "https://om.lonunjie.org") throw new Error("not the packaged origin");
+  if (await evaluate("location.origin") !== "https://omchat.app") throw new Error("not the packaged origin");
   if (!await evaluate("typeof window.omHost?.postMessage === 'function'")) throw new Error("no host bridge");
   console.log("ok first screen and bridge");
 

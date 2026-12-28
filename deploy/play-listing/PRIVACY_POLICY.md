@@ -33,7 +33,7 @@ devices it is for collect it.
   it, see your internet address.
 - **Optional features you switch on**, such as read receipts, "last seen" and finding each other on the same Wi-Fi, tell the people
   you chose what their names say. For "last seen", your Beacon keeps the last time, rounded to five minutes.
-- **Signing in to Cloudflare** to set up or update a Beacon passes through OM's website, `om.lonunjie.org`, which forwards the
+- **Signing in to Cloudflare** to set up or update a Beacon passes through OM's website, `omchat.app`, which forwards the
   setup steps and stores and logs none of them. That website also serves the Beacon's program. Like any website, its host
   (Cloudflare) handles your internet address under its own terms. Cloudflare, Google or Apple handle the sign-in under theirs.
 - **Reporting a problem or a person** opens GitHub in your browser. Nothing is sent until you send it, and nothing from your chats

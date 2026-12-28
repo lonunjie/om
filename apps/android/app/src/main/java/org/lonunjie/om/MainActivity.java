@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * OM's Android host (ADR-0355): one WebView showing the packaged web bundle at https://om.lonunjie.org. It adds platform
+ * OM's Android host (ADR-0355): one WebView showing the packaged web bundle at https://omchat.app. It adds platform
  * capabilities only (files, camera and microphone permission, back, links, and the bridge of ADR-0364); no messaging, crypto or
  * account logic lives here.
  */
@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
     super.onNewIntent(intent);
     if (shares.receive(intent)) return;
     Uri data = intent.getData();
-    // An invite or chat link opened while OM is running (an App Link to om.lonunjie.org).
+    // An invite or chat link opened while OM is running (an App Link to omchat.app).
     if (data != null && isOwnOrigin(data)) web.loadUrl(data.toString());
   }
 

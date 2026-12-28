@@ -10,7 +10,7 @@ Where this page and a normative design document disagree, the design document wi
 
 | Label | Meaning |
 |---|---|
-| **In the open beta** | In the build served at <https://om.lonunjie.org> (version 0.0.12 when this was written). |
+| **In the open beta** | In the build served at <https://omchat.app> (version 0.0.12 when this was written). |
 | **Built, not released** | The code exists in the repository, but the public build does not offer it. It is switched off until a release declares it. |
 | **Not built** | No working code. Do not expect it. |
 | **Not tried on real devices** | Automated tests ran in desktop browser engines. Nobody has run it on the phones or systems named. |

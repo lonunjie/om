@@ -19,7 +19,7 @@ Where OM is going, phase by phase, is in [`ROADMAP.md`](ROADMAP.md).
 
 ## Try it
 
-1. Open **<https://om.lonunjie.org>** in a current browser and install it as an app from the page.
+1. Open **<https://omchat.app>** in a current browser and install it as an app from the page.
 2. Follow the setup. OM asks you to set up your own **delivery service**: a small online mailbox, in your own free
    Cloudflare account, that holds sealed messages until the other person's device picks them up. The page says plainly
    that it uses Cloudflare and walks you through it ([ADR-0186](decisions/ADR-0186-every-person-runs-their-own-relay.md)).
@@ -97,7 +97,7 @@ The core is written in Rust and compiled to WebAssembly for the web app.
 This repository holds both the design and the code, and the design is the source of truth.
 
 ```text
-apps/web/      the web app (PWA) served at om.lonunjie.org
+apps/web/      the web app (PWA) served at omchat.app
 crates/        the Rust core: om-core (protocol, crypto, sessions, groups), om-codec, om-wasm and helpers
 packages/      shared TypeScript packages (UI, platform layer, core bindings, provider adapters)
 infra/         the reference delivery services: Cloudflare Workers and Durable Objects, and a SQLite one for your own machine

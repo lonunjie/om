@@ -2644,8 +2644,8 @@ export const landingCopy: LandingCopy = {
 
 export const copyNoticeCopy: CopyNoticeCopy = {
   text: "This is a self-hosted copy of OM. The official site is ",
-  linkLabel: "om.lonunjie.org",
-  url: https("om.lonunjie.org"),
+  linkLabel: "omchat.app",
+  url: https("omchat.app"),
 };
 
 export const homeCopy: HomeCopy = {

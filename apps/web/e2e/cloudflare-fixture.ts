@@ -137,7 +137,7 @@ export async function signedRelease(contexts: readonly BrowserContext[]): Promis
     signature: null,
   } as unknown as BundleManifest, delegate({ roots: roots.map((r) => r.to), online, now: Date.now() }), online);
   for (const context of contexts) {
-    await context.route("https://om.lonunjie.org/relay-release/**", (r) => (r.request().url().endsWith("/relay-manifest.json")
+    await context.route("**/relay-release/**", (r) => (r.request().url().endsWith("/relay-manifest.json")
       ? r.fulfill({ json: manifest, headers: CORS }) : r.fulfill({ body: worker, contentType: "application/javascript", headers: CORS })));
     await context.route(/^http:\/\/localhost:4179\/assets\/.*\.js$/, async (route) => {
       const response = await route.fetch().catch(() => undefined);
