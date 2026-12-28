@@ -179,9 +179,6 @@ Wire vectors for event kind 22 and object 75 are in
 a group needs the update before using threads. Not built: following or muting a thread, a list of threads, scheduling
 into a thread, polls and stickers in a thread. Tried in unit and browser tests, not on real phones.
 
-**Seen on main, not fixed here:** `cargo check -p om-core --features om-wasm/scope-engines` (the engineering build) fails in
-`crates/om-core/src/groups/flow/members.rs` with a wrong argument count.
-
 ## Next steps
 
 1. 2026-12-28, about 9 PM Manila: `verify` (run 52294797291, on `656197b`) and all 20 `browser-tests` groups, phone
