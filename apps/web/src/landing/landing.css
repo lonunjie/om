@@ -87,6 +87,22 @@
 .om-landing__screen { box-sizing: border-box; min-block-size: 100dvh; display: grid; grid-template-rows: 1fr auto; padding: var(--om-space-5) max(var(--om-space-4), env(safe-area-inset-left)) max(var(--om-space-6), env(safe-area-inset-bottom)) max(var(--om-space-4), env(safe-area-inset-right)); }
 .om-landing__center { display: grid; justify-items: center; align-content: center; gap: var(--om-space-6); text-align: center; }
 .om-landing__tagline { margin: 0; max-inline-size: 20ch; text-wrap: balance; font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 740; letter-spacing: -0.03em; line-height: 1.15; }
+/* The lines share one cell and take turns (27s for six, 4.5s each). Without motion only the first shows; a pointer on it holds it. */
+.om-landing__sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.om-landing__rotator { display: grid; align-items: center; }
+.om-landing__line { grid-area: 1 / 1; opacity: 0; }
+.om-landing__line:first-child { opacity: 1; }
+@keyframes om-landing-line { 0% { opacity: 0; transform: translateY(0.3em); } 2.5%, 15% { opacity: 1; transform: none; } 17.5%, 100% { opacity: 0; transform: translateY(-0.3em); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .om-landing__line { animation: om-landing-line 27s ease-in-out -1s infinite; }
+  :root:not([data-motion="reduced"]) .om-landing__line:first-child { opacity: 0; }
+  :root:not([data-motion="reduced"]) .om-landing__line:nth-child(2) { animation-delay: 3.5s; }
+  :root:not([data-motion="reduced"]) .om-landing__line:nth-child(3) { animation-delay: 8s; }
+  :root:not([data-motion="reduced"]) .om-landing__line:nth-child(4) { animation-delay: 12.5s; }
+  :root:not([data-motion="reduced"]) .om-landing__line:nth-child(5) { animation-delay: 17s; }
+  :root:not([data-motion="reduced"]) .om-landing__line:nth-child(6) { animation-delay: 21.5s; }
+  :root:not([data-motion="reduced"]) .om-landing__tagline:hover .om-landing__line { animation-play-state: paused; }
+}
 .om-landing__invited-line { max-inline-size: 28rem; color: var(--om-color-text-secondary); }
 .om-landing__bottom { display: grid; justify-items: center; gap: var(--om-space-3); }
 .om-landing__button { box-sizing: border-box; inline-size: min(100%, 24rem); min-block-size: 3.75rem; border: 0; border-radius: 1.1rem; background: var(--om-color-accent); color: var(--om-color-accent-text); font: inherit; font-size: 1.2rem; font-weight: var(--om-weight-bold); cursor: pointer; transition: transform 120ms ease-out; }

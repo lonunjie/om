@@ -1530,7 +1530,26 @@ export const groupsKeywords = "group chat gc room people team family friends cre
  * ready for when those styles get their own animation). Playful, original, never a claim about security and never a promise about timing.
  */
 export const loadingLines = {
+  // The first new ones also lead the setup wait's few playful lines (operator, 2026-12-28: more, warmer and some fun).
   calm: [
+    "Feeding the carrier pigeons",
+    "Sharpening pencils for your love letters",
+    "Tip: \u2018k\u2019 is not a love letter",
+    "Saving a seat for grandma",
+    "Dusting off the inside jokes",
+    "Tip: your mom would like a call",
+    "Rounding up stray hearts",
+    "Looking under the sofa for the perfect GIF",
+    "Ironing the speech bubbles",
+    "Asking the cat to get off the keyboard",
+    "Tip: send the photo of the dog",
+    "Chasing a runaway emoji",
+    "Putting the kettle on for a long chat",
+    "Warming up your thumbs",
+    "Tip: a voice note is a hug you can replay",
+    "Polishing a very shiny hello",
+    "Untangling the weekend plans",
+    "Tip: someone is waiting to hear from you",
     "Warming up the circle",
     "Asking the ring to ripple politely",
     "Teaching your messages to whisper",
@@ -1579,6 +1598,11 @@ export const ownershipLines: readonly string[] = [
   "Your chats live on your devices",
   "Open source, so anyone can peek inside \u{1F440}",
   "Made by volunteers \u2764\uFE0F, owned by you \u{1F91D}",
+  "Say hi to the people you love",
+  "Your account, your chats",
+  "No ads, nothing to sell you",
+  "Groups, calls, photos and files",
+  "No phone number needed",
 ];
 
 /** Interleaves two small arrays: `every - 1` lines of `main`, then one of `other`. Pure, so the mix is testable. */
@@ -2561,14 +2585,22 @@ export interface CopyNoticeCopy { readonly text: string; readonly linkLabel: str
 export const privateReportForm = https("github.com/lonunjie/om/security/advisories/new");
 
 export const landingCopy: LandingCopy = {
-  title: "OM (Oh Messenger) Beta: The messaging app you own",
+  title: "OM: the chat app that\u2019s truly yours",
   description: "OM is a fast, uncluttered, open-source messenger with strong end-to-end encryption, designed so that no single company, server, or app store is indispensable. Beta.",
   brand: "OM",
   beta: "Beta",
   headline: "The messaging app you own",
   lead: "OM is a fast, uncluttered, open-source messenger with strong end-to-end encryption, designed so that no single company, server, or app store is indispensable. It is simple enough for your grandma to use, with advanced controls for anyone who wants them.",
   buttons: ["Say hi"],
-  taglines: ["Private chats with your people"],
+  // The first screen rotates these (operator, 2026-12-28); the first is also the heading's name. landing.css times six.
+  taglines: [
+    "Say hi to the people you love",
+    "Your account, your chats",
+    "No company earns from your chats",
+    "No ads, nothing to sell you",
+    "Groups, calls, photos and files",
+    "No phone number needed",
+  ],
   aboutLink: "What\u2019s OM?",
   startUsing: "Say hi",
   chat: { label: "What using OM should feel like", incoming: ["Install OM", "Pick a name", "Say hello"], reply: "That\u2019s it? \u{1F642}" },

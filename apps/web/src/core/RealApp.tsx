@@ -565,7 +565,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // "Use my existing OM" (ADR-0377 decision 4): asked before anything is made, or after the new account was closed for it.
   const [useExisting, setUseExisting] = useState(() => first && wantsExisting());
   const playfulLines = loadingLines[theme.loader ?? "calm"];
-  const waitingLines = useMemo(() => mixLines(ownershipLines, playfulLines.slice(0, 4), 3), [playfulLines]); // setup takes up to a minute: mostly why OM is good, a few playful ones
+  const waitingLines = useMemo(() => mixLines(ownershipLines, playfulLines, 3), [playfulLines]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
   if (joinMode && !useExisting) {
     return (

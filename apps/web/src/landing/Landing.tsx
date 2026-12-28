@@ -41,7 +41,10 @@ export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProp
       <section className="om-landing__screen" aria-labelledby="om-landing-tagline">
         <div className="om-landing__center">
           <LandingMark />
-          <h1 id="om-landing-tagline" className="om-landing__tagline">{c.taglines[0]}</h1>
+          <h1 id="om-landing-tagline" className="om-landing__tagline">
+            <span className="om-landing__sr">{c.taglines[0]}</span>
+            <span className="om-landing__rotator" aria-hidden="true">{c.taglines.map((line) => <span key={line} className="om-landing__line">{line}</span>)}</span>
+          </h1>
           {inviteNotice ? <p className="om-landing__invited-line"><strong>{inviteNotice.heading}</strong> {inviteNotice.body}</p> : null}
         </div>
         <div className="om-landing__bottom">

@@ -32,6 +32,28 @@
   :root[data-motion="full"] .om-mark--live .om-mark__ripple--b { animation-delay: 2400ms; }
 }
 
+/* Two bubbles say hi in turn and then a hand waves, once per breath of the mark (4.8s). Still without motion. */
+.om-loader__hi { inline-size: min(11rem, 48vw); overflow: visible; }
+.om-loader__hi text { font: 600 1.25rem/1 system-ui, sans-serif; text-anchor: middle; }
+.om-loader__bubble path { stroke: var(--om-color-border); stroke-width: 2; fill: var(--om-color-bg-surface); }
+.om-loader__bubble text { fill: var(--om-color-text-primary); }
+.om-loader__bubble--a path { fill: var(--om-color-accent); stroke: var(--om-color-accent); }
+.om-loader__bubble--a text { fill: var(--om-color-bg-surface); }
+.om-loader__bubble, .om-loader__wave { transform-box: fill-box; transform-origin: center bottom; }
+@keyframes om-hi-a { 0%, 16%, 100% { transform: none; } 6% { transform: translateY(-9px) rotate(-5deg); } 11% { transform: translateY(1px) scale(1.04, 0.96); } }
+@keyframes om-hi-b { 0%, 22%, 40%, 100% { transform: none; } 29% { transform: translateY(-9px) rotate(5deg); } 35% { transform: translateY(1px) scale(1.04, 0.96); } }
+@keyframes om-hi-wave { 0%, 45% { transform: scale(0); } 52% { transform: scale(1.15); } 58% { transform: rotate(-18deg); } 65% { transform: rotate(18deg); } 72% { transform: rotate(-14deg); } 79% { transform: rotate(10deg); } 86% { transform: none; } 96%, 100% { transform: scale(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .om-loader__bubble--a { animation: om-hi-a 4800ms ease-in-out infinite; }
+  :root:not([data-motion="reduced"]) .om-loader__bubble--b { animation: om-hi-b 4800ms ease-in-out infinite; }
+  :root:not([data-motion="reduced"]) .om-loader__wave { animation: om-hi-wave 4800ms ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion="full"] .om-loader__bubble--a { animation: om-hi-a 4800ms ease-in-out infinite; }
+  :root[data-motion="full"] .om-loader__bubble--b { animation: om-hi-b 4800ms ease-in-out infinite; }
+  :root[data-motion="full"] .om-loader__wave { animation: om-hi-wave 4800ms ease-in-out infinite; }
+}
+
 /* The loading screen: the mark, the real step (when there is one) and a slowly rotating playful line. */
 .om-loader { display: grid; justify-items: center; align-content: center; gap: var(--om-space-5); text-align: center; padding: var(--om-space-5); box-sizing: border-box; }
 .om-loader--screen { min-block-size: 100dvh; }

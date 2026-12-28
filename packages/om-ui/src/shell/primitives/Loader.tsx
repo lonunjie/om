@@ -20,6 +20,23 @@ export interface LoaderProps {
 
 const FADE_MS = 700;
 
+/** Two bubbles saying hi to each other, then a wave. Drawn here, decoration only; it stands still without motion. */
+function Hello() {
+  return (
+    <svg className="om-loader__hi" viewBox="0 0 176 64" aria-hidden="true" focusable="false">
+      <g className="om-loader__bubble om-loader__bubble--a">
+        <path d="M16 8h36a12 12 0 0 1 12 12v12a12 12 0 0 1-12 12H28L12 56l3-14a12 12 0 0 1-11-10V20A12 12 0 0 1 16 8Z" />
+        <text x="34" y="33">hi</text>
+      </g>
+      <text className="om-loader__wave" x="88" y="34">{"\u{1F44B}"}</text>
+      <g className="om-loader__bubble om-loader__bubble--b">
+        <path d="M160 8h-36a12 12 0 0 0-12 12v12a12 12 0 0 0 12 12h24l16 12-3-14a12 12 0 0 0 11-10V20a12 12 0 0 0-12-12Z" />
+        <text x="142" y="33">hi</text>
+      </g>
+    </svg>
+  );
+}
+
 /** The waiting screen: the live OM mark, the real step when there is one, and one calm line that changes on its own. */
 export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, screen = true }: LoaderProps) {
   const n = lines.length;
@@ -36,7 +53,8 @@ export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, s
   }, [n, everyMs]);
   return (
     <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite">
-      <OmMark live size="min(9rem, 36vw)" />
+      <OmMark live size="min(7rem, 30vw)" />
+      <Hello />
       {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
       {n === 0 ? null : <p className="om-loader__line" aria-hidden="true" data-hidden={hidden ? "" : undefined}>{lines[i]}</p>}
     </main>

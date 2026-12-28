@@ -30,6 +30,11 @@ and [`specs/INVITE_AND_EMPTY_STATE.md`](specs/INVITE_AND_EMPTY_STATE.md). Words:
 > into view. "Show my QR" is its own screen with a branded card; saving or sharing the picture makes the first scan ask.
 > Back and forward slide. Keep words to what the person needs to decide.
 
+> **Operator, 2026-12-28 (waits and first screen).** The site title is "OM: the chat app that’s truly yours". The first
+> screen's one line rotates through lines that introduce OM to a stranger, "Say hi to the people you love" first; the
+> waiting screen has more lines, some of them playful tips, and two bubbles saying hi under the mark. All stay still
+> without motion, make no security claim and never delay the app.
+
 ## 1. The test every screen must pass
 
 > Bulletproof underneath; boringly easy on top. Could a person who cannot configure Wi-Fi use this correctly and securely?
