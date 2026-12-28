@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { asConversationId, type AttachmentRefusal, type ConversationId, type ConversationTimelineItem, type MessageId } from "@om/platform-api";
 import { groupApiOf } from "../groups/services";
 import { Button } from "../shell/primitives/Button";
@@ -44,6 +44,9 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
 }) {
   const list = useConversationList(services);
   const [busy, setBusy] = useState(false);
+  // Cancel while several are going out stops the rest; what has gone stays.
+  const stopped = useRef(false);
+  const isStopped = (): boolean => stopped.current; // read afresh after each wait
   // Focus lands on the first place to send to (or Cancel), so Escape and the keyboard work from the start.
   const panel = usePanelFocus<HTMLDivElement>(".om-forward__list button, .om-edit__actions button");
   // Groups this person may write in are targets too (ADR-0368); Core checks again.
@@ -58,6 +61,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
     const fail = (said = copy.failed): void => { setBusy(false); onClose(said); };
     void (async () => {
       for (const source of [{ messageId, files, fileMessageId }, ...(more ?? [])]) {
+        if (isStopped()) return;
         const attachments: string[] = [];
         for (let index = 0; index < source.files; index += 1) {
           const r = await services.client.attachments?.prepareForward?.(services.ctx, { sourceConversationId, messageId: source.messageId, fileMessageId: source.fileMessageId ?? source.messageId, index });
@@ -65,6 +69,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
           if (!r.ok) { fail(refusal?.(r.refusal)); return; }
           attachments.push(r.blobId);
         }
+        if (isStopped()) return;
         const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId: source.messageId, conversationId: to, ...(source.files === 0 ? {} : { attachments }) });
         if (intent.status !== "intent") { fail(); return; }
         const h = await services.client.dispatch(intent.intent);
@@ -84,7 +89,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
       <ul className="om-forward__list">
         {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}
       </ul>
-      <span className="om-edit__actions"><Button variant="quiet" onClick={() => { onClose(null); }}>{copy.cancel}</Button></span>
+      <span className="om-edit__actions"><Button variant="quiet" onClick={() => { stopped.current = true; onClose(null); }}>{copy.cancel}</Button></span>
     </div>
   );
 }
