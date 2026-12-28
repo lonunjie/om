@@ -124,6 +124,22 @@ describe("communities", () => {
     expect(asked).toEqual([{ kind: "community_rename", spaceId: "c0ffee", name: "Our street" }]);
   });
 
+  it("lets the maker remove a person after a second press, and add them back", async () => {
+    const { asked } = await open({
+      mayPut: true, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }], people: [{ account: "ab", name: "Ana", removed: false }, { account: "cd", removed: true }] }],
+    });
+    await press(/^Community/);
+    await press(/^Remove Ana from the community/);
+    expect(asked).toEqual([]);
+    expect(within(screen.getByRole("dialog")).getByText(/can't rejoin unless you add them back/)).toBeTruthy();
+    await press(/^Remove$/);
+    await press(/^Add Someone 2 back/);
+    expect(asked).toEqual([{ kind: "community_remove_member", spaceId: "c0ffee", account: "ab" }, { kind: "community_add_back", spaceId: "c0ffee", account: "cd" }]);
+    const r = await axe.run(screen.getByRole("dialog"), { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+  });
+
   it("removes a group only after a second press", async () => {
     const { gid, asked } = await open({
       mayPut: true, part: true,

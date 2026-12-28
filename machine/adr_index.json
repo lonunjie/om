@@ -4705,7 +4705,9 @@
       "date": "2026-12-28",
       "path": "decisions/ADR-0415-communities-first-version.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0424"
+      ]
     },
     {
       "id": "ADR-0416",
@@ -4782,6 +4784,17 @@
       "amends": [
         "ADR-0224",
         "ADR-0418"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0424",
+      "title": "The maker of a community can remove a member",
+      "status": "Accepted",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0424-the-maker-of-a-community-can-remove-a-member.md",
+      "amends": [
+        "ADR-0415"
       ],
       "amended_by": []
     }

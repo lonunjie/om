@@ -985,6 +985,14 @@ enum GroupIntentJson {
         space_id: String,
         conversation_id: String,
     },
+    CommunityRemoveMember {
+        space_id: String,
+        account: String,
+    },
+    CommunityAddBack {
+        space_id: String,
+        account: String,
+    },
     CommunityRename {
         space_id: String,
         name: String,
@@ -1269,6 +1277,12 @@ impl GroupIntentJson {
                 space_id,
                 conversation_id: unhex(&conversation_id)?,
             },
+            Self::CommunityRemoveMember { space_id, account } => {
+                GroupIntent::CommunityRemoveMember { space_id, account }
+            }
+            Self::CommunityAddBack { space_id, account } => {
+                GroupIntent::CommunityAddBack { space_id, account }
+            }
             Self::CommunityRename { space_id, name } => {
                 GroupIntent::CommunityRename { space_id, name }
             }

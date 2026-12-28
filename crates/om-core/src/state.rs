@@ -1830,6 +1830,10 @@ pub struct AppState {
     /// Communities (SpaceID, hex) this device asked to join and has not been let into (ADR-0415). Additive.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub communities_asked: std::collections::BTreeSet<Hex>,
+    /// People the maker took out of a community (SpaceID, hex -> accounts): their devices' requests to join are not
+    /// answered until the maker adds them back (ADR-0424). Kept by the maker's devices only. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub communities_removed: BTreeMap<Hex, std::collections::BTreeSet<Hex>>,
     /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
     /// this device ends the link if nobody else has. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

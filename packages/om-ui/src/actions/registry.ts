@@ -443,6 +443,14 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const c = id(p["spaceId"]); const name = p["name"];
     return !exactly(p, ["spaceId", "name"]) || c === null || typeof name !== "string" || name.trim() === "" || name.length > 128 ? null : { group: { kind: "community_rename", spaceId: c, name } };
   } },
+  "group-community-remove-member": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const account = id(p["account"]);
+    return !exactly(p, ["spaceId", "account"]) || c === null || account === null ? null : { group: { kind: "community_remove_member", spaceId: c, account } };
+  } },
+  "group-community-add-back": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const account = id(p["account"]);
+    return !exactly(p, ["spaceId", "account"]) || c === null || account === null ? null : { group: { kind: "community_add_back", spaceId: c, account } };
+  } },
   "group-community-leave": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]);
     return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_leave", conversationId: asGroupId(g) } };

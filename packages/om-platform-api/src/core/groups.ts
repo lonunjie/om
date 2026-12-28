@@ -99,6 +99,7 @@ export type GroupIntent =
   | { readonly kind: "community_add"; readonly spaceId: string; readonly conversationId: GroupId; readonly announcements: boolean }
   | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
   | { readonly kind: "community_rename"; readonly spaceId: string; readonly name: string }
+  | { readonly kind: "community_remove_member" | "community_add_back"; readonly spaceId: string; readonly account: string }
   | { readonly kind: "community_leave"; readonly conversationId: GroupId }
   | { readonly kind: "community_join"; readonly conversationId: GroupId }
   | { readonly kind: "community_quit"; readonly spaceId: string }
@@ -490,6 +491,8 @@ export interface CommunityView {
   /** This person made it and may add or remove groups. */
   readonly mine: boolean;
   readonly groups: readonly CommunityGroupView[];
+  /** For its maker: the other people in it and those taken out, by account; `name` is this device's contact name (ADR-0424). */
+  readonly people?: readonly { readonly account: string; readonly name?: string; readonly removed: boolean }[];
 }
 
 export interface GroupDetailView {

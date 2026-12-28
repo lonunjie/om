@@ -742,6 +742,15 @@ pub enum GroupIntent {
         conversation_id: Vec<u8>,
     },
     /// The community's maker gives it another name.
+    /// The maker takes a member out, and puts them back (ADR-0424).
+    CommunityRemoveMember {
+        space_id: String,
+        account: String,
+    },
+    CommunityAddBack {
+        space_id: String,
+        account: String,
+    },
     CommunityRename {
         space_id: String,
         name: String,
@@ -1576,7 +1585,8 @@ macro_rules! env {
 /// Communities (ADR-0415).
 mod community;
 pub use community::{
-    CommunityGroup, CommunityGroupView, CommunityRec, CommunityRef, CommunityView, GroupCommunity,
+    CommunityGroup, CommunityGroupView, CommunityPerson, CommunityRec, CommunityRef, CommunityView,
+    GroupCommunity,
 };
 /// A person's other device joins their groups (ADR-0380). After `env!`, which it uses.
 mod own_devices;
@@ -2156,6 +2166,12 @@ impl AppState {
                 space_id,
                 conversation_id,
             } => self.community_remove(ctx, &space_id, &conversation_id, &mut rep)?,
+            GroupIntent::CommunityRemoveMember { space_id, account } => {
+                self.community_remove_member(ctx, &space_id, &account, &mut rep)?
+            }
+            GroupIntent::CommunityAddBack { space_id, account } => {
+                self.community_add_back(ctx, &space_id, &account, &mut rep)?
+            }
             GroupIntent::CommunityRename { space_id, name } => {
                 self.community_rename(ctx, &space_id, &name, &mut rep)?
             }

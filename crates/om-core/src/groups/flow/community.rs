@@ -107,6 +107,19 @@ pub struct CommunityView {
     /// This person made it and may change it.
     pub mine: bool,
     pub groups: Vec<CommunityGroupView>,
+    /// The other people in it, and those taken out, for the person who made it (ADR-0424). Empty for a member.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<CommunityPerson>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityPerson {
+    pub account: String,
+    /// The name this device's contacts give them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub removed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -665,6 +678,53 @@ impl AppState {
         Ok(())
     }
 
+    /// Take a member out of a community this person made. Their devices get the version without them and forget the
+    /// community; asking to join again is not answered until they are added back.
+    pub(super) fn community_remove_member(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        space: &str,
+        account: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let held = self.community_mine(&ctx.my_account, space)?;
+        let mut members = held.members;
+        let before = members.len();
+        members.retain(|a| a != account);
+        if members.len() == before {
+            return err("not_found");
+        }
+        self.community_next(ctx, space, None, Some(members), None, rep)?;
+        self.communities_removed
+            .entry(space.to_string())
+            .or_default()
+            .insert(account.to_string());
+        Ok(())
+    }
+
+    /// Put back someone the maker took out.
+    pub(super) fn community_add_back(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        space: &str,
+        account: &str,
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let held = self.community_mine(&ctx.my_account, space)?;
+        if !(self.communities_removed.get(space)).is_some_and(|r| r.contains(account)) {
+            return err("not_found");
+        }
+        let mut members = held.members;
+        members.push(account.to_string());
+        members.sort();
+        members.dedup();
+        self.community_next(ctx, space, None, Some(members), None, rep)?;
+        if let Some(removed) = self.communities_removed.get_mut(space) {
+            removed.remove(account);
+        }
+        Ok(())
+    }
+
     /// The community's side ends a link.
     pub(super) fn community_remove(
         &mut self,
@@ -957,6 +1017,19 @@ impl AppState {
                 if new.version <= held.version {
                     return Ok(());
                 }
+                // the maker's other device made this version: who it no longer lists is not let back in by this one
+                if signer == me {
+                    let gone: Vec<Hex> = (held.members.iter())
+                        .filter(|a| !new.members.contains(a))
+                        .cloned()
+                        .collect();
+                    let removed = self.communities_removed.entry(space.clone()).or_default();
+                    removed.extend(gone);
+                    removed.retain(|a| !new.members.contains(a));
+                    if removed.is_empty() {
+                        self.communities_removed.remove(&space);
+                    }
+                }
                 if listed {
                     self.communities.insert(space.clone(), new);
                 } else {
@@ -1011,6 +1084,9 @@ impl AppState {
             }
             if members.contains(&account) {
                 self.community_send(&room, &account, &device, &space, &rec.signed, rep);
+                return Ok(());
+            }
+            if (self.communities_removed.get(&space)).is_some_and(|r| r.contains(&account)) {
                 return Ok(());
             }
             members.push(account);
@@ -1131,11 +1207,27 @@ impl AppState {
                     .collect();
                 groups
                     .sort_by(|a, b| (!a.announcements, &a.name).cmp(&(!b.announcements, &b.name)));
+                let mine = rec.governance.iter().any(|a| a == me);
+                let person = |account: &Hex, removed: bool| CommunityPerson {
+                    account: account.clone(),
+                    name: self.group_contact_name(account),
+                    removed,
+                };
+                let mut people: Vec<CommunityPerson> = Vec::new();
+                if mine {
+                    people.extend(rec.members.iter().map(|a| person(a, false)));
+                    let removed = self.communities_removed.get(id).into_iter().flatten();
+                    people.extend(removed.map(|a| person(a, true)));
+                    people.sort_by(|a, b| {
+                        (a.removed, &a.name, &a.account).cmp(&(b.removed, &b.name, &b.account))
+                    });
+                }
                 CommunityView {
                     id: id.clone(),
                     name: rec.name.clone(),
-                    mine: rec.governance.iter().any(|a| a == me),
+                    mine,
                     groups,
+                    people,
                 }
             })
             .collect();

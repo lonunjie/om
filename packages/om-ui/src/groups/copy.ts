@@ -324,6 +324,13 @@ export interface GroupsCopy {
     readonly takeOut: string;
     readonly takeOutAsk: string;
     readonly quitNote: string;
+    /** The maker's list of the people in the community (ADR-0424). */
+    readonly people: string;
+    readonly unnamedPerson: (n: number) => string;
+    readonly removePersonNote: string;
+    readonly removed: string;
+    readonly addBack: string;
+    readonly addBackLabel: (name: string) => string;
   };
   /** Links that let people ask to join (ADR-0373): the admin's page, the sheet of whoever opens one, and their waiting card. */
   readonly links: {
