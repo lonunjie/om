@@ -4,6 +4,19 @@ OM is in its construction phase ([`ROADMAP.md`](../../ROADMAP.md)). **Do not rel
 Start from [`AGENTS.md`](../../AGENTS.md); the long list of screen and flow items is the
 [orchestrator checklist](2026-12-22-orchestrator-checklist.md).
 
+## Stopped at the weekly limit (2026-12-28, about 7:20 PM Manila): the bug hunt
+
+Four helpers hunted everyday-use bugs and pushed their fixes (see the changelog and the log). They did not report back,
+so anything they found and had not fixed is not recorded.
+
+- **Two tested fixes are not on main**, on the branch `claude/project-thread-69tf0t` as patches in
+  `docs/handoff/2026-12-28-unfinished/` (`git apply` them; their tests passed on `27c03b86`). `reply-focus.patch`: choosing
+  Reply puts the cursor in the writing box. `first-seen-unread.patch`: a chat this device has not shown before is unread
+  when you never wrote in it, so a friend who joined while OM was closed is not shown as read. They wait because the design
+  gate asks for the client and UX domains to be read in full, which was not done; do that, then commit.
+- The `Design-Read` lines on `ceb1fb7b` and `27c03b86` carry over what the stopped helper recorded for that work; they were
+  not read again when the commits were made.
+
 ## Released
 
 Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/release-log/public-log.jsonl)).
