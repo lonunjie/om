@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -58,6 +58,31 @@ describe("scheduled send", () => {
     render(<Releasing services={services} now={() => 10_000_000} initial={[item("late", "was due", 1_000), item("gone", "nowhere", 2_000, asConversationId("no-such-chat"))]} />);
     await waitFor(() => { expect(screen.getByTestId("left").textContent).toBe("|late:was due,dropped:nowhere"); });
     expect((await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV })).timeline.map((i) => i.text)).toEqual(["was due"]);
+  });
+
+  it("one cancelled while an earlier one is still going out is not sent", async () => {
+    const { h, services } = setup();
+    let let_go = (): void => undefined;
+    const held = new Promise<void>((r) => { let_go = r; });
+    const sent: string[] = [];
+    const slow: ConversationServices = { ...services, client: Object.assign(Object.create(h) as typeof h, {
+      dispatch: async (intent: CoreIntent) => { sent.push(intent.operationId); await held; return h.dispatch(intent); },
+    }) };
+    let set: (next: readonly ScheduledItem[]) => void = () => undefined;
+    function Queue() {
+      const [items, setItems] = useState<readonly ScheduledItem[]>([item("a", "first", 9_000), item("b", "second", 9_500)]);
+      set = setItems;
+      useScheduledSender({ services: slow, items, onItems: setItems, now: () => 10_000, intervalMs: 20 });
+      return <p data-testid="left">{items.map((i) => i.id).join(",")}</p>;
+    }
+    render(<Queue />);
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    act(() => { set([item("a", "first", 9_000)]); });
+    let_go();
+    await waitFor(() => { expect(screen.getByTestId("left").textContent).toBe(""); });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(sent).toEqual([scheduledOperationId({ id: "a" })]);
+    expect((await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV })).timeline.map((i) => i.text)).toEqual(["first"]);
   });
 
   it("the composer schedules the draft at a chosen time, says what the device must be doing, and lists, edits and cancels it", async () => {
