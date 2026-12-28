@@ -75,11 +75,11 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   await page.getByLabel("Choose a password").fill("short");
   await page.getByLabel("Type it again").fill("short");
   await page.getByRole("button", { name: "Save backup file" }).click();
-  await expect(page.getByRole("alert")).toContainText("at least 12 characters");
+  await expect(page.getByRole("alert")).toContainText("At least 12 characters");
   await page.getByLabel("Choose a password").fill(PASSWORD);
   await page.getByLabel("Type it again").fill(PASSWORD + "!");
   await page.getByRole("button", { name: "Save backup file" }).click();
-  await expect(page.getByRole("alert")).toContainText("do not match");
+  await expect(page.getByRole("alert")).toContainText(/passwords don.t match/);
   await page.getByLabel("Type it again").fill(PASSWORD);
   const [download] = await Promise.all([page.waitForEvent("download", SLOW), page.getByRole("button", { name: "Save backup file" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^om-backup-\d{4}-\d{2}-\d{2}\.ombackup$/);
