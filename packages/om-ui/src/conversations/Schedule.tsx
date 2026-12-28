@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
-import { MAX_AHEAD_MS, MIN_AHEAD_MS, canSchedule } from "./scheduledSend";
+import { MAX_AHEAD_MS, MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MIN_AHEAD_MS, canSchedule } from "./scheduledSend";
 import type { ScheduleNotice, ScheduledItem } from "./scheduledSend";
 
 export interface ScheduleCopy {
@@ -15,6 +15,7 @@ export interface ScheduleCopy {
   readonly deviceNote: string;
   readonly pastTime: string;
   readonly tooMany: string;
+  readonly tooLong: string;
   readonly listLabel: string;
   readonly item: (when: string) => string;
   readonly cancelItem: (excerpt: string) => string;
@@ -85,7 +86,7 @@ export function ScheduleForm({ control, conversationId, text, held, onDone, onCa
         <input data-sheet-initial type="datetime-local" value={value} min={toLocalInput(start + MIN_AHEAD_MS)} max={toLocalInput(start + MAX_AHEAD_MS)} onChange={(e) => { setValue(e.target.value); }} />
       </label>
       <p className="om-schedule-form__note">{c.deviceNote}</p>
-      {held >= 20 ? <p role="alert">{c.tooMany}</p> : !Number.isFinite(dueAt) || dueAt < start + MIN_AHEAD_MS ? <p role="status">{c.pastTime}</p> : null}
+      {held >= MAX_SCHEDULED ? <p role="alert">{c.tooMany}</p> : text.length > MAX_SCHEDULED_CHARS ? <p role="alert">{c.tooLong}</p> : !Number.isFinite(dueAt) || dueAt < start + MIN_AHEAD_MS ? <p role="status">{c.pastTime}</p> : null}
       <div className="om-schedule-form__actions">
         <Button variant="primary" type="submit" disabled={!ok}>{c.confirm}</Button>
         <Button variant="quiet" onClick={onCancel}>{c.cancel}</Button>
