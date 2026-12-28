@@ -152,7 +152,7 @@ export async function pressPostAction(log: Locator, text: string, action: "Edit"
 }
 
 // What a narrow screen shows at the top of a chat, a Settings sub-page and the Settings menu.
-const backButton = (page: Page) => page.getByRole("button", { name: /^(Back to chats|Back to settings|Chats)$/ });
+const backButton = (page: Page) => page.getByRole("button", { name: /^(Back to .+|Chats)$/ });
 
 /** The app proper is on screen: its Settings button, or on a narrow screen the way back from the pane that is open. */
 export const appUp = (page: Page) => settingsButton(page).or(backButton(page)).filter({ visible: true }).first();

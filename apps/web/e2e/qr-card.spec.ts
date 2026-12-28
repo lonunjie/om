@@ -13,7 +13,7 @@ test("the saved QR card decodes to the invite link and switches automatic adding
   const figure = page.getByRole("figure", { name: "QR code for your invite" });
   await expect(figure.locator("svg")).toBeVisible({ timeout: 60_000 });
   const link = (await figure.getAttribute("data-invite-link")) ?? "";
-  expect(link).toContain("/#invite/");
+  expect(link).toContain("invite/"); // the dev harness gives the `om:` form; the app gives the web link
   const autoAdd = page.getByRole("switch", { name: "Add them without asking" });
   await expect(autoAdd).toBeChecked();
 
