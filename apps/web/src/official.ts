@@ -1,7 +1,7 @@
 // Decides whether the page is a copy of OM that someone else deployed. Decided from the page's own origin against the
 // pinned official one; nothing is fetched, and the signed manifest does not depend on it.
-const OFFICIAL_HOST = "om.lonunjie.org";
-const OFFICIAL_PAGES_PROJECT = "om-lonunjie.pages.dev";
+const OFFICIAL_HOST = "omchat.app";
+const OFFICIAL_PAGES_PROJECT = "omchat-cpt.pages.dev";
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** True for a deployment that is neither the official site, a preview of the official Pages project, nor a local run. */

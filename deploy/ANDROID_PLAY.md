@@ -31,9 +31,8 @@ The developer email on your store page is public. Use one you are happy to publi
 
 **Do these first.** The package name is `app.omchat`, after the domain omchat.app, and it is permanent.
 
-- Own omchat.app before you create the app, so the name you lock in is one you keep.
-- The app still runs as `om.lonunjie.org`, and keeps a person's data under that address. If that address changes later
-  (`WEB_HOST` and the link filter in the manifest), testers lose what the app stored, so move the web app before they rely on it.
+- omchat.app is registered (2026-12-28) and the app runs as it (ADR-0416). It keeps a person's data under that address,
+  so upload only builds made after the move.
 
 **Create app**:
 
@@ -91,7 +90,7 @@ in step 7 first.
 Play Console, **Test and release > App integrity** (app signing): copy **every** SHA-256 fingerprint shown under the app signing
 key (there can be three). Put them in `apps/web/public/.well-known/assetlinks.json`, from
 [`assetlinks.template.json`](../apps/android/assetlinks.template.json). The next web release publishes it. A file added to the
-website by hand is wiped by the next staging. Until then, `om.lonunjie.org` links open in the browser.
+website by hand is wiped by the next staging. Until then, `omchat.app` links open in the browser.
 
 ### 7. Approve the privacy policy
 

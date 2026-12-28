@@ -139,8 +139,9 @@ if [ -d "$folder/functions" ]; then
   done < <(cd "$folder/functions" && find . -type f)
 fi
 git -C "$site" push -q -u origin "$branch"
-alias=$(printf '%s' "$branch" | tr '/.' '--')
-preview="https://$alias.om-lonunjie.pages.dev"
+"$work/om/deploy/pages-omchat.sh" "$site" "$branch"
+alias=$(printf '%s' "$branch" | tr '/.' '--' | cut -c1-28)
+preview="https://$alias.omchat-cpt.pages.dev"
 printf '\nPreview: %s (Cloudflare Pages builds it within a few minutes)\n' "$preview"
 printf 'Check it as deploy/CUTOVER.md step 4 says: it loads, shows version %s in Help, and the update check passes.\n' "$version"
 
@@ -159,11 +160,12 @@ if [ -d "$folder/functions" ]; then
 fi
 
 say "Go live?"
-printf 'Type "go live" to publish %s to om.lonunjie.org now. Anything else stops here; the preview branch stays.\n> ' "$version"
+printf 'Type "go live" to publish %s to omchat.app now. Anything else stops here; the preview branch stays.\n> ' "$version"
 read -r answer
 if [ "$answer" != "go live" ]; then printf 'Stopped before going live. Later: git -C %q checkout main && git -C %q merge --ff-only %s && git -C %q push origin main\n' "$site" "$site" "$branch" "$site"; exit 0; fi
 git -C "$site" checkout -q main
 git -C "$site" pull -q --ff-only origin main
 git -C "$site" merge -q --ff-only "$branch"
 git -C "$site" push -q origin main
+"$work/om/deploy/pages-omchat.sh" "$site" main
 printf '\nPublished om-web %s. Installed copies update on their next check.\n' "$version"

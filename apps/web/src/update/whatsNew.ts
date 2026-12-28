@@ -2,6 +2,10 @@
 // about, and nowhere else: release news is not put in front of anyone's chats (ADR-0360). Each release adds its version's lines here; a
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "0.4.2": [
+    "OM has moved to omchat.app. Set it up again there; nothing is carried over from the old address.",
+    "Settings pages are shorter, with more on second screens, and your QR code has its own screen and card.",
+  ],
   "0.4.1": [
     "New: pin a chat, mark it unread, star messages and sort chats into folders. These stay on this device only.",
     "New: notes to self, below your chats. They stay on this device only and are not backed up.",

@@ -1,6 +1,6 @@
 # Play store listing (draft)
 
-Texts reuse the wording on `om.lonunjie.org`. Play's limits: title 30 characters, short description 80, full description 4000.
+Texts reuse the wording on `omchat.app`. Play's limits: title 30 characters, short description 80, full description 4000.
 
 ## App name
 

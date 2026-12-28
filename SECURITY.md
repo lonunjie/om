@@ -1,15 +1,15 @@
 # Security policy
 
-**Status: OM is in open beta.** The web client at `om.lonunjie.org` is labelled "Beta". No human cryptographer has
+**Status: OM is in open beta.** The web client at `omchat.app` is labelled "Beta". No human cryptographer has
 audited it. We make no security claims for it, and data may be lost during the beta. Do not rely on OM for anything
 you cannot afford to lose or expose. The beta is a label, not a warning wall: the product works as described on the
-[Security & privacy section of the site](https://om.lonunjie.org/#security).
+[Security & privacy section of the site](https://omchat.app/#security).
 
 ## Scope
 
 In scope:
 
-- The web client at `om.lonunjie.org` (the code in `apps/web` and the packages it uses).
+- The web client at `omchat.app` (the code in `apps/web` and the packages it uses).
 - The reference Home (the helper service that holds sealed messages until a device collects them).
 - The deploy kit (`deploy/` and the release build in `apps/web/build`), including release signing and verification.
 
@@ -53,6 +53,6 @@ This paragraph is a draft and has not been reviewed by counsel.
 
 - [Beta privacy notice and abuse procedure](docs/process/BETA_PRIVACY_NOTICE.md) (draft, not reviewed by counsel): what the
   hosted Home and the web host can observe, and how to report illegal content.
-- [Security & privacy section of the site](https://om.lonunjie.org/#security).
+- [Security & privacy section of the site](https://omchat.app/#security).
 - Implementer contact list (voluntary): [`docs/process/IMPLEMENTER_CONTACTS.md`](docs/process/IMPLEMENTER_CONTACTS.md).
 - Design of the vulnerability process: [`VULNERABILITY_RESPONSE_AND_SECURITY_ADVISORIES.md`](docs/architecture/providers/VULNERABILITY_RESPONSE_AND_SECURITY_ADVISORIES.md).
