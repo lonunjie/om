@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import { MAX_AHEAD_MS, MAX_SCHEDULED, MAX_SCHEDULED_CHARS, MIN_AHEAD_MS, canSchedule } from "./scheduledSend";
-import type { ScheduleNotice, ScheduledItem } from "./scheduledSend";
+import type { ScheduleExtra, ScheduleNotice, ScheduledItem } from "./scheduledSend";
 
 export interface ScheduleCopy {
   readonly action: string;
@@ -31,7 +31,7 @@ export interface ScheduleControl {
   readonly notices: readonly ScheduleNotice[];
   readonly now: () => number;
   /** Holds `text` for the chat until `dueAt`. */
-  readonly add: (conversationId: string, text: string, dueAt: number) => void;
+  readonly add: (conversationId: string, text: string, dueAt: number, extra?: ScheduleExtra) => void;
   readonly cancel: (id: string) => void;
   readonly dismiss: (id: string) => void;
 }
@@ -45,7 +45,7 @@ export const toLocalInput = (ms: number): string => { const d = new Date(ms); re
 const when = (ms: number): string => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
 
 /** Scheduled messages and notices of one chat, shown above the composer. No permanent tab: it appears only when there is something to say. */
-export function ScheduledList({ control, conversationId, onEdit }: { readonly control: ScheduleControl; readonly conversationId: string; readonly onEdit: (item: ScheduledItem) => void }): ReactNode {
+export function ScheduledList({ control, conversationId, onEdit, placeOf }: { readonly control: ScheduleControl; readonly conversationId: string; readonly onEdit: (item: ScheduledItem) => void; /** Where in the chat an item goes, to say so (a group topic's title). */ readonly placeOf?: (item: ScheduledItem) => string | undefined }): ReactNode {
   const c = control.copy;
   const mine = control.items.filter((i) => i.conversationId === conversationId);
   const notes = control.notices.filter((n) => n.conversationId === conversationId);
@@ -60,13 +60,16 @@ export function ScheduledList({ control, conversationId, onEdit }: { readonly co
       ))}
       {mine.length === 0 ? null : (
         <ul className="om-scheduled__list">
-          {mine.map((i) => (
+          {mine.map((i) => {
+            const place = placeOf?.(i);
+            return (
             <li key={i.id} className="om-scheduled__item">
-              <Text as="span" size="sm"><bdi>{excerpt(i.text)}</bdi> {"·"} {c.item(when(i.dueAt))}</Text>
+              <Text as="span" size="sm"><bdi>{excerpt(i.text)}</bdi> {"·"} {place === undefined ? null : <><bdi>{place}</bdi> {"·"} </>}{c.item(when(i.dueAt))}</Text>
               <Button variant="quiet" onClick={() => { onEdit(i); }}>{c.editItem(excerpt(i.text))}</Button>
               <Button variant="quiet" onClick={() => { control.cancel(i.id); }}>{c.cancelItem(excerpt(i.text))}</Button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </section>
@@ -74,14 +77,14 @@ export function ScheduledList({ control, conversationId, onEdit }: { readonly co
 }
 
 /** The small form that asks when. It states plainly what has to be true on this device for the message to go out. */
-export function ScheduleForm({ control, conversationId, text, held, onDone, onCancel }: { readonly control: ScheduleControl; readonly conversationId: string; readonly text: string; readonly held: number; readonly onDone: () => void; readonly onCancel: () => void }): ReactNode {
+export function ScheduleForm({ control, conversationId, text, extra, held, onDone, onCancel }: { readonly control: ScheduleControl; readonly conversationId: string; readonly text: string; readonly extra?: ScheduleExtra; readonly held: number; readonly onDone: () => void; readonly onCancel: () => void }): ReactNode {
   const c = control.copy;
   const start = control.now();
   const [value, setValue] = useState(() => toLocalInput(start + 3_600_000));
   const dueAt = new Date(value).getTime();
   const ok = canSchedule(text, dueAt, control.now(), held);
   return (
-    <form className="om-schedule-form" aria-label={c.title} onSubmit={(e) => { e.preventDefault(); if (ok) { control.add(conversationId, text, dueAt); onDone(); } }}>
+    <form className="om-schedule-form" aria-label={c.title} onSubmit={(e) => { e.preventDefault(); if (ok) { control.add(conversationId, text, dueAt, extra); onDone(); } }}>
       <label className="om-schedule-form__field">{c.when}
         <input data-sheet-initial type="datetime-local" value={value} min={toLocalInput(start + MIN_AHEAD_MS)} max={toLocalInput(start + MAX_AHEAD_MS)} onChange={(e) => { setValue(e.target.value); }} />
       </label>

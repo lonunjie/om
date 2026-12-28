@@ -69,6 +69,12 @@ export function mentionRanges(text: string, picks: readonly MentionPick[]): read
   return out.sort((a, b) => a.start - b.start);
 }
 
+/** The picks behind `ranges` of `text`, to take a message that was set aside back into the box with its mentions. */
+export function picksOf(text: string, ranges: readonly MentionRange[]): readonly MentionPick[] {
+  const cps = Array.from(text);
+  return ranges.map((r) => ({ account: r.account, label: cps.slice(r.start, r.end).join("") })).filter((p) => p.label !== "");
+}
+
 /**
  * `@everyone` in a group (ADR-0396) is ordinary text on the wire: each app reads it for itself. It names no account, so it is
  * never sent as a mention node, and an app that does not know it shows the words.

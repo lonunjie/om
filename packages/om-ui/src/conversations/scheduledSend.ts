@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Scheduled send, device-local (ADR-0224; baseline "Scheduled send", ADR-0156/0157). The queue holds compose intent only: the words and the
- * time. Nothing is encrypted, signed or addressed until the moment of sending, when the item becomes an ordinary send (its time, epoch and
+ * Scheduled send, device-local (ADR-0224; baseline "Scheduled send", ADR-0156/0157). The queue holds compose intent only: the words, the
+ * time, and the group topic and the people named where there are any (ADR-0418). Nothing is encrypted, signed or addressed until the moment of sending, when the item becomes an ordinary send (its time, epoch and
  * recipients are those of that moment, never the moment of scheduling). A device that was not running at the time sends it at the next
  * opportunity and tells its owner it went out late; an item that can no longer be sent is dropped with a notice and never moves to another device.
  */
 import { useEffect, useRef, useState } from "react";
 import { asOperationId, type ConversationId, type OperationId, type OutcomeClass } from "@om/platform-api";
+import type { MentionRange } from "./mentions";
 import { resolveIntent, settledOutcome } from "./services";
 import type { ConversationServices } from "./services";
 
-export interface ScheduledItem {
+/** What a message carries besides its words (ADR-0418). */
+export interface ScheduleExtra {
+  /** The group topic it was written in. */
+  readonly topicId?: string;
+  /** The people it names, as ranges of the text. */
+  readonly mentions?: readonly MentionRange[];
+}
+
+export interface ScheduledItem extends ScheduleExtra {
   readonly id: string;
   readonly conversationId: ConversationId;
   readonly text: string;
@@ -90,7 +99,7 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
           if (!isLive() || !isDue(item, now()) || now() < (notBefore.current.get(item.id) ?? 0)) continue;
           if (!itemsRef.current.some((x) => x.id === item.id)) continue; // cancelled or taken back to edit while an earlier one was going out
           const late = now() - item.dueAt > LATE_AFTER_MS;
-          const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text });
+          const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text, ...(item.topicId === undefined ? {} : { topicId: item.topicId }), ...(item.mentions === undefined || item.mentions.length === 0 ? {} : { mentions: item.mentions }) });
           let outcome: OutcomeClass = { kind: "Rejected", reason: "invalid" };
           if (r.status === "intent") {
             // The exact retry of a send already handed to Core (a restart before the item left the queue) lands on Core's record of it: one message.

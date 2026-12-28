@@ -425,3 +425,69 @@ fn a_scheduled_send_into_a_group_is_made_once_and_marked_for_its_sender() {
         assert_eq!(sent[0].scheduled, mine);
     }
 }
+
+/// ADR-0418: a scheduled message keeps the topic it was written in and the members it names; someone who is no longer
+/// in the group is not named, and the words still go.
+#[test]
+fn a_scheduled_send_keeps_its_topic_and_the_members_still_there() {
+    let (mut ps, conv) = pair();
+    ps[0]
+        .dob(GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Trip".into(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let GroupView::Topics(topics) = ps[0].view(GroupQuery::Topics {
+        conversation_id: conv.clone(),
+    }) else {
+        unreachable!()
+    };
+    let bob = ps[0]
+        .detail(&conv)
+        .people
+        .into_iter()
+        .find(|p| !p.you)
+        .unwrap()
+        .account;
+    let gone = "ab".repeat(32);
+    let text = "@Bob and @Cy, eight";
+    let mentions = vec![
+        MentionInput {
+            start: 0,
+            end: 4,
+            account_id: bob.clone(),
+        },
+        MentionInput {
+            start: 9,
+            end: 12,
+            account_id: gone,
+        },
+    ];
+    let alice = &mut ps[0];
+    alice.rt.dispatch(
+        &alice.ctx,
+        "sched:two:0",
+        IntentBody::SendMessageMentioning {
+            conversation_id: hex(&conv),
+            draft: Draft {
+                text: text.into(),
+                reply_to: None,
+                topic_id: Some(topics[0].id.clone()),
+            },
+            mentions,
+        },
+    );
+    assert_eq!(
+        outcome(&ps[0], "sched:two:0"),
+        Some(OutcomeClass::Committed)
+    );
+    drain(&mut ps, 0);
+    for i in [0, 1] {
+        let all = messages(&ps[i], &conv);
+        let sent = all.iter().find(|m| m.text == text).unwrap();
+        assert_eq!(sent.topic.as_deref(), Some(topics[0].id.as_str()));
+        let named: Vec<_> = sent.mentions.iter().map(|m| m.account.clone()).collect();
+        assert_eq!(named, [bob.clone()], "device {i}");
+    }
+}

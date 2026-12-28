@@ -2,7 +2,7 @@ import { formatShortcut } from "./markup";
 import { ScheduleForm, withTaken, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
-import type { MentionCandidate } from "./mentions";
+import { picksOf, type MentionCandidate } from "./mentions";
 import { useEffect, useRef, useState, type ClipboardEvent, useId } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { ConversationId, CoreIntent, LocationFix, OperationHandle, OutcomeClass, RejectReason, PickedFile } from "@om/platform-api";
@@ -289,8 +289,8 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   ];
   return (
     <>
-      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(withTaken(draft, item.text)); }} />}
-      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
+      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draft, item.text)); }} />}
+      {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} extra={{ mentions: mentions.ranges(draft) }} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={att} disabled={busy} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />

@@ -4308,6 +4308,26 @@ impl AppState {
             .is_some_and(|a| a.attachment.is_some())
     }
 
+    /// The mentions of `asked` that still name a member, for a message written earlier (ADR-0418).
+    pub(crate) fn group_still_named(
+        &self,
+        conv: &[u8],
+        asked: &[crate::api::MentionInput],
+    ) -> Vec<GroupMention> {
+        let Ok(members) = self.group_member_accounts(conv) else {
+            return vec![];
+        };
+        asked
+            .iter()
+            .filter(|m| members.contains(&m.account_id))
+            .map(|m| GroupMention {
+                start: m.start as usize,
+                end: m.end as usize,
+                account: m.account_id.clone(),
+            })
+            .collect()
+    }
+
     /// The mention set of `text`: every account must be a current member and the ranges must be valid (ADR-0199).
     fn group_mention_spans(
         &self,

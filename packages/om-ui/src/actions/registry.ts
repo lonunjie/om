@@ -332,12 +332,10 @@ const SPECS: Readonly<Record<string, Spec>> = {
       const title = cleanTitle(o["title"]);
       if (title === "") return null;
       const linkPreview = { url: o["url"], title };
-      const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
-      if (topic === null) return null;
       return { intent: (ctx, op) => ({ kind: "SendMessageWithLinkPreview", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, ...(mentions.length === 0 ? {} : { mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }), linkPreview }) };
     }
     if (mentions.length > 0) return { intent: (ctx, op) => ({ kind: "SendMessageMentioning", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, mentions: mentions.map((m) => ({ start: m.start, end: m.end, accountId: m.account })) }) };
-    return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) } }) };
+    return { intent: (ctx, op) => ({ kind: "SendMessage", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) } }) };
   } },
   // Ordinary groups (ADR-0177). They go to `client.groups.do`, never to the generic CoreIntent path. A person's own tap is the only origin:
   // a suggestion (Omnibar, learned rank) cannot start, answer or leave a group. Leave and remove are consequential: the screen states the scope first.
