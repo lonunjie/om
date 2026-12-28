@@ -85,14 +85,8 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 ## Communities: where to start
 
 The operator said "Build everything" (2026-12-28). It was not started, because it is several times the size of topics and
-a half-built one should not reach main. Read [`SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md`](../architecture/groups/SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md)
-first: a community is a Space, its groups stay independent, and being in the community puts nobody into a group.
-
-Suggested shape, not yet agreed with the operator: as in WhatsApp, one announcements group plus linked groups, with the
-signed Space state carried inside the announcements group and each linked group recording that it accepts the link. Both
-records are new frozen wire, so write the ADR and the CDDL first. Existing parts: `space_control.rs`,
-`space_binding.rs`, `community_directory.rs` in Core, `crates/om-wasm/src/communities.rs`, and the preview screens in
-`packages/om-ui/src/communities/`.
+a half-built one should not reach main. Follow the [build plan](../reports/2026-12-28-communities-build-plan.md): it
+fits WhatsApp's shape (an announcements group plus linked groups) to the design and orders the work.
 
 ## Next steps
 
