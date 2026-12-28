@@ -53,7 +53,7 @@ export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, s
   }, [n, everyMs]);
   return (
     <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite">
-      <OmMark live size="min(7rem, 30vw)" />
+      <OmMark live size="7rem" className="om-loader__mark" />
       <Hello />
       {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
       {n === 0 ? null : <p className="om-loader__line" aria-hidden="true" data-hidden={hidden ? "" : undefined}>{lines[i]}</p>}
