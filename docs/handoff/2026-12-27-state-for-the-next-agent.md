@@ -135,8 +135,9 @@ those groups presses "Join community"; only members receive the list of groups, 
 ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md), with its choices and departures). The join is
 answered by the maker's device, so it waits until that device is online. Still missing, from the
 [build plan](../reports/2026-12-28-communities-build-plan.md): more than one
-community admin, the maker approving or removing members, renaming, vectors for event kind 22 and object 75, and a
-release note saying older builds show no community.
+community admin, the maker approving or removing members, renaming, and a release note saying older builds show no
+community. Wire vectors for event kind 22 and object 75 are in
+[`group-transport-vectors.json.gz`](../../verification/vectors/group-transport-vectors.json.gz) (added 2026-12-28).
 
 ## Next steps
 
