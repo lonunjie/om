@@ -10777,20 +10777,6 @@
       "authority": "canonical_normative"
     },
     {
-      "path": "docs/handoff/2026-12-28-unfinished/first-seen-unread.patch",
-      "class": "architecture_doc",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "canonical_normative"
-    },
-    {
-      "path": "docs/handoff/2026-12-28-unfinished/reply-focus.patch",
-      "class": "architecture_doc",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "canonical_normative"
-    },
-    {
       "path": "docs/handoff/screens-2026-12-21/join-desktop-dark.png",
       "class": "architecture_doc",
       "domain": "architecture_process",
