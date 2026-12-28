@@ -2336,7 +2336,7 @@ export const alertsCopy: AlertsCopy = {
   intro: "Get notified on this device when someone writes, even when OM is closed",
   infoLabel: "More about notifications",
   privacy: "A notification only says New message. Your browser's push service (Google, Apple or Mozilla) learns when this device is woken, never who wrote or what.",
-  ios: "On iPhone and iPad, add OM to your Home Screen and open it there (iOS 16.4+).",
+  ios: "On iPhone and iPad (iOS 16.4+), add OM to your Home Screen first (Share, then Add to Home Screen) and open it there.",
   limit: "Notifications can be late, for example in power saving. Nothing is lost.",
   calls: "Calls ring only while OM is open",
   loading: "Loading",
@@ -2511,7 +2511,7 @@ export const recoveryCopy: RecoveryCopy = {
     },
     ready: {
       title: (name) => `The wait is over. Is this really ${name}?`,
-      consent: (name) => `Say yes only if you checked with ${name} another way; their safety code will change.`,
+      consent: (name) => `Say yes only if you checked with ${name} another way. OM will then use their new device for this chat, and their safety code will change.`,
       confirm: "Yes, it's them",
       decline: "This isn't them",
       checking: "One more check is needed before this can finish.",

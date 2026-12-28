@@ -111,7 +111,7 @@ test("save a backup file, restore it on a fresh install, read the history, canno
   const changedFile = join(dir, "changed.ombackup");
   writeFileSync(changedFile, changed);
   await restoreWith(page2, changedFile, PASSWORD);
-  await expect(page2.getByRole("alert")).toContainText("changed or damaged", SLOW);
+  await expect(page2.getByRole("alert")).toContainText("changed after saving", SLOW);
   const cutFile = join(dir, "cut.ombackup");
   writeFileSync(cutFile, bytes.subarray(0, bytes.length - 10));
   await restoreWith(page2, cutFile, PASSWORD);

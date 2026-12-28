@@ -176,3 +176,11 @@ community. Wire vectors for event kind 22 and object 75 are in
    groups passed on `d53af7d` (run 52265701563).
 2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
    iPhone-size screen) or are cosmetic (accessible names an automated check flags).
+
+## Screen wording (2026-12-28, evening)
+
+Done: the screen copy in `apps/web/src/copy/en.ts` is shorter across first run, Settings, chats, groups, devices,
+recovery, calls, channels and backup. Left: the landing page's "why" and "names" text and the plugin, community,
+service and bridge strings were not cut. `en.ts` needs `ux_accessibility_personalization` read in full (the gate does
+not treat it as a copy file), which the late records in [`machine/architecture_map.json`](../../machine/architecture_map.json) cover for these commits.
+
