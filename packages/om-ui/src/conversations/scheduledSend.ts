@@ -88,6 +88,7 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
       try {
         for (const item of [...itemsRef.current].sort((a, b) => a.dueAt - b.dueAt)) {
           if (!isLive() || !isDue(item, now()) || now() < (notBefore.current.get(item.id) ?? 0)) continue;
+          if (!itemsRef.current.some((x) => x.id === item.id)) continue; // cancelled or taken back to edit while an earlier one was going out
           const late = now() - item.dueAt > LATE_AFTER_MS;
           const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text });
           let outcome: OutcomeClass = { kind: "Rejected", reason: "invalid" };
