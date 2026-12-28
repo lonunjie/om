@@ -509,6 +509,22 @@ describe("view once (ADR-0400)", () => {
   });
 });
 
+it("a view-once picture is not spent when the person leaves while it is fetched", async () => {
+  const { make, h } = setup([{ text: "", direction: "incoming", attachments: [{ mediaType: "image/png", bytes: bytes(64) }], viewOnce: "photo" }]);
+  const open = h.attachments.open.bind(h.attachments);
+  let arrive = (): void => undefined;
+  const held = new Promise<void>((resolve) => { arrive = resolve; });
+  const fetched = vi.spyOn(h.attachments, "open").mockImplementation(async (...a) => { await held; return open(...a); });
+  const dispatch = vi.spyOn(h, "dispatch");
+  const { unmount } = render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open once" }));
+  unmount();
+  arrive();
+  await fetched.mock.results[0]?.value;
+  await new Promise((resolve) => { setTimeout(resolve, 10); });
+  expect(dispatch.mock.calls.map(([i]) => i.kind)).toEqual([]);
+});
+
 it("a file and reply answered after the box was replaced are reported, so they are not left behind", async () => {
   const { h, make } = setup([{ text: "Hello", direction: "incoming" }]);
   const view = await h.query({ kind: "GetConversationView", ctx: h.contextFor(ALICE), conversationId: CONV });

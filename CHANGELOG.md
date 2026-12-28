@@ -13,6 +13,7 @@
 - **Voice and video messages:** a phone call that takes the microphone no longer loses the recording or freezes the bar: what was said goes to review. Discard pressed before the microphone was allowed now holds. A full minute of video, and voice notes up to about 15 minutes, fit what a Beacon takes; before, they were recorded and then refused as too big.
 - **A refused file** can be sent again from the box. Before, every further Send in a group failed until the file was removed and picked again.
 - **Photo viewer:** a photo that could not be fetched is tried again when you come back to it.
+- **View once:** leaving the chat while it is still being fetched no longer uses it up unseen.
 - **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.

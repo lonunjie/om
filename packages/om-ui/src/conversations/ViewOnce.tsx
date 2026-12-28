@@ -24,6 +24,7 @@ export function ViewOnceMessage({ services, conversationId, item, once, copy }: 
   const [problem, setProblem] = useState("");
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const isHere = (): boolean => alive.current; // read afresh after each wait
   useEffect(() => () => { if (shown !== null) URL.revokeObjectURL(shown.url); }, [shown]);
   const file = item.attachments?.[0];
   const api = services.client.attachments;
@@ -34,6 +35,8 @@ export function ViewOnceMessage({ services, conversationId, item, once, copy }: 
     setProblem("");
     try {
       const r = await api.open(services.ctx, item.messageId, file.index);
+      // Left while it was fetched: it is not spent on a screen nobody sees.
+      if (!isHere()) return;
       if (!r.ok) { setProblem(copy.refusal(r.refusal)); return; }
       const intent = resolveIntent(services, "view-once-open", { conversationId, messageId: item.messageId });
       if (intent.status !== "intent") { setProblem(t.failed); return; }
