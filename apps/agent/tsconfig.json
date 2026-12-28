@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "dist-types", "rootDir": ".", "tsBuildInfoFile": "dist-types/.tsbuildinfo", "types": ["node"], "allowJs": true, "noEmit": false, "emitDeclarationOnly": true }, "include": ["src"] }

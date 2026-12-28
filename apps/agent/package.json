@@ -1,0 +1,10 @@
+{
+  "name": "@om/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "description": "The small program an AI agent connects to (ADR-0421): MCP and a local API on this computer, joined to the person's own OM.",
+  "bin": { "om-agent": "src/main.mjs" },
+  "engines": { "node": ">=24" }
+}

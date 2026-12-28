@@ -433,3 +433,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0424 — The maker of a community can remove a member](ADR-0424-the-maker-of-a-community-can-remove-a-member.md)
 - [ADR-0425 — The Beacon keeps the storage pool's objects in the owner's bucket](ADR-0425-the-beacon-keeps-the-pool.md)
 - [ADR-0426 — Reply threads under a group message](ADR-0426-reply-threads-in-groups.md)
+- [ADR-0427 — Building the agent connection](ADR-0427-building-the-agent-connection.md)

@@ -4815,6 +4815,16 @@
       "path": "decisions/ADR-0426-reply-threads-in-groups.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0427",
+      "title": "Building the agent connection (ADR-0421)",
+      "status": "Accepted for engineering (delegated; additive). Built in slices. No release and no security claim.",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0427-building-the-agent-connection.md",
+      "amends": [],
+      "index_title": "Building the agent connection",
+      "amended_by": []
     }
   ]
 }
