@@ -169,10 +169,20 @@ community. Wire vectors for event kind 22 and object 75 are in
 
 ## Next steps
 
-1. 2026-12-28, evening: `verify` passed on the file-tray fix (`0914c98`, run 52258244595) and all 20 `browser-tests`
-   groups passed on `d53af7d` (run 52265701563).
+1. 2026-12-28, about 9 PM Manila: `verify` (run 52294797291, on `656197b`) and all 20 `browser-tests` groups, phone
+   sizes included (run 52294792811, the same tree), passed. Screen wording commits landed after that; check the newest
+   runs before relying on them.
 2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
    iPhone-size screen) or are cosmetic (accessible names an automated check flags).
+3. A desktop WebKit run failed once on `navigation.spec.ts` (the chat opened by its address in a second tab showed no
+   writing box) and passed on the next run; treat it as flaky unless it returns.
+
+## Open-items work (2026-12-28, evening)
+
+Done, on main, not released, tried in tests only: a scheduled message keeps its group topic, the people it names and the
+message it answers ([ADR-0418](../../decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)); the maker
+of a community can rename it (ADR-0415 point 8). Left, none started: files in a scheduled message, lists while writing,
+more than one community admin, the maker approving or removing members.
 
 ## Screen wording (2026-12-28, evening)
 
