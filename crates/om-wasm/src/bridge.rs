@@ -605,6 +605,11 @@ enum Command {
         blob_id: String,
         plaintext: String,
     },
+    /// One storage pool operation (ADR-0419): `{reply, commit}`.
+    Pool {
+        ctx: ProfileExecutionContext,
+        op: om_core::engine::PoolOp,
+    },
     /// Ask our other devices to put back a file one of them sent (ADR-0407): `{asked, commit}`.
     AskForFile {
         ctx: ProfileExecutionContext,
@@ -3194,6 +3199,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     Err(e) => json!({ "refused": enc(&e) }),
                 },
             ),
+            Command::Pool { ctx, op } => {
+                let (reply, step) = self.core()?.pool(&ctx, op)?;
+                Ok(json!({ "reply": enc(&reply), "commit": enc(&step.commit) }))
+            }
             Command::AskForFile {
                 ctx,
                 message_id,

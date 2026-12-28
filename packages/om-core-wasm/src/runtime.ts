@@ -10,6 +10,7 @@ import type {
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
 import type { MessageId } from "@om/platform-api";
 import type { ChannelOp, ChannelReply } from "./channels";
+import type { PoolOp, PoolReply } from "./pool";
 import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { type WasmCore } from "./wasm";
@@ -148,6 +149,8 @@ export interface WasmCoreClient extends CoreClient {
   runEngineStep<T>(ctx: ProfileExecutionContext, call: () => T): Promise<T>;
   /** Channels (ADR-0365). A change's commit is durable when `do` resolves; nothing here touches the network. */
   readonly channels: { do<O extends ChannelOp>(ctx: ProfileExecutionContext, op: O): Promise<ChannelReply<O>> };
+  /** The storage pool (ADR-0419). A change's commit is durable when `do` resolves; the host moves the sealed bytes (`syncPool`). */
+  readonly pool: { do(ctx: ProfileExecutionContext, op: PoolOp): Promise<PoolReply> };
   /** Release timers. */
   dispose(): void;
   /** Chat-history backup file (ADR-0184). The host derives the key from the person's password; Core never sees the password. */
@@ -1237,6 +1240,13 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         const r = core.call({ cmd: "channel_do", ctx: ctxOf(ctx), op }) as ChannelReply<O> & { readonly commit?: Commit | null };
         await commit(r.commit ?? null, ctx);
         return r;
+      }),
+    },
+    pool: {
+      do: (ctx, op) => exclusive(async () => {
+        const r = core.call({ cmd: "pool", ctx: ctxOf(ctx), op }) as { reply: PoolReply; commit: Commit | null };
+        await commit(r.commit, ctx);
+        return r.reply;
       }),
     },
     recoveryTick(ctx, sample) {

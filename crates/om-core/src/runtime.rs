@@ -1383,6 +1383,17 @@ impl Runtime {
         Ok(p)
     }
 
+    /// One storage pool operation (ADR-0419), committed.
+    pub fn pool(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        op: crate::engine::PoolOp,
+    ) -> crate::engine::PoolReply {
+        let (out, step) = self.core.pool(ctx, op).expect("pool");
+        assert!(self.settle(&step), "commit");
+        out
+    }
+
     /// What a host does when the person opens an attachment: take Core's fetch plan, perform it, hand the bytes back.
     pub fn fetch_attachment(
         &mut self,

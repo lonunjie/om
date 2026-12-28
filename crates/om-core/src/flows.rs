@@ -49,6 +49,7 @@ mod owed;
 mod own_devices;
 mod own_files;
 pub(crate) mod photo;
+pub(crate) mod pool;
 pub(crate) mod preferences;
 mod presence;
 mod receipts;

@@ -108,6 +108,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             None => (None, None),
         };
+        let pool_slot = self.pool_slot_for(root_bytes, policy.epoch());
         self.st.app.pending_recovery = Some(PendingRecovery {
             key_operation_id: op.clone(),
             parent: hex(&head.hash()),
@@ -117,6 +118,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             child_hash: hex(&child.hash()),
             policy: hex(&policy.body()),
             kit,
+            pool_slot,
         });
         self.st.app.recovery_key = Some(RecoveryKeyRec {
             key_operation_id: op.clone(),
@@ -190,6 +192,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.retire_recovery_inbox();
         self.st.app.acs_chain.push(hex(&signed));
         self.st.app.recovery_policy = Some(pending.policy);
+        if let (Some(pool), Some(slot)) = (self.st.app.pool.as_mut(), pending.pool_slot) {
+            pool.set_recovery_slot(slot);
+        }
         self.st.app.recovery_key_saved = true;
         self.st.app.recovery_kit = pending.kit;
         // The writer starts over under the new kit. The acknowledged replacement unlocks retirement.

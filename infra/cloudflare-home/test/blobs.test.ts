@@ -277,7 +277,7 @@ describe("PC-S with the owner's R2 bucket (OM_STORE)", () => {
     const limits = ((await (await stored.fetch("/.well-known/om-provider-capabilities")).json()) as { limits: Record<string, number> }).limits;
     expect(limits).toMatchObject({ max_blob_bytes: 16 * MIB, max_blob_spool_bytes: 2 * 1024 * MIB, max_blobs: 4096, max_pool_bytes: 7 * 1024 * MIB });
     // The temporary spool and the kept pool together stay under R2's free 10 GB.
-    expect(limits["max_blob_spool_bytes"]! + limits["max_pool_bytes"]!).toBeLessThan(10e9);
+    expect((limits["max_blob_spool_bytes"] ?? Infinity) + (limits["max_pool_bytes"] ?? Infinity)).toBeLessThan(10e9);
   });
 
   it("keeps a full 16 MiB piece, gives it back byte for byte, answers a retry the same, and forgets it on delete", async () => {

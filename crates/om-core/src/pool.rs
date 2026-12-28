@@ -21,7 +21,7 @@
 //! 1  pool_id            bstr .size 32
 //! 2  writer_id          bstr .size 16   random per device, not a device identifier
 //! 3  generation         uint
-//! 4  slots              [1*4 {0: kind, 1: nonce (12), 2: sealed PoolKey (48)}]
+//! 4  slots              [1*4 {0: kind, 1: nonce (12), 2: sealed PoolKey (48), 3: recovery epoch}]
 //! 5  nonce              bstr .size 12
 //! 6  ciphertext         AES-256-GCM-SIV over the padded list; AD = [OM-POOL-LIST-AEAD-AD-v1, 1, 2, 3, 4]
 //! ```
@@ -122,6 +122,8 @@ impl PoolKey {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeySlot {
     pub kind: u64,
+    /// The recovery-policy epoch of the recovery key (0 for a files code): a reader keeps the newest.
+    pub epoch: u64,
     pub nonce: [u8; 12],
     pub sealed: Vec<u8>,
 }
@@ -241,6 +243,7 @@ pub fn seal_slot<R: RngCore + CryptoRng>(
     secret: &[u8; 32],
     pool_id: &[u8; 32],
     kind: u64,
+    epoch: u64,
     key: &PoolKey,
 ) -> Result<KeySlot, PoolError> {
     let mut k = slot_key(secret, pool_id, kind)?;
@@ -249,6 +252,7 @@ pub fn seal_slot<R: RngCore + CryptoRng>(
     zeroize::Zeroize::zeroize(&mut k);
     Ok(KeySlot {
         kind,
+        epoch,
         nonce: n,
         sealed,
     })
@@ -291,6 +295,7 @@ fn slots_v(slots: &[KeySlot]) -> V {
                     (0, V::U(s.kind)),
                     (1, V::B(s.nonce.to_vec())),
                     (2, V::B(s.sealed.clone())),
+                    (3, V::U(s.epoch)),
                 ])
             })
             .collect(),
@@ -312,7 +317,8 @@ fn set_v(s: &BTreeSet<Id>) -> V {
 }
 
 impl FileList {
-    fn encode(&self) -> Vec<u8> {
+    /// The unsealed list, for the writer's own secret storage.
+    pub fn to_body(&self) -> Vec<u8> {
         let files = self
             .files
             .iter()
@@ -362,7 +368,7 @@ impl FileList {
         ]))
     }
 
-    fn decode(body: &[u8]) -> Result<FileList, PoolError> {
+    pub fn from_body(body: &[u8]) -> Result<FileList, PoolError> {
         let v = cbor::decode(body).map_err(|_| PoolError::Malformed)?;
         let mut list = FileList {
             removed: set_of(field(&v, 1)?)?,
@@ -459,9 +465,9 @@ pub fn seal_list<R: RngCore + CryptoRng>(
     if header.slots.is_empty() || header.slots.len() > MAX_SLOTS {
         return Err(PoolError::Malformed);
     }
-    let mut body = list.encode();
+    let mut body = list.to_body();
     // What is written must read back.
-    FileList::decode(&body)?;
+    FileList::from_body(&body)?;
     let bucket = bucket_for(body.len()).ok_or(PoolError::TooLarge)?;
     let mut plain = Vec::with_capacity(bucket);
     plain.extend_from_slice(&(body.len() as u32).to_be_bytes());
@@ -501,6 +507,7 @@ fn parse(object: &[u8]) -> Result<(Header, [u8; 12], Vec<u8>), PoolError> {
             kind: uint(field(s, 0)?)?,
             nonce: bytes(field(s, 1)?)?,
             sealed: sealed.to_vec(),
+            epoch: uint(field(s, 3)?)?,
         });
     }
     if slots.is_empty() || slots.len() > MAX_SLOTS {
@@ -541,7 +548,7 @@ fn read_padded(plain: &[u8]) -> Result<FileList, PoolError> {
     if bucket_for(len) != Some(plain.len()) || plain[4 + len..].iter().any(|b| *b != 0) {
         return Err(PoolError::Malformed);
     }
-    FileList::decode(&plain[4..4 + len])
+    FileList::from_body(&plain[4..4 + len])
 }
 
 /// Every list merged. A removal wins over an addition, so the result does not depend on the order the lists arrive in.
@@ -645,7 +652,7 @@ mod tests {
     }
 
     fn sealed(rng: &mut InsecureTestRng, key: &PoolKey, list: &FileList) -> Vec<u8> {
-        let slot = seal_slot(rng, &[3; 32], &POOL, SLOT_FILES_CODE, key).unwrap();
+        let slot = seal_slot(rng, &[3; 32], &POOL, SLOT_FILES_CODE, 0, key).unwrap();
         let header = Header {
             pool_id: POOL,
             writer_id: [9; 16],
