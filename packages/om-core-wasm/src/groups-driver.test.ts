@@ -107,6 +107,14 @@ describe("group driver (scripted Core)", () => {
     expect(core.calls).toEqual([]);
   });
 
+  it("passes the optional queries on to Core", () => {
+    const core = Object.assign(scripted(), { communities: () => [{ id: "s1", name: "Neighbours", mine: true, groups: [] }], topics: () => [] });
+    const d = mk(core, relay(), createMemoryKv());
+    expect(d.communities?.(ctx).map((c) => c.name)).toEqual(["Neighbours"]);
+    expect(d.topics?.(ctx, asGroupId("g"))).toEqual([]);
+    d.dispose();
+  });
+
   it("settles after each durable step and first thing at start-up", async () => {
     const core = scripted();
     const d = mk(core, relay(), createMemoryKv());
