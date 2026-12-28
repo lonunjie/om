@@ -55,7 +55,10 @@ export interface WakeHub {
   drained(mailboxHex: string, seq: number, whole?: boolean): void;
   /** Called when a socket reports something newer than the caller holds. */
   onWake(listener: () => void): () => void;
-  /** Asks the same listeners to collect now without a socket saying so (a push told the page to look, ADR-0210). */
+  /**
+   * Asks the same listeners to collect now without a socket saying so: a push told the page to look (ADR-0210), or the network came
+   * back. The next `quiet` is false for every mailbox, so the drain is a real one.
+   */
   nudge(): void;
   stats(): WakeStats;
   dispose(): void;
@@ -246,7 +249,16 @@ export function createWakeHub(opts: WakeHubOptions): WakeHub {
       // A real drain that found nothing newer than the socket announced is as good as a fresh `ready`.
       if (whole && l.state === "live" && l.head <= Math.max(l.drainedUpTo, l.after)) l.verifiedAt = now();
     },
-    nudge() { notify(); },
+    nudge() {
+      // Something other than a socket says there may be more, or that the network changed: no socket's word is taken until a real
+      // drain has looked, one that may have died unnoticed is checked now, and one that was waiting to be tried again is.
+      for (const l of links.values()) {
+        l.verifiedAt = Number.NEGATIVE_INFINITY;
+        ping(l);
+        if (l.retry !== undefined && !l.ws) { clearTimeout(l.retry); l.retry = undefined; ensure(l); }
+      }
+      notify();
+    },
     onWake(listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

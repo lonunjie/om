@@ -218,9 +218,12 @@ export function createHttpProviderFor(env: ProviderEnv, config: ProviderConfig, 
   });
   if (typeof document === "undefined") return provider;
   const sync = (): void => { provider.setWakeActive(document.visibilityState === "visible"); };
+  // The network came back or changed: a socket from before may be dead without having said so.
+  const online = (): void => { provider.nudge(); };
   document.addEventListener("visibilitychange", sync);
+  globalThis.addEventListener("online", online);
   sync();
-  return { ...provider, dispose: () => { document.removeEventListener("visibilitychange", sync); provider.dispose(); } };
+  return { ...provider, dispose: () => { document.removeEventListener("visibilitychange", sync); globalThis.removeEventListener("online", online); provider.dispose(); } };
 }
 
 /** The owner's admission secret for exactly this Home, if this device set it up (om.admission.v1); a Home chosen any other way gets none. */

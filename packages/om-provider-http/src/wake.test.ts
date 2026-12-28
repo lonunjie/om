@@ -148,6 +148,36 @@ describe("wake hub (client side of om.relay.wake.v1)", () => {
     expect(hub.quiet("aa", 0)).toBe(true);
   });
 
+  it("a nudge is not talked down by a socket that may have died unnoticed: one real drain goes through and the socket is checked", async () => {
+    const s = await live({ pongMs: 500 });
+    const heard = vi.fn();
+    hub.onWake(heard);
+    expect(hub.quiet("aa", 0)).toBe(true);
+    hub.nudge();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(hub.quiet("aa", 0)).toBe(false);
+    expect(s.sent.at(-1)).toBe(WAKE_PING);
+    hub.drained("aa", 0);
+    expect(hub.quiet("aa", 0)).toBe(true);
+    vi.advanceTimersByTime(600); // no pong: it was dead
+    expect(hub.quiet("aa", 0)).toBe(false);
+  });
+
+  it("a nudge ends the long rest after a time offline", async () => {
+    make({ connectMs: 100 });
+    hub.setActive(true);
+    hub.watch("aa", 0);
+    await flush();
+    for (let i = 0; i < 7; i++) { vi.advanceTimersByTime(100); vi.advanceTimersByTime(90_000); await flush(); }
+    const attempts = FakeSocket.all.length;
+    vi.advanceTimersByTime(30_000);
+    await flush();
+    expect(FakeSocket.all.length).toBe(attempts); // resting
+    hub.nudge();
+    await flush();
+    expect(FakeSocket.all.length).toBe(attempts + 1);
+  });
+
   it("pings while live; a missing pong closes the socket and reconnects after a backoff", async () => {
     const s = await live({ pingMs: 1000, pongMs: 500 });
     vi.advanceTimersByTime(1000);

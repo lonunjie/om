@@ -38,7 +38,7 @@ A deployment can turn the feature off with `OM_WAKE=0`: it is then neither adver
 2. **Only when advertised.** The adapter reads the Home's capabilities once and opens sockets only if the feature is listed. The check is repeated at most every ten minutes after a failure.
 3. **One socket per mailbox, at most 16.** Mailboxes beyond the cap keep polling.
 4. **Quiet polls.** While a socket for a mailbox is live and nothing newer than what the client holds has been announced, the runtime's timer still ticks but `poll` answers locally with nothing, and no request is made. A wake, or a safety interval (5 minutes) with no real drain, lets the next poll go to the Home. A wake also asks the Core runtime to collect at once (`Provider.onWake`), so delivery does not wait for the timer.
-5. **Failure is polling.** A socket that cannot open, times out before `ready` (10 s), drops, misses a pong, or is closed by the Home leaves the mailbox on ordinary polling; reconnects back off (2 s to 60 s) and, after repeated failure, rest for ten minutes. A refused capability is not retried.
+5. **Failure is polling.** A socket that cannot open, times out before `ready` (10 s), drops, misses a pong, or is closed by the Home leaves the mailbox on ordinary polling; reconnects back off (2 s to 60 s) and, after repeated failure, rest for ten minutes. A refused capability is not retried. A push, or the network coming back, ends a wait early, checks the live sockets with a ping, and has the next poll go to the Home whatever they last said.
 6. **No new state.** Sockets are not persisted; the receive capability is derived from the install secret exactly as for `drain`.
 
 ## 4. Privacy review
