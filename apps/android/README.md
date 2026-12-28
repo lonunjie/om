@@ -51,5 +51,11 @@ Outputs are unsigned: `app/build/outputs/apk/release/app-release-unsigned.apk` a
 `app/build/outputs/bundle/release/app-release.aab`. Sign them on the operator's machine with
 [`deploy/android-sign.sh`](../../deploy/android-sign.sh); no signing key is ever in GitHub.
 
-Version: `versionName` is the web version from [`apps/web/package.json`](../web/package.json); `versionCode` is
+Version: `versionName` is the version of the web release inside the app (its `bundle-manifest.json`); `versionCode` is
 `(major*10000 + minor*100 + patch) * 100 + omBuild` (`-PomBuild=0..99`).
+
+## Google Play
+
+One command on the operator's machine builds, signs and uploads a signed web release:
+[`deploy/android-release.sh`](../../deploy/android-release.sh). The account, key and first-upload steps are in
+[`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md).

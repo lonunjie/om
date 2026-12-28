@@ -63,6 +63,10 @@ say "Building and signing (the vault may ask for its password)"
 folder="$work/om/apps/web/release/$tag"
 [ -d "$folder" ] || die "the release folder $tag was not produced"
 (cd "$folder" && node verify.mjs --require-signed --require-provenance)
+# Keep a copy in this checkout (git-ignored): deploy/android-release.sh packages it, and the temporary worktree is removed below.
+mkdir -p "$om/apps/web/release"
+rm -rf "$om/apps/web/release/$tag"
+cp -R "$folder" "$om/apps/web/release/$tag"
 
 say "Building and signing the relay release, if its version is new"
 relay_version=$(node -p 'require(process.argv[1]).version' "$work/om/infra/cloudflare-home/package.json")
