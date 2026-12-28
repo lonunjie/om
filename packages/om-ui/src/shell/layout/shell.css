@@ -33,7 +33,10 @@
 .om-shell[data-layout="compact"] .om-shell__detail { touch-action: pan-y; }
 .om-shell__detail[data-dragging="true"] { transition: none; }
 .om-shell__detail[data-settling="true"] { transition: transform var(--om-motion-quick) var(--om-ease-move); }
-/* On a phone an opened chat or page slides in from the trailing edge, on the same spring as sheets (ADR-UIUX-0023). */
+/* On a phone an opened chat or page slides in from the trailing edge, on the same spring as sheets (ADR-UIUX-0023). The pane
+   starts past the edge, so the box around it clips: otherwise the page is wider than the screen for that moment, a phone
+   browser may shift it, and a tap on Send lands beside the button. */
+.om-shell[data-layout="compact"] .om-shell__panes { overflow: clip; }
 .om-shell[data-layout="compact"] .om-shell__detail { animation: om-page-in var(--om-motion-slow) var(--om-ease-spatial) backwards; }
 :dir(rtl) .om-shell[data-layout="compact"] .om-shell__detail { animation-name: om-page-in-rtl; }
 @keyframes om-page-in { from { opacity: 0; transform: translateX(2.5rem); } to { opacity: 1; transform: none; } }

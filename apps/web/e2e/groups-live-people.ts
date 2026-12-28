@@ -58,8 +58,10 @@ function typingProbe(): void {
     return `${t.tagName.toLowerCase()}#${String(id)}${label === null ? "" : ` "${label}"`}${value}`;
   };
   // console.log, not debug: the WebKit driver does not pass debug lines on. Clicks and submits tell a lost press from a refused send.
-  for (const type of ["focusin", "focusout", "beforeinput", "input", "pointerdown", "click", "submit"]) {
-    document.addEventListener(type, (e) => { console.log(`probe ${type} ${describe(e.target)}`); }, true);
+  for (const type of ["focusin", "focusout", "beforeinput", "input", "pointerdown", "pointerup", "click", "submit"]) {
+    // Where the page is scrolled and how wide it is, at a press: a page that moves under a tap loses it.
+    const where = (): string => type.startsWith("pointer") ? ` scrollX=${String(window.scrollX)} width=${String(document.documentElement.scrollWidth)}/${String(window.innerWidth)}` : "";
+    document.addEventListener(type, (e) => { console.log(`probe ${type} ${describe(e.target)}${where()}`); }, true);
   }
   new MutationObserver((records) => {
     for (const node of records.flatMap((r) => [...r.removedNodes])) {
