@@ -520,6 +520,30 @@ describe("starred messages (ADR-0385)", () => {
   });
 });
 
+describe("a message found by search", () => {
+  it("is shown again when the same result is chosen a second time in the open chat", async () => {
+    await mount([contact("bob", "Bob", "see you at six")]);
+    const user = userEvent.setup();
+    const shown = vi.fn();
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Element.prototype.scrollIntoView = function scroll(this: Element) { if (this.id.startsWith("om-msg-")) shown(); };
+    try {
+      const find = async (): Promise<void> => {
+        await user.keyboard("{Control>}k{/Control}");
+        await user.type(await screen.findByRole("combobox", { name: "Omnibar" }), "six");
+        await user.click(await within(await screen.findByRole("listbox", { name: "Results" })).findByRole("option", { name: /see you at six/ }));
+      };
+      await screen.findByRole("option", { name: /Bob/ });
+      await find();
+      await vi.waitFor(() => { expect(shown).toHaveBeenCalledTimes(1); });
+      await find();
+      await vi.waitFor(() => { expect(shown).toHaveBeenCalledTimes(2); });
+    } finally {
+      if (real === undefined) Reflect.deleteProperty(Element.prototype, "scrollIntoView"); else Object.defineProperty(Element.prototype, "scrollIntoView", real);
+    }
+  });
+});
+
 describe("sharing into OM (ADR-0364)", () => {
   it("asks for a chat, fills that chat's composer and sends nothing", async () => {
     const user = userEvent.setup();

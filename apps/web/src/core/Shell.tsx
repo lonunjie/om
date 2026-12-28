@@ -931,7 +931,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         id: `found-${String(i)}`, kind: hit.kind, label: hit.snippet,
         detail: n === null ? name : groupsCopy.sameName.of(name, n.index, n.of),
         ...(n === null ? {} : { cue: t.omniNameCue[n.kind] }),
-        run: () => { setHitFocus({ chat: hit.conversationId, messageId: hit.messageId, ctx: services.ctx }); go({ kind: "chats", chat: hit.conversationId }); },
+        // Cleared first, so the result chosen before is shown again.
+        run: () => { flushSync(() => { setHitFocus(null); }); setHitFocus({ chat: hit.conversationId, messageId: hit.messageId, ctx: services.ctx }); go({ kind: "chats", chat: hit.conversationId }); },
       };
     });
   }, [go, services.ctx]);

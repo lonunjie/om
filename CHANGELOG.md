@@ -13,6 +13,7 @@
 - **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.
+- **Search:** choosing the same message again in the open chat brings it into view again; before, nothing moved.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - **Group topics:** opening a topic, or going back to all messages, shows the newest one and no longer says "New messages" when nothing arrived.
 - **Group topics:** coming back to a group with unread messages outside the topic you left open shows the whole group. Before, they were marked read without being shown.
