@@ -19,8 +19,8 @@ V5GEN = REPO / "verification/prototypes/v005-encoding/gen"
 sys.path.insert(0, str(V5GEN))
 import cddl_check as cc  # noqa: E402  (the V-005 helpers; importing runs nothing)
 
-FILES = ["common", "account", "keys", "events", "discovery", "delivery", "group", "group-transport"]
-GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent", "GroupLinkShare", "GroupRuleSupport"]
+FILES = ["common", "account", "keys", "events", "discovery", "delivery", "group", "group-transport", "space-carriage"]
+GROUP_TYPES = ["GroupRouteRecord", "GroupTransportFrame", "GroupReaddRequest", "GroupInviteOffer", "GroupInviteConsent", "GroupLinkShare", "GroupRuleSupport", "SpaceMemberRequest"]
 STRUCT_ROOT = {"FrameBodyCommit": "frame-body-commit", "FrameBodyWelcome": "frame-body-welcome", "FrameBodyKeyUpdate": "frame-body-key-update",
                "GroupAccountHead": "group-account-head", "FrameBodyReaddRequest": "frame-body-readd-request",
                "FrameBodyRecovery": "frame-body-recovery", "FrameBodyMemberInvite": "frame-body-member-invite",
@@ -52,6 +52,8 @@ def main(vec_path, build, v005, overlay, only_generated=False):
             continue
         b = cc.expand(v["hex"]); want = v["cddl"] == "valid"
         root = ROOT_OF.get(v["object"], v["object"])
+        if "/group-space-link" in v["id"]:
+            root = "ConversationEventSpace"   # ADR-0415, kind 22 (space-carriage.cddl)
         if types[v["object"]]["signed"]:
             cases[root].append((v["id"] + "#body", want, cc.envelope_body(b)))
             if v["expect"] == "accept":
