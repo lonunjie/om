@@ -219,6 +219,9 @@ describe("CSS contracts", () => {
     const found = [...css("./layout/shell.css").matchAll(/min-width:\s*(\d+)px/g)].map((m) => Number(m[1]));
     expect(new Set(found)).toEqual(new Set(Object.values(BREAKPOINTS)));
   });
+  it("shell.css clips the pane that slides in on a phone, so the page never grows wider than the screen", () => {
+    expect(css("./layout/shell.css")).toMatch(/\[data-layout="compact"\] \.om-shell__panes \{ overflow: clip; \}/);
+  });
   it("security notice CSS uses only reserved color tokens", () => {
     const vars = [...css("./theme/security-notice.css").matchAll(/var\(--om-([a-z-]+)\)/g)].map((m) => m[1] ?? "");
     expect(vars.length).toBeGreaterThan(0);
