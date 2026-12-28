@@ -633,6 +633,106 @@ impl<R: RngCore + CryptoRng> Core<R> {
         })
     }
 
+    /// What the host owes each group queue (ADR-0420): replace a capability, revoke, register, write, then read.
+    pub fn group_queue_work(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<crate::groups::flow::QueueWork>, CoreError> {
+        let st = &self.slot(ctx)?.state;
+        Ok(match &st.device {
+            Some(d) => st.app.group_queue_work(&d.device_id),
+            None => vec![],
+        })
+    }
+
+    /// The host replaced, revoked or registered what [`Core::group_queue_work`] listed, or lost its pair.
+    pub fn group_queue_done(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &[u8],
+        done: &crate::groups::flow::QueueDone,
+    ) -> Result<(Result<(), GroupError>, Step), CoreError> {
+        // A step, so that copies still waiting go to the queue as soon as this device may write there.
+        self.group_step(ctx, |app, _| {
+            app.group_queue_done(conversation_id, done);
+            Ok(())
+        })
+    }
+
+    /// The queue did not take these items: send each to every device instead (ADR-0332 rule 5).
+    pub fn group_queue_fallback(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        ids: &[u64],
+    ) -> Result<(Result<(), GroupError>, Step), CoreError> {
+        self.slot(ctx)?;
+        let mut refused: Option<GroupError> = None;
+        let res = self.txn(&ctx.profile_id, |tx| {
+            let now_s = tx.now_ms / 1000;
+            let st = &mut *tx.st;
+            let dev = st
+                .device
+                .as_ref()
+                .ok_or(CoreError::Invalid("no identity"))?;
+            st.app
+                .group_queue_fallback(&dev.device_id, ids, now_s)
+                .map_err(|e| {
+                    refused = Some(e);
+                    CoreError::Invalid("group_refused")
+                })
+        });
+        match res {
+            Ok(((), commit)) => Ok((
+                Ok(()),
+                Step {
+                    commit,
+                    handle: None,
+                },
+            )),
+            Err(e) => match refused {
+                Some(r) => Ok((Err(r), Step::default())),
+                None => Err(e),
+            },
+        }
+    }
+
+    /// Apply item `seq` read from a group's queue, then read after it. This device's own items change nothing, and one
+    /// that cannot be applied is passed over like a dropped frame. One commit, like any step.
+    pub fn group_queue_receive(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        conversation_id: &[u8],
+        seq: u64,
+        item: &[u8],
+    ) -> Result<(Result<GroupReply, GroupError>, Step), CoreError> {
+        let wrapper = (self.slot(ctx)?.state.app).group_queue_wrapper(conversation_id, item);
+        let mut refused = None;
+        if let Some(wrapper) = wrapper {
+            let (reply, step) = self.group_step(ctx, |app, gctx| {
+                let now_s = gctx.now_ms / 1000;
+                let r = app.carry_frame_in(gctx, now_s, &wrapper)?;
+                note_removals(app, &r, now_s);
+                app.carry_outbox_add(&r, now_s)?;
+                app.group_queue_advance(conversation_id, seq);
+                Ok(r)
+            })?;
+            match reply {
+                Ok(r) => return Ok((Ok(r), step)),
+                // Nothing was staged, so passing over it is this call's one commit.
+                Err(e) => refused = Some(e),
+            }
+        }
+        let ((), commit) = self.txn(&ctx.profile_id, |tx| {
+            tx.st.app.group_queue_advance(conversation_id, seq);
+            Ok(())
+        })?;
+        let step = Step {
+            commit,
+            handle: None,
+        };
+        Ok((refused.map_or_else(|| Ok(GroupReply::default()), Err), step))
+    }
+
     /// Retry a frame after a poll may have supplied its missing account head, Welcome or parent Commit.
     pub fn group_pending_retry(
         &mut self,
@@ -792,6 +892,8 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 Ok(r) => {
                     // A step may have moved a Room's epoch: queued application frames follow it (ADR-0173 rule 3).
                     st.app.group_outbox_rekey(&mut gctx);
+                    // ADR-0420: a group that names a queue sends through it.
+                    st.app.group_queue_step(&mut gctx);
                     if let Some(calls) = gctx.calls {
                         st.app.group_calls_keep(calls);
                     }

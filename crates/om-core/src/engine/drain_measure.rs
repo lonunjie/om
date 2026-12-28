@@ -213,6 +213,15 @@ fn drain_of_a_large_group() {
         conversation_id: room.clone(),
         ciphertext: message,
     });
+    queued_of_a_large_group(core, &ctx, n, [text.clone(), change.clone()]);
+    core.profiles
+        .get_mut(&ctx.profile_id)
+        .unwrap()
+        .state
+        .app
+        .group_carriage
+        .queues
+        .clear();
     for (what, wire) in [("message", text), ("change", change)] {
         let slot = core.profiles.get_mut(&ctx.profile_id).unwrap();
         for i in 1..n {
@@ -279,5 +288,91 @@ fn drain_of_a_large_group() {
             before_kib / 1024,
         );
         assert!(core.group_outbox(&ctx).unwrap().is_empty());
+    }
+}
+
+/// The same two sends through the group's queue (ADR-0420): the step that turns a copy per device into one item.
+fn queued_of_a_large_group(
+    core: &mut Core<InsecureTestRng>,
+    ctx: &ProfileExecutionContext,
+    n: u16,
+    wires: [Arc<GroupWire>; 2],
+) {
+    use crate::groups::queue::{EXTENSION, RoomQueue};
+    use om_codec::Value;
+    let room = hex(&CONV);
+    let map = |e: Vec<(u64, Value)>| {
+        Value::Map(e.into_iter().map(|(k, v)| (Value::Uint(k), v)).collect())
+    };
+    let mut state = crate::groups::genesis(&crate::groups::GenesisParams {
+        conversation_id: CONV.to_vec(),
+        creator: crate::groups::Principal::account(vec![1; 32]),
+        creator_incarnation: vec![2; 16],
+        creator_device: id_of(0).to_vec(),
+        admin_role_id: vec![3; 16],
+        member_role_id: vec![4; 16],
+        name: "Large".into(),
+        protection: 1,
+    })
+    .unwrap();
+    let home = map(vec![
+        (0, Value::Text("https://beacon.example".into())),
+        (1, Value::Bytes(vec![5; 32])),
+    ]);
+    state.extensions = Some(Value::Map(vec![(
+        Value::Text(EXTENSION.into()),
+        map(vec![(0, Value::Bool(true)), (1, home)]),
+    )]));
+    let slot = core.profiles.get_mut(&ctx.profile_id).unwrap();
+    let app = &mut slot.state.app;
+    app.groups
+        .insert(room.clone(), crate::groups::GroupRec::of(&state));
+    app.group_mls_ids.insert(room.clone(), hex(&GID));
+    app.group_carriage.queues.insert(
+        room.clone(),
+        RoomQueue {
+            cap: Some(hex(&[6; 32])),
+            read: Some(hex(&[7; 32])),
+            write: Some(hex(&[8; 32])),
+            registered: true,
+            ..RoomQueue::default()
+        },
+    );
+    for (what, wire) in ["message", "change"].into_iter().zip(wires) {
+        let slot = core.profiles.get_mut(&ctx.profile_id).unwrap();
+        let account = slot.state.device.as_ref().unwrap().account_id;
+        for i in 1..n {
+            slot.state.app.group_carriage.outbox.push(OutItem {
+                id: u64::from(i),
+                intent_id: None,
+                to: OutTarget::Device {
+                    account: hex(&account),
+                    device: hex(&id_of(i)),
+                },
+                wire: wire.clone(),
+                since_s: 0,
+            });
+        }
+        slot.committed = slot.state.encode().unwrap();
+        let mut tally = Tally::default();
+        let started = Instant::now();
+        let (r, step) = core
+            .group_queue_done(ctx, &CONV, &Default::default())
+            .unwrap();
+        r.unwrap();
+        tally.finish(core, step);
+        let work = core.group_queue_work(ctx).unwrap();
+        let items: Vec<usize> = work[0].writes.iter().map(|w| w.item.len() / 2).collect();
+        println!(
+            "{n} devices, {what} through the queue: {:.2} s, {} B written, items of {items:?} B",
+            started.elapsed().as_secs_f64(),
+            tally.bytes,
+        );
+        assert!(
+            items.len() <= 1,
+            "a frame too large for the queue stays direct"
+        );
+        let app = &mut core.profiles.get_mut(&ctx.profile_id).unwrap().state.app;
+        app.group_carriage.outbox.clear();
     }
 }

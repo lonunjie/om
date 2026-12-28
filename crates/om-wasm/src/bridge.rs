@@ -755,6 +755,30 @@ enum Command {
         ctx: ProfileExecutionContext,
         ids: Vec<u64>,
     },
+    /// What the host owes each group queue (ADR-0420). Answers `{work}`.
+    GroupQueueWork {
+        ctx: ProfileExecutionContext,
+    },
+    /// The host replaced, revoked or registered what `group_queue_work` listed, or lost its pair. Answers `{commit}`
+    /// or `{refused}`.
+    GroupQueueDone {
+        ctx: ProfileExecutionContext,
+        conversation_id: String,
+        done: om_core::groups::flow::QueueDone,
+    },
+    /// Apply item `seq` (base16 `item`) read from a group's queue. Answers like `group_frame_receive`.
+    GroupQueueReceive {
+        ctx: ProfileExecutionContext,
+        conversation_id: String,
+        seq: u64,
+        item: String,
+    },
+    /// The queue did not take these outbox items: send each to every device instead. Answers `{commit}` or
+    /// `{refused}`.
+    GroupQueueFallback {
+        ctx: ProfileExecutionContext,
+        ids: Vec<u64>,
+    },
     /// Ask, through the existing head request, for the account heads that held frames wait for. Answers `{commit}`.
     GroupPendingRefresh {
         ctx: ProfileExecutionContext,
@@ -3387,6 +3411,8 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         om_core::groups::carriage::OutTarget::Relationship(r) => json!({ "relationship": r }),
                         om_core::groups::carriage::OutTarget::Device { account, device } =>
                             json!({ "device": device, "account": account }),
+                        om_core::groups::carriage::OutTarget::Queue { conversation_id, .. } =>
+                            json!({ "queue": conversation_id }),
                     },
                 })).collect();
                 Ok(
@@ -3396,6 +3422,39 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::GroupOutboxDone { ctx, ids } => {
                 let step = self.core()?.group_outbox_done(&ctx, &ids)?;
                 Ok(json!({ "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) }))
+            }
+            Command::GroupQueueWork { ctx } => {
+                Ok(json!({ "work": self.core()?.group_queue_work(&ctx)? }))
+            }
+            Command::GroupQueueDone {
+                ctx,
+                conversation_id,
+                done,
+            } => {
+                let conv = unhex(&conversation_id)?;
+                let (r, step) = self.core()?.group_queue_done(&ctx, &conv, &done)?;
+                let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
+                Ok(match r {
+                    Ok(()) => json!({ "commit": commit }),
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupQueueReceive {
+                ctx,
+                conversation_id,
+                seq,
+                item,
+            } => {
+                let (conv, item) = (unhex(&conversation_id)?, unhex(&item)?);
+                self.group_result(|c| c.group_queue_receive(&ctx, &conv, seq, &item))
+            }
+            Command::GroupQueueFallback { ctx, ids } => {
+                let (r, step) = self.core()?.group_queue_fallback(&ctx, &ids)?;
+                let commit = serde_json::to_value(&step.commit).unwrap_or(Value::Null);
+                Ok(match r {
+                    Ok(()) => json!({ "commit": commit }),
+                    Err(e) => json!({ "refused": e.0 }),
+                })
             }
             Command::GroupPendingRefresh { ctx } => {
                 let step = self.core()?.group_pending_refresh(&ctx)?;

@@ -634,7 +634,10 @@ fn events(reps: &[GroupReply]) -> Vec<GroupEvent> {
 
 /// Alice creates and invites Bob; the Invite travels as a kind 15 event.
 fn invited() -> ([Party; 2], String) {
-    let mut p = connected();
+    invite_from(connected())
+}
+
+fn invite_from(mut p: [Party; 2]) -> ([Party; 2], String) {
     let rel = p[0].rel.clone();
     let rep = p[0]
         .dob(GroupIntent::Create {
@@ -786,7 +789,10 @@ fn a_full_lane_counts_what_it_could_not_keep_and_keeps_what_it_has() {
 
 /// Bob accepts: the Accept (kind 16) carries his release, credential, per-Room route and his head; Alice prepares the Add.
 fn accepted() -> ([Party; 2], String, String) {
-    let (mut p, id) = invited();
+    accept(invited())
+}
+
+fn accept((mut p, id): ([Party; 2], String)) -> ([Party; 2], String, String) {
     let rep = p[1]
         .dob(GroupIntent::Accept {
             invite_id: id.clone(),
@@ -1989,4 +1995,233 @@ fn a_room_names_the_queues_of_every_route_this_device_holds_for_it() {
         rec.room_mailboxes("room").collect::<Vec<_>>(),
         vec![hex(&[2; 16])]
     );
+}
+
+// ------------------------------------------------------------------------------- the group's queue (ADR-0332, ADR-0420)
+
+/// Two Cores with larger groups on.
+fn large() -> [Party; 2] {
+    let mut p = connected();
+    for x in &mut p {
+        x.rt.core.enable_large_rooms();
+    }
+    p
+}
+
+fn name_queue(a: &mut Party, conv: &[u8]) {
+    a.dob(GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: om_core::groups::room::Setting::Delivery {
+            url: Some("https://beacon.example".into()),
+            queue: Some(hex(&[7; 32])),
+            cap: Some(hex(&[8; 32])),
+        },
+        confirmed: true,
+    })
+    .unwrap();
+}
+
+impl Party {
+    fn queue_work(&self) -> QueueWork {
+        let mut w = self.rt.core.group_queue_work(&self.ctx).unwrap();
+        assert_eq!(w.len(), 1);
+        w.pop().unwrap()
+    }
+    /// The Beacon took this device's pair, and whatever else was asked of it.
+    fn queue_done(&mut self, conv: &[u8]) {
+        let w = self.queue_work();
+        let done = QueueDone {
+            rotated: w.rotate.is_some(),
+            revoked: w.revoke,
+            registered: w.register.is_some(),
+            lost: false,
+        };
+        let (r, step) = self
+            .rt
+            .core
+            .group_queue_done(&self.ctx, conv, &done)
+            .unwrap();
+        r.unwrap();
+        assert!(self.rt.settle(&step));
+    }
+    fn read(&mut self, conv: &[u8], seq: u64, item: &[u8]) -> Result<GroupReply, GroupError> {
+        let (r, step) = self
+            .rt
+            .core
+            .group_queue_receive(&self.ctx, conv, seq, item)
+            .unwrap();
+        assert!(self.rt.settle(&step));
+        r
+    }
+    fn texts(&self, conv: &[u8]) -> Vec<String> {
+        match self.view(GroupQuery::Messages {
+            conversation_id: conv.to_vec(),
+        }) {
+            GroupView::Messages(m) => m.iter().map(|x| x.text.clone()).collect(),
+            _ => unreachable!(),
+        }
+    }
+    fn say(&mut self, conv: &[u8], text: &str) {
+        self.dob(GroupIntent::SendText {
+            conversation_id: conv.to_vec(),
+            text: text.into(),
+        })
+        .unwrap();
+    }
+}
+
+/// What the host does with `a`'s outbox: deposit each frame to the other Core, or append it to the queue.
+fn drain(a: &mut Party, b: &mut Party, queue: &mut Vec<Vec<u8>>) -> usize {
+    let items = a.rt.core.group_outbox(&a.ctx).unwrap();
+    let mut direct = 0;
+    for item in &items {
+        match &item.to {
+            OutTarget::Queue { item, .. } => queue.push(unhex(item)),
+            _ => {
+                for s in a.seal(&item.to_outbound().unwrap()).unwrap() {
+                    direct += 1;
+                    let _ = b.open(&s.wrapper);
+                }
+            }
+        }
+    }
+    let ids: Vec<u64> = items.iter().map(|i| i.id).collect();
+    let step = a.rt.core.group_outbox_done(&a.ctx, &ids).unwrap();
+    assert!(a.rt.settle(&step));
+    direct
+}
+
+fn read_all(x: &mut Party, conv: &[u8], queue: &[Vec<u8>]) {
+    let after = x.queue_work().after as usize;
+    for (i, item) in queue.iter().enumerate().skip(after) {
+        x.read(conv, i as u64 + 1, item).unwrap();
+    }
+}
+
+/// Members of a group with a queue: one write reaches everybody, each device reads it once, its own items change
+/// nothing, and a removal replaces the capability and shuts the removed device's pair out.
+#[test]
+fn a_queued_group_writes_once_and_a_removal_replaces_the_capability() {
+    let (mut p, _, _) = accept(invite_from(large()));
+    let mut queue = vec![];
+    let [a, b] = &mut p;
+    drain(a, b, &mut queue);
+    let conv = conv_of(a);
+    assert!(queue.is_empty() && b.groups() == 1);
+
+    name_queue(a, &conv);
+    // the Commit that names the queue, and then the capability, go directly
+    drain(a, b, &mut queue);
+    drain(a, b, &mut queue);
+    assert!(queue.is_empty());
+    let (wa, wb) = (a.queue_work(), b.queue_work());
+    assert_eq!(
+        (wa.url.as_str(), wa.queue.as_str()),
+        ("https://beacon.example", &*hex(&[7; 32]))
+    );
+    assert_eq!(wa.cap, Some(hex(&[8; 32])));
+    assert_eq!(wb.cap, wa.cap);
+    let (ra, rb) = (wa.register.unwrap(), wb.register.unwrap());
+    assert!(ra[0] != rb[0] && ra[1] != rb[1] && ra[2] != rb[2]);
+    assert!(wa.read_cap.is_none() && wa.write_cap.is_none());
+    a.queue_done(&conv);
+    b.queue_done(&conv);
+
+    a.say(&conv, "one for all");
+    let w = a.queue_work();
+    assert_eq!(w.writes.len(), 1);
+    assert_eq!(w.write_cap.as_deref(), Some(ra[2].as_str()));
+    assert_eq!(drain(a, b, &mut queue), 0);
+    assert_eq!(queue.len(), 1);
+    read_all(a, &conv, &queue);
+    read_all(b, &conv, &queue);
+    assert_eq!(b.texts(&conv), vec!["one for all"]);
+    assert_eq!(a.texts(&conv), vec!["one for all"]);
+    assert_eq!(b.queue_work().after, 1);
+
+    b.say(&conv, "heard");
+    assert_eq!(drain(b, a, &mut queue), 0);
+    read_all(a, &conv, &queue);
+    assert_eq!(a.texts(&conv), vec!["one for all", "heard"]);
+
+    // what a stranger appends opens under no key and is passed over
+    queue.push(vec![1; 1052]);
+    assert_eq!(
+        a.read(&conv, queue.len() as u64, &queue[queue.len() - 1].clone()),
+        Err(GroupError("frame_invalid"))
+    );
+    assert_eq!(a.queue_work().after, queue.len() as u64);
+
+    // the queue refuses a write: the same frame goes to each device
+    a.say(&conv, "the long way");
+    let ids: Vec<u64> = a.queue_work().writes.iter().map(|w| w.id).collect();
+    let (r, step) = a.rt.core.group_queue_fallback(&a.ctx, &ids).unwrap();
+    r.unwrap();
+    assert!(a.rt.settle(&step));
+    let before = queue.len();
+    assert_eq!(drain(a, b, &mut queue), 1);
+    assert_eq!(queue.len(), before);
+    assert_eq!(b.texts(&conv).last().unwrap(), "the long way");
+
+    let GroupView::Group(detail) = a.view(GroupQuery::Group {
+        conversation_id: conv.clone(),
+    }) else {
+        unreachable!()
+    };
+    let person = (detail.people.iter())
+        .find(|m| !m.you && m.status == "member")
+        .map(|m| m.account.clone())
+        .unwrap();
+    a.dob(GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account: unhex(&person),
+    })
+    .unwrap();
+    // the removed person gets the Commit directly, then the capability is replaced and their pair revoked
+    assert!(drain(a, b, &mut queue) >= 1);
+    drain(a, b, &mut queue);
+    let w = a.queue_work();
+    let rotate = w.rotate.clone().expect("a new capability");
+    assert_eq!(rotate.cap, hex(&[8; 32]));
+    assert_eq!(w.cap, Some(rotate.new_cap));
+    assert_eq!(w.revoke, vec![rb[0].clone()]);
+}
+
+/// A group that already has its queue tells a newly added device the capability.
+#[test]
+fn a_device_added_to_a_queued_group_is_told_the_capability() {
+    let (mut p, id) = invite_from(large());
+    let conv = conv_of(&p[0]);
+    name_queue(&mut p[0], &conv);
+    p[0].queue_done(&conv);
+    let (mut p, _, _) = accept((p, id));
+    let [a, b] = &mut p;
+    let mut queue = vec![];
+    drain(a, b, &mut queue);
+    drain(a, b, &mut queue);
+    let w = b.queue_work();
+    assert_eq!(w.cap, Some(hex(&[8; 32])));
+    assert!(w.register.is_some());
+    b.queue_done(&conv);
+    a.say(&conv, "welcome");
+    assert_eq!(drain(a, b, &mut queue), 0);
+    read_all(b, &conv, &queue);
+    assert_eq!(b.texts(&conv), vec!["welcome"]);
+}
+
+/// Without larger groups on, no queue can be named.
+#[test]
+fn a_queue_needs_larger_groups() {
+    let ([mut a, _b], _id) = invited();
+    let conv = conv_of(&a);
+    let refused = a.dob(GroupIntent::RoomSetting {
+        conversation_id: conv,
+        setting: om_core::groups::room::Setting::Delivery {
+            url: Some("https://beacon.example".into()),
+            queue: Some(hex(&[7; 32])),
+            cap: Some(hex(&[8; 32])),
+        },
+        confirmed: true,
+    });
+    assert_eq!(refused, Err(GroupError("large_rooms_off")));
 }

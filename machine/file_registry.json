@@ -4771,6 +4771,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/groups/flow/queue.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/groups/flow/readd.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4842,6 +4849,13 @@
     },
     {
       "path": "crates/om-core/src/groups/own_device.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/queue.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",

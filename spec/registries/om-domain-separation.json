@@ -616,6 +616,30 @@
       "status": "frozen"
     },
     {
+      "label": "OM-ROOM-FANOUT-v1",
+      "use": "kdf",
+      "construction": "MLS exporter (RFC 9420 section 8.5) with context = conversation_id, length 32; AES-256-GCM-SIV key of the queued items of that epoch (ADR-0332, ADR-0420)",
+      "object": "group queue item",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-ROOM-ITEM-v1",
+      "use": "aead_ad",
+      "construction": "AAD = label bytes followed by conversation_id",
+      "object": "group queue item",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-ROOM-HANDLE-v1",
+      "use": "hash",
+      "construction": "first 16 bytes of SHA-256(label, queue_id, DeviceID)",
+      "object": "a device's registration handle on a group queue",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
       "label": "OM-GROUP-CONTROL-SIG-v1",
       "use": "signature",
       "construction": "DS-SIG",

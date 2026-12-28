@@ -25,6 +25,7 @@
 use super::converge::{Sent, label_of};
 use super::journal::{CommitPlan, ReceiveOutcome};
 use super::mls::{CryptoEnv, GroupCrypto, MlsError};
+use super::queue::QueueHome;
 use super::rejoin::RejoinView;
 use super::room::{self, Change, Notice, Setting};
 use super::{
@@ -41,6 +42,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod keys;
+mod queue;
+pub use queue::{QueueDone, QueueRotate, QueueWork, QueueWrite};
 mod links;
 mod member_invite;
 pub(crate) use links::MAX_ASKS as MAX_LINK_ASKS;
@@ -224,8 +227,10 @@ fn adds_fit(engine: &dyn GroupCrypto, gid: &[u8], adding: usize) -> R<bool> {
 
 /// The leaf cap this device applies when it admits (ADR-0324 rule 3; the values are in ADR-0369 "Size" and its amendment).
 /// Never above the profile's own limit, which [`leaves_fit`] also reads.
-fn product_leaf_cap(large_rooms: bool) -> u64 {
-    if large_rooms {
+fn product_leaf_cap(large_rooms: bool, queued: bool) -> u64 {
+    if large_rooms && queued {
+        super::PRODUCT_LEAF_CAP_QUEUE
+    } else if large_rooms {
         super::PRODUCT_LEAF_CAP_LARGE
     } else {
         super::PRODUCT_LEAF_CAP
@@ -1512,6 +1517,11 @@ pub enum GroupWire {
         state: String,
         directory: Vec<(String, String, String)>,
     },
+    /// The queue's registration capability (hex), sealed under the group's queue key (ADR-0420).
+    QueueAccess {
+        conversation_id: String,
+        sealed: String,
+    },
     /// One MLS application ciphertext; delivery wraps it once per recipient device.
     App {
         conversation_id: String,
@@ -2754,7 +2764,7 @@ impl AppState {
         // A returning member's own devices are never refused by the leaf limit (ADR-0284 rule 3), and another device of a
         // member only by the one every member's device checks.
         let gid = self.group_mls_id(&conv)?;
-        let cap = product_leaf_cap(ctx.large_rooms);
+        let cap = product_leaf_cap(ctx.large_rooms, g.queue_home().is_some());
         let cap = (inv.rejoin.is_none() && inv.own_device.is_none()).then_some(cap);
         if inv.rejoin.is_none() && !leaves_fit(&*ctx.engine, &gid, kps.len(), cap)? {
             return err("group_full");
@@ -2769,11 +2779,12 @@ impl AppState {
             &ctx.my_account.clone(),
             None,
         )?;
-        let added = bound
+        let added: Vec<(String, String, String)> = bound
             .iter()
             .map(|b| (h(&b.device), h(&b.account), h(&b.pk)))
             .collect();
         let my_dev = ctx.engine.device_id().to_vec();
+        self.group_queue_will_tell(&conv, added.iter().map(|(d, _, _)| d));
         rep.out
             .extend(self.group_commit_wires(&conv, &my_dev, &id, &my_dev, added)?);
         let i = self.group_invites.get_mut(invite_id).expect("checked");
@@ -3450,6 +3461,19 @@ impl AppState {
                     (false, None) => None,
                 }
             }
+            Setting::Delivery { url, queue, .. } => {
+                let want = match (url, queue) {
+                    (Some(url), Some(queue)) => Some(QueueHome {
+                        url: url.clone(),
+                        queue: un(queue)?,
+                    }),
+                    (None, None) => None,
+                    _ => return err("delivery_invalid"),
+                };
+                let args = QueueHome::value(want.as_ref());
+                QueueHome::parse(&args)?;
+                (g.queue_home() != want).then_some((op::DELIVERY_SET, args))
+            }
             Setting::SlowMode(s) => (g.moderation().slow_mode != *s)
                 .then(|| (op::SLOW_MODE_SET, m(vec![(0, Value::Uint(s.unwrap_or(0)))]))),
             Setting::Limits {
@@ -3620,6 +3644,28 @@ impl AppState {
         {
             return err("not_a_member");
         }
+        // Only a larger group may name a queue (ADR-0332 rule 4).
+        let naming = match &setting {
+            Setting::Delivery {
+                url: Some(_), cap, ..
+            } => {
+                if !ctx.large_rooms {
+                    return err("large_rooms_off");
+                }
+                let gid = self.group_mls_id(conv)?;
+                if mls(ctx.engine.group_profile(&gid))?
+                    != super::migration::HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE
+                {
+                    return err("group_profile_small");
+                }
+                let cap = cap.as_deref().ok_or(GroupError("delivery_invalid"))?;
+                if un(cap)?.len() != 32 {
+                    return err("delivery_invalid");
+                }
+                Some(cap.to_string())
+            }
+            _ => None,
+        };
         let mut cur = g.clone();
         for _ in 0..6 {
             let Some((operation, args)) = self.room_next_op(&cur, &setting)? else {
@@ -3639,6 +3685,19 @@ impl AppState {
         // D39: Core collects no governance quorum yet, so a loosening under a quorum is refused, never made alone.
         if loosens && g.governance.approval_threshold > 1 {
             return err("quorum_not_supported");
+        }
+        if let Some(cap) = naming
+            && self.room_next_op(&g, &setting)?.is_some()
+        {
+            // A queue of its own: a pair, a cursor and keys of an earlier one mean nothing to it.
+            self.group_carriage.queues.insert(
+                h(conv),
+                super::queue::RoomQueue {
+                    cap: Some(cap),
+                    announce: true,
+                    ..Default::default()
+                },
+            );
         }
         self.group_room_queue
             .entry(h(conv))
@@ -7275,11 +7334,13 @@ mod leaf_limit_tests {
     /// (512 with larger Rooms and 256 without, ADR-0369 "Size"), and no Commit adds more than 16.
     #[test]
     fn a_profile_4_group_admits_to_the_product_cap_and_16_adds_at_a_time() {
-        assert_eq!(product_leaf_cap(false), 256);
-        assert_eq!(product_leaf_cap(true), 512);
+        assert_eq!(product_leaf_cap(false, false), 256);
+        assert_eq!(product_leaf_cap(false, true), 256);
+        assert_eq!(product_leaf_cap(true, false), 512);
+        assert_eq!(product_leaf_cap(true, true), 2000);
         for (large, limit) in [(false, 256), (true, 512)] {
             let g = group(HYBRID_PQ_DRAFT_LARGE_GROUP_PROFILE, limit - 6);
-            let cap = Some(product_leaf_cap(large));
+            let cap = Some(product_leaf_cap(large, false));
             assert!(leaves_fit(&g, GID, 6, cap).unwrap(), "exactly the cap");
             assert!(
                 !leaves_fit(&g, GID, 7, cap).unwrap(),

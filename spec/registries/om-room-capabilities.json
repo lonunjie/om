@@ -74,6 +74,7 @@
     {"key": "control.restriction.set", "requires": ["room.restrict_member"]},
     {"key": "control.restriction.lift", "requires": ["room.restrict_member"]},
     {"key": "control.slow_mode.set", "requires": ["room.set_slow_mode"]},
+    {"key": "control.delivery.set", "requires": ["room.manage_security_policy"]},
     {"key": "control.profile.set", "requires": ["room.manage_profile"]},
     {"key": "control.disappearing_timer.set", "requires": ["room.set_disappearing_timer"]},
     {"key": "control.role.define", "requires": ["room.manage_roles"]},
