@@ -394,3 +394,25 @@ The buckets are kept in memory. A queue nobody wrote to or read for 400 days is 
 for new queues and new messages; reads, revocations and removal are never held. A sender whose write is refused delivers to
 each device itself (ADR-0332 rule 5).
 
+
+## 11. Storage pool objects (ADR-0419, ADR-0425, feature `om.pool.v1`)
+
+Optional. The Home keeps the sealed objects of its owner's storage pool in an object store the owner added (the reference
+Home: their own R2 bucket, bound as `OM_STORE`). It is offered only where the Home has owner admission and such a store.
+Kept objects have no expiry and no capability of their own: every call needs the owner's admission or that of one of the
+owner's devices, and never a guest's. The Home sees names, lengths and times, never a file name, a type or a key.
+
+`pool` is 64 lowercase hex digits. `id` is 32 hex digits for a list (the writer) and 64 for a piece (the BlobID).
+
+| Operation | Binding | Body -> answer |
+|---|---|---|
+| list pools | `GET /v1/pool` | `{"pools": [pool]}` |
+| list objects | `GET /v1/pool/{pool}/{list or piece}` | `{"objects": [{"id", "size"}]}` |
+| store or replace | `PUT /v1/pool/{pool}/{list or piece}/{id}` | the bytes, at most `max_pool_object_bytes` -> `204` |
+| read | `GET /v1/pool/{pool}/{list or piece}/{id}` | the bytes; `not_found` |
+| delete | `DELETE /v1/pool/{pool}/{list or piece}/{id}` | `204`, idempotent |
+
+`ProviderCapabilities.limits` carries `max_pool_bytes`, `max_pool_object_bytes` and `max_pool_objects` (implementation
+parameters). Past the first or the last a store is refused with `quota`, detail class 4, and nothing is removed to make
+room. An upload is held like a blob put when the day's free use runs low; reads and deletes are never held. A device
+checks what it reads against the pool's own seals and digests, so the Home is trusted only to keep the bytes.

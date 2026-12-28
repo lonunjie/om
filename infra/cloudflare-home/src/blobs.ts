@@ -10,7 +10,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { HomeError, blobCiphertextDigest, concat, encodeBlobPutResponse, equalBytes, quotaDetail, toHex, utf8, type BlobPutRequest } from "@om/home-wire";
 import type { Env } from "./env";
-import { LIMITS, blobLimitsOf } from "./limits";
+import { LIMITS, POOL_LIMITS, blobLimitsOf } from "./limits";
 import { all, one, run, metered, type Metered } from "./sql";
 import { capHash, fingerprint, nowSeconds, randomBytes, reply, type Reply } from "./util";
 
@@ -23,12 +23,17 @@ CREATE TABLE IF NOT EXISTS blobs (id BLOB PRIMARY KEY, owner_hash TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS chunks (id BLOB NOT NULL, idx INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (id, idx));
 CREATE TABLE IF NOT EXISTS ops (request_id TEXT PRIMARY KEY, fp TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS uploads (id BLOB PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS pool (key TEXT PRIMARY KEY, len INTEGER NOT NULL, done INTEGER NOT NULL);
 `;
 
 /** An object written to the bucket for a put that never finished is removed after this long. */
 const UPLOAD_GRACE_SECONDS = 3600;
 /** A row with no chunk in this database keeps its bytes in the owner's bucket, under its locator. */
 const objectKey = (id: Uint8Array): string => `spool/${toHex(id)}`;
+
+/** One kept object of the storage pool. The Worker has checked every part's form before it reaches this object. */
+export interface PoolName { readonly pool: string; readonly kind: "list" | "piece"; readonly id: string }
+const poolKey = (n: PoolName): string => `pool/${n.pool}/${n.kind}/${n.id}`;
 
 interface BlobRow { id: Uint8Array; owner_hash: string; read_hash: string; len: number; chunks: number; digest: Uint8Array; expires_at: number }
 
@@ -208,5 +213,65 @@ export class BlobSpool extends DurableObject<Env> {
       return new Uint8Array(0);
     });
   }
-}
 
+  // --------------------------------------------------------------------------------------------- the storage pool (om.pool.v1)
+  // Kept objects: no expiry, no capability of their own (the Worker admits the owner or one of their devices). The bytes are sealed
+  // by the device; this object sees names, lengths and times.
+
+  private bucket(): R2Bucket {
+    const b = this.env.OM_STORE;
+    if (!b) throw new HomeError("not_found");
+    return b;
+  }
+
+  /** Stores or replaces one object. The space is counted before the bytes go out, so requests that run meanwhile cannot pass the cap. */
+  poolPut(name: PoolName, bytes: Uint8Array): Promise<Reply> {
+    return reply(async () => {
+      const bucket = this.bucket();
+      if (bytes.length === 0) throw new HomeError("invalid_request");
+      if (bytes.length > POOL_LIMITS.maxObjectBytes) throw new HomeError("payload_too_large");
+      const key = poolKey(name);
+      const old = one<{ len: number; done: number }>(this.sql, "SELECT len, done FROM pool WHERE key = ?", key);
+      const used = one<{ n: number; b: number | null }>(this.sql, "SELECT COUNT(*) AS n, SUM(len) AS b FROM pool");
+      const held = Math.max(old?.len ?? 0, bytes.length);
+      if ((!old && (used?.n ?? 0) >= POOL_LIMITS.maxObjects) || (used?.b ?? 0) - (old?.len ?? 0) + held > POOL_LIMITS.maxPoolBytes) throw new HomeError("quota", { detail: quotaDetail(4, this.hard) });
+      run(this.sql, "INSERT OR REPLACE INTO pool (key, len, done) VALUES (?, ?, ?)", key, held, old?.done ?? 0);
+      await bucket.put(key, bytes);
+      run(this.sql, "UPDATE pool SET len = ?, done = 1 WHERE key = ?", bytes.length, key);
+      return new Uint8Array(0);
+    });
+  }
+
+  poolGet(name: PoolName): Promise<Reply> {
+    return reply(async () => {
+      const got = await this.bucket().get(poolKey(name));
+      if (!got) throw new HomeError("not_found");
+      return new Uint8Array(await got.arrayBuffer());
+    });
+  }
+
+  /** Idempotent. The row goes only once the object is gone, so a failed delete is still counted and can be tried again. */
+  poolRemove(name: PoolName): Promise<Reply> {
+    return reply(async () => {
+      const key = poolKey(name);
+      await this.bucket().delete(key);
+      run(this.sql, "DELETE FROM pool WHERE key = ?", key);
+      return new Uint8Array(0);
+    });
+  }
+
+  /** JSON: the pools held here, or the objects of one kind in one pool. A device that lost everything finds its lists this way. */
+  poolList(of?: Pick<PoolName, "pool" | "kind">): Promise<Reply> {
+    return reply(async () => {
+      this.bucket();
+      if (!of) {
+        const rows = all<{ p: string }>(this.sql, "SELECT DISTINCT substr(key, 6, 64) AS p FROM pool WHERE done = 1 ORDER BY p");
+        return utf8(JSON.stringify({ pools: rows.map((r) => r.p) }));
+      }
+      const prefix = `pool/${of.pool}/${of.kind}/`;
+      // "0" follows "/", so the range holds exactly the names under the prefix.
+      const rows = all<{ key: string; len: number }>(this.sql, "SELECT key, len FROM pool WHERE done = 1 AND key >= ? AND key < ? ORDER BY key", prefix, `${prefix.slice(0, -1)}0`);
+      return utf8(JSON.stringify({ objects: rows.map((r) => ({ id: r.key.slice(prefix.length), size: r.len })) }));
+    });
+  }
+}

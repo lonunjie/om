@@ -134,9 +134,19 @@ export const PERSONAL_LIMITS: Partial<Limits> = {
  * spool's own.
  */
 export const STORE_BLOB_LIMITS = {
-  maxBlobSpoolBytes: 8 * 1024 * 1024 * 1024,
+  maxBlobSpoolBytes: 2 * 1024 * 1024 * 1024,
   maxBlobBytes: 16 * 1024 * 1024,
   maxBlobs: 4096,
+} as const;
+
+/**
+ * Kept objects of the storage pool (om.pool.v1, ADR-0425), in the same bucket. Together with `STORE_BLOB_LIMITS` this stays below R2's
+ * free 10 GB, so that OM alone never makes the person pay (ADR-0419 decision 6). The object count bounds this database's own rows.
+ */
+export const POOL_LIMITS = {
+  maxPoolBytes: 7 * 1024 * 1024 * 1024,
+  maxObjectBytes: 16 * 1024 * 1024,
+  maxObjects: 20_000,
 } as const;
 
 /**

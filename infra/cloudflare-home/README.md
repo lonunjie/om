@@ -42,10 +42,11 @@ be sent in pieces (ADR-0422):
 1. In the Cloudflare dashboard, turn on R2 (Cloudflare may ask for a payment card) and create a bucket.
 2. In the Worker's settings, add an R2 bucket binding named `OM_STORE` for that bucket.
 
-The Beacon then takes 16 MiB objects, up to 8 GiB in all (below R2's free 10 GB, which every bucket in the account shares),
-and keeps them no longer than any spooled object. It holds only sealed bytes. Removing the binding returns it to the small
-spool; anything still in the bucket can then be deleted by hand. An update from the app keeps the binding. The app has no
-button for this yet, and the template deploy does not accept the binding.
+The Beacon then takes 16 MiB objects, up to 2 GiB in all, and keeps them no longer than any spooled object. It also keeps
+up to 7 GiB of the owner's storage pool there, with no expiry (ADR-0425; together below R2's free 10 GB, which every bucket
+in the account shares). It holds only sealed bytes. Removing the binding returns it to the small spool and no pool; what is
+in the bucket stays there and can be deleted by hand. An update from the app keeps the binding. The app has no button for
+this yet, and the template deploy does not accept the binding.
 
 ## Properties that matter
 

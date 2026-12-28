@@ -29,7 +29,7 @@ One object holds at most 16 MiB and the Beacon's spool takes 4 MiB per object, s
    not built: the receiving screen does not handle a direct download yet. The first build also holds the
    whole file in memory while the receiver saves it.
    On the reference Beacon that store is the owner's own R2 bucket, bound as `OM_STORE` (ADR-0419 decision 8). With it the
-   Beacon takes 16 MiB objects, up to 8 GiB and 4096 in all (below R2's free 10 GB), kept no longer than any spooled object
+   Beacon takes 16 MiB objects, up to 2 GiB (ADR-0425; it was 8 GiB) and 4096 in all (below R2's free 10 GB), kept no longer than any spooled object
    (14 days at most). No release binds it, because enabling R2 may need a payment card. An update from the app keeps it.
 5. The bridge between the app and Core accepts a command large enough for one full piece. Before this, a file over about
    8 MiB failed to send although the design allows 16 MiB.

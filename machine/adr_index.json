@@ -4797,6 +4797,15 @@
         "ADR-0415"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0425",
+      "title": "The Beacon keeps the storage pool's objects in the owner's bucket",
+      "status": "Accepted",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0425-the-beacon-keeps-the-pool.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
