@@ -20,6 +20,7 @@
 - **Live location:** if ending a share whose time is up did not work, OM tries again each minute. Before, the last place could stay with the other person until you reopened OM.
 - **Polls:** when one can't be made (slow mode, for example), the poll sheet now says why. The reason was hidden behind it.
 - **Group limits:** changing what someone may do keeps the time their limits end. Before, saving made them last until lifted.
+- **Unread:** a message that came to the chat you left open while OM was in the background was marked read without being seen, so it showed as nothing new if the phone closed OM meanwhile. Fixed.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Files others sent, from your other device (not released)

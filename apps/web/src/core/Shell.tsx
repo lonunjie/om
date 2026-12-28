@@ -30,7 +30,7 @@ import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSettin
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { mentionTimes, mentionedChats } from "./mentionMarks";
-import { titleWithCount, useAppBadge, useUnreadCount } from "./useUnreadTitle";
+import { titleWithCount, useAppBadge, useUnreadCount, useWindowHidden } from "./useUnreadTitle";
 import { useFileDrop } from "./useFileDrop";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
@@ -518,7 +518,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const seenMarks = useLiveQuery(services, { kind: "GetSeenMarks", ctx: services.ctx }, "seen-marks");
   const seenElsewhere = seenMarks.status === "ready" ? seenMarks.value.value.marks : undefined;
   const [alertShowing, setAlertShowing] = useState(false);
-  // The open chat is shown, so it is seen; a chat met for the first time starts as seen (history that was here before is not "new").
+  const away = useWindowHidden();
+  // The open chat is shown, so it is seen, but only while the window is: what comes to a hidden OM is still unread the next time
+  // it is opened, even if the system closed it in between. A chat met for the first time starts as seen (history that was here before is not "new").
   // What stands above your own reply was read, on whichever of your devices you wrote it (ADR-0408), and so is what you
   // looked at on another of them (ADR-0409).
   useEffect(() => {
@@ -530,7 +532,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       if (d === undefined) continue;
       const before = next.get(id);
       const latest = d.lastSentAt ?? 0;
-      if (id === selected ? (before ?? -1) < latest : before === undefined) { next.set(id, latest); draftSync.saveSeen(id, latest); }
+      if (before === undefined || (id === selected && !away && before < latest)) { next.set(id, latest); draftSync.saveSeen(id, latest); }
       const read = Math.max(d.answeredUpTo ?? 0, seenElsewhere?.[id] ?? 0);
       if (before === undefined || !d.incomingAt.some((at) => at > before && at <= read)) continue;
       readElsewhere = true;
@@ -540,7 +542,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     // Nothing is left to read anywhere, so this device's "New message" notice has nothing to say.
     const allRead = (): boolean => chatIds.every((id) => { const d = digests.get(id); const mark = next.get(id); return d !== undefined && mark !== undefined && d.incomingAt.every((at) => at <= mark); });
     if (readElsewhere && requests.invited.length + requests.others.length === 0 && allRead()) onAllRead?.();
-  }, [seen, digests, chatIds, selected, draftSync, seenElsewhere, requests.invited.length, requests.others.length, onAllRead]);
+  }, [seen, digests, chatIds, selected, away, draftSync, seenElsewhere, requests.invited.length, requests.others.length, onAllRead]);
   useReadReceipts(services, selected, selected === null ? undefined : digests.get(selected)?.incomingAt);
   useEffect(() => {
     if (guest === undefined || guest.replied) return;

@@ -93,6 +93,26 @@ describe("read by replying on another device (ADR-0408)", () => {
   });
 });
 
+describe("a chat left open while OM is out of sight", () => {
+  it("is not marked read until OM is back on screen", async () => {
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      const saved: string[] = [];
+      const draftSync = {
+        load: () => Promise.resolve(new Map()), save: () => undefined,
+        loadSeen: () => Promise.resolve(new Map([[asConversationId("ann"), 0], [asConversationId("bob"), 0]])), saveSeen: (id: string) => { saved.push(id); },
+      };
+      await mount([contact("ann", "Ann", "are you there?"), contact("bob", "Bob")], [], undefined, undefined, "/chats#ann", undefined, undefined, { draftSync });
+      await screen.findAllByText("are you there?");
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      expect(saved).toEqual([]);
+      state.mockReturnValue("visible");
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      await vi.waitFor(() => { expect(saved).toEqual(["ann"]); });
+    } finally { state.mockRestore(); }
+  });
+});
+
 describe("message requests (ADR-0360)", () => {
   const viaAddress = (id: string, displayName: string) => ({ ...introduction(id, displayName), viaAddress: true });
 
