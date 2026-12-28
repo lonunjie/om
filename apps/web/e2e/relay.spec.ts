@@ -110,6 +110,6 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await page.getByRole("heading", { name: "Use a different Beacon" }).click();
   await page.getByLabel("Beacon address").fill("http://home.example");
   await page.getByRole("button", { name: "Check this Beacon" }).click();
-  await expect(page.getByRole("alert")).toContainText("must start with https://");
+  await expect(page.getByRole("alert")).toContainText("Start the address with https://");
   await expect(page.getByRole("button", { name: /Use this Beacon|Use it anyway/ })).toHaveCount(0);
 });

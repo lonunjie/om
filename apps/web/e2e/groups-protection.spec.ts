@@ -104,7 +104,7 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await page.getByRole("dialog").getByRole("button", { name: /^Who can add people/ }).click();
     await page.getByRole("dialog", { name: "Who can add people" }).getByRole("button", { name: "Let anyone in the group add people" }).click();
     await page.getByRole("group", { name: "Make this group less strict?" }).getByRole("button", { name: "Make less strict" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: /more than one admin to agree/ })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: /several admins to agree/ })).toBeVisible();
     await shot(page, `44-quorum-${label}`);
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 

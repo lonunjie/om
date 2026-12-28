@@ -15,16 +15,16 @@ const REJECT: Readonly<Record<RejectReason, string>> = {
   unauthorized: "You are not allowed to do that here.",
   revoked: "That access was withdrawn.",
   expired: "That has expired.",
-  stale_state: "Things changed while you were doing this. Please try again.",
-  conflict: "That conflicts with something that already happened.",
-  policy_denied: "The rules for this space do not allow that.",
+  stale_state: "Something changed. Try again.",
+  conflict: "That clashes with an earlier change.",
+  policy_denied: "The rules here don't allow that.",
   quota: "A usage limit was reached.",
-  rate_limited: "Too many tries in a short time. Wait a moment and try again.",
+  rate_limited: "Too many tries. Wait a moment.",
   integrity_failure: "A safety check failed, so this was stopped.",
-  unavailable: "OM could not reach what it needs right now.",
+  unavailable: "OM can't reach what it needs right now.",
   not_found: "OM could not find that anymore.",
   too_large: "This file is too big to send right now.",
-  peer_recovering: "This person is recovering their account. You can message them once it finishes.",
+  peer_recovering: "They're recovering their account. Message them once it finishes.",
   beacon_too_old: "Update your Beacon first: open Settings, then Your Beacon.",
   not_beacon_owner: "Only the device you set your Beacon up on can do this.",
 };
@@ -32,19 +32,19 @@ const withPrefix = (prefix: string): Readonly<Record<RejectReason, string>> =>
   Object.fromEntries(Object.entries(REJECT).map(([k, v]) => [k, `${prefix} ${v}`])) as Record<RejectReason, string>;
 
 const NEEDS_ACTION: Readonly<Record<UserActionCode, string>> = {
-  authorize_with_device: "Approve this on another device you already use, then try again.",
-  confirm_security_change: "Review the security change first, then confirm to continue.",
+  authorize_with_device: "Approve on your other device, then try again.",
+  confirm_security_change: "Review and confirm the security change first.",
   reauthenticate: "Unlock OM again to continue.",
-  update_client: "This version of OM is too old for that. Update OM and try again.",
+  update_client: "Update OM, then try again.",
 };
 
 export const NOTICE_LABELS: Readonly<Record<SecurityNoticeCode, string>> = {
-  safety_number_changed: "Their safety number changed. Check it with them in person before you trust this chat.",
+  safety_number_changed: "Their safety number changed. Check it in person before you trust this chat.",
   device_added: "A new device was added to this contact's account.",
   unverified_contact: "You have not verified this contact yet.",
-  session_reset: "A message from this contact couldn't be decrypted, so OM asked for it again.",
-  message_not_recovered: "A message from this contact couldn't be decrypted or sent again. You can ask them to send it once more.",
-  integrity_failure: "A safety check failed for this chat. Treat recent messages with caution.",
+  session_reset: "Couldn't open a message, so OM asked for it again.",
+  message_not_recovered: "Couldn't get a message back. Ask them to send it again.",
+  integrity_failure: "A safety check failed. Be careful with recent messages.",
 };
 
 const timeFormat = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
@@ -520,37 +520,37 @@ export const conversationCopy: ConversationCopy = {
 };
 
 const METHOD: Readonly<Record<WrappingMethod, string>> = {
-  "webauthn-prf": "Your chats are protected by a passkey: your fingerprint, face or screen code, or your password manager.",
+  "webauthn-prf": "Protected by a passkey: fingerprint, face, code or password manager.",
   "device-key": "Your chats open here without a fingerprint or code",
 };
 const WRAPPING_REASON: Readonly<Record<WrappingReason, string>> = {
   prf_verified: "Your passkey works for locking data.",
   device_key_requested: "A browser-held key was chosen.",
-  webauthn_absent: "This browser has no passkey support, so a browser-held key is used.",
-  prf_not_enabled: "Your passkey provider does not support locking data, so a browser-held key is used.",
-  prf_no_output: "Your passkey did not return what is needed to lock data, so a browser-held key is used.",
-  webauthn_create_failed: "Creating a passkey did not work, so a browser-held key is used.",
-  webauthn_get_failed: "Checking your passkey did not work, so a browser-held key is used.",
+  webauthn_absent: "No passkeys here, so the browser holds the key.",
+  prf_not_enabled: "Your passkey can't lock data, so the browser holds the key.",
+  prf_no_output: "Your passkey couldn't lock data, so the browser holds the key.",
+  webauthn_create_failed: "Couldn't make a passkey, so the browser holds the key.",
+  webauthn_get_failed: "Couldn't check your passkey, so the browser holds the key.",
 };
 const LIMITS: Readonly<Record<LimitCode, string>> = {
-  secure_surface_unavailable: "This browser cannot stop screenshots or screen recording of OM.",
-  backup_exclusion_unavailable: "This browser cannot keep OM data out of device backups.",
-  clipboard_sensitive_unsupported: "Anything you copy can be read by other apps on this device.",
+  secure_surface_unavailable: "Screenshots and recording can't be blocked here.",
+  backup_exclusion_unavailable: "OM data may be in device backups.",
+  clipboard_sensitive_unsupported: "Other apps can read what you copy.",
   clipboard_unavailable: "Copying is not available here.",
   notification_removal_unavailable: "OM cannot remove notifications after they appear.",
   notification_removal_partial: "OM can only sometimes remove notifications after they appear.",
-  input_privacy_partial: "This browser may still learn from what you type, for example for suggestions.",
-  input_privacy_unavailable: "This browser cannot keep your typing private from its own suggestions.",
+  input_privacy_partial: "This browser may learn from what you type.",
+  input_privacy_unavailable: "This browser's suggestions can see your typing.",
   background_push_none: "OM cannot alert you while it is closed.",
   local_discovery_not_automatic: "Nearby devices are not found automatically.",
   local_discovery_unavailable: "Finding nearby devices is not available here.",
   call_system_integration_unavailable: "Calls will not show in your phone's call screen.",
 };
 const STAGE: Readonly<Record<VaultStage, string>> = {
-  enroll_create: "One more confirmation is needed to create your passkey.",
-  enroll_verify: "One more confirmation is needed to check your passkey.",
-  unlock: "One more confirmation is needed to unlock your data.",
-  rotate_unwrap: "One more confirmation is needed to change how your data is locked.",
+  enroll_create: "Confirm once more to create your passkey.",
+  enroll_verify: "Confirm once more to check your passkey.",
+  unlock: "Confirm once more to unlock.",
+  rotate_unwrap: "Confirm once more to change the lock.",
 };
 const VAULT_ERROR: Readonly<Record<VaultErrorReason, string>> = {
   invalid_profile_id: "That identity is not valid.",
@@ -562,41 +562,41 @@ const VAULT_ERROR: Readonly<Record<VaultErrorReason, string>> = {
   already_exists: "This browser already has chats saved for this person.",
   conflict: "Another OM window is doing this. Close it and try again.",
   needs_user_gesture: "Press the button again to continue.",
-  ceremony_failed: "The passkey prompt was cancelled or did not finish.",
+  ceremony_failed: "The passkey prompt didn't finish.",
   prf_unavailable: "Your passkey could not protect your chats.",
   unwrap_failed: "Your chats could not be opened.",
   unsupported_factor: "That way of opening your chats is not supported here.",
   passphrase_required: "Enter your password to open your chats.",
   wrong_passphrase: "That password is not right. Try again.",
-  unsupported_platform: "This browser cannot protect your chats safely enough for OM. Try another browser or the OM app.",
+  unsupported_platform: "This browser can't protect your chats. Try another one.",
   malformed: "Your protected chats could not be read.",
   unsupported_version: "Your chats were saved by a newer version of OM. Update OM to open them.",
   wrong_purpose: "The locked data was used in the wrong place.",
-  integrity_failure: "A safety check on your chats failed, so OM did not open them.",
+  integrity_failure: "A safety check failed, so OM didn't open your chats.",
   crypto_failed: "This browser could not finish protecting your chats.",
   storage_failed: "This browser could not save your chats.",
   delete_unverified: "OM could not confirm the data was removed.",
 };
 /** What a probe of a typed address can say, shared by Settings > Message delivery and the first-run setup page. */
 const HOME_INVALID: HomeCopy["invalid"] = {
-  malformed: "That does not look like a web address. Start it with https://.",
-  not_https: "The address must start with https://, so that what you send to it is protected on the way.",
+  malformed: "Not a web address. Start with https://.",
+  not_https: "Start the address with https://.",
   credentials: "The address cannot contain a username or password.",
-  query_or_fragment: "The address cannot contain a question mark, a # or anything after them.",
+  query_or_fragment: "Remove the ? or # and what follows.",
 };
 
 const HOME_RESULT: HomeCopy["result"] = {
   ok: (id) => `This address answered and calls itself \u201c${id}\u201d.`,
   health: {
     healthy: "It reports that it is working normally.",
-    degraded: "It reports reduced service: messages may be late. You can still use it.",
-    unhealthy: "It reports that it is not working, so it cannot be chosen now. Try again later.",
-    unknown: "It does not say how it is doing, so OM cannot tell whether it is working.",
+    degraded: "Reduced service: messages may be late.",
+    unhealthy: "It says it isn't working. Try later.",
+    unknown: "It doesn't say whether it's working.",
   },
-  unreachable: "Could not reach this address. Check it and your connection. The Beacon may also be offline or refusing this app.",
-  failing: (status) => `This address answered with a server error (${String(status)}). The Beacon may be having trouble; try again later.`,
+  unreachable: "Couldn't reach it. Check the address and your connection.",
+  failing: (status) => `Server error (${String(status)}). Try again later.`,
   notAHome: "This address answered, but it is not an OM Beacon.",
-  wrongVersion: (offered) => `This Beacon only speaks a version OM does not understand${offered === "" ? "" : ` (it offers: ${offered})`}. Update OM, or choose a different Beacon.`,
+  wrongVersion: (offered) => `OM doesn't understand this Beacon's version${offered === "" ? "" : ` (it offers: ${offered})`}. Update OM or pick another.`,
   noMailbox: "This Beacon does not deliver messages, so it cannot be used here.",
 };
 
@@ -1073,11 +1073,11 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   group_full: "This group is full.",
   bad_title: "Choose a different title.",
   no_rights_chosen: "Choose at least one thing they can do.",
-  relationship_not_active: "You can only add people you are already chatting with.",
-  already_member: "They are already in this group or have been invited.",
+  relationship_not_active: "Add people you already chat with.",
+  already_member: "Already in the group or invited.",
   unknown_group: "This group is not here anymore.",
   unknown_invite: "That invitation is not here anymore.",
-  unknown_relationship: "You can only add people you are already chatting with.",
+  unknown_relationship: "Add people you already chat with.",
   not_a_member: "That person is not in this group.",
   last_admin: "A group needs at least one admin.",
   role_exceeds_ceiling: "Only an owner can do that.",
@@ -1100,8 +1100,8 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   group_leaving: "You are leaving this group, so you cannot send to it.",
   journal_busy: "The group is being updated. Try again in a moment.",
   groups_unavailable: "Groups are not available on this device yet.",
-  loosening_needs_confirmation: "That makes the group less strict, so it needs your confirmation first. Nothing changed.",
-  quorum_not_supported: "Making this less strict needs more than one admin to agree, which OM can't collect yet. Nothing changed.",
+  loosening_needs_confirmation: "Confirm first: it makes the group less strict. Nothing changed.",
+  quorum_not_supported: "Needs several admins to agree, which OM can't collect yet. Nothing changed.",
   room_too_large: "This group is full. Nothing changed.",
   setting_not_reachable: "That setting cannot be changed here. Nothing changed.",
   security_profile_reserved: "That protection level is not available.",
@@ -1110,20 +1110,20 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   bad_name: "Give the link a shorter, plain name.",
   bad_limit: "Enter a whole number of people, or leave it empty.",
   no_home: "Finish setting up OM on this device first, then try again.",
-  too_many_links: "This device already answers as many links as it can. End one first.",
+  too_many_links: "Too many links here. End one first.",
   // Communities (ADR-0415).
-  in_another_community: "This group is already in another community. Take it out there first.",
+  in_another_community: "Already in another community. Take it out first.",
   maker_not_here: "Its admin is not in this group, so you cannot ask from here",
   already_joined: "You are already in it",
   too_many: "That is as many as this community can hold.",
   room_has_service_member: "A group with a connected service cannot have links.",
-  no_controller_head: "Open OM on the device that holds your account first, then try again here.",
+  no_controller_head: "Open OM on your main device first.",
   link_unknown: "That link has ended.",
   already_answering: "You already answer this link.",
   bad_link: "This is not a group link that OM can read. Ask for a new one.",
   link_expired: "This link has ended.",
   already_asked: "You already asked to join. Waiting for an admin.",
-  too_many_waiting: "You are waiting to join too many groups. Withdraw one first.",
+  too_many_waiting: "Too many pending requests. Withdraw one first.",
   profile_unsupported: "Update OM to join this group, then open the link again.",
 };
 /** "about 6 PM", or "about Tue 6:30 PM" on another day: an end is never promised to the minute it says (ADR-0371). */
@@ -4451,8 +4451,8 @@ export const appReturnCopy = {
 /** Inside the Android app OM listens to the person's Beacon itself, with no push service (ADR-0364). */
 export const appAlertsCopy: AlertsCopy = {
   ...alertsCopy,
-  privacy: "A notification only says New message. No Google or other push service is involved: the app stays connected to your Beacon and keeps what it needs for that in memory, not on disk. Your Beacon sees that this device is connected, and when.",
-  limit: "This uses some battery. Alerts can come late or not at all while the phone saves power, and stop when the phone restarts until you open OM again. Nothing is lost: opening OM always brings in everything waiting for you.",
+  privacy: "A notification only says New message, with no Google or other push service. Your Beacon sees when this device is connected.",
+  limit: "Uses some battery. Alerts can be late, and stop after a restart until you open OM. Nothing is lost.",
 };
 export const appAlertsAsk = "Turn on notifications to hear about new messages. This uses some battery";
 

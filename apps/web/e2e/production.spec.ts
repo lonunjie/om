@@ -32,7 +32,7 @@ test("without a delivery service first run stops at the setup page, and says so 
   // An address that is not a delivery service is explained and changes nothing.
   await page.getByLabel("Address of your Beacon").fill("http://not-secure.example");
   await page.getByRole("button", { name: "Check and continue" }).click();
-  await expect(page.getByRole("alert")).toContainText("must start with https://");
+  await expect(page.getByRole("alert")).toContainText("Start the address with https://");
   await expect(page.getByLabel("Your name")).toHaveCount(0);
   // After a reload (a phone often reloads a tab left behind while the person deploys) first run is still waiting for a delivery
   // service and reopens straight on the setup step, with the same setup value (it was kept for the deployment in progress).
