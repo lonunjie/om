@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asConversationId, asMessageId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
+import { asGroupId, asConversationId, asMessageId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
 import type { ConversationTimelineItem } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
@@ -109,6 +109,17 @@ describe("useLocalSearch", () => {
     unmount();
     expect(lastSearch("noon")).toEqual([]); // the index was wiped when the screen went away
     expect(lastSearch("dessert")).toEqual([]);
+  });
+
+  it("finds a file sent in a group by its name, as in a chat", async () => {
+    const { h, services } = setup();
+    const gid = asGroupId("g-1");
+    const message = { id: "gm-1", senderAccount: "a", senderDevice: "d", epoch: 1, text: "", atMs: 5, outgoing: false, attachments: [{ index: 0, filename: "itinerary.pdf", mediaType: "application/pdf", size: 4, state: "remote" }] };
+    const groups = Object.assign(Object.create(h.groups) as typeof h.groups, { available: () => true, list: () => [{ conversationId: gid, name: "Trip" }], messages: () => [message] });
+    const s = { ...services(ALICE), client: Object.create(h, { groups: { value: groups } }) as typeof h };
+    const { result } = renderHook(() => useLocalSearch(s));
+    await waitFor(() => { expect(result.current.search("itinerary")).toHaveLength(1); });
+    expect(result.current.search("itinerary")[0]).toMatchObject({ kind: "file", snippet: "itinerary.pdf", messageId: "gm-1" });
   });
 
   it("another identity never sees this one's text, and switching starts from an empty index", async () => {

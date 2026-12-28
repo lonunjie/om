@@ -19,7 +19,7 @@ const SAVE_AFTER_MS = 800;
 /** Only a host with no change feed re-reads groups on a timer. */
 const GROUP_FALLBACK_MS = 2500;
 
-const groupSource = (m: GroupMessageView): SearchSource => ({ messageId: m.id as SearchSource["messageId"], sentAt: m.atMs, text: m.text });
+const groupSource = (m: GroupMessageView): SearchSource => ({ messageId: m.id as SearchSource["messageId"], sentAt: m.atMs, text: m.text, attachments: m.attachments });
 
 /**
  * Builds the search index from Core's decrypted views (1:1 chats and groups) and keeps it current. In memory it lives exactly as long as
