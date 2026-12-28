@@ -102,7 +102,7 @@ The protocol classifies **authority**, not intelligence or biology. See [`SERVIC
 
 OM does not attempt to detect whether a human used a spell checker, local LLM, accessibility tool or drafting assistant before pressing Send. A user-confirmed send may remain authored by the AccountPrincipal.
 
-When a service itself is authorized to post autonomously or respond as an installed bot, the event is authored by the `ServicePrincipal` and is visibly labeled as automation/service content.
+When a service itself is authorized to post autonomously or respond as an installed bot, the event is authored by the `ServicePrincipal` and is visibly labeled as automation/service content. For a representing service the person may turn that mark off; authorship does not change (ADR-0421).
 
 A client must not silently rewrite autonomous service output as if the represented/user AccountPrincipal cryptographically authored it.
 
@@ -189,6 +189,8 @@ Local execution is not automatically a disclosure to Room peers because every cl
 - a one-shot, user-initiated, per-action selected-context disclosure is the only exception, and it is handled like mode 1;
 - continuous or automated egress of conversation plaintext is export under [`INTEROPERABILITY_BRIDGES_AND_FOREIGN_PROVENANCE.md`](INTEROPERABILITY_BRIDGES_AND_FOREIGN_PROVENANCE.md) §7 and needs that authorization.
 
+None of the three bullets or the exception above applies to a person's own agent connection (below, ADR-0421). Plugins, automations and other services are unchanged.
+
 ### 3. ~~Scoped event subscription~~ Trigger filter on a full member
 
 ~~A Room may authorize a service to receive selected event classes or selected Topic/context scope without making it a full semantic human member.~~
@@ -208,6 +210,12 @@ For private Rooms:
 - prior plaintext legitimately received cannot be clawed back.
 
 The roster/UI must clearly communicate that automation/service infrastructure can read the Room. Bridges are always full members ([`INTEROPERABILITY_BRIDGES_AND_FOREIGN_PROVENANCE.md`](INTEROPERABILITY_BRIDGES_AND_FOREIGN_PROVENANCE.md) §6).
+
+### A person's own agent connection ([ADR-0421](../../../decisions/ADR-0421-a-persons-own-agent-and-what-others-are-told.md))
+
+A person may connect their own AI agent: a ServicePrincipal with its own key, not a linked device, reached through a small program on their computer (MCP and a local API). Per chat it may read, draft, send after approval or send freely; it gets no chat by default and never device, recovery, account-control or security settings. It has an expiry, an activity log and one-tap removal, under a RepresentationGrant with the usual notice and **Connected services** entry.
+
+It is not a Room member and not a third cryptographic position: the program takes the granted chats from the person's own OM on that computer. It may pass them to the AI the person chose, local or cloud, without `plaintext_egress` or consent from anyone else. The other people are told by a line in chat info. Chat limits, the mark and that line are software-enforced only; a different client or browser automation gets round them.
 
 ## ContextDisclosureBundle
 
@@ -280,7 +288,7 @@ Default:
 Default:
 
 - remote service is visibly identified;
-- only explicit disclosure bundle is sent;
+- only explicit disclosure bundle is sent (a person's own agent connection is different, ADR-0421);
 - room keys/DeviceVault/raw MLS secrets are never handed to the provider;
 - transport encryption does not change the fact that the service receives plaintext;
 - data retention/training promises are provider policy, not cryptographic OM guarantees.
@@ -404,7 +412,7 @@ A conforming third-party client can interact with a service from published inter
 11. No OM Project bot cloud/catalog is required for interoperability.
 12. Creating a ServiceID requires no central issuer and grants no ambient reach/read/send authority.
 13. A service acting for a person remains ServicePrincipal-authored with a scoped `RepresentationGrant`; it never becomes an Account device merely by representation.
-14. Every executable extension that reads conversation plaintext is subject to taint; a local user's grant alone never permits plaintext egress (ADR-0129).
+14. Every executable extension that reads conversation plaintext is subject to taint; a local user's grant alone never permits plaintext egress (ADR-0129), except through the person's own agent connection (ADR-0421).
 15. A revoked service endpoint is removed from every Room within the bound above, by any member if the coordinator does not (ADR-0129).
 
 ## 2026-09-24 verification rulings
@@ -414,3 +422,4 @@ Normative, from the V-series models. The ADR is authoritative where this summary
 - [ADR-0122](../../../decisions/ADR-0122-authority-reductions-grant-cascade-and-governance-protection.md): the service, its endpoints and its hosts are ineligible controllers (no self-appointment). Recipients enforce anti-rollback on ServiceControlState. `migrate_endpoint` is one atomic transition, and endpoint revocations are monotone reductions.
 - [ADR-0124](../../../decisions/ADR-0124-service-information-flow-and-bridge-provenance.md): the triggering message is a plaintext disclosure. An invocation that has read Room plaintext is tainted, and a tainted invocation gets no network egress without an explicit `plaintext_egress` grant. Content filtering is not a control.
 - ADR-0129: ADR-0124's taint rule covers local plugins, personal installations and personal automations; in a 1:1 `plaintext_egress` needs both participants' policy. A service or bridge is either invocation-only (selected context over a 1:1 session) or a full member; "scoped subscription" is a trigger filter on full membership. Revoked service endpoints are removed from every Room with ADR-0128 rule 1 liveness. Autonomous local plugins are `local_component` ServicePrincipals.
+- ADR-0421: a person's own agent connection may send the chats they grant to the AI they chose without anyone else's permission; the other people get a line in chat info; the mark on messages it sent by itself is on by default and may be turned off.

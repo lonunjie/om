@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-23
+- **Amended by:** ADR-0421 (the visible mark on representation).
 
 ## Decision
 

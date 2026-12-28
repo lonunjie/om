@@ -31,7 +31,8 @@ Rules:
    - a personal service installation or plugin that holds plaintext read together with any egress (including a `plaintext_egress` policy change);
    - a `RepresentationGrant`;
    - a personal `AutomationRule` that reads or forwards messages;
-   - a `local_component` ServicePrincipal.
+   - a `local_component` ServicePrincipal;
+   - a personal agent connection (ADR-0421).
 
    These grants are account state: they sync to the account's other devices, never live only on the device that created them.
 7. **Connected services** (Settings, next to Devices) lists every such grant, plus full-Room services and bridges in the user's Rooms, with who created it, when, from which device, and what it can read and send. Revoke is one tap from any device.

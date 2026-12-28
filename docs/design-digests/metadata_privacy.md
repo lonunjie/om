@@ -1,6 +1,6 @@
 # Design summary: metadata_privacy
 
-<!-- sources: 3339490e19f9fd0db3bf933cd862e08c537ee5ac0a6998e7e16884cbee6cd2ea -->
+<!-- sources: 1ee4f9421cee3729459c30a65c92c28a3398a5a0aafba9720ec6e824cc36244d -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > This area is read in full by the code that changes what a Beacon or another person learns. These lines are what neighbouring work must not break.
@@ -30,7 +30,7 @@
 - Direct calls can show the peer your IP; say so. [METADATA_THREAT_MODEL §15; METADATA_THREAT_MODEL §18]
 
 ## Services, bridges, discovery
-- A trigger message is already a disclosure to the service; plaintext read means no egress without `plaintext_egress`. [ADR-0124 §Decision; ADR-0129]
+- A trigger message is already a disclosure to the service; plaintext read means no egress without `plaintext_egress`; a person's own agent connection is excepted. [ADR-0124 §Decision; ADR-0129; ADR-0421 §Decision]
 - Invocation sends only the selection: no ConversationID, roster, history or capabilities by default. [METADATA_THREAT_MODEL §12]
 - Bridge fingerprints are keyed per Room; no bridge-to-bridge relay or retroactive export by default. [ADR-0124 §Decision; METADATA_THREAT_MODEL §13]
 - Directory records carry no AccountID or account state; the IntroGate never needs one. [METADATA_THREAT_MODEL §10]
