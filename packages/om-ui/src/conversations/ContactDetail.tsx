@@ -76,8 +76,8 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
           </div>
         </div>
         {/* Who has an agent in this chat is said on the reserved surface: themes and plugins cannot hide it (ADR-0421). */}
-        {summary.agents?.theirs === undefined ? null : <SecurityNoticeBanner reasonCode="agent_theirs" label={(summary.agents.theirs === "read" ? copy.agents.theirs : copy.agents.theirsWrites)(name)} />}
-        {summary.agents?.yours === undefined ? null : <SecurityNoticeBanner reasonCode="agent_yours" label={summary.agents.yours === "read" ? copy.agents.yours : copy.agents.yoursWrites} />}
+        {summary.agents?.theirs === undefined ? null : <SecurityNoticeBanner reasonCode="agent_theirs" label={(summary.agents.theirs === "read" ? copy.agents.theirs : summary.agents.theirs === "send" ? copy.agents.theirsSends : copy.agents.theirsWrites)(name)} />}
+        {summary.agents?.yours === undefined ? null : <SecurityNoticeBanner reasonCode="agent_yours" label={summary.agents.yours === "read" ? copy.agents.yours : summary.agents.yours === "send" ? copy.agents.yoursSends : copy.agents.yoursWrites} />}
         <form className="om-contact__form" onSubmit={(e) => { e.preventDefault(); if (dirty && !op.locked) void save(text); }}>
           <label htmlFor={inputId}><Text as="span" weight="bold">{copy.nicknameLabel}</Text></label>
           <input id={inputId} data-sheet-initial="true" type="text" maxLength={64} autoComplete="off" spellCheck={false} value={text} aria-describedby={hintId} placeholder={copy.nicknamePlaceholder} onChange={(e) => { setText(e.target.value); setSaid(null); }} />

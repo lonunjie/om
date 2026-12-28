@@ -653,6 +653,15 @@ pub enum IntentBody {
         #[serde(default)]
         access: Option<AgentAccess>,
     },
+    /// Whether messages the agent sends by itself are shown to contacts with a mark. On for a new connection.
+    SetAgentMark {
+        on: bool,
+    },
+    /// A message the agent sends by itself, in a chat it may send in. It is authored by the agent, never by the person.
+    SendAgentMessage {
+        conversation_id: ConversationId,
+        text: String,
+    },
     /// Remove the agent connection made here, or, with `device_id`, the one made on another of the person's devices.
     RemoveAgent {
         #[serde(default)]
@@ -814,6 +823,8 @@ impl IntentBody {
             IntentBody::ConnectAgent { .. } => "ConnectAgent",
             IntentBody::SetAgentChat { .. } => "SetAgentChat",
             IntentBody::RemoveAgent { .. } => "RemoveAgent",
+            IntentBody::SetAgentMark { .. } => "SetAgentMark",
+            IntentBody::SendAgentMessage { .. } => "SendAgentMessage",
             IntentBody::OfferControllerChange { .. } => "OfferControllerChange",
             IntentBody::JoinControllerChange { .. } => "JoinControllerChange",
             IntentBody::ConfirmControllerChange { .. } => "ConfirmControllerChange",
@@ -1248,6 +1259,9 @@ pub enum AgentAccess {
     Draft,
     /// Also ask to send: the person sees the exact text and approves each one.
     Ask,
+    /// Also send by itself. What it sends is the agent's, under a RepresentationGrant, and is marked unless the person
+    /// turned the mark off (ADR-0421 section 2).
+    Send,
 }
 
 impl AgentAccess {
@@ -1256,6 +1270,7 @@ impl AgentAccess {
             Self::Read => 1,
             Self::Draft => 2,
             Self::Ask => 3,
+            Self::Send => 4,
         }
     }
 
@@ -1264,6 +1279,7 @@ impl AgentAccess {
             1 => Some(Self::Read),
             2 => Some(Self::Draft),
             3 => Some(Self::Ask),
+            4 => Some(Self::Send),
             _ => None,
         }
     }
@@ -1298,6 +1314,8 @@ pub struct AgentView {
     pub connected_at: u64,
     pub expires_at: u64,
     pub chats: Vec<AgentChatView>,
+    /// Contacts see a mark on what it sends by itself.
+    pub marked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1435,6 +1453,9 @@ pub enum TimelineItem {
         lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
+        /// The person's own agent sent this without asking.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_agent: bool,
     },
     Incoming {
         message_id: MessageId,
@@ -1468,6 +1489,9 @@ pub enum TimelineItem {
         lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
+        /// The other person's agent sent this, and their client says to mark it (ADR-0421 section 2).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_agent: bool,
     },
 }
 

@@ -68,10 +68,33 @@ test("a person connects an agent: it reads one chat, asks before it sends, and t
   await expect(bob.getByRole("log").getByText("do not send this")).toHaveCount(0);
   await expect(alice.getByText("Sent to Bob after your yes")).toBeVisible();
 
+  // Sending on its own is a separate choice. No question is asked, and Bob sees that an agent wrote it.
+  const marks = bob.getByRole("log").locator("[data-by-agent]");
+  await expect(marks).toHaveCount(0);
+  await alice.getByLabel("Access to Bob").selectOption("send");
+  const sendsAlone = async (text: string): Promise<void> => {
+    // Refused until Bob has been told, then sent once.
+    await expect(async () => {
+      expect((await ask("send_message", { chat, text })).result).toEqual({ sent: true });
+    }).toPass({ timeout: 60_000 });
+    await expect(bob.getByRole("log").getByText(text)).toBeVisible({ timeout: 60_000 });
+  };
+  await sendsAlone("on my way");
+  await expect(question).toHaveCount(0);
+  await expect(marks).toHaveText(["AI agent"]);
+  await expect(alice.getByText("Sent to Bob on its own")).toBeVisible();
+
+  // With the mark turned off, the next one is shown to Bob as an ordinary message.
+  const markSwitch = alice.getByRole("switch", { name: "Mark what it sends on its own" });
+  await markSwitch.click();
+  await expect(markSwitch).not.toBeChecked();
+  await sendsAlone("running late");
+  await expect(marks).toHaveCount(1);
+
   // Bob's chat info says so.
   await bob.getByRole("button", { name: "About Alice" }).click();
   const info = bob.getByRole("dialog");
-  await expect(info.getByText("Alice uses an AI agent that can read this chat and help write replies.")).toBeVisible({ timeout: 60_000 });
+  await expect(info.getByText("Alice uses an AI agent that can read this chat and send messages in it on its own.")).toBeVisible({ timeout: 60_000 });
 
   await alice.getByRole("button", { name: "Disconnect" }).click();
   await expect(info.getByText(/uses an AI agent/)).toHaveCount(0, { timeout: 60_000 });

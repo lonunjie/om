@@ -239,7 +239,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       canInfo: delivery !== null && isSettled(delivery),
       canStar: stars !== undefined && item.retention !== "view_once",
       // Words are never added to a shared place or card, or to a view-once message (ADR-0400).
-      canEdit: canDelete && item.viewOnce === undefined && item.presentation?.liveLocation === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
+      canEdit: canDelete && item.byAgent !== true && item.viewOnce === undefined && item.presentation?.liveLocation === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
       canCopy: onCopyText !== undefined && item.text.trim() !== "" && item.retention !== "view_once",
     };
   };
@@ -423,6 +423,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       {reaction.count > (reaction.mine ? 1 : 0) ? <ExpressiveAsset key="other" services={services} surface={expressive} messageId={item.messageId} source={{ kind: "reaction", key: reaction.key, mine: false }} size="inline" /> : null}
                     </>
                   )} {...(editable ? { onPick: (key, present) => { react(item.messageId, key, present); } } : {})} />
+                  {/* The mark is on each message an agent sent by itself: themes and plugins cannot hide it (ADR-0421). */}
+                  {item.byAgent === true ? <span className="om-conv-view__agent" data-by-agent="true">{copy.view.byAgent}</span> : null}
                   {lastOfRun || unsettled || starred ? (
                     <span className="om-conv-view__foot">
                       <time dateTime={new Date(item.sentAt).toISOString()}>{copy.view.formatTime(item.sentAt)}</time>

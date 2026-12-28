@@ -4,22 +4,35 @@
 //! The device that runs the program holds the connection: its name, when it ends, and which chats it gets. Core holds
 //! no key for the program and gives it nothing; the client on that device hands over only what this record allows.
 //!
+//! The agent has a ServiceID, and the connecting control device signs a RepresentationGrant for it (ADR-0262). What it
+//! sends by itself is a `message.create` authored by the service, acting for the account under that grant, carried in
+//! the person's own device's session. A contact gets the grant with the notice below and checks it.
+//!
 //! Three things leave the device:
 //! - To the person's other devices, over their sibling sessions, the whole connection as a preference record with its
 //!   own codec (kind 14, ADR-0156): `{0: 14, 1: codec, 2: 1, 3: account_id, 4: seq, 5: null | connection}`, so each of
 //!   them can show it and remove it. Another of our devices removes it with
 //!   `{0: 14, 1: remove codec, 2: 1, 3: account_id, 4: connection_id}`.
-//! - To a contact whose chat the agent gets, inside that 1:1 session, `{0: 26, 1: 1, 2: seq, 3: access}` (access 0 is
-//!   "no longer"), so their chat info can say so. A client that does not know kind 26 ignores it.
+//! - To a contact whose chat the agent gets, inside that 1:1 session,
+//!   `{0: 26, 1: 2, 2: seq, 3: access, 4: marked, 5: grant, 6: endpoint}` (access 0 is "no longer"), so their chat info
+//!   can say so. The grant and the endpoint are empty unless the agent may send by itself.
 use super::*;
 use crate::api::{
     AgentAccess, AgentChatView, AgentView, AgentsView, ChatAgentsView, RemoteAgentView,
 };
+use crate::crypto::sig::{self, ds_hash, ds_sig};
+use crate::service_authorship::{Grant, LBL_GRANT_HASH};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub(super) const KIND_AGENT_NOTICE: u64 = 26;
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
+const LBL_GRANT_SIG: &str = "OM-REPRESENTATION-GRANT-SIG-v1";
+const ACTION_SEND: &str = "message.send";
+const MAX_GRANT_BYTES: usize = 32_768;
+/// How many messages an agent may send by itself in an hour, so two agents cannot answer each other without end.
+pub const AGENT_SENDS_PER_HOUR: usize = 60;
+const HOUR_MS: u64 = 60 * 60 * 1000;
 const RECORD_CODEC: [u8; 32] = [
     0x3d, 0x91, 0x7a, 0xc2, 0x50, 0x1e, 0x8b, 0x64, 0xf0, 0x2a, 0xd7, 0x19, 0x45, 0xbe, 0x0c, 0x73,
     0x96, 0xe8, 0x2f, 0xa1, 0x5b, 0xc4, 0x30, 0x8d, 0x17, 0x69, 0xf2, 0x4a, 0xbd, 0x06, 0xce, 0x51,
@@ -57,7 +70,10 @@ pub struct AgentState {
     /// Orders the notices sent to contacts.
     #[serde(default)]
     notice_seq: u64,
-    /// The access each contact device was last told of, keyed like `photo_sent`.
+    /// When the agent sent by itself during the last hour.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sent_at: Vec<u64>,
+    /// What each contact device was last told (`told_code`), keyed like `photo_sent`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     told: BTreeMap<String, u8>,
     /// What each contact's devices told us, by ConversationID and then device.
@@ -73,6 +89,17 @@ struct Connection {
     expires_at: u64,
     /// By the chat's account-wide key (`preferences::item_key`), so our other devices read the same list.
     chats: BTreeMap<String, AgentAccess>,
+    /// The agent's ServiceID and endpoint (hex), and the signed RepresentationGrant (hex). Empty in the records our
+    /// other devices hold: only the connecting device sends for it.
+    #[serde(default)]
+    service: String,
+    #[serde(default)]
+    endpoint: String,
+    #[serde(default)]
+    grant: String,
+    /// The person turned the mark off.
+    #[serde(default)]
+    unmarked: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,10 +111,53 @@ struct Remote {
     removing: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PeerNotice {
     seq: u64,
     access: u8,
+    #[serde(default)]
+    unmarked: bool,
+    /// The grant that came with it, once checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grant: Option<PeerGrant>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct PeerGrant {
+    hash: String,
+    service: String,
+    endpoint: String,
+    expires_s: u64,
+}
+
+/// What a message of the agent's is authored with.
+pub(crate) struct Author {
+    pub(crate) service: [u8; 32],
+    pub(crate) endpoint: [u8; 16],
+    pub(crate) grant: [u8; 32],
+}
+
+/// What a contact is told, as one number: the access, and whether the mark is off where that matters.
+fn told_code(access: u8, unmarked: bool) -> u8 {
+    access * 2 + u8::from(unmarked && access == AgentAccess::Send.code())
+}
+
+impl Connection {
+    fn author(&self) -> Option<Author> {
+        let envelope = unhex(&self.grant).ok()?;
+        let body = cbor::decode(&envelope)
+            .ok()?
+            .get(1)
+            .ok()?
+            .b()
+            .ok()?
+            .to_vec();
+        Some(Author {
+            service: h32(&self.service).ok()?,
+            endpoint: h16(&self.endpoint).ok()?,
+            grant: ds_hash(LBL_GRANT_HASH, &body),
+        })
+    }
 }
 
 impl AgentState {
@@ -191,6 +261,7 @@ fn decode_connection(v: &V) -> Option<Option<Connection>> {
         connected_at: connected_at.u().ok()?,
         expires_at: expires_at.u().ok()?,
         chats: map,
+        ..Connection::default()
     }))
 }
 
@@ -227,28 +298,244 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 reason: RejectReason::Unauthorized,
             };
         }
-        let mut id = [0u8; 16];
-        self.rng.fill_bytes(&mut id);
+        // Connecting again while connected renames it or moves its end; the chats chosen and its identity stay.
+        let mut connection = self.st.app.agent.live(now).cloned().unwrap_or_else(|| {
+            let (mut id, mut service, mut endpoint) = ([0u8; 16], [0u8; 32], [0u8; 16]);
+            self.rng.fill_bytes(&mut id);
+            self.rng.fill_bytes(&mut service);
+            self.rng.fill_bytes(&mut endpoint);
+            Connection {
+                id: hex(&id),
+                connected_at: now,
+                service: hex(&service),
+                endpoint: hex(&endpoint),
+                ..Connection::default()
+            }
+        });
+        connection.name = name.to_string();
+        connection.expires_at = expires_at;
+        let Some(grant) = self.issue_grant(&connection.service, expires_at) else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::Unavailable,
+            };
+        };
+        connection.grant = hex(&grant);
         let agent = &mut self.st.app.agent;
-        match agent.mine.as_mut().filter(|c| c.expires_at > now) {
-            // Connecting again while connected renames it or moves its end; the chats chosen stay.
-            Some(c) => {
-                c.name = name.to_string();
-                c.expires_at = expires_at;
-            }
-            None => {
-                agent.mine = Some(Connection {
-                    id: hex(&id),
-                    name: name.to_string(),
-                    connected_at: now,
-                    expires_at,
-                    chats: BTreeMap::new(),
-                });
-            }
-        }
+        agent.mine = Some(connection);
+        // Contacts whose chats it may send in are told the new grant.
+        agent
+            .told
+            .retain(|_, code| *code < told_code(AgentAccess::Send.code(), false));
         agent.changed();
         self.sync_agent();
         OutcomeClass::Committed
+    }
+
+    /// A new RepresentationGrant for `service`, signed by this control device against the account state it holds
+    /// (ADR-0129, ADR-0262): it may send, until the connection ends, and nothing else.
+    fn issue_grant(&mut self, service: &str, expires_at: u64) -> Option<Vec<u8>> {
+        let (head, ..) = self.acs_head()?;
+        let mut incarnation = [0u8; 16];
+        let mut randomness = [0u8; 32];
+        self.rng.fill_bytes(&mut incarnation);
+        self.rng.fill_bytes(&mut randomness);
+        let service = h32(service).ok()?;
+        let digest = |h: [u8; 32]| V::M(vec![(0, V::U(1)), (1, V::B(h.to_vec()))]);
+        let device = self.st.device.as_ref()?;
+        let body = cbor::encode(&V::M(vec![
+            (0, V::U(51)),
+            (1, V::U(1)),
+            (2, V::B(incarnation.to_vec())),
+            (3, V::B(head.account_id.to_vec())),
+            (4, V::B(service.to_vec())),
+            // The personal scope: the account itself.
+            (
+                5,
+                V::A(vec![V::M(vec![
+                    (0, V::U(1)),
+                    (1, V::B(head.account_id.to_vec())),
+                ])]),
+            ),
+            (6, V::A(vec![V::T(ACTION_SEND.to_string())])),
+            (8, V::B(device.device_id.to_vec())),
+            (
+                9,
+                V::M(vec![
+                    (0, V::U(head.generation.max(1))),
+                    (1, digest(head.hash())),
+                ]),
+            ),
+            (11, V::U(expires_at / 1000)),
+            (12, V::U(1)),
+            (14, V::U(1)),
+        ]));
+        Grant::from_body(&body).ok()?;
+        let signature = device.signer.sign_with(
+            &ds_sig(
+                LBL_GRANT_SIG,
+                PROFILE_V1,
+                sig::ROLE_CONTROLLER,
+                &device.device_id,
+                &body,
+            ),
+            randomness,
+        );
+        Some(sig::envelope(
+            body,
+            vec![sig::signature_entry(
+                &device.device_id,
+                PROFILE_V1,
+                sig::ROLE_CONTROLLER,
+                signature,
+            )],
+        ))
+    }
+
+    pub(super) fn set_agent_mark(&mut self, on: bool) -> OutcomeClass {
+        let now = self.now_ms;
+        let agent = &mut self.st.app.agent;
+        let Some(c) = agent.mine.as_mut().filter(|c| c.expires_at > now) else {
+            return OutcomeClass::Rejected {
+                reason: RejectReason::NotFound,
+            };
+        };
+        if c.unmarked == on {
+            c.unmarked = !on;
+            agent.changed();
+            self.sync_agent();
+        }
+        OutcomeClass::Committed
+    }
+
+    /// A message the agent sends by itself, in a one-to-one chat it may send in, once the contact has been told.
+    pub(super) fn send_agent_message(
+        &mut self,
+        op: &OperationId,
+        conv: &str,
+        text: &str,
+    ) -> Result<(), CoreError> {
+        const KIND: &str = "SendAgentMessage";
+        let now = self.now_ms;
+        let may = self.may_grant();
+        let agent = &mut self.st.app.agent;
+        agent.sent_at.retain(|at| now.saturating_sub(*at) < HOUR_MS);
+        let held = self.st.app.relationships.get(conv).and_then(|r| {
+            let c = self.st.app.agent.live(now)?;
+            let access = preferences::item_key(r).and_then(|k| c.chats.get(&k).copied())?;
+            let told = self.st.app.agent.told.get(conv).copied();
+            (access == AgentAccess::Send && told == Some(told_code(access.code(), c.unmarked)))
+                .then(|| c.author())
+                .flatten()
+        });
+        let refused = match &held {
+            _ if !may => Some(RejectReason::Unauthorized),
+            None => Some(RejectReason::PolicyDenied),
+            Some(_) if self.st.app.agent.sent_at.len() >= AGENT_SENDS_PER_HOUR => {
+                Some(RejectReason::RateLimited)
+            }
+            Some(_) => None,
+        };
+        let Some(author) = held.filter(|_| refused.is_none()) else {
+            let reason = refused.unwrap_or(RejectReason::PolicyDenied);
+            self.record(op, KIND, OutcomeClass::Rejected { reason }, None);
+            return Ok(());
+        };
+        self.st.app.agent.sent_at.push(now);
+        self.compose_as(
+            Some(&author),
+            op,
+            KIND,
+            conv,
+            Some(text),
+            vec![],
+            None,
+            None,
+            &[],
+        )
+    }
+
+    /// Checks a grant a contact's device sent: signed by an active control device of that contact's account, for that
+    /// account, allowing a send and not revoked.
+    fn check_peer_grant(&self, conv: &str, envelope: &[u8], endpoint: &[u8]) -> Option<PeerGrant> {
+        if envelope.len() > MAX_GRANT_BYTES || endpoint.len() != 16 {
+            return None;
+        }
+        let rel = self.st.app.relationships.get(conv)?;
+        let head = crate::crypto::binding::Acs::from_body(&unhex(&rel.peer_acs_body).ok()?).ok()?;
+        let account = crate::room_control::ControllerAccount {
+            head,
+            credentials: rel
+                .peer_credentials
+                .iter()
+                .filter_map(|c| unhex(c).ok())
+                .collect(),
+        };
+        let v = cbor::decode(envelope).ok()?;
+        let signer: [u8; 16] = v
+            .get(2)
+            .ok()?
+            .a()
+            .ok()?
+            .first()?
+            .get(0)
+            .ok()?
+            .b()
+            .ok()?
+            .try_into()
+            .ok()?;
+        let accounts = [account];
+        let (account, credential) = crate::room_control::controller_device(&accounts, &signer)?;
+        let body = sig::open_envelope(
+            envelope,
+            LBL_GRANT_SIG,
+            PROFILE_V1,
+            sig::ROLE_CONTROLLER,
+            &signer,
+            &credential.signing_pk,
+        )
+        .ok()?;
+        let grant = Grant::from_body(&body).ok()?;
+        (grant.account == account.head.account_id
+            && grant.issuer_device == signer
+            && !grant.revoked
+            && grant.actions.contains(ACTION_SEND))
+        .then(|| PeerGrant {
+            hash: hex(&grant.hash),
+            service: hex(&grant.service),
+            endpoint: hex(endpoint),
+            expires_s: grant.expires_at.unwrap_or(0),
+        })
+    }
+
+    /// How a received agent message is kept: 2 with no mark, only when its person turned the mark off and the message
+    /// matches the grant we checked; otherwise 1. Our own are always marked here.
+    pub(super) fn agent_mark(
+        &self,
+        conv: &str,
+        event: &events::AgentEvent,
+        sender: [u8; 16],
+        sibling: bool,
+    ) -> u8 {
+        if sibling {
+            return 1;
+        }
+        let notice = self
+            .st
+            .app
+            .agent
+            .peers
+            .get(conv)
+            .and_then(|devices| devices.get(&hex(&sender)));
+        let matches = notice.is_some_and(|n| {
+            n.unmarked
+                && n.grant.as_ref().is_some_and(|g| {
+                    g.hash == hex(&event.grant)
+                        && g.service == hex(&event.service)
+                        && g.endpoint == hex(&event.event.author_device)
+                        && g.expires_s > self.now_ms / 1000
+                })
+        });
+        if matches { 2 } else { 1 }
     }
 
     /// One chat's access for the connection on this device. `None` takes it away. One-to-one chats only.
@@ -403,35 +690,46 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     fn sync_agent_notices(&mut self) {
         let now = self.now_ms;
         let agent = &self.st.app.agent;
+        let mine = agent.live(now);
+        let unmarked = mine.is_some_and(|c| c.unmarked);
         let mut due: Vec<(String, Option<String>, u8)> = vec![];
         for r in self.st.app.relationships.values() {
             if r.state != RelState::Active || r.blocked || r.peer_closed_at.is_some() {
                 continue;
             }
             let access = preferences::item_key(r)
-                .and_then(|k| agent.live(now)?.chats.get(&k).copied())
+                .and_then(|k| mine?.chats.get(&k).copied())
                 .map_or(0, AgentAccess::code);
+            let code = told_code(access, unmarked);
             let told = |key: &str| agent.told.get(key).copied().unwrap_or(0);
-            if told(&r.id) != access {
+            if told(&r.id) != code {
                 due.push((r.id.clone(), None, access));
             }
             for (dev, sibling) in self.conv_devices(r) {
-                if !sibling && told(&format!("{}/{dev}", r.id)) != access {
+                if !sibling && told(&format!("{}/{dev}", r.id)) != code {
                     due.push((r.id.clone(), Some(dev), access));
                 }
             }
         }
+        let authored = mine.and_then(|c| Some((unhex(&c.grant).ok()?, unhex(&c.endpoint).ok()?)));
         let mut handed = 0;
         for (conv, dev, access) in due {
             if handed >= PER_PASS {
                 break;
             }
             let seq = self.st.app.agent.notice_seq.saturating_add(1);
+            let (grant, endpoint) = authored
+                .clone()
+                .filter(|_| access == AgentAccess::Send.code())
+                .unwrap_or_default();
             let payload = cbor::encode(&V::M(vec![
                 (0, V::U(KIND_AGENT_NOTICE)),
                 (1, V::U(VERSION)),
                 (2, V::U(seq)),
                 (3, V::U(access.into())),
+                (4, V::Bool(!unmarked)),
+                (5, V::B(grant)),
+                (6, V::B(endpoint)),
             ]));
             let purpose = Purpose::DepositKeys {
                 conversation_id: conv.clone(),
@@ -453,7 +751,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             };
             if sent {
                 self.st.app.agent.notice_seq = seq;
-                self.st.app.agent.told.insert(key, access);
+                self.st
+                    .app
+                    .agent
+                    .told
+                    .insert(key, told_code(access, unmarked));
                 handed += 1;
             }
         }
@@ -462,13 +764,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// A contact's device says what its agent has in this chat. Only a strictly newer report replaces what it said.
     pub(super) fn on_agent_notice(&mut self, conv: &str, sender: &[u8; 16], p: &V) -> bool {
         let keys = |p: &V| p.m().map(|e| e.iter().map(|(k, _)| *k).collect::<Vec<_>>());
-        if keys(p).ok().as_deref() != Some(&[0, 1, 2, 3]) {
+        if keys(p).ok().as_deref() != Some(&[0, 1, 2, 3, 4, 5, 6]) {
             return false;
         }
-        let (Ok(VERSION), Ok(seq), Ok(access)) = (
+        let (Ok(VERSION), Ok(seq), Ok(access), Ok(V::Bool(marked)), Ok(grant), Ok(endpoint)) = (
             p.get(1).and_then(V::u),
             p.get(2).and_then(V::u),
             p.get(3).and_then(V::u),
+            p.get(4),
+            p.get(5).and_then(V::b),
+            p.get(6).and_then(V::b),
         ) else {
             return false;
         };
@@ -481,6 +786,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !self.st.app.relationships.contains_key(conv) {
             return true;
         }
+        let notice = PeerNotice {
+            seq,
+            access,
+            unmarked: !marked,
+            grant: self.check_peer_grant(conv, grant, endpoint),
+        };
         let devices = self.st.app.agent.peers.entry(conv.to_string()).or_default();
         let sender = hex(sender);
         if devices.len() >= MAX_DEVICES && !devices.contains_key(&sender) {
@@ -488,7 +799,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let held = devices.entry(sender).or_default();
         if seq > held.seq {
-            *held = PeerNotice { seq, access };
+            *held = notice;
         }
         true
     }
@@ -598,6 +909,7 @@ pub(crate) fn agents_view(st: &ProfileState, now_ms: u64, can_connect: bool) -> 
         name: c.name.clone(),
         connected_at: c.connected_at,
         expires_at: c.expires_at,
+        marked: !c.unmarked,
         chats: c
             .chats
             .iter()
@@ -607,7 +919,7 @@ pub(crate) fn agents_view(st: &ProfileState, now_ms: u64, can_connect: bool) -> 
                     conversation_id: r.id.clone(),
                     access: *access,
                     // The contact's chat info has been told before anything is handed to the program.
-                    ready: agent.told.get(&r.id).copied().unwrap_or(0) >= access.code(),
+                    ready: agent.told.get(&r.id).copied().unwrap_or(0) / 2 >= access.code(),
                 })
             })
             .collect(),

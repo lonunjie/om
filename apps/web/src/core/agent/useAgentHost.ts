@@ -77,7 +77,11 @@ export function useAgentHost(services: ConversationServices, store: AgentStore |
         waiting.add(decide);
         setQueue((q) => [...q, { id, name, text, decide }]);
       }),
-      send: (conversationId, text) => sendAsPerson(latest.current.services, conversationId, text),
+      send: async (conversationId, text) => (await dispatchSend(latest.current.services, "send-message", conversationId, text)).kind !== "Rejected",
+      sendAlone: async (conversationId, text) => {
+        const outcome = await dispatchSend(latest.current.services, "send-agent-message", conversationId, text);
+        return outcome.kind !== "Rejected" ? "sent" : outcome.reason === "rate_limited" ? "too_many" : "refused";
+      },
       log: (entry) => { keep({ ...recordNow.current, log: [...recordNow.current.log, entry].slice(-MAX_AGENT_LOG) }); },
       now: () => Date.now(),
     };
@@ -93,15 +97,15 @@ export function useAgentHost(services: ConversationServices, store: AgentStore |
   return { view, record, link, setCode, pending: queue[0] ?? null };
 }
 
-/** Sends the approved text the way the message box would; false when Core refused it. */
-async function sendAsPerson(services: ConversationServices, conversationId: ConversationId, text: string): Promise<boolean> {
-  const built = services.registry.resolve({ actionId: "send-message", params: { conversationId, text }, ctx: services.ctx, origin: "direct" });
-  if (built.status !== "intent") return false;
+/** Sends the text, as the person the way the message box would or as the agent, and waits for what Core says. */
+async function dispatchSend(services: ConversationServices, actionId: "send-message" | "send-agent-message", conversationId: ConversationId, text: string): Promise<OutcomeClass> {
+  const built = services.registry.resolve({ actionId, params: { conversationId, text }, ctx: services.ctx, origin: "direct" });
+  if (built.status !== "intent") return { kind: "Rejected", reason: "invalid" };
   const handle = await services.client.dispatch(built.intent);
   let unsubscribe: (() => void) | undefined;
   const outcome = await new Promise<OutcomeClass>((resolve) => {
     unsubscribe = services.client.observe(services.ctx, handle.operationId, resolve);
   });
   unsubscribe?.();
-  return outcome.kind !== "Rejected";
+  return outcome;
 }

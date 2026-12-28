@@ -72,6 +72,8 @@ export interface ConversationCopy {
     readonly formatTime: (epochMs: number) => string;
     /** A message whose words are empty and whose file is not here: history on a new device or from a backup carries words only. */
     readonly notHere: string;
+    /** The mark on a message an AI agent sent by itself (ADR-0421). */
+    readonly byAgent: string;
   };
   /** Replying to a message (`reply_to`): the quoted block in a bubble and the chip above the composer. */
   readonly reply: {
@@ -336,6 +338,8 @@ export interface ConversationCopy {
     readonly agents: {
       readonly theirs: (name: string) => string;
       readonly theirsWrites: (name: string) => string;
+      readonly theirsSends: (name: string) => string;
+      readonly yoursSends: string;
       readonly yours: string;
       readonly yoursWrites: string;
     };

@@ -45,24 +45,47 @@
 13. It works while OM is open and unlocked in a browser on that computer. The page's content policy gains one address,
     `http://127.0.0.1:8737`.
 
-## Not built yet (departures from ADR-0421)
+## Slice 4: sending on its own
 
-- **Sending without approval**, and with it the agent's own ServiceID and key, the signed RepresentationGrant, the mark
-  on its messages and the switch that turns the mark off. Until then the agent has no identity of its own: it acts only
-  through the person's client, within the chats and levels above, and nothing it sends leaves without their yes. The
-  main-device rule is a check in Core, not a signed grant.
+14. **A fourth level per chat, "send on its own".** Off for every chat until the person chooses it. No question is
+    asked for those sends; at most 60 an hour, so two agents cannot answer each other without end. Text only.
+15. **The message is the agent's** (ADR-0421 section 2): the frozen `ServiceRepresentedConversationEvent` of ADR-0262,
+    with the service as author and, in key 13, the account and the hash of the grant. No wire, registry or schema is
+    added to the event. An older build refuses such a message, so both people need this one.
+16. **The grant.** The connection has a ServiceID. The control device that connects it signs a RepresentationGrant for
+    `message.send` that ends when the connection ends. The contact gets it, and the mark setting, in the notice of
+    slice 2 point 8, which is now `{0: 26, 1: 2, 2: seq, 3: access, 4: marked, 5: grant, 6: endpoint}`.
+17. **Carried in the person's own device's session**, which answers open item 1 of ADR-0421: the agent is not a third
+    cryptographic position, so it has no session or MLS leaf.
+18. **The mark** ("AI agent") is on each such message, on by default. A switch turns it off for contacts. The person
+    always sees it on their own screen, and the chat info line stays.
+19. The person may delete such a message for everyone, and may not edit it into words of their own.
+
+## Departures
+
+- **The agent signs nothing.** ADR-0421's table has its messages signed with its own key; here the program holds no
+  signing key and cannot send except by asking the person's OM, which writes the event as the agent's. The endpoint id
+  in key 6 names no key, and there is no ServiceControlState, ServiceDefinition or installation record. So "the
+  session authenticates the endpoint" (EVENT_MODEL) means the person's device here. The clock's tiebreak equals the
+  id in key 6, which nothing else authenticates (ADR-0121 rule 2).
+- **A message whose grant cannot be checked is kept with the mark, not refused** (ADR-0262 has the receiver refuse it).
+  It is never shown as the person's own words, and the mark is hidden only when the grant matches. The receiver checks
+  that an active control device of the contact's account signed the grant for that account, not the exact account
+  state the grant names.
+- **No signed revocation.** Removing access drops the grant and tells contacts.
 - **Groups.** Only one-to-one chats can be given.
 - **The other devices learn of a connection from the device's own record** (slice 2 point 7), not from
   AccountControlState as ADR-0129 rule 6 asks of the signed grant. The record is authenticated and the notice has no
   dismiss control.
 - **Connected services** as its own list does not exist; the Agent access screen is where agent connections are
   listed and removed.
-- When sending without approval is built, the default is that a group needs **no admin approval** for it, kept easy to
-  change. The operator has not said; they may veto it.
+- When groups are built, the default is that a group needs **no admin approval** for an agent, kept easy to change.
+  The operator has not said; they may veto it.
 
 ## Limits
 
 - The end date follows the device's clock.
+- A copy of a chat restored from a backup, or passed to a newly linked device, shows no mark.
 - Recent Chrome asks the person once before a public website may reach a program on their computer. The tests run the
   app on this computer, where no question is asked, so this has not been tried on the public address.
 - Connecting two profiles in one browser to the same program lets that program see whichever profile is open. Connect
@@ -71,6 +94,6 @@
 
 ## Design sources read
 
-Read: ADR-0421, ADR-0129; the whole of client endpoint distribution, one-to-one cryptography, identity and recovery,
-metadata privacy and interface design; summaries for first contact, delivery and time and ordering. Not read: the other
-domains, and the ecosystem documents beyond what ADR-0421 lists.
+Read: ADR-0421, ADR-0129, ADR-0262; the whole of client endpoint distribution, one-to-one cryptography, identity and
+recovery, metadata privacy, time and ordering, and interface design; summaries for first contact and delivery. Not read:
+the other domains, and the ecosystem documents beyond the service and agent ones those decisions list.

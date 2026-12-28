@@ -480,6 +480,17 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some(target) = self.own_target(conv, message_id) else {
             return reject(self, RejectReason::NotFound);
         };
+        // What the agent said is not rewritten as the person's words; it can still be deleted (ADR-0427).
+        if self
+            .st
+            .app
+            .relationships
+            .get(conv)
+            .and_then(|r| r.messages.iter().find(|m| m.id == message_id))
+            .is_some_and(|m| m.social.agent != 0)
+        {
+            return reject(self, RejectReason::Unauthorized);
+        }
         let has_attachments = self
             .st
             .app

@@ -6,9 +6,9 @@ import type { AgentAnswer, AgentRequest } from "./link";
 const DEFAULT_MESSAGES = 50;
 const MAX_MESSAGES = 200;
 const MAX_TEXT = 8000;
-const LEVEL: Readonly<Record<AgentAccess, number>> = { read: 1, draft: 2, ask: 3 };
+const LEVEL: Readonly<Record<AgentAccess, number>> = { read: 1, draft: 2, ask: 3, send: 4 };
 
-export type AgentLogKind = "list" | "read" | "draft" | "sent" | "refused";
+export type AgentLogKind = "list" | "read" | "draft" | "sent" | "sent_alone" | "refused";
 export interface AgentLogEntry { readonly at: number; readonly kind: AgentLogKind; readonly conversationId?: string }
 
 export interface AgentPorts {
@@ -21,6 +21,8 @@ export interface AgentPorts {
   readonly approve: (id: ConversationId, name: string, text: string) => Promise<boolean>;
   /** Sends as the person; false when Core refused it. */
   readonly send: (id: ConversationId, text: string) => Promise<boolean>;
+  /** Sends as the agent itself; the reason when Core refused it. */
+  readonly sendAlone: (id: ConversationId, text: string) => Promise<"sent" | "too_many" | "refused">;
   readonly log: (entry: AgentLogEntry) => void;
   readonly now: () => number;
 }
@@ -56,6 +58,7 @@ export async function answerAgent(ports: AgentPorts, request: AgentRequest): Pro
         from: m.direction === "incoming" ? "them" : "you",
         at: new Date(m.sentAt).toISOString(),
         text: m.text,
+        ...(m.byAgent === true ? { by_agent: true } : {}),
         ...(m.attachments === undefined || m.attachments.length === 0 ? {} : { files: m.attachments.length }),
       }));
     ports.log({ at: ports.now(), kind: "read", conversationId: chat });
@@ -75,6 +78,13 @@ export async function answerAgent(ports: AgentPorts, request: AgentRequest): Pro
   }
 
   if (LEVEL[access] < LEVEL.ask) return { error: "You may not send in this chat." };
+  if (access === "send") {
+    const outcome = await ports.sendAlone(id, text);
+    if (outcome === "too_many") return { error: "You have sent too many messages this hour." };
+    if (outcome === "refused") return { error: "OM could not send it." };
+    ports.log({ at: ports.now(), kind: "sent_alone", conversationId: chat });
+    return { result: { sent: true } };
+  }
   const summary = (await ports.conversations()).find((c) => c.id === chat);
   if (summary === undefined) return { error: "You were not given this chat." };
   const yes = await ports.approve(id, nameOf(summary), text);

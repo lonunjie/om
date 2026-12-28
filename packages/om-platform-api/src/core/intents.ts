@@ -211,6 +211,10 @@ export interface ConnectAgent extends IntentBase { readonly kind: "ConnectAgent"
 export interface SetAgentChat extends IntentBase { readonly kind: "SetAgentChat"; readonly conversationId: ConversationId; readonly access?: AgentAccess }
 /** Remove the agent connected here, or with `deviceId` the one connected on another of the person's devices. */
 export interface RemoveAgent extends IntentBase { readonly kind: "RemoveAgent"; readonly deviceId?: DeviceId }
+/** Whether contacts see a mark on what the agent sends by itself. */
+export interface SetAgentMark extends IntentBase { readonly kind: "SetAgentMark"; readonly on: boolean }
+/** A message the agent sends by itself, in a chat it may send in. It is authored by the agent, never by the person. */
+export interface SendAgentMessage extends IntentBase { readonly kind: "SendAgentMessage"; readonly conversationId: ConversationId; readonly text: string }
 export interface OfferControllerChange extends IntentBase { readonly kind: "OfferControllerChange"; readonly deviceId: DeviceId; readonly remove: boolean }
 export interface JoinControllerChange extends IntentBase { readonly kind: "JoinControllerChange"; readonly link: string }
 export interface ConfirmControllerChange extends IntentBase { readonly kind: "ConfirmControllerChange"; readonly requestId: string; readonly confirmation: ConfirmationToken }
@@ -233,7 +237,7 @@ export interface StopLiveLocation extends IntentBase { readonly kind: "StopLiveL
 export interface SendStatus extends IntentBase { readonly kind: "SendStatus"; readonly conversationId: ConversationId; readonly text: string; readonly until: number }
 
 export type CoreIntent =
-  | ConnectAgent | SetAgentChat | RemoveAgent | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
+  | ConnectAgent | SetAgentChat | RemoveAgent | SetAgentMark | SendAgentMessage | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
   | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | DeleteForMe | ClearChat | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | PinNavigationTarget | RestoreHistory
@@ -244,7 +248,7 @@ export type CoreIntent =
 export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
-  "ConnectAgent", "SetAgentChat", "RemoveAgent", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
+  "ConnectAgent", "SetAgentChat", "RemoveAgent", "SetAgentMark", "SendAgentMessage", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
   "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "DeleteForMe", "ClearChat", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "PinNavigationTarget", "RestoreHistory",

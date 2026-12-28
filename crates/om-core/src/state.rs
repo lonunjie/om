@@ -421,6 +421,10 @@ pub struct Social {
     /// The other person's Beacon is too old to take a quiet move, so our live location does not follow us there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) live_refused: bool,
+    /// Sent by an agent without its person checking it (ADR-0421 section 2): 1 show the mark, 2 its person turned the
+    /// mark off. 0: an ordinary message.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub(crate) agent: u8,
     /// The other person's `read` receipt named this message of ours.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read: bool,
@@ -893,6 +897,10 @@ pub struct ResetState {
     /// A bundle fetch for the first-contact device is in the outbox (other devices keep this on their `PeerDev`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub primary_fetching: bool,
+}
+
+fn is_zero_u8(n: &u8) -> bool {
+    *n == 0
 }
 
 fn is_zero_u64(n: &u64) -> bool {

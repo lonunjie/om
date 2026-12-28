@@ -26,12 +26,13 @@ const timeline = [
   { direction: "outgoing", messageId: "m4", text: "Yes", sentAt: 4_000, retention: "ordinary" },
 ];
 
-function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boolean; draft?: string } = {}) {
+function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boolean; draft?: string; alone?: "sent" | "too_many" } = {}) {
   const log: AgentLogEntry[] = [];
   const sent: string[] = [];
+  const alone: string[] = [];
   const asked: string[] = [];
   let draft = options.draft ?? "";
-  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
+  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, marked: true, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
   const p: AgentPorts = {
     agents: () => Promise.resolve(view),
     conversations: () => Promise.resolve([carol, { ...carol, id: "c2" as ConversationId, displayName: "Dave" }]),
@@ -40,10 +41,11 @@ function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boo
     setDraft: (_id, text) => { draft = text; },
     approve: (_id, name, text) => { asked.push(`${name}: ${text}`); return Promise.resolve(options.yes ?? false); },
     send: (_id, text) => { sent.push(text); return Promise.resolve(true); },
+    sendAlone: (_id, text) => { const outcome = options.alone ?? "sent"; if (outcome === "sent") alone.push(text); return Promise.resolve(outcome); },
     log: (e) => { log.push(e); },
     now: () => 5,
   };
-  return { p, log, sent, asked, draft: () => draft };
+  return { p, log, sent, alone, asked, draft: () => draft };
 }
 
 describe("what the agent is allowed", () => {
@@ -79,6 +81,16 @@ describe("what the agent is allowed", () => {
     const yes = ports("ask", { yes: true });
     expect(await answerAgent(yes.p, { tool: "send_message", args: { chat: "c1", text: "See you" } })).toEqual({ result: { sent: true } });
     expect(yes.sent).toEqual(["See you"]);
+  });
+
+  it("sends as itself without asking only where it may send on its own", async () => {
+    const x = ports("send");
+    expect(await answerAgent(x.p, { tool: "send_message", args: { chat: "c1", text: "On my way" } })).toEqual({ result: { sent: true } });
+    expect([x.asked, x.sent, x.alone]).toEqual([[], [], ["On my way"]]);
+    expect(x.log).toEqual([{ at: 5, kind: "sent_alone", conversationId: "c1" }]);
+    const full = ports("send", { alone: "too_many" });
+    expect(await answerAgent(full.p, { tool: "send_message", args: { chat: "c1", text: "again" } })).toEqual({ error: "You have sent too many messages this hour." });
+    expect(full.log).toEqual([]);
   });
 });
 

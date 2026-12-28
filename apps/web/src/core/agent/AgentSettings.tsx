@@ -22,6 +22,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
   const [code, setCode] = useState("");
   const nameId = useId();
   const daysId = useId();
+  const markId = useId();
   const view = host.view;
   if (view === null || chats.status !== "ready") return <Text>{t.loading}</Text>;
   const list = chats.value.value;
@@ -93,10 +94,22 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
                     <option value="read">{t.access.read}</option>
                     <option value="draft">{t.access.draft}</option>
                     <option value="ask">{t.access.ask}</option>
+                    <option value="send">{t.access.send}</option>
                   </select>
                 </li>
               ))}
             </ul>
+          )}
+          {!mine.chats.some((c) => c.access === "send") ? null : (
+            <div>
+              <Text as="p" size="sm">{t.sendHint}</Text>
+              <label className="om-contact__calls">
+                <input type="checkbox" role="switch" checked={mine.marked} disabled={op.locked} aria-describedby={markId}
+                  onChange={(e) => { void op.run("set-agent-mark", { on: e.target.checked }); }} />
+                {" "}<Text as="span" weight="bold">{t.mark}</Text>
+              </label>
+              <Text as="p" size="sm" tone="secondary" id={markId}>{t.markHint}</Text>
+            </div>
           )}
           <div><Button variant="danger" disabled={op.locked} onClick={() => { void disconnect(); }}>{t.disconnect}</Button></div>
           <Text as="h3" size="md" weight="bold">{t.activity}</Text>
