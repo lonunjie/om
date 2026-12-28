@@ -65,6 +65,22 @@ describe("mentions in the composer", () => {
     expect(view.timeline.find((i) => i.text === "never mind@x")?.mentions).toBeUndefined();
   });
 
+  it("a mention in a draft is still a mention after the chat was left and opened again", async () => {
+    const { h, services } = setup();
+    let draft = "";
+    const composer = () => <Composer services={services} conversationId={CONV} copy={testCopy} peerName="Maria" peerAccount={MARIA} draft={draft} onDraftChange={(next) => { draft = next; view.rerender(composer()); }} />;
+    let view = render(composer());
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "hi @ma");
+    await userEvent.keyboard("{Enter}");
+    expect(draft).toBe("hi @Maria ");
+    view.unmount();
+    view = render(composer());
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(draft).toBe(""); });
+    const sent = (await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: CONV })).timeline.find((i) => i.text.startsWith("hi @Maria"));
+    expect(sent?.mentions).toEqual([{ start: 3, end: 9, accountId: MARIA, me: false }]);
+  });
+
   it("offers no list when the person's account is not known", () => {
     const { services } = setup();
     render(<Composer services={services} conversationId={CONV} copy={testCopy} peerName="Maria" draft="@" onDraftChange={() => undefined} />);

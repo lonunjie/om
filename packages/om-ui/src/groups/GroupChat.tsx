@@ -567,7 +567,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     if (people.length > 1 && me !== undefined && mayMentionEveryone(all, me)) people.push({ id: EVERYONE, name: EVERYONE, note: copy.mentions.everyone });
     return people;
   }, [detail, names, copy]);
-  const mentions = useMentions({ candidates, copy: copy.mentions, draft, onDraftChange, input });
+  const mentions = useMentions({ candidates, copy: copy.mentions, draft, onDraftChange, input, ctx: services.ctx, chat: groupId });
   const [pollOpen, setPollOpen] = useState(false);
   const [pollProblem, setPollProblem] = useState<string | null>(null);
   /** Core holds the message until every file is stored; the tray and the words stay until it answers. */

@@ -28,6 +28,7 @@
 - **Search:** choosing the same message again in the open chat brings it into view again; before, nothing moved.
 - **While a message is going out,** a reply you start stays, and what you type stays without the sent words in front of it, in chats and groups.
 - **Editing a message:** Save with nothing changed no longer marks it Edited, and a slow save no longer closes the edit you opened next.
+- **Mentions:** someone you picked with @ is still mentioned when you leave the chat and come back to the draft, and naming someone who has since left the group no longer stops the message.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - **Group topics:** opening a topic, or going back to all messages, shows the newest one and no longer says "New messages" when nothing arrived.
 - **Group topics:** coming back to a group with unread messages outside the topic you left open shows the whole group. Before, they were marked read without being shown.

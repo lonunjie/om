@@ -113,6 +113,27 @@ describe("everyday chat in a group (D143)", () => {
     await waitFor(() => { expect(document.querySelector(".om-richtext__mention")?.textContent).toBe("@Ana"); });
   });
 
+  it("a message that names someone who has left since goes out as plain words", async () => {
+    const { h, services, gid } = await joined();
+    let gone = false;
+    const without = <T extends { people: readonly { account: string; status: string }[] } | null>(d: T): T => (d === null || !gone ? d : { ...d, people: d.people.filter((p) => p.account !== "acct-c-ana") });
+    const groups = Object.assign(Object.create(h.groups) as typeof h.groups, {
+      get: (...a: Parameters<typeof h.groups.get>) => without(h.groups.get(...a)),
+      do: (...a: Parameters<typeof h.groups.do>) => (gone && a[1].kind === "send_mentions" ? Promise.resolve({ ok: false as const, refused: "bad_mention" }) : h.groups.do(...a)),
+    });
+    const s = { ...services, client: Object.create(h, { groups: { value: groups } }) as typeof h };
+    const view = render(<Room services={s} gid={gid} />);
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message the group" });
+    await userEvent.type(box, "thanks @an");
+    await userEvent.click(await screen.findByRole("option", { name: "Ana" }));
+    gone = true;
+    h.groups.simulateMessage(services.ctx, gid, "acct-c-ana", "bye");
+    view.rerender(<Room services={s} gid={gid} />);
+    await screen.findByText("bye");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(h.groups.messages(services.ctx, gid).some((m) => m.text === "thanks @Ana ")).toBe(true); });
+  });
+
   it("polls: create from the composer, vote, change and take back a vote, hold results until a vote, and close for everyone", async () => {
     const { services, gid } = await joined();
     const { container } = render(<Room services={services} gid={gid} />);

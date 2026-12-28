@@ -32,14 +32,24 @@ export interface UseMentions {
   readonly inputProps: Readonly<Record<string, string | boolean | undefined>>;
 }
 
+/** People chosen for a draft that has not gone out, by identity and chat: a draft outlives its composer (another chat, the Omnibar), and so must who it names. */
+const heldPicks = new WeakMap<object, Map<string, readonly MentionPick[]>>();
+
 /** The mention list under the composer: `@` opens it, arrows move, Enter or Tab choose, Escape closes. People are never named by colour or position alone. */
-export function useMentions(o: { readonly candidates: readonly MentionCandidate[]; readonly copy: MentionsCopy; readonly draft: string; readonly onDraftChange: (next: string) => void; readonly input: RefObject<HTMLTextAreaElement | null> }): UseMentions {
-  const { candidates, copy, draft, onDraftChange, input } = o;
+export function useMentions(o: { readonly candidates: readonly MentionCandidate[]; readonly copy: MentionsCopy; readonly draft: string; readonly onDraftChange: (next: string) => void; readonly input: RefObject<HTMLTextAreaElement | null>;
+  /** Whose draft this is: the identity's context and the chat. */
+  readonly ctx: object; readonly chat: string }): UseMentions {
+  const { candidates, copy, draft, onDraftChange, input, ctx, chat } = o;
   const id = useId();
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);
-  const picks = useRef<MentionPick[]>([]);
+  const picks = (): readonly MentionPick[] => heldPicks.get(ctx)?.get(chat) ?? [];
+  const hold = (next: readonly MentionPick[]): void => {
+    const held = heldPicks.get(ctx) ?? new Map<string, readonly MentionPick[]>();
+    heldPicks.set(ctx, held);
+    if (next.length === 0) held.delete(chat); else held.set(chat, next);
+  };
   const pending = useRef<number | null>(null);
   const q = candidates.length === 0 ? null : activeMentionQuery(draft, Math.min(caret, draft.length));
   const shown = useMemo(() => (q === null || closed ? [] : matchCandidates(candidates, q.query)), [q, closed, candidates]);
@@ -52,12 +62,12 @@ export function useMentions(o: { readonly candidates: readonly MentionCandidate[
   const choose = useCallback((c: MentionCandidate) => {
     if (q === null) return;
     const r = insertMention(draft, q.from, Math.min(caret, draft.length), c.name);
-    picks.current = [...picks.current, { account: c.id, label: r.label }];
+    hold([...picks(), { account: c.id, label: r.label }]);
     pending.current = r.caret;
     setCaret(r.caret);
     setActive(0);
     onDraftChange(r.text);
-  }, [q, draft, caret, onDraftChange]);
+  }, [q, draft, caret, onDraftChange, ctx, chat]);
   const optionId = (i: number): string => `${id}-o${String(i)}`;
   const cue = (c: MentionCandidate): string => { const s = same.of(c.id); return s === null ? c.name : copy.sameName(c.name, s.index, s.of); };
   const picker = open ? (
@@ -82,9 +92,10 @@ export function useMentions(o: { readonly candidates: readonly MentionCandidate[
       return false;
     },
     onSelect: () => { if (input.current !== null) setCaret(input.current.selectionStart); },
-    ranges: (text) => mentionRanges(text, picks.current.filter((x) => x.account !== EVERYONE)),
-    reset: () => { picks.current = []; },
-    keep: (more) => { picks.current = [...picks.current, ...more]; },
+    // Someone who left the group since is named in plain words: Core refuses a mention of a person who is not in it.
+    ranges: (text) => mentionRanges(text, picks().filter((x) => x.account !== EVERYONE && candidates.some((c) => c.id === x.account))),
+    reset: () => { hold([]); },
+    keep: (more) => { hold([...picks(), ...more]); },
     picker,
     inputProps: open && shown.length > 0 ? { "aria-autocomplete": "list", "aria-controls": `${id}-list`, "aria-activedescendant": optionId(index) } : {},
   };

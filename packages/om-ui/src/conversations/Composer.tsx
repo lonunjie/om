@@ -91,7 +91,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const input = useRef<HTMLTextAreaElement>(null);
   useKeepWriting(conversationId, input);
   const [scheduling, setScheduling] = useState(false);
-  const mentions = useMentions({ candidates: peerAccount !== undefined && peerName !== undefined && peerName.trim() !== "" ? [{ id: peerAccount, name: peerName }] : NO_CANDIDATES, copy: copy.mentions, draft, onDraftChange, input });
+  const mentions = useMentions({ candidates: peerAccount !== undefined && peerName !== undefined && peerName.trim() !== "" ? [{ id: peerAccount, name: peerName }] : NO_CANDIDATES, copy: copy.mentions, draft, onDraftChange, input, ctx: services.ctx, chat: conversationId });
   const draftRef = useRef(draft);
   draftRef.current = draft;
   // The reply shown now, which can be a newer one than a send still on its way answers.
