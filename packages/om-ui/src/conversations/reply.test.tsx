@@ -73,6 +73,35 @@ describe("reply", () => {
     expect(await screen.findAllByRole("button", { name: /In reply to Maria: Dinner at seven\?/ })).toHaveLength(3);
   });
 
+  it("a reply started while an earlier message is still going out stays", async () => {
+    const { h, services } = setup();
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((r) => { go = r; });
+    const client = Object.assign(Object.create(h) as CoreClient, { dispatch: async (i: CoreIntent) => { if (i.kind === "SendMessage") await held; return h.dispatch(i); } });
+    render(<Screen services={{ ...services, client }} />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "on my way");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: "Reply: Dinner at seven?" }))[0] as HTMLElement);
+    expect(screen.getByText("Replying to Maria")).toBeTruthy();
+    go();
+    await waitFor(() => { expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" }).value).toBe(""); });
+    expect(screen.getByText("Replying to Maria")).toBeTruthy();
+  });
+
+  it("what is typed while a message is still going out stays without the sent words", async () => {
+    const { h, services } = setup();
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((r) => { go = r; });
+    const client = Object.assign(Object.create(h) as CoreClient, { dispatch: async (i: CoreIntent) => { if (i.kind === "SendMessage") await held; return h.dispatch(i); } });
+    render(<Screen services={{ ...services, client }} />);
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    await userEvent.type(box, "on my way");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.type(box, " see you");
+    go();
+    await waitFor(() => { expect(box.value).toBe("see you"); });
+  });
+
   it("Escape and the cancel control drop the reply without sending anything", async () => {
     const { h, services } = setup();
     render(<Screen services={services} />);

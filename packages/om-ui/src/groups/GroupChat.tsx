@@ -30,6 +30,7 @@ import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { formatShortcut } from "../conversations/markup";
+import { leftAfter } from "../conversations/Composer";
 import { MAX_SELECTED, SelectionBar } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
@@ -514,6 +515,9 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const [notice, setNotice] = useState<string | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // The reply shown now, which can be a newer one than a send still on its way answers.
+  const replyRef = useRef(replyTo);
+  replyRef.current = replyTo;
   const input = useRef<HTMLTextAreaElement>(null);
   useKeepWriting(groupId, input);
   // Who can be mentioned: the people in the Room now, other than the person using this device, by the names the people list shows (ADR-0222).
@@ -578,7 +582,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       if (outcome.kind === "Committed") {
         setItems(itemsRef.current.filter((i) => !send.ids.includes(i.id)));
         if (draftRef.current === send.text) { onDraftChange("", send.text); mentions.reset(); }
-        if (send.replyTo !== undefined) onCancelReply?.();
+        if (send.replyTo !== undefined && replyRef.current?.messageId === send.replyTo) onCancelReply?.();
         setNotice(null);
         setSent((n) => n + 1);
         onSent?.();
@@ -668,8 +672,9 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     setSent((n) => n + 1);
     if (refused === null) {
       if (draftRef.current === text) { onDraftChange("", text); mentions.reset(); }
+      else if (leftAfter(draftRef.current, text) !== draftRef.current) onDraftChange(leftAfter(draftRef.current, text), draftRef.current);
       if (card !== null) link.setPreview(null);
-      onCancelReply?.();
+      if (replyRef.current?.messageId === replyTo?.messageId) onCancelReply?.();
       onSent?.();
     } else setNotice(refused === "invalid" ? c.sendFailed : copy.refused(refused));
   };

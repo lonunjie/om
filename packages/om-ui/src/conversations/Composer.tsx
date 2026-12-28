@@ -74,6 +74,9 @@ const NO_CANDIDATES: readonly MentionCandidate[] = [];
 /** A keyboard with a real Enter key sends on Enter (Shift+Enter adds a line); a touch screen keeps Enter as a new line and sends with the button. */
 const enterSends = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
+/** What is left in the box once `sent` has gone out: nothing, only what was typed after it, or, where the words themselves were changed, all of it. */
+export const leftAfter = (now: string, sent: string): string => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
+
 const clearsDraft = (o: OutcomeClass): boolean => o.kind === "Committed" || o.kind === "PendingAuthorization" || o.kind === "PendingNetwork" || o.kind === "PendingReconciliation";
 
 type Place = { readonly status: "asking" } | { readonly status: "confirm"; readonly fix: LocationFix };
@@ -91,6 +94,9 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   const mentions = useMentions({ candidates: peerAccount !== undefined && peerName !== undefined && peerName.trim() !== "" ? [{ id: peerAccount, name: peerName }] : NO_CANDIDATES, copy: copy.mentions, draft, onDraftChange, input });
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // The reply shown now, which can be a newer one than a send still on its way answers.
+  const replyRef = useRef(replyTo);
+  replyRef.current = replyTo;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   /** A function, so a check after an await is not narrowed away: the component may have unmounted meanwhile. */
@@ -239,8 +245,9 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       if (clearsDraft(outcome)) {
         inflight.current = null;
         if (draftRef.current === text) { onDraftChange("", text); mentions.reset(); }
+        else if (text !== "" && leftAfter(draftRef.current, text) !== draftRef.current) onDraftChange(leftAfter(draftRef.current, text), draftRef.current);
         if (card !== null) link.setPreview(null);
-        onCancelReply?.();
+        if (replyRef.current?.messageId === replyTo?.messageId) onCancelReply?.();
         if (resolved.length > 0) setItems(itemsRef.current.filter((i) => !resolved.some((r) => r.id === i.id)));
         onSent?.(handle);
       } else if (outcome.kind === "Rejected") {

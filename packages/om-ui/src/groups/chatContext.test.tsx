@@ -80,6 +80,22 @@ describe("everyday chat in a group (D143)", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("a reply started while an earlier message is still going out stays, and so does what was typed since", async () => {
+    const { h, services, gid } = await joined();
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((r) => { go = r; });
+    const groups = Object.assign(Object.create(h.groups) as typeof h.groups, { do: async (...a: Parameters<typeof h.groups.do>) => { if (a[1].kind === "send_text") await held; return h.groups.do(...a); } });
+    render(<Room services={{ ...services, client: Object.create(h, { groups: { value: groups } }) as typeof h }} gid={gid} />);
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message the group" });
+    await userEvent.type(box, "on my way");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.type(box, " yes");
+    await userEvent.click(await screen.findByRole("button", { name: "Reply: Dinner at seven?" }));
+    go();
+    await waitFor(() => { expect(box.value).toBe("yes"); });
+    expect(screen.getByRole("group", { name: "Replying to Ana" })).toBeTruthy();
+  });
+
   it("mentions: the list names the members, the send carries the range, and the message shows the mention", async () => {
     const { h, services, gid } = await joined();
     const { container } = render(<Room services={services} gid={gid} />);
