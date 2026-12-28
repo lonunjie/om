@@ -284,7 +284,7 @@ const screenState = (p: Person): Promise<string> => p.page.evaluate(() => {
 
 /**
  * Closes everyone; a test that failed first writes each person's screen, accessibility tree, text boxes and trail into its result folder,
- * which the browser-tests run keeps (attachments given as a body leave no file there).
+ * which the browser-tests run keeps (attachments given as a body leave no file there), and the trail and tree into the log.
  */
 export async function closeAll(people: readonly Person[]): Promise<void> {
   const info = test.info();
@@ -296,6 +296,9 @@ export async function closeAll(people: readonly Person[]): Promise<void> {
       await p.page.screenshot({ path: file("screen.png"), timeout: 10_000 }).catch(() => undefined);
       await p.page.locator("body").ariaSnapshot({ timeout: 10_000 }).then((tree) => writeFile(file("page.yml"), tree)).catch(() => undefined);
       await screenState(p).then((state) => writeFile(file("state.json"), state)).catch(() => undefined);
+      // Also into the run's log: the result folder cannot be downloaded from every workspace. Made-up people and words only.
+      const main = await p.page.locator("body").ariaSnapshot({ timeout: 10_000 }).catch((e: unknown) => `no snapshot: ${String(e)}`);
+      console.log(`--- ${p.name}: trail (last 60) ---\n${p.trail.slice(-60).join("\n")}\n--- ${p.name}: screen ---\n${main.slice(0, 4000)}`);
     }
   }
   for (const p of people) await p.context.close().catch(() => undefined);
