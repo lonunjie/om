@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { asConversationId, asPersonId, asProfileId } from "@om/platform-api";
+import { asConversationId, asPersonId, asProfileId, type CoreClient, type CoreIntent } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
@@ -181,6 +181,28 @@ describe("edit and delete", () => {
     expect(await screen.findByText("meet at seven")).toBeTruthy();
     expect(await screen.findByText("Edited")).toBeTruthy();
     expect(screen.queryByText("meet at sevn")).toBeNull();
+  });
+
+  it("an edit that needs the person first keeps the box and the new words", async () => {
+    const { services } = setup();
+    let edits = false;
+    const client: CoreClient = {
+      ...services.client,
+      dispatch: (intent: CoreIntent) => { edits ||= intent.kind === "EditMessage"; return services.client.dispatch(intent); },
+      observe: (ctx: Parameters<CoreClient["observe"]>[0], op: Parameters<CoreClient["observe"]>[1], listener: Parameters<CoreClient["observe"]>[2]) => {
+        if (!edits) return services.client.observe(ctx, op, listener);
+        listener({ kind: "NeedsUserAction", action: "reauthenticate" });
+        return () => undefined;
+      },
+    };
+    render(<Screen services={{ ...services, client }} />);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "meet at sevn");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit: meet at sevn" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit message" }), " please");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(testCopy.change.editFailed)).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Edit message" }).value).toBe("meet at sevn please");
   });
 
   it("delete says who it affects before anything is sent, and Cancel sends nothing", async () => {
