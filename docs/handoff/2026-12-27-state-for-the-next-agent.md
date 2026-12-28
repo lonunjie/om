@@ -8,7 +8,20 @@ Start from [`AGENTS.md`](../../AGENTS.md); the long list of screen and flow item
 
 Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/release-log/public-log.jsonl)).
 
-## On main, not released
+## Must fix before any release
+
+**Communities are visible to people who are not members of them.** Everyone in a linked group gets the community's
+name, its other groups' names and their join links (which name those admins' Beacons). The design gives a private
+community's list to community members only, and joining a group joins no community. Decided 2026-12-28 under the
+operator's standing "decide according to the constitution": follow the design. Not fixed yet, because it needs new wire:
+
+1. A way to join a community (ask, and the maker approves), so it has members besides its maker.
+2. The community's state sent to members only, for example over their 1:1 chat with the maker. A group would carry only
+   its own link to the community.
+3. Screens for both.
+
+If a release comes first, hide the two Community rows in `packages/om-ui/src/groups/GroupDetails.tsx`, so nobody can make
+one. No released build has communities today.
 
 - Ask your other device to put a file back (`e0fef2a`).
 - Your own devices no longer ring each other (`466e75b`, ADR-0408).
