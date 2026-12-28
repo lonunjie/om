@@ -51,7 +51,7 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await make.getByRole("checkbox", { name: /Design team/ }).check();
     await make.getByText("Protection: Recommended").click();
     await expect(make.getByRole("radio", { name: /Recommended/ })).toBeChecked();
-    await expect(make.getByText(/Only admins can add people, and an admin approves each new person/)).toBeVisible();
+    await expect(make.getByText(/Only admins add people, and approve each one/)).toBeVisible();
     await make.getByRole("radio", { name: /^Hardened/ }).check();
     await expect(make.getByText("Protection: Hardened")).toBeVisible();
     await shot(page, `40-new-group-levels-${label}`);
@@ -78,7 +78,7 @@ for (const [label, size] of [["phone", { width: 390, height: 844 }], ["desktop",
     await sheet.getByRole("button", { name: "Use Recommended" }).click();
     const ask = sheet.getByRole("group", { name: "Make this group less strict?" });
     await expect(ask.getByText("Anyone in the group will be able to add people.")).toBeVisible();
-    await expect(ask.getByText("New people will join without an admin's OK.")).toBeVisible();
+    await expect(ask.getByText("New people join without approval.")).toBeVisible();
     await expect(ask.getByText("Everyone in the group will see this change and who made it.")).toBeVisible();
     expect(await state(page, gid, "profile")).toBe(3);
     await shot(page, `42-loosen-confirm-${label}`);

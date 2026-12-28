@@ -67,7 +67,7 @@ test("a Hardened Room: created with the level, tightened at once, loosened only 
   await expect(page.getByText("Only admins can add people.")).toBeVisible();
   await page.getByRole("button", { name: /^More controls/ }).click();
   await page.getByRole("button", { name: /^Joining/ }).click();
-  await expect(page.getByText("Yes. An admin approves each new person.")).toBeVisible();
+  await expect(page.getByText("Yes. An admin approves each one.")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: /^Safety/ }).click();
   const sheet = alice.page.getByRole("dialog", { name: "Safety" });

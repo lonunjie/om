@@ -155,7 +155,7 @@ test("in a Room: a poll is created, voted in, changed and closed, and every memb
   await sheet.getByRole("textbox", { name: "Question" }).fill("Where do we eat?");
   await sheet.getByRole("textbox", { name: "Option 1" }).fill("Pizza");
   await sheet.getByRole("textbox", { name: "Option 2" }).fill("Noodles");
-  await expect(sheet.getByText(/Votes are not secret/)).toBeVisible();
+  await expect(sheet.getByText(/Votes aren't secret/)).toBeVisible();
   await sheet.getByRole("button", { name: "Create poll" }).click();
 
   const bobPoll = roomLog(bob).getByRole("group", { name: "Where do we eat?" });

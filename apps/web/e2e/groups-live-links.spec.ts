@@ -48,7 +48,7 @@ test("a group link: a new person asks by it and is let in, both talk, and once i
   // Nora makes a link; it can be copied only once her delivery service has it.
   const links = await openLinks(nora);
   await links.getByRole("button", { name: "Make a link" }).click();
-  await expect(links.getByText(/stop following this group once it has a link/)).toBeVisible();
+  await expect(links.getByText(/lose this group until they update/)).toBeVisible();
   await links.getByRole("button", { name: "Make link" }).click();
   const text = links.locator(".om-group-links__text");
   await expect(text).toBeVisible({ timeout: 90_000 });
