@@ -14,7 +14,9 @@ export const BUNDLE_URL = "http://localhost:4175";
 /** Browsers without an authenticator UI hang on credentials.create; make it fail so the vault falls back to the device key. */
 export async function noPasskeys(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    navigator.credentials.create = () => Promise.reject(new DOMException("no authenticator", "NotAllowedError"));
+    // A blank frame has no navigator.credentials, and in WebKit a throw here stops every later init script (the typing probe).
+    const credentials = navigator.credentials as CredentialsContainer | undefined;
+    if (credentials !== undefined) credentials.create = () => Promise.reject(new DOMException("no authenticator", "NotAllowedError"));
   });
 }
 
