@@ -5372,6 +5372,23 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
             subject: Some(r.person_id.clone()),
         });
     }
+    let last_message_at = r
+        .messages
+        .iter()
+        .rev()
+        .find(|m| !m.lane && crate::flows::live::status_until(m).is_none())
+        .map(|m| m.sent_at)
+        .or_else(|| {
+            app.relationship_history
+                .get(&r.id)
+                .and_then(|history| history.iter().rev().find(|m| !m.deleted))
+                .map(|m| m.sent_at)
+        })
+        .or_else(|| {
+            app.relationship_backup(r)
+                .and_then(|backup| backup.messages.last())
+                .map(|m| m.sent_at)
+        });
     ConversationSummary {
         id: r.id.clone(),
         person_id: r.person_id.clone(),
@@ -5381,23 +5398,8 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         allow_calls: (r.state == RelState::Active && !r.blocked && !r.peer_account_id.is_empty())
             .then(|| !app.calls_disabled.contains(&r.peer_account_id)),
         disappear_after_s: (r.state == RelState::Active && !r.blocked).then_some(r.disappear.secs),
-        last_message_at: r
-            .messages
-            .iter()
-            .rev()
-            .find(|m| !m.lane && crate::flows::live::status_until(m).is_none())
-            .map(|m| m.sent_at)
-            .or_else(|| {
-                app.relationship_history
-                    .get(&r.id)
-                    .and_then(|history| history.iter().rev().find(|m| !m.deleted))
-                    .map(|m| m.sent_at)
-            })
-            .or_else(|| {
-                app.relationship_backup(r)
-                    .and_then(|backup| backup.messages.last())
-                    .map(|m| m.sent_at)
-            }),
+        last_message_at,
+        added_at: last_message_at.is_none().then_some(r.created_at),
         live_shares: r
             .messages
             .iter()
@@ -5646,6 +5648,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         allow_calls: None,
         disappear_after_s: None,
         last_message_at: r.messages.last().map(|m| m.sent_at),
+        added_at: r.messages.is_empty().then_some(r.created_at),
         live_shares: vec![],
         statuses: vec![],
         notices: vec![],
@@ -5725,7 +5728,7 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
         .filter(|r| r.state != RelState::OwnDevices) // never a chat (ADR-0378)
         .map(|r| {
             let view = summary(r, &st.app);
-            (view.last_message_at.unwrap_or(r.created_at), view)
+            (view.last_message_at.or(view.added_at).unwrap_or(0), view)
         })
         .collect();
     let attached_backups: std::collections::BTreeSet<_> = st

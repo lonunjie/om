@@ -16,6 +16,7 @@
 - **Two tabs:** OM open in two tabs, or in a tab and the installed app, could lose messages: one shown as sent never arrived, one received was gone after a reload. Only one window runs OM now; opening or returning to another moves it there, and "Use OM here" does it by hand.
 - A phone or computer you add to your account now shows the topics of your groups and the community they are part of, also where you are not an admin.
 - A group that gets a new name is listed under that name in its community too.
+- Someone you just added, or a group you just made, is at the top of your chats; before, it fell to the end until the first message once you had any group.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — A community list, the new title and warmer waits (not released)

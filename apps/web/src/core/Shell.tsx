@@ -15,8 +15,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
-  type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
-  CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
+  CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
@@ -314,15 +314,17 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       const d = digestOfGroup(messages);
       digs.set(id, d);
       marks.set(id, groupsCopy.list.mark(g.members));
-      rows.push({ id, personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, notices: [], relationship: "active" });
+      let addedAt: number | undefined;
+      if (d.lastSentAt === null) try { addedAt = groupAddedAt(g.conversationId, groups.invites, groupApi.recentChanges?.(services.ctx, g.conversationId) ?? groupApi.notices(services.ctx, g.conversationId)); } catch { /* stale context */ }
+      rows.push({ id, personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
     }
     return { rows, digs, marks, mentions };
-  }, [groupApi, groups.groups, services.ctx]);
+  }, [groupApi, groups.groups, groups.invites, services.ctx]);
   const digests = useMemo(() => (groupRows.digs.size === 0 ? chatDigests : new Map([...chatDigests, ...groupRows.digs])), [chatDigests, groupRows]);
   const chatRows = useMemo<readonly ConversationSummary[] | null>(() => {
     if (list.status !== "ready") return null;
     if (groupRows.rows.length === 0) return list.value;
-    return [...list.value, ...groupRows.rows].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+    return newestFirst([...list.value, ...groupRows.rows]);
   }, [list, groupRows]);
   // Contacts who show the same name or names that look alike (ADR-0197), compared on the shown names; groups are not people and are left out.
   const contactNames = useMemo(() => contactCollisions(chatRows ?? [], (id) => groupRows.marks.has(id)), [chatRows, groupRows.marks]);
@@ -1460,7 +1462,7 @@ const takeChannelLink = (): void => { setPendingChannel(null); };
 
 /** Channels sit among the chats, newest first. */
 const withChannels = (chats: readonly ConversationSummary[], channelRows: readonly ConversationSummary[]): readonly ConversationSummary[] =>
-  (channelRows.length === 0 ? chats : [...chats, ...channelRows].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0)));
+  (channelRows.length === 0 ? chats : newestFirst([...chats, ...channelRows]));
 
 /**
  * A page opened from a menu: a round arrow beside the heading (like X's settings), no words. Phones only: beside the list (900 px and

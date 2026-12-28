@@ -72,6 +72,30 @@ fn alice_does(p: &mut Pair, intent: IntentBody) {
     settle(p);
 }
 
+/// A contact without a message says when they came, so a list that also holds groups can put them where they belong.
+#[test]
+fn a_chat_without_a_message_says_when_it_came_here() {
+    let mut p = active_pair();
+    let new = summary(&p.alice, &p.a);
+    assert_eq!(new.last_message_at, None);
+    assert!(new.added_at.is_some_and(|at| at > 0));
+    let conversation_id = p.a_conv.clone();
+    alice_does(
+        &mut p,
+        IntentBody::SendMessage {
+            conversation_id,
+            draft: Draft {
+                text: "hi".into(),
+                reply_to: None,
+                topic_id: None,
+            },
+        },
+    );
+    let talked = summary(&p.alice, &p.a);
+    assert!(talked.last_message_at.is_some());
+    assert_eq!(talked.added_at, None);
+}
+
 fn timeline(rt: &Runtime, ctx: &ProfileExecutionContext, conv: &str) -> Vec<TimelineItem> {
     let v: ConversationView = rt.query(Query::GetConversationView {
         ctx: ctx.clone(),

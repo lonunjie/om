@@ -165,6 +165,12 @@ export function digestOfGroup(messages: readonly GroupMessageView[]): Conversati
   };
 }
 
+/** When a group without a message came into the list: the newest of its invitations and of the changes this device saw. */
+export function groupAddedAt(id: GroupId, invites: readonly Pick<GroupInviteView, "conversationId" | "createdMs">[], changes: readonly Pick<GroupNoticeView, "atMs">[]): number | undefined {
+  const at = Math.max(0, ...invites.filter((i) => i.conversationId === id).map((i) => i.createdMs), ...changes.map((c) => c.atMs));
+  return at === 0 ? undefined : at;
+}
+
 /**
  * What the group carriage says in the background, as states a person can see. Events are facts that happened; this keeps only the
  * ones that still need a line on screen and drops them when they stop being true or the person has seen them. Silent by design:

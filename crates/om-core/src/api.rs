@@ -1156,6 +1156,9 @@ pub struct ConversationSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disappear_after_s: Option<u64>,
     pub last_message_at: Option<u64>,
+    /// Where a chat without a message belongs in the list: when it came here. Omitted once there is a message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<u64>,
     /// Live locations this device is sharing in this chat now (ADR-0405).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub live_shares: Vec<LiveShareView>,

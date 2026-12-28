@@ -38,6 +38,7 @@ export * from "./linkPreviewDraft";
 export * from "./mute";
 export * from "./MuteRow";
 export * from "./archive";
+export * from "./newestFirst";
 export * from "./ArchiveRow";
 export * from "./organize";
 export * from "./folders";

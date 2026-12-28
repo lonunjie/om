@@ -70,6 +70,8 @@ export interface ConversationSummary {
   /** The disappearing-messages timer in seconds, 0 for off (ADR-0318); omitted where it cannot be set. */
   readonly disappearAfterS?: number;
   readonly lastMessageAt: number | null;
+  /** Where a chat without a message belongs in the list: when it came here. Absent once there is a message, and never shown. */
+  readonly addedAt?: number;
   readonly notices: readonly SecurityNotice[];
   readonly relationship: RelationshipStateCode;
   /** Hex of the contact's account once bound; absent before that and for restored history. Two entries with the same account are one person. */
