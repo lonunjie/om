@@ -194,6 +194,17 @@ describe("everyday chat in a group (D143)", () => {
     expect(screen.getByText("Dinner at seven?")).toBeTruthy();
   });
 
+  it("Save with nothing changed only closes the box: the group is told nothing", async () => {
+    const { h, services, gid } = await joined();
+    await h.groups.do(services.ctx, { kind: "send_text", conversationId: gid, text: "see you there" });
+    render(<Room services={services} gid={gid} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit: see you there" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull(); });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Edited")).toBeNull();
+  });
+
   it("a reply whose original was deleted says so plainly and moves nowhere", async () => {
     const { h, services, gid } = await joined();
     await h.groups.do(services.ctx, { kind: "send_text", conversationId: gid, text: "first" });

@@ -212,6 +212,37 @@ describe("edit and delete", () => {
     expect(screen.queryByText("meet at sevn")).toBeNull();
   });
 
+  it("Save with nothing changed only closes the box: the message is not marked Edited", async () => {
+    const { h, services } = await sendOne("meet at seven");
+    await userEvent.click(screen.getByRole("button", { name: "Edit: meet at seven" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull(); });
+    expect((await h.pendingOperations(services.ctx)).some((o) => o.intentKind === "EditMessage")).toBe(false);
+    expect(screen.queryByText("Edited")).toBeNull();
+  });
+
+  it("an edit that finishes does not close the one opened since", async () => {
+    const { h, services } = setup();
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((r) => { go = r; });
+    const client = Object.assign(Object.create(h) as CoreClient, { dispatch: async (i: CoreIntent) => { if (i.kind === "EditMessage") await held; return h.dispatch(i); } });
+    render(<Screen services={{ ...services, client }} />);
+    for (const text of ["first", "second"]) {
+      await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), text);
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await screen.findByRole("button", { name: `Edit: ${text}` });
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Edit: first" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit message" }), " one");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit: second" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit message" }), " two");
+    go();
+    await screen.findByText("first one");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Edit message" }).value).toBe("second two");
+  });
+
   it("an edit that needs the person first keeps the box and the new words", async () => {
     const { services } = setup();
     let edits = false;

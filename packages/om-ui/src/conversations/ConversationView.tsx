@@ -153,6 +153,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     return () => { clearTimeout(t); setMarked(null); };
   }, [focusMessageId, hasFocus]);
 
+  /** A change to `id` went through: its own box closes, not one opened on another message since. */
+  const done = (id: MessageId): void => { setEditing((e) => (e?.id === id ? null : e)); setDeleting((d) => (d === id ? null : d)); };
+
   /** Edit or delete one of our own messages. A refusal is said once; the message stays as it was. */
   const change = (actionId: "edit-message" | "delete-message", messageId: MessageId, text: string | null, failed: string): void => {
     const r = resolveIntent(services, actionId, { conversationId, messageId, ...(text === null ? {} : { text }) });
@@ -161,7 +164,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     const fail = (): void => { setChangeFailed(failed); };
     services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
       // Waiting on the person is not done either: the box stays, with the new words in it.
-      if (o.kind === "Rejected" || o.kind === "NeedsUserAction") fail(); else { setEditing(null); setDeleting(null); }
+      if (o.kind === "Rejected" || o.kind === "NeedsUserAction") fail(); else done(messageId);
     }, fail);
   };
 
@@ -172,7 +175,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     setChangeFailed(null);
     const fail = (): void => { setChangeFailed(copy.change.deleteFailed); };
     services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
-      if (o.kind === "Rejected") fail(); else { setDeleting(null); stars?.set(messageId, false); }
+      if (o.kind === "Rejected") fail(); else { done(messageId); stars?.set(messageId, false); }
     }, fail);
   };
 
@@ -346,7 +349,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
-                      <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />
+                      <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { if (editing.text === item.text) setEditing(null); else change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />
                     ) : item.presentation?.contactCard !== undefined || item.presentation?.liveLocation !== undefined ? null /* the card below says it; the line is for apps without cards (ADR-0401, ADR-0405) */
                     // Words are never empty on their own: this is a file, photo or voice message whose history came here without it.
                     : item.text === "" && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined && item.viewOnce === undefined ? <p className="om-conv-view__original">{copy.view.notHere}</p>

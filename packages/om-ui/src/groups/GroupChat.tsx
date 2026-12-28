@@ -205,6 +205,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       if (r.ok) { setFailed(null); done?.(); setBump((n) => n + 1); onChanged?.(); } else setFailed(fail);
     });
   };
+  /** A change to `id` went through: its own box closes, not one opened on another message since. */
+  const closeFor = (id: string): void => { setEditing((e) => (e?.id === id ? null : e)); setDeleting((d) => (d === id ? null : d)); };
   /** Delete for me: from this device only (nothing is sent to the group). */
   const drop = (messageId: string): void => {
     const r = resolveIntent(services, "delete-for-me", { conversationId: groupId, messageIds: [messageId] });
@@ -212,7 +214,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const fail = (): void => { setFailed(c.change.deleteFailed); };
     services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
       if (o.kind === "Rejected") { fail(); return; }
-      setFailed(null); setDeleting(null); stars?.set(asMessageId(messageId), false); setBump((n) => n + 1); onChanged?.();
+      setFailed(null); closeFor(messageId); stars?.set(asMessageId(messageId), false); setBump((n) => n + 1); onChanged?.();
     }, fail);
   };
   const jumpTo = (target: string): void => {
@@ -362,7 +364,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       {quoted === undefined ? null : <Quote reply={quoted} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
                       {m.redacted === true ? <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
                         : editing?.id === m.id
-                        ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { setEditing(null); }); }} onCancel={() => { setEditing(null); }} />
+                        ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { if (editing.text === m.text) setEditing(null); else act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { closeFor(m.id); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
                         : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, mentionsShown(m))} copy={copy.richText} /></div>}
                       {(attachmentMessageId === undefined || m.attachments === undefined) && m.presentation === undefined && m.viewOnce === undefined || attachmentCopy === undefined ? null : (
@@ -414,7 +416,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                     </>}
                   </div>
                   {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} files={m.attachments?.length ?? 0} {...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
-                  {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { setDeleting(null); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
+                  {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { closeFor(m.id); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}
                   {removing === m.id && m.redacted !== true ? <RemoveConfirm copy={c.remove} cancel={c.change.cancel} onConfirm={() => { act("group-redact-message", { messageId: m.id }, c.remove.failed, () => { setRemoving(null); }); }} onCancel={() => { setRemoving(null); }} /> : null}
                   <ReactionChips copy={c.react} reactions={m.reactions ?? []} onPick={react} />
                   {m.notSent === true ? <Text as="p" size="sm" tone="secondary" className="om-group-notsent">{c.notSent}</Text> : null}
