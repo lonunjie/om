@@ -24,6 +24,9 @@ If a release comes first, hide the two Community rows in `packages/om-ui/src/gro
 one. No released build has communities today.
 
 - Ask your other device to put a file back (`e0fef2a`).
+- The same for files other people sent you ([ADR-0416](../../decisions/ADR-0416-a-received-file-asked-for-from-your-own-device.md)):
+  a device that opened the file puts the same sealed bytes on your own Beacon. Tried in tests only, not on real devices.
+  Not covered: a file no device of yours opened, and a Beacon you are only a guest on.
 - Your own devices no longer ring each other (`466e75b`, ADR-0408).
 - A chat read on one of your devices is read on the others (`825a8be`).
 - Keyboard focus stays after a switch, a list or Forward (`65dc6e5`).
@@ -102,7 +105,6 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 
 | Item | Waits on |
 |---|---|
-| Getting back files other people sent you, on a second device | the operator's yes to an option in [the design note](../reports/2026-12-27-files-others-sent-on-a-second-device.md); it needs a new read capability, and a frozen object has no field for it ([ADR-0407](../../decisions/ADR-0407-a-file-asked-for-again-from-your-own-device.md)) |
 | Calls with more than 4 people: the trial on a real free account without a card | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |

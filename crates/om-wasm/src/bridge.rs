@@ -621,12 +621,18 @@ enum Command {
         blob_id: String,
         ciphertext: Option<String>,
     },
-    /// Whether the host should keep its sealed copy of an uploaded file: `{keep, commit}`.
+    /// Whether the host should keep its sealed copy of a file it uploaded or fetched, and in which store:
+    /// `{keep, received, commit}`.
     KeepsFile {
         ctx: ProfileExecutionContext,
         blob_id: String,
     },
-    /// The fetch for one attachment of a message: `{call: get_blob ...}` for the host to perform and hash-check.
+    /// The sealed copies the host keeps: answers `{gone, commit}`, the ones whose message is no longer shown (ADR-0416).
+    SweepKeptFiles {
+        ctx: ProfileExecutionContext,
+        blob_ids: Vec<String>,
+    },
+    /// The fetch for one attachment of a message: `{call: get_blob ..., blobId}` for the host to perform and hash-check.
     AttachmentFetch {
         ctx: ProfileExecutionContext,
         message_id: String,
@@ -3151,16 +3157,27 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 Ok(json!({ "queued": queued, "commit": enc(&step.commit) }))
             }
             Command::KeepsFile { ctx, blob_id } => {
-                let (keep, step) = self.core()?.keeps_file(&ctx, &blob_id)?;
-                Ok(json!({ "keep": keep, "commit": enc(&step.commit) }))
+                let (pool, step) = self.core()?.kept_pool(&ctx, &blob_id)?;
+                Ok(json!({
+                    "keep": pool.is_some(),
+                    "received": pool == Some(om_core::host::KeptPool::Received),
+                    "commit": enc(&step.commit),
+                }))
+            }
+            Command::SweepKeptFiles { ctx, blob_ids } => {
+                let (gone, step) = self.core()?.sweep_kept_files(&ctx, &blob_ids)?;
+                Ok(json!({ "gone": gone, "commit": enc(&step.commit) }))
             }
             Command::AttachmentFetch {
                 ctx,
                 message_id,
                 index,
             } => Ok(
-                match self.core()?.attachment_fetch(&ctx, &message_id, index) {
-                    Ok(call) => json!({ "call": enc(&call) }),
+                match self
+                    .core()?
+                    .attachment_fetch_named(&ctx, &message_id, index)
+                {
+                    Ok((call, blob_id)) => json!({ "call": enc(&call), "blobId": blob_id }),
                     Err(e) => json!({ "refused": enc(&e) }),
                 },
             ),

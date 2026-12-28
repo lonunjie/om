@@ -422,3 +422,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0413 — Bold, italic and strikethrough, typed with markers](ADR-0413-bold-and-italic-as-typed.md)
 - [ADR-0414 — Scheduled send in groups](ADR-0414-scheduled-send-in-groups.md)
 - [ADR-0415 — Communities: a first version carried by its groups](ADR-0415-communities-first-version.md)
+- [ADR-0416 — A received file asked for from your own device](ADR-0416-a-received-file-asked-for-from-your-own-device.md)

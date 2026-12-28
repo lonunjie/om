@@ -1317,11 +1317,31 @@ impl Runtime {
         asked
     }
 
-    /// Whether the host should keep its sealed copy of `blob_id` (ADR-0407).
+    /// Whether the host should keep its sealed copy of `blob_id` (ADR-0407, ADR-0416).
     pub fn keeps_file(&mut self, ctx: &ProfileExecutionContext, blob_id: &str) -> bool {
-        let (keep, step) = self.core.keeps_file(ctx, blob_id).expect("keeps");
+        self.kept_pool(ctx, blob_id).is_some()
+    }
+
+    /// [`Self::keeps_file`] with the store the copy belongs in.
+    pub fn kept_pool(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &str,
+    ) -> Option<crate::host::KeptPool> {
+        let (pool, step) = self.core.kept_pool(ctx, blob_id).expect("keeps");
         assert!(self.settle(&step), "commit");
-        keep
+        pool
+    }
+
+    /// Drop sealed copies of files no message shows any more (ADR-0416).
+    pub fn sweep_kept_files(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        kept: &[String],
+    ) -> Vec<String> {
+        let (gone, step) = self.core.sweep_kept_files(ctx, kept).expect("sweep");
+        assert!(self.settle(&step), "commit");
+        gone
     }
 
     /// Answer another device's ask with our sealed copy, staged for the upload as a host would (ADR-0407).

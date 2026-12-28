@@ -16,7 +16,7 @@ import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
 import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
-import { keepSealed, keptSealed } from "./kept-files";
+import { dropKept, keepSealed, keptIds, keptSealed } from "./kept-files";
 import type { DirectCiphertextCache, DirectDriver, DirectTransport, PickedFile } from "./direct-driver";
 import { createRecoveryTicker, randomSessionId } from "./recovery-ticker";
 import type { RecoveryTicker } from "./recovery-ticker";
@@ -483,18 +483,35 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     }
   }
 
-  async function keepCopy(ctx: ProfileExecutionContext, blobId: string): Promise<void> {
-    const keep = await exclusive(async () => {
-      const r = core.call({ cmd: "keeps_file", ctx, blobId }) as { keep?: boolean; commit?: Commit | null } | null;
+  /** Whether a sealed copy of `blobId` is worth keeping, and in which store (ADR-0407, ADR-0416). */
+  async function keptPool(ctx: ProfileExecutionContext, blobId: string): Promise<"sent" | "received" | null> {
+    return exclusive(async () => {
+      const r = core.call({ cmd: "keeps_file", ctx, blobId }) as { keep?: boolean; received?: boolean; commit?: Commit | null } | null;
       await commit(r?.commit ?? null, ctx);
-      return r?.keep === true;
+      return r?.keep === true ? (r.received === true ? "received" : "sent") : null;
     });
-    if (!keep) return;
-    const staged = await opts.storage(ctx.profileId).get(STAGE_PREFIX + blobId);
-    if (staged.ok && staged.value !== undefined) await keepSealed(opts.storage(ctx.profileId), blobId, staged.value);
   }
 
-  /** ADR-0407: another of the person's devices asked for a file sent from here: put the kept copy back. */
+  async function keepCopy(ctx: ProfileExecutionContext, blobId: string): Promise<void> {
+    const pool = await keptPool(ctx, blobId);
+    if (pool === null) return;
+    const staged = await opts.storage(ctx.profileId).get(STAGE_PREFIX + blobId);
+    if (staged.ok && staged.value !== undefined) await keepSealed(opts.storage(ctx.profileId), blobId, staged.value, pool);
+  }
+
+  /** ADR-0416: copies of files whose message was deleted or has disappeared are dropped, here and on our own Beacon. */
+  async function sweepKept(ctx: ProfileExecutionContext): Promise<void> {
+    const kv = opts.storage(ctx.profileId);
+    const blobIds = await keptIds(kv);
+    const gone = await exclusive(async () => {
+      const r = core.call({ cmd: "sweep_kept_files", ctx, blobIds }) as { gone?: string[]; commit?: Commit | null } | null;
+      await commit(r?.commit ?? null, ctx);
+      return r?.gone ?? [];
+    });
+    if (gone.length > 0) await dropKept(kv, gone);
+  }
+
+  /** ADR-0407, ADR-0416: another of the person's devices asked for a file: put the kept copy where it can read it. */
   async function serveFileWants(ctx: ProfileExecutionContext): Promise<boolean> {
     const wants = core.call({ cmd: "file_wants", ctx }) as string[] | null;
     let any = false;
@@ -533,6 +550,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       const ctx = ctxOf(core.call({ cmd: "context_for", profileId }) as ProfileExecutionContext);
       // ADR-0193: device-enrollment notices that are due go out (a no-op that commits nothing when none is owed).
       if (round === 0) await exclusive(async () => { await commit((core.call({ cmd: "notice_tick", ctx }) as StepJson).commit, ctx); });
+      if (round === 0) await sweepKept(ctx).catch(() => undefined); // never holds up delivery
       // A request to join by a link is sealed as soon as the link's record arrives, and needs a Room route ready then.
       if (groupDriver !== undefined && groupCore.available() && groupCore.invites(ctx).some((i) => i.link !== undefined && i.state === "accepted")) await settleRoomMint(ctx, true);
       const ops = core.call({ cmd: "net_ops", ctx }) as NetOp[];
@@ -575,14 +593,27 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     return asked;
   }
 
-  /** A sealed file from its store; where it is gone and we sent it from another device, that device is asked (ADR-0407). */
-  async function fetchSealed(ctx: ProfileExecutionContext, call: NetCall, messageId: MessageId, index: number): Promise<{ readonly ok: true; readonly bytes: string } | { readonly ok: false; readonly refusal: AttachmentRefusal }> {
+  /**
+   * A sealed file from its store. A copy kept for the person's other devices is used first, with no fetch (ADR-0416): Core
+   * allowed the fetch before this is called, so the message is still shown, and it checks the digest before it opens.
+   * Where the file is gone from its store, another of this person's devices is asked for it (ADR-0407, ADR-0416).
+   */
+  async function fetchSealed(ctx: ProfileExecutionContext, call: NetCall, messageId: MessageId, index: number, blobId: string | undefined): Promise<{ readonly ok: true; readonly bytes: string } | { readonly ok: false; readonly refusal: AttachmentRefusal }> {
+    const held = blobId === undefined ? undefined : await keptSealed(opts.storage(ctx.profileId), blobId);
+    if (held) return { ok: true, bytes: toHex(held) };
     let got: NetResult;
     try { got = await provider.perform(call); } catch { got = { result: "err", error: { kind: "unavailable" } }; }
     if (got.result === "bytes") return { ok: true, bytes: got.bytes };
     const e = got.result === "err" ? got.error : { kind: "unavailable" as const };
     if (e.kind === "not_found" && (await askOwnDevices(ctxOf(ctx), messageId, index))) return { ok: false, refusal: { error: "asked_own_device" } };
     return { ok: false, refusal: { error: e.kind === "not_found" ? "not_found" : "unavailable" } };
+  }
+
+  /** ADR-0416: once a received file has opened, its sealed bytes are kept for the person's other devices. */
+  async function keepReceived(ctx: ProfileExecutionContext, blobId: string | undefined, sealed: string): Promise<void> {
+    if (blobId !== undefined && (await keptPool(ctx, blobId)) === "received") {
+      await keepSealed(opts.storage(ctx.profileId), blobId, fromHex(sealed), "received");
+    }
   }
 
   /** The end of every seal: durable first, then the sealed bytes staged for the upload. */
@@ -1182,14 +1213,16 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       refreshLimits,
       async prepareForward(ctx, file: ForwardedFile): Promise<AttachmentPrepareResult> {
         await ensureLimits();
-        const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId: file.fileMessageId, index: file.index }) as OpenJson;
+        const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId: file.fileMessageId, index: file.index }) as OpenJson & { blobId?: string };
         if (plan.call === undefined) return { ok: false, refusal: refusalOf(plan.refused) };
-        const got = await fetchSealed(ctx, plan.call, file.fileMessageId, file.index);
+        const got = await fetchSealed(ctx, plan.call, file.fileMessageId, file.index, plan.blobId);
         if (!got.ok) return got;
-        return exclusive(async () => {
+        const prepared = await exclusive(async () => {
           const r = core.call({ cmd: "prepare_forward_attachment", ctx: ctxOf(ctx), sourceConversationId: file.sourceConversationId, messageId: file.messageId, index: file.index, ciphertext: got.bytes }) as PrepareJson;
           return keepPrepared(ctx, r);
         });
+        if (prepared.ok) await keepReceived(ctxOf(ctx), plan.blobId, got.bytes);
+        return prepared;
       },
       async prepare(ctx, bytes, meta: AttachmentMeta): Promise<AttachmentPrepareResult> {
         await ensureLimits();
@@ -1216,7 +1249,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         return r.ciphertext !== undefined && (await stage(ctx.profileId, blobId, fromHex(r.ciphertext)));
       },
       async open(ctx, messageId: MessageId, index): Promise<AttachmentOpenResult> {
-        const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId, index }) as OpenJson;
+        const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId, index }) as OpenJson & { blobId?: string };
         if (plan.call === undefined) {
           // A file offered straight from the sender's device has no stored location. With a direct-transfer driver (a host that has
           // a channel, ADR-0339) it is fetched over that channel; Core refuses it there if it is not a live direct offer.
@@ -1233,10 +1266,11 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
           }
           return { ok: false, refusal: refusalOf(plan.refused) };
         }
-        const got = await fetchSealed(ctx, plan.call, messageId, index);
+        const got = await fetchSealed(ctx, plan.call, messageId, index, plan.blobId);
         if (!got.ok) return got;
         const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: got.bytes }) as OpenJson;
         if (o.opened === undefined) return { ok: false, refusal: refusalOf(o.refused) };
+        await keepReceived(ctxOf(ctx), plan.blobId, got.bytes);
         return { ok: true, bytes: fromHex(o.opened.plaintext), mediaType: o.opened.mediaType, ...(o.opened.filename ? { filename: o.opened.filename } : {}) };
       },
     },

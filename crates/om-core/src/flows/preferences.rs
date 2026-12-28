@@ -346,9 +346,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return self.on_own_photo(sender, p).is_some();
         }
-        // So is another of our devices asking for a file this one sent (ADR-0407).
+        // So is another of our devices asking for a file (ADR-0407), or saying where it put one (ADR-0416).
         if super::own_files::is_want(p) {
             return self.on_file_want(sender, p).is_some();
+        }
+        if super::own_files::is_place(p) {
+            return self.on_file_place(sender, p).is_some();
         }
         // So is the note that a chat was read (ADR-0409).
         if super::seen::is_seen(p) {
