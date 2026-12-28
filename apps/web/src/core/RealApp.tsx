@@ -480,6 +480,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
       loadUnread: () => drafts.loadUnread(activeId), saveUnread: (conversation, unread) => { drafts.setUnread(activeId, conversation, unread); },
       loadStarred: () => drafts.loadStarred(activeId), saveStarred: (key, starred) => { drafts.setStarred(activeId, key, starred); },
       loadNotes: () => drafts.loadNotes(activeId), saveNotes: (notes) => { drafts.setNotes(activeId, notes); },
+      loadAgent: () => drafts.loadAgent(activeId), saveAgent: (record) => { drafts.setAgent(activeId, record); },
       loadFolders: () => drafts.loadFolders(activeId), saveFolders: (folders) => { drafts.setFolders(activeId, folders); },
       loadArchived: () => drafts.loadArchived(activeId), saveArchived: (conversation, mark) => { drafts.setArchived(activeId, conversation, mark); },
       ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),

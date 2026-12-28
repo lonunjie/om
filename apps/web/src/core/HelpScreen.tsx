@@ -5,7 +5,7 @@
 // (ADR-0340). The diagnostic log is shown here first and copied only when the person asks (diagLog.ts, CONSTITUTION C-31).
 import { useState } from "react";
 import { Button, Icon, InfoMore, Text, type IconName } from "@om/ui";
-import { helpCopy as c } from "../copy/en";
+import { agentCopy, helpCopy as c } from "../copy/en";
 import { diagLines, diagLog as defaultLog, type DiagLog } from "./diagLog";
 import { Tiered } from "./settingsTiers";
 
@@ -71,6 +71,7 @@ export function HelpScreen({ version = appVersion(), build = appBuild(), platfor
             );
           })}
         </ul>
+        <Text as="p" size="sm" tone="secondary">{agentCopy.help}</Text>
       </Tiered>
       <Tiered setting="help.diagnosticLog"><DiagnosticLog log={log} version={version} build={build} platform={platform} installed={installed} {...(copyText === undefined ? {} : { copyText })} /></Tiered>
     </section>

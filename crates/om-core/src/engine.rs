@@ -5233,7 +5233,14 @@ impl<R: RngCore + CryptoRng> Core<R> {
                             .unwrap_or_default();
                         let reads = st.app.tells_read();
                         Ok(to(&ConversationView {
-                            summary: summary(rel, &st.app),
+                            summary: ConversationSummary {
+                                agents: crate::flows::agent::chat_agents(
+                                    st,
+                                    rel,
+                                    self.clock.now_ms(),
+                                ),
+                                ..summary(rel, &st.app)
+                            },
                             own_account: st
                                 .device
                                 .as_ref()
@@ -5436,6 +5443,22 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     Query::GetReadReceipts { .. } => Ok(to(&st.app.read_receipts_view())),
                     Query::GetSeenMarks { .. } => Ok(to(&st.app.seen_marks_view())),
                     Query::GetPresence { .. } => Ok(to(&st.app.presence_view())),
+                    Query::GetAgents { .. } => {
+                        let can_connect =
+                            devices_view(st, self.clock.now_ms())
+                                .devices
+                                .iter()
+                                .any(|d| {
+                                    d.is_current
+                                        && d.role == DeviceRole::Control
+                                        && d.state == DeviceStateCode::Active
+                                });
+                        Ok(to(&crate::flows::agent::agents_view(
+                            st,
+                            self.clock.now_ms(),
+                            can_connect,
+                        )))
+                    }
                     Query::GetPhoto {
                         conversation_id, ..
                     } => {
@@ -5575,6 +5598,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         shareable_contact: r.state == RelState::Active
             && !r.blocked
             && crate::flows::held_card(app, &r.id).is_some(),
+        agents: None,
         photo_tag: app
             .peer_photos
             .get(&r.id)
@@ -5798,6 +5822,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         joined_by_invite: false,
         shareable_contact: false,
         photo_tag: None,
+        agents: None,
         relationship: RelationshipStateCode::Restored,
     }
 }
@@ -5936,7 +5961,7 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
             control_state: AccountControlStateCode::Normal,
             devices: vec![],
             link_requests: crate::flows::pending_requests(st, now_ms),
-            notices: crate::flows::notice_views(st),
+            notices: crate::flows::notice_views(st, now_ms),
             strict_notice: st.app.link_strict_notice,
             controller_change: None,
             can_join_controller_change: false,
@@ -6060,7 +6085,7 @@ fn devices_view(st: &ProfileState, now_ms: u64) -> DevicesView {
         },
         devices,
         link_requests: crate::flows::pending_requests(st, now_ms),
-        notices: crate::flows::notice_views(st),
+        notices: crate::flows::notice_views(st, now_ms),
         strict_notice: st.app.link_strict_notice,
         controller_change: crate::flows::controller_change::view(st, &head, now_ms),
         recovery_key_replacement_needed: me_active

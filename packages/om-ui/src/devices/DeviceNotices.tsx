@@ -13,7 +13,7 @@ export function DeviceNotices({ services, copy }: { readonly services: SettingsS
   if (live.status !== "ready" || live.value.value.notices.length === 0) return null;
   return (
     <div className="om-devices__banners om-devices__notices" aria-label={copy.noticesLabel} role="group">
-      {live.value.value.notices.map((n) => <SecurityNoticeBanner key={`${n.deviceId}-${String(n.at)}`} reasonCode={n.code} label={copy.deviceLinkedNotice(n.label, n.at)} />)}
+      {live.value.value.notices.map((n) => <SecurityNoticeBanner key={`${n.deviceId}-${String(n.at)}`} reasonCode={n.code} label={n.code === "agent_connected" ? copy.agentNotice(n.label) : copy.deviceLinkedNotice(n.label, n.at)} />)}
     </div>
   );
 }

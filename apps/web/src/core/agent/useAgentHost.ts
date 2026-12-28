@@ -1,0 +1,107 @@
+// Runs the connection to the person's agent program while OM is open (ADR-0421, ADR-0427): the link, the requests it
+// answers, the sends waiting for a yes, and the activity log. Nothing runs without a connect code and a connection
+// Core still holds.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AgentsView, ConversationId, OutcomeClass } from "@om/platform-api";
+import { useLiveQuery, type ConversationServices } from "@om/ui";
+import { startAgentLink, type LinkState } from "./link";
+import { EMPTY_AGENT_RECORD, MAX_AGENT_LOG, type AgentRecord } from "./record";
+import { answerAgent, type AgentPorts } from "./tools";
+
+export interface AgentStore {
+  readonly load: () => Promise<AgentRecord>;
+  readonly save: (record: AgentRecord) => void;
+}
+export interface AgentDrafts {
+  readonly of: (id: ConversationId) => string;
+  readonly set: (id: ConversationId, text: string) => void;
+}
+export interface PendingSend { readonly id: number; readonly name: string; readonly text: string; readonly decide: (yes: boolean) => void }
+
+export interface AgentHost {
+  /** Null until Core has answered. */
+  readonly view: AgentsView | null;
+  readonly record: AgentRecord;
+  /** Null when no link is wanted: no code, or nothing connected. */
+  readonly link: LinkState | null;
+  readonly setCode: (code: string | null) => void;
+  /** The oldest send waiting for the person, if any. */
+  readonly pending: PendingSend | null;
+}
+
+export function useAgentHost(services: ConversationServices, store: AgentStore | undefined, drafts: AgentDrafts): AgentHost {
+  const live = useLiveQuery(services, { kind: "GetAgents", ctx: services.ctx }, "agents");
+  const view = live.status === "ready" ? live.value.value : null;
+  const [record, setRecord] = useState<AgentRecord>(EMPTY_AGENT_RECORD);
+  const recordNow = useRef(record);
+  const storeNow = useRef(store);
+  storeNow.current = store;
+  const keep = useCallback((next: AgentRecord): void => {
+    recordNow.current = next;
+    setRecord(next);
+    storeNow.current?.save(next);
+  }, []);
+  const hasStore = store !== undefined;
+  useEffect(() => {
+    let on = true;
+    void storeNow.current?.load().then((saved) => { if (on) { recordNow.current = saved; setRecord(saved); } }, () => undefined);
+    return () => { on = false; };
+  }, [hasStore, services.ctx]);
+
+  const [queue, setQueue] = useState<readonly PendingSend[]>([]);
+  const [link, setLink] = useState<LinkState | null>(null);
+  const latest = useRef({ services, drafts });
+  latest.current = { services, drafts };
+  const code = record.code;
+  const wanted = code !== null && view?.mine !== undefined;
+
+  useEffect(() => {
+    if (!wanted) { setLink(null); return undefined; }
+    let next = 0;
+    const waiting = new Set<(yes: boolean) => void>();
+    let stopped = false;
+    const ports: AgentPorts = {
+      agents: () => latest.current.services.client.query({ kind: "GetAgents", ctx: latest.current.services.ctx }),
+      conversations: () => latest.current.services.client.query({ kind: "GetConversationList", ctx: latest.current.services.ctx }),
+      conversation: (conversationId) => latest.current.services.client.query({ kind: "GetConversationView", ctx: latest.current.services.ctx, conversationId }),
+      draftOf: (id) => latest.current.drafts.of(id),
+      setDraft: (id, text) => { latest.current.drafts.set(id, text); },
+      approve: (_id, name, text) => new Promise<boolean>((resolve) => {
+        if (stopped) { resolve(false); return; }
+        const id = ++next;
+        const decide = (yes: boolean): void => {
+          if (!waiting.delete(decide)) return; // already answered
+          setQueue((q) => q.filter((p) => p.id !== id));
+          resolve(yes);
+        };
+        waiting.add(decide);
+        setQueue((q) => [...q, { id, name, text, decide }]);
+      }),
+      send: (conversationId, text) => sendAsPerson(latest.current.services, conversationId, text),
+      log: (entry) => { keep({ ...recordNow.current, log: [...recordNow.current.log, entry].slice(-MAX_AGENT_LOG) }); },
+      now: () => Date.now(),
+    };
+    const stop = startAgentLink({ code, handle: (request) => answerAgent(ports, request), onState: setLink });
+    return () => {
+      stopped = true;
+      stop();
+      for (const decide of [...waiting]) decide(false);
+    };
+  }, [wanted, code, keep]);
+
+  const setCode = useCallback((next: string | null): void => { keep({ ...recordNow.current, code: next }); }, [keep]);
+  return { view, record, link, setCode, pending: queue[0] ?? null };
+}
+
+/** Sends the approved text the way the message box would; false when Core refused it. */
+async function sendAsPerson(services: ConversationServices, conversationId: ConversationId, text: string): Promise<boolean> {
+  const built = services.registry.resolve({ actionId: "send-message", params: { conversationId, text }, ctx: services.ctx, origin: "direct" });
+  if (built.status !== "intent") return false;
+  const handle = await services.client.dispatch(built.intent);
+  let unsubscribe: (() => void) | undefined;
+  const outcome = await new Promise<OutcomeClass>((resolve) => {
+    unsubscribe = services.client.observe(services.ctx, handle.operationId, resolve);
+  });
+  unsubscribe?.();
+  return outcome.kind !== "Rejected";
+}

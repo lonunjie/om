@@ -92,7 +92,7 @@ function ControlBanners({ copy, view, notices }: { readonly copy: DevicesCopy; r
   return (
     <div className="om-devices__banners">
       {view.controlState === "normal" ? null : <SecurityNoticeBanner reasonCode={view.controlState} label={copy.controlState[view.controlState]} />}
-      {notices ? view.notices.map((n) => <SecurityNoticeBanner key={`${n.deviceId}-${String(n.at)}`} reasonCode={n.code} label={copy.deviceLinkedNotice(n.label, n.at)} />) : null}
+      {notices ? view.notices.map((n) => <SecurityNoticeBanner key={`${n.deviceId}-${String(n.at)}`} reasonCode={n.code} label={n.code === "agent_connected" ? copy.agentNotice(n.label) : copy.deviceLinkedNotice(n.label, n.at)} />) : null}
     </div>
   );
 }

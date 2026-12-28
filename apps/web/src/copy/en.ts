@@ -239,6 +239,12 @@ export const conversationCopy: ConversationCopy = {
       mutedAlways: "Muted until you turn it back on.",
       unmute: "Unmute",
     },
+    agents: {
+      theirs: (name: string) => `${name} uses an AI agent that can read this chat.`,
+      theirsWrites: (name: string) => `${name} uses an AI agent that can read this chat and help write replies.`,
+      yours: "Your AI agent can read this chat.",
+      yoursWrites: "Your AI agent can read this chat and help write replies.",
+    },
     disappearing: {
       heading: "Disappearing messages",
       hint: "Deleted for both, never backed up. They can still copy or photograph.",
@@ -1002,7 +1008,7 @@ export interface AppStrings {
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string; readonly pool: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string; readonly pool: string; readonly agent: string };
   /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
@@ -1764,6 +1770,7 @@ export const appStrings: AppStrings = {
     beaconSees: "what your beacon can see privacy metadata",
     storageUsed: "storage space used size",
     pool: "storage own files keep copies nas s3 r2 cloud drive videos",
+    agent: "ai agent bot assistant mcp api connected services",
   },
   settingsPages: {
     profile: { title: "Profile", hint: "Name, address and profiles", words: "me my name address account identity profile photo picture avatar switch" },
@@ -1804,6 +1811,7 @@ export const appStrings: AppStrings = {
     "storage.backupFile": "backup file save restore password chats",
     "storage.importExport": "import export archive history move another app",
     "devices.linked": "devices add link remove suspend phone computer",
+    "devices.agent": "ai agent assistant bot mcp api claude chatgpt connect connected services automation access",
     "devices.useExisting": "already use om existing account other device switch connect",
     "appearance.theme": "theme dark light auto mode",
     "appearance.textSize": "text size font bigger larger",
@@ -1852,6 +1860,7 @@ export const appStrings: AppStrings = {
     "storage.backupFile": "Backup file",
     "storage.importExport": "Import and export",
     "devices.linked": "Your devices",
+    "devices.agent": "Agent access",
     "devices.useExisting": "Use my existing OM instead",
     "appearance.theme": "Light or dark",
     "appearance.textSize": "Text size",
@@ -1882,7 +1891,7 @@ export const appStrings: AppStrings = {
   },
   settingsMoreTitles: {
     profile: "Delete this profile", notifications: "Which chats notify you", privacy: "Visibility and auto-lock",
-    storage: "Import, export and space", devices: "Devices", appearance: "Spacing, motion and wallpaper",
+    storage: "Import, export and space", devices: "Agent access", appearance: "Spacing, motion and wallpaper",
     beacon: "Calls, extra Beacons and privacy", help: "Version and licenses", advanced: "Advanced",
   },
   settingsAbout: {
@@ -2064,6 +2073,57 @@ const outcomeCopy = (prefix: string): OutcomeCopy => ({
   failed: "This could not be started, so nothing changed. Try again.",
 });
 
+/** Settings > Devices > Agent access (ADR-0421). */
+export const agentCopy = {
+  title: "Agent access",
+  intro: "Let an AI agent on this computer read the chats you pick, write drafts, and ask to send.",
+  disclosure: "Anyone you send a message to can keep it, have software or AI process it, or report it. Your agent can read the chats you pick and send them to the AI you use.",
+  mainDeviceOnly: "Only a main device can connect an agent. Make this one a main device in Your devices first.",
+  code: "Connect code",
+  codeHint: "Start the om-agent program on this computer, then paste what “om-agent code” prints.",
+  name: "Name",
+  defaultName: "My agent",
+  duration: "Stays connected for",
+  days: (n: number): string => (n === 1 ? "1 day" : `${String(n)} days`),
+  connect: "Connect",
+  useCode: "Use this code",
+  connected: (name: string, until: string): string => `${name}, until ${until}`,
+  link: {
+    none: "Paste the connect code to use it on this computer.",
+    connecting: "Connecting to the program…",
+    connected: "Connected. It works while OM is open.",
+    not_running: "Can't reach the program. Start om-agent on this computer.",
+    wrong_code: "That code doesn't match the program. Paste it again.",
+  },
+  chats: "What it may do",
+  noChats: "No chats yet.",
+  accessFor: (chat: string): string => `Access to ${chat}`,
+  access: { none: "No access", read: "Read", draft: "Read and draft", ask: "Read, draft and ask to send" },
+  disconnect: "Disconnect",
+  activity: "What it did",
+  noActivity: "Nothing yet.",
+  aChat: "a chat",
+  did: {
+    list: (): string => "Listed its chats",
+    read: (chat: string): string => `Read ${chat}`,
+    draft: (chat: string): string => `Wrote a draft for ${chat}`,
+    sent: (chat: string): string => `Sent to ${chat} after your yes`,
+    refused: (chat: string): string => `You said no to a message for ${chat}`,
+  },
+  elsewhere: "On your other devices",
+  other: (name: string, device: string, since: string, until: string): string => `${name}, connected on ${device === "" ? "another device" : device} ${since}, until ${until}`,
+  remove: "Remove",
+  removing: "Removing when that device is online",
+  approve: {
+    title: (chat: string): string => `Send this to ${chat}?`,
+    yes: "Send",
+    no: "Don't send",
+  },
+  loading: "Loading",
+  failed: "Didn't go through.",
+  help: "Anyone you send a message to can keep it, have software or AI process it, or report it. An AI agent you connect can read the chats you pick and send them to the AI you use.",
+} as const;
+
 export const devicesCopy: DevicesCopy = {
   controller: {
     promote: "Make this a main device",
@@ -2092,6 +2152,7 @@ export const devicesCopy: DevicesCopy = {
   },
   noticesLabel: "New devices on your account",
   deviceLinkedNotice: (label, ms) => `New device: ${label}, ${timeFormat.format(ms)}. Not you? Open it and remove it.`,
+  agentNotice: (label) => `An AI agent is connected on ${label === "" ? "another device" : label}. Not you? Remove it in Settings, under Devices.`,
   linkRequestsHeading: "Devices asking to join",
   linkRequestRow: (label) => `${label} is asking to join your account`,
   currentHeading: "This device",

@@ -338,6 +338,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         }
         case "GetContactSharing":
           return { enabled: stateFor(q.ctx).shareContact === true };
+        case "GetAgents":
+          stateFor(q.ctx);
+          return { canConnect: false, others: [] }; // the simulator connects no agent
         case "GetPhoto": {
           const s = stateFor(q.ctx);
           return q.conversationId === undefined ? s.myPhoto ?? null : null;

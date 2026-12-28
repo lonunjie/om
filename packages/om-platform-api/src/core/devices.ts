@@ -35,7 +35,7 @@ export interface DeviceSummary {
 export type AccountControlStateCode = "normal" | "control_conflict" | "safety_freeze" | "fork_detected";
 
 /** Authenticated, non-suppressible enrollment notice (R-166); the UI renders it on a reserved surface with no dismiss. */
-export interface DeviceNoticeView { readonly code: "device_linked"; readonly deviceId: DeviceId; readonly label: string; readonly at: number }
+export interface DeviceNoticeView { readonly code: "device_linked" | "agent_connected"; readonly deviceId: DeviceId; readonly label: string; readonly at: number }
 
 export type LinkRequestState = "awaiting_approval" | "pending_authorization" | "approved" | "rejected" | "expired";
 /** What the approving (existing) device sees about a device asking to be linked. */

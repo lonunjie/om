@@ -9,7 +9,8 @@ export const CSP: Readonly<Record<string, string>> = {
   "img-src": "'self' blob: data:",
   "media-src": "'self' blob:",
   "font-src": "'self'",
-  "connect-src": "'self' https: wss:",
+  // The one plain-http address: the person's own agent program on this computer (ADR-0427).
+  "connect-src": "'self' https: wss: http://127.0.0.1:8737",
   "worker-src": "'self'",
   "manifest-src": "'self'",
   "object-src": "'none'",

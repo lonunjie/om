@@ -639,6 +639,25 @@ pub enum IntentBody {
         #[serde(default)]
         data: Option<String>,
     },
+    /// Connect the person's own AI agent to this device (ADR-0421), or rename one that is connected and move its end.
+    /// Only a main (control) device may. `expires_at` is in Unix milliseconds, at most 366 days ahead. A new
+    /// connection gets no chat.
+    ConnectAgent {
+        name: String,
+        expires_at: u64,
+    },
+    /// Which access the agent connected here has in one one-to-one chat; absent takes it away. Giving or widening
+    /// access needs a main device. Not destructive.
+    SetAgentChat {
+        conversation_id: ConversationId,
+        #[serde(default)]
+        access: Option<AgentAccess>,
+    },
+    /// Remove the agent connection made here, or, with `device_id`, the one made on another of the person's devices.
+    RemoveAgent {
+        #[serde(default)]
+        device_id: Option<DeviceId>,
+    },
     OfferControllerChange {
         device_id: DeviceId,
         remove: bool,
@@ -792,6 +811,9 @@ impl IntentBody {
             IntentBody::ForgetRecoveryAttempt { .. } => "ForgetRecoveryAttempt",
             IntentBody::CheckRecoveryAgain => "CheckRecoveryAgain",
             IntentBody::ResendRecoveryRequest => "ResendRecoveryRequest",
+            IntentBody::ConnectAgent { .. } => "ConnectAgent",
+            IntentBody::SetAgentChat { .. } => "SetAgentChat",
+            IntentBody::RemoveAgent { .. } => "RemoveAgent",
             IntentBody::OfferControllerChange { .. } => "OfferControllerChange",
             IntentBody::JoinControllerChange { .. } => "JoinControllerChange",
             IntentBody::ConfirmControllerChange { .. } => "ConfirmControllerChange",
@@ -1027,6 +1049,10 @@ pub enum Query {
         #[serde(default)]
         conversation_id: Option<ConversationId>,
     },
+    /// The agent connections of this account (ADR-0421): this device's, with its chats, and the other devices'.
+    GetAgents {
+        ctx: ProfileExecutionContext,
+    },
 }
 
 impl Query {
@@ -1061,7 +1087,8 @@ impl Query {
             | Query::GetReadReceipts { ctx }
             | Query::GetSeenMarks { ctx }
             | Query::GetPresence { ctx }
-            | Query::GetPhoto { ctx, .. } => Some(ctx),
+            | Query::GetPhoto { ctx, .. }
+            | Query::GetAgents { ctx } => Some(ctx),
         }
     }
 }
@@ -1201,10 +1228,100 @@ pub struct ConversationSummary {
     /// with `GetPhoto`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo_tag: Option<String>,
+    /// Agents that can read this chat (ADR-0421), for chat info; omitted when there is none on either side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<ChatAgentsView>,
     /// This profile blocked the contact (ADR-0319): their messages are dropped and nothing can be sent until
     /// `UnblockPerson`. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
+}
+
+/// What an agent may do in one chat (ADR-0421). Each includes the ones before it. Sending without the person checking
+/// is not here: it needs the agent's own signed authorship, which is not built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentAccess {
+    /// Read the chat.
+    Read,
+    /// Also put text in the message box; the person sends it or not.
+    Draft,
+    /// Also ask to send: the person sees the exact text and approves each one.
+    Ask,
+}
+
+impl AgentAccess {
+    pub(crate) fn code(self) -> u8 {
+        match self {
+            Self::Read => 1,
+            Self::Draft => 2,
+            Self::Ask => 3,
+        }
+    }
+
+    pub(crate) fn from_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Read),
+            2 => Some(Self::Draft),
+            3 => Some(Self::Ask),
+            _ => None,
+        }
+    }
+}
+
+/// Which agents can read one chat.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAgentsView {
+    /// This person's own, on this device or another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yours: Option<AgentAccess>,
+    /// The contact's, as their devices reported it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<AgentAccess>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsView {
+    /// This device may connect an agent: it is a current main device.
+    pub can_connect: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<AgentView>,
+    pub others: Vec<RemoteAgentView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentView {
+    pub name: String,
+    pub connected_at: u64,
+    pub expires_at: u64,
+    pub chats: Vec<AgentChatView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChatView {
+    pub conversation_id: String,
+    pub access: AgentAccess,
+    /// The contact has been told, so the client may hand this chat to the program. For another device's connection
+    /// this is that device's concern and always true.
+    pub ready: bool,
+}
+
+/// An agent connected on another of the person's devices.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAgentView {
+    pub device_id: String,
+    pub device_label: String,
+    pub name: String,
+    pub connected_at: u64,
+    pub expires_at: u64,
+    pub chats: Vec<AgentChatView>,
+    /// This device asked for it to be removed and has not heard back.
+    pub removing: bool,
 }
 
 /// What the conversation header needs to show one tracked recovery of the contact's account. No digest, epoch or
@@ -1932,6 +2049,8 @@ pub enum HistoryTransferState {
 #[serde(rename_all = "snake_case")]
 pub enum DeviceNoticeCode {
     DeviceLinked,
+    /// Another device has an agent connected (ADR-0129 rule 7); shown while it is, with no dismiss.
+    AgentConnected,
 }
 
 /// A non-suppressible notice that a device joined this account (DeviceEnrollmentNotice, ceremony `link_ceremony`).

@@ -1,0 +1,157 @@
+// Settings > Devices > Agent access (ADR-0421): connect the person's own agent, choose what it gets chat by chat, see
+// what it did, and take it away. Core decides everything; this screen only asks.
+import { useId, useState } from "react";
+import type { AgentAccess, ConversationSummary } from "@om/platform-api";
+import { Button, Sheet, Text, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
+import { agentCopy as t } from "../../copy/en";
+import { isConnectCode } from "./link";
+import type { AgentHost, PendingSend } from "./useAgentHost";
+import "./agent.css";
+
+const DAY = 86_400_000;
+const DURATIONS = [1, 7, 30, 90] as const;
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const moment = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
+const nameOf = (c: ConversationSummary): string => c.nickname ?? c.displayName;
+
+export function AgentSettings({ services, host }: { readonly services: ConversationServices; readonly host: AgentHost }) {
+  const chats = useLiveQuery(services, { kind: "GetConversationList", ctx: services.ctx }, "agent-chats");
+  const op = useOperation(services);
+  const [name, setName] = useState<string>(t.defaultName);
+  const [days, setDays] = useState<number>(30);
+  const [code, setCode] = useState("");
+  const nameId = useId();
+  const daysId = useId();
+  const view = host.view;
+  if (view === null || chats.status !== "ready") return <Text>{t.loading}</Text>;
+  const list = chats.value.value;
+  const mine = view.mine;
+  const rejected = op.state.phase === "observing" && op.state.outcome?.kind === "Rejected" ? op.state.outcome.reason : null;
+  const failed = op.state.phase === "failed" || rejected !== null;
+  const needsCode = host.record.code === null || host.link === "wrong_code";
+
+  const connect = async (): Promise<void> => {
+    const entered = code.trim();
+    if (entered !== "" && !isConnectCode(entered)) return;
+    const done = await op.run("connect-agent", { name, expiresAt: Date.now() + days * DAY });
+    if (done !== null && entered !== "") { host.setCode(entered); setCode(""); }
+  };
+  const disconnect = async (): Promise<void> => {
+    if ((await op.run("remove-agent", {})) !== null) host.setCode(null);
+  };
+
+  const codeField = (
+    <label className="om-agent__field">
+      <Text as="span" weight="bold">{t.code}</Text>
+      <input type="password" autoComplete="off" spellCheck={false} value={code} aria-invalid={code.trim() !== "" && !isConnectCode(code)} onChange={(e) => { setCode(e.target.value); }} />
+      <Text as="span" size="sm" tone="secondary">{t.codeHint}</Text>
+    </label>
+  );
+
+  return (
+    <section className="om-agent" aria-label={t.title}>
+      <Text as="h2" size="md" weight="bold">{t.title}</Text>
+      <Text as="p">{t.intro}</Text>
+      <Text as="p" size="sm" tone="secondary">{t.disclosure}</Text>
+
+      {mine !== undefined ? null : !view.canConnect ? <Text as="p">{t.mainDeviceOnly}</Text> : (
+        <form className="om-agent__form" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+          {codeField}
+          <label className="om-agent__field" htmlFor={nameId}>
+            <Text as="span" weight="bold">{t.name}</Text>
+            <input id={nameId} type="text" maxLength={64} value={name} onChange={(e) => { setName(e.target.value); }} />
+          </label>
+          <label className="om-agent__field" htmlFor={daysId}>
+            <Text as="span" weight="bold">{t.duration}</Text>
+            <select id={daysId} value={days} onChange={(e) => { setDays(Number(e.target.value)); }}>
+              {DURATIONS.map((d) => <option key={d} value={d}>{t.days(d)}</option>)}
+            </select>
+          </label>
+          <div><Button type="submit" variant="primary" disabled={op.locked || name.trim() === "" || !isConnectCode(code)}>{t.connect}</Button></div>
+        </form>
+      )}
+
+      {mine === undefined ? null : (
+        <>
+          <Text as="p" weight="bold">{t.connected(mine.name, day.format(mine.expiresAt))}</Text>
+          <Text as="p" size="sm" role="status" data-agent-link={host.link ?? "none"}>{needsCode ? (host.link === "wrong_code" ? t.link.wrong_code : t.link.none) : t.link[host.link ?? "connecting"]}</Text>
+          {!needsCode ? null : (
+            <form className="om-agent__form" onSubmit={(e) => { e.preventDefault(); if (isConnectCode(code)) { host.setCode(code.trim()); setCode(""); } }}>
+              {codeField}
+              <div><Button type="submit" disabled={!isConnectCode(code)}>{t.useCode}</Button></div>
+            </form>
+          )}
+          <Text as="h3" size="md" weight="bold">{t.chats}</Text>
+          {list.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
+            <ul className="om-agent__list">
+              {list.filter((c) => c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => (
+                <li key={c.id} className="om-agent__row">
+                  <span><bdi>{nameOf(c)}</bdi></span>
+                  <select aria-label={t.accessFor(nameOf(c))} disabled={op.locked} value={mine.chats.find((x) => x.conversationId === c.id)?.access ?? ""}
+                    onChange={(e) => { const access = e.target.value as AgentAccess | ""; void op.run("set-agent-chat", { conversationId: c.id, ...(access === "" ? {} : { access }) }); }}>
+                    <option value="">{t.access.none}</option>
+                    <option value="read">{t.access.read}</option>
+                    <option value="draft">{t.access.draft}</option>
+                    <option value="ask">{t.access.ask}</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div><Button variant="danger" disabled={op.locked} onClick={() => { void disconnect(); }}>{t.disconnect}</Button></div>
+          <Text as="h3" size="md" weight="bold">{t.activity}</Text>
+          {host.record.log.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noActivity}</Text> : (
+            <ul className="om-agent__list" data-agent-log="true">
+              {host.record.log.slice(-20).reverse().map((e, i) => {
+                const chat = list.find((c) => c.id === e.conversationId);
+                return (
+                  <li key={`${String(e.at)}-${String(i)}`} className="om-agent__row">
+                    <span>{t.did[e.kind](chat === undefined ? t.aChat : nameOf(chat))}</span>
+                    <Text as="span" size="sm" tone="secondary">{moment.format(e.at)}</Text>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+
+      {view.others.length === 0 ? null : (
+        <>
+          <Text as="h3" size="md" weight="bold">{t.elsewhere}</Text>
+          <ul className="om-agent__list">
+            {view.others.map((o) => (
+              <li key={o.deviceId} className="om-agent__row">
+                <span>
+                  <bdi>{t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
+                  {o.chats.map((c) => {
+                    const chat = list.find((x) => x.id === c.conversationId);
+                    return <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{chat === undefined ? t.aChat : nameOf(chat)}</bdi>: {t.access[c.access]}</Text>;
+                  })}
+                </span>
+                {o.removing ? <Text as="span" size="sm" role="status">{t.removing}</Text>
+                  : <Button disabled={op.locked} onClick={() => { void op.run("remove-agent", { deviceId: o.deviceId }); }}>{t.remove}</Button>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {failed ? <p className="om-settings__status" role="alert">{rejected === "unauthorized" ? t.mainDeviceOnly : t.failed}</p> : null}
+    </section>
+  );
+}
+
+/** The agent asks to send: the person sees the exact words and says yes or no. Closing it is no. */
+export function AgentSendApproval({ pending }: { readonly pending: PendingSend }) {
+  return (
+    <Sheet title={t.approve.title(pending.name)} closeLabel={t.approve.no} onClose={() => { pending.decide(false); }}>
+      <div className="om-agent">
+        <blockquote className="om-agent__text" dir="auto">{pending.text}</blockquote>
+        <div className="om-agent__actions">
+          <Button variant="primary" onClick={() => { pending.decide(true); }}>{t.approve.yes}</Button>
+          <Button onClick={() => { pending.decide(false); }}>{t.approve.no}</Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}

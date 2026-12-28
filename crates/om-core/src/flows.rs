@@ -37,6 +37,7 @@ mod group_links;
 pub(crate) use blobs::{presentation_of, read_attachments};
 pub use expressive::RoomUpload;
 pub(crate) use group_links::link_op;
+pub(crate) mod agent;
 mod forward;
 mod group_lane;
 #[cfg(feature = "local-delivery")]
@@ -1407,6 +1408,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::SetProfilePhoto { media_type, data } => {
                 self.set_profile_photo(media_type.as_deref(), data.as_deref())
             }
+            IntentBody::ConnectAgent { name, expires_at } => self.connect_agent(name, *expires_at),
+            IntentBody::SetAgentChat {
+                conversation_id,
+                access,
+            } => self.set_agent_chat(conversation_id, *access),
+            IntentBody::RemoveAgent { device_id } => self.remove_agent(device_id.as_deref()),
             IntentBody::SuspendDevice { device_id, .. } => {
                 self.device_transition(device_id, control::Action::Suspend)
             }
@@ -3431,6 +3438,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.refresh_wrappers();
         self.prune_ended_keys();
         self.sync_photos();
+        self.sync_agent();
         self.maintain_contact_card();
         let active: Vec<String> = self
             .st
@@ -5373,6 +5381,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 !sibling && self.on_lan_fetch_grant(conv, sender, &p)
             }
             photo::KIND_PROFILE_PHOTO => !sibling && self.on_profile_photo(conv, &p),
+            agent::KIND_AGENT_NOTICE => !sibling && self.on_agent_notice(conv, &sender, &p),
             contact_card::KIND_CONTACT_CARD => !sibling && self.on_contact_card(conv, &sender, &p),
             KIND_ENROLLED => {
                 sibling
