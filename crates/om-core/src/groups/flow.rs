@@ -1115,6 +1115,12 @@ pub struct GroupDetail {
     pub can_remove_members: bool,
     /// This person holds `room.pin`.
     pub can_pin: bool,
+    /// The address of the Beacon whose queue delivers the group (ADR-0332), where it names one.
+    pub delivery: Option<String>,
+    /// This person holds `room.manage_security_policy`: they may turn delivery through a Beacon on and off.
+    pub can_manage_delivery: bool,
+    /// Devices in the group.
+    pub devices: usize,
     /// This person holds `room.create_topic` and may post (ADR-0412).
     pub can_create_topics: bool,
     /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
@@ -6488,6 +6494,11 @@ impl AppState {
                     can_redact: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_MODERATE),
+                    delivery: g.queue_home().map(|h| h.url),
+                    can_manage_delivery: g
+                        .capabilities_of(&Principal::account(un(&me)?))
+                        .contains("room.manage_security_policy"),
+                    devices: self.group_dir(&conversation_id).len(),
                     can_manage_roles: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains("room.manage_roles"),

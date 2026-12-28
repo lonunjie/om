@@ -83,6 +83,16 @@ phone has to be measured against before any release (ADR-0332, "What a phone mus
    that added it, as it may not have registered yet. A joiner added by another admin than the one removing is still not
    covered (the request over the direct route is not built).
 
+### Slice 4: the setting on screen
+
+1. **Where:** the group's page, under More controls, "How messages are sent". Everyone sees it once the group goes through
+   a Beacon, with the Beacon's address and what it can see. A holder of `room.manage_security_policy` is offered it above
+   256 devices, with the same words before the button, and can turn it off again.
+2. **Only the admin's own Beacon** can be chosen. A group whose Beacon stops responding shows a notice until it answers.
+3. **Not built:** ADR-0332 rule 4.4's "to anyone before they join" (the invitation carries no Beacon yet, so a person
+   learns it on the group's page after joining); "send anyway" on mobile data; doorbells (a closed app gets no alerts
+   from such a group); the request for the capability over the direct route (rule 5).
+
 ## Where did authority go?
 
 As ADR-0332 rule 9: the chosen Beacon learns the number of devices and their read and write times, and can delay or drop

@@ -1072,6 +1072,12 @@ export interface AppStrings {
 const GROUP_REFUSED: Readonly<Record<string, string>> = {
   not_authorized: "You are not allowed to do that in this group.",
   group_full: "This group is full.",
+  no_beacon: "This needs your own Beacon.",
+  beacon_too_old: "Update your Beacon first.",
+  beacon_full: "Your Beacon has no room for another group.",
+  unavailable: "Your Beacon didn’t answer. Try again in a moment.",
+  large_rooms_off: "This version can’t do this yet.",
+  group_profile_small: "This group is too old for this.",
   bad_title: "Choose a different title.",
   no_rights_chosen: "Choose at least one thing they can do.",
   relationship_not_active: "Add people you already chat with.",
@@ -1499,6 +1505,7 @@ export const groupsCopy: GroupsCopy = {
       dismiss: "OK",
     },
     settingBlocked: { title: (g) => (g === "" ? "A settings change could not be made" : `A settings change in ${g} could not be made`), dismiss: "OK" },
+    deliveryDown: { title: (g) => (g === "" ? "A group’s Beacon isn’t responding" : `${g}’s Beacon isn’t responding`), direct: "Messages go to each person directly for now.", waiting: "Your messages wait for Wi-Fi." },
     admitBlocked: { title: (who) => `${who === "" ? "Someone" : who} said yes but is not in the group yet`, dismiss: "OK" },
     reason: (code, kind) => {
       if (code === "room_too_large") return "This group is full. Nothing changed.";
@@ -1524,6 +1531,13 @@ export const groupsCopy: GroupsCopy = {
     endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
     installs: (n) => (n === 1 ? "Added to this group once" : `${String(n)} additions to this group`),
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
+  },
+  delivery: {
+    title: "How messages are sent", direct: "Directly", beacon: "Through a Beacon",
+    offer: "In a group this big, messages send faster through your Beacon. It can see how many devices are in the group and when they read, but not what anyone says or who they are.",
+    use: "Use your Beacon",
+    via: (host) => `Messages in this group go through ${host}. It can see how many devices are in the group and when they read, but not what anyone says or who they are.`,
+    stop: "Send directly instead", stopCost: "Sending gets slower and uses more data.",
   },
   refused: (code) => GROUP_REFUSED[code] ?? "That did not work. Try again in a moment.",
   done: { created: (g) => `Group ${g} created.`, invited: "Invitation sent.", removed: "Removed from the group.", left: "You left the group." },

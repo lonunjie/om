@@ -23,6 +23,7 @@ import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
 import type { CoreRuntimeOptions, WasmCore } from "@om/core-wasm";
 import { prepareGroups, rememberOpenNewGroup, startCore, type WebCoreClient } from "./loadCore";
+import { createQueueHost } from "./queueHost";
 import type { GroupsSetup } from "./GroupsGate";
 import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
@@ -189,6 +190,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         rt = await startCore({
           vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(driver === undefined ? {} : { directDriver: driver }),
           ...(engineering === undefined ? {} : { engineeringModule: engineering.module, onInstance: (core: Pick<WasmCore, "call">) => { instance = core; } }),
+          ...(providerEnv === undefined ? {} : { queue: createQueueHost(providerEnv) }),
         });
         const core = instance;
         const runtime = rt;
@@ -205,7 +207,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       }
     })();
     return () => { life.live = false; unbusy?.(); if (kept !== undefined) draftsLeft = kept.flush(); rt?.dispose(); if (rt !== undefined) coreLeft = rt.written(); appStopping(Promise.all([draftsLeft, coreLeft])); };
-  }, [provider, pollMs, directDriver, onCore, engineering]);
+  }, [provider, pollMs, directDriver, onCore, engineering, providerEnv]);
 
   return (
     <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion} wallpaper={display.wallpaper}>

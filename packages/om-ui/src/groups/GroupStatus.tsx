@@ -35,6 +35,12 @@ export function GroupStatus({ copy, states, scope, inviteName, groupName, onDism
     const name = scope === "all" ? groupName?.(gid) ?? "" : scope.groupName;
     lines.push({ key: `s-${gid}`, title: c.settingBlocked.title(name), body: c.reason(reason, "setting"), dismiss: { label: c.settingBlocked.dismiss, run: () => { onDismissSettingBlocked(gid); } } });
   }
+  // Goes away by itself once the Beacon takes messages again.
+  for (const [gid, waiting] of states.deliveryDown) {
+    if (scope !== "all" && scope.groupId !== gid) continue;
+    const name = scope === "all" ? groupName?.(gid) ?? "" : scope.groupName;
+    lines.push({ key: `d-${gid}`, title: c.deliveryDown.title(name), body: waiting ? c.deliveryDown.waiting : c.deliveryDown.direct });
+  }
   if (lines.length === 0) return null;
   return (
     <section className="om-group-status" aria-label={c.label}>

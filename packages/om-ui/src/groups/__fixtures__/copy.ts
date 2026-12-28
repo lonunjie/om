@@ -197,8 +197,13 @@ export const groupsTestCopy: GroupsCopy = {
     held: { title: "Waiting for a group update", body: "A group update is waiting." },
     undeliverable: { title: (n) => `${String(n)} not delivered`, body: "Send again.", dismiss: "OK" },
     settingBlocked: { title: (g) => `Settings change in ${g} blocked`, dismiss: "OK" },
+    deliveryDown: { title: (g) => `${g} Beacon down`, direct: "Sending directly.", waiting: "Waiting for Wi-Fi." },
     admitBlocked: { title: (w) => `${w} not added yet`, dismiss: "OK" },
     reason: (code, kind) => `${kind}: ${code}`,
+  },
+  delivery: {
+    title: "How messages are sent", direct: "Directly", beacon: "Through a Beacon", offer: "Your Beacon sees how many devices and when they read.",
+    use: "Use your Beacon", via: (h) => `Through ${h}.`, stop: "Send directly instead", stopCost: "Slower.",
   },
   topics: {
     label: "Topics", all: "All", create: "New topic", createButton: "Create topic", name: "Topic name", tooLong: "That name is too long. Use a shorter one.",

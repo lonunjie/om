@@ -561,9 +561,24 @@ export interface GroupsCopy {
     readonly settingBlocked: { readonly title: (group: string) => string; readonly dismiss: string };
     /** Someone said yes but the add is not done. */
     readonly admitBlocked: { readonly title: (who: string) => string; readonly dismiss: string };
+    /** The group's Beacon is not taking or giving messages (ADR-0332); `group` may be "". */
+    readonly deliveryDown: { readonly title: (group: string) => string; readonly direct: string; readonly waiting: string };
     /** Plain words for the reason codes of the two blocked states. */
     readonly reason: (code: string, kind: "admit" | "setting") => string;
     readonly label: string;
+  };
+  /** Delivery through the queue of an admin's Beacon (ADR-0332), offered to large groups. */
+  readonly delivery: {
+    readonly title: string;
+    readonly direct: string;
+    readonly beacon: string;
+    /** What turning it on gives and what the Beacon then sees, before the button. */
+    readonly offer: string;
+    readonly use: string;
+    /** Everyone's view while it is on. */
+    readonly via: (host: string) => string;
+    readonly stop: string;
+    readonly stopCost: string;
   };
   /** Topics of a group (ADR-0412). */
   readonly topics: {

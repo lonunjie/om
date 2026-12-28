@@ -359,6 +359,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (setting === null) return null;
     return { group: { kind: "room_setting", conversationId: asGroupId(g), setting, ...(c === true ? { confirmed: true } : {}) } };
   } },
+  // ADR-0332: delivery through the queue of this person's Beacon, on or off. The screen says what the Beacon sees first.
+  "group-delivery": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const on = p["on"];
+    if (g === null || !exactly(p, ["conversationId", "on"]) || typeof on !== "boolean") return null;
+    return { group: { kind: "group_delivery", conversationId: asGroupId(g), on } };
+  } },
   // Group calls (ADR-0293, ADR-0300): Core refuses them `unsupported` unless the host turned them on. Joining
   // shows this device to the Room's joined devices, so only a person's own tap joins; `video` asks for the camera too (media flag 2).
   "group-join-call": { destructive: false, parse: (p) => {

@@ -528,6 +528,11 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** The Beacon whose queue delivers the group (ADR-0332), `null` directly. Missing on older Core builds. */
+  readonly delivery?: string | null;
+  readonly canManageDelivery?: boolean;
+  /** Devices in the group. */
+  readonly devices?: number;
   /** This person may start a topic (ADR-0412). Missing on older Core builds. */
   readonly canCreateTopics?: boolean;
   /** This person may change what members may do, and remove people (ADR-0369). */

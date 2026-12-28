@@ -93,6 +93,10 @@ describe.skipIf(!existsSync(WASM))("a group on a queue", () => {
     const on = await rt.groups.do(a, { kind: "group_delivery", conversationId: id, on: true });
     expect(on).toMatchObject({ ok: true });
     await until(() => (calls.register >= 2 ? true : undefined), "both registered");
+    // What the screens show: where the group goes, and who may change it.
+    expect(rt.groups.get(a, id)).toMatchObject({ delivery: BEACON, canManageDelivery: true, devices: 2 });
+    await until(() => (rt.groups.get(b, id)?.delivery === BEACON ? true : undefined), "the member sees the Beacon");
+    expect(rt.groups.get(b, id)?.canManageDelivery).toBe(false);
 
     await say(a, "once for all");
     await until(() => (texts(b).includes("once for all") ? true : undefined), "queued message");
