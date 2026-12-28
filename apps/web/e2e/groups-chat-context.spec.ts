@@ -186,6 +186,10 @@ test("in a Room: a scheduled message is held on this device and goes out once at
   await openGroup(alice, "Later room");
   await openGroup(bob, "Later room");
 
+  // The held message answers Bob's question (ADR-0418).
+  await say(bob, "when do we meet?");
+  await hears(alice, "when do we meet?");
+  await pressMessageAction(alice.page.getByRole("button", { name: "Reply: when do we meet?" }));
   await alice.page.getByRole("textbox", { name: "Message the group" }).fill("see you all later");
   await alice.page.getByRole("button", { name: "More", exact: true }).click();
   await alice.page.getByRole("button", { name: "Schedule for later" }).click();
@@ -200,5 +204,6 @@ test("in a Room: a scheduled message is held on this device and goes out once at
   await expect(roomLog(bob).getByText("see you all later")).toBeVisible({ timeout: 150_000 });
   await expect(alice.page.getByRole("region", { name: "Scheduled messages" })).toHaveCount(0, { timeout: 30_000 });
   await expect(roomLog(alice).getByText("see you all later")).toHaveCount(1);
+  await expect(roomLog(bob).getByRole("button", { name: /^In reply to you: when do we meet\?/ })).toBeVisible();
 });
 
