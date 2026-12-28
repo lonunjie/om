@@ -12744,6 +12744,13 @@
       "authority": "evidence_non_normative"
     },
     {
+      "path": "docs/research/STORAGE_POOL_NOTES_20261228.md",
+      "class": "research",
+      "domain": "research",
+      "license": "CC-BY-SA-4.0",
+      "authority": "evidence_non_normative"
+    },
+    {
       "path": "docs/reviews/ARCHITECTURE_RESOLUTIONS_20260923.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
