@@ -2741,17 +2741,26 @@ pub fn pending_requests(st: &ProfileState, now_ms: u64) -> Vec<LinkRequestView> 
         .collect()
 }
 
-pub fn notice_views(st: &ProfileState) -> Vec<DeviceNoticeView> {
-    st.app
-        .notices
-        .iter()
-        .map(|n| DeviceNoticeView {
-            code: DeviceNoticeCode::DeviceLinked,
-            device_id: n.device_id.clone(),
-            label: n.label.clone(),
-            at: n.at,
-        })
-        .collect()
+pub fn notice_views(st: &ProfileState, now_ms: u64) -> Vec<DeviceNoticeView> {
+    let linked = st.app.notices.iter().map(|n| DeviceNoticeView {
+        code: DeviceNoticeCode::DeviceLinked,
+        device_id: n.device_id.clone(),
+        label: n.label.clone(),
+        at: n.at,
+    });
+    // ADR-0129 rule 7: an agent connected on another of our devices is said here for as long as it is connected.
+    let agents = super::agent::elsewhere(st, now_ms).map(|(device, at)| DeviceNoticeView {
+        code: DeviceNoticeCode::AgentConnected,
+        device_id: device.clone(),
+        label: st
+            .app
+            .device_meta
+            .get(device)
+            .map(|m| m.label.clone())
+            .unwrap_or_default(),
+        at,
+    });
+    linked.chain(agents).collect()
 }
 
 #[cfg(test)]

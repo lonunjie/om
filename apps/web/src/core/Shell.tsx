@@ -48,6 +48,9 @@ import { QrArea } from "../qr/QrArea";
 import { CopyNotice } from "../CopyNotice";
 import { CHATS, placeTitle, placeUrl, usePlace, type Place, type SettingsPage, type SettingsSection } from "../route/place";
 import { ALL_PAGES, MAIN_LIST, SETTINGS_REGISTRY, sectionsOf, settingEntry, type SettingKey, type SettingsPageId } from "./settingsRegistry";
+import { AgentSendApproval, AgentSettings } from "./agent/AgentSettings";
+import type { AgentRecord } from "./agent/record";
+import { useAgentHost } from "./agent/useAgentHost";
 import { SettingsPassProvider, Tiered, passOfTier, type SettingsPass } from "./settingsTiers";
 import { Diagnostics, EditAllSettings, type RawValue, type RawValues } from "./AdvancedScreen";
 import { AboutApp } from "./AboutScreen";
@@ -126,6 +129,9 @@ export interface DraftSync {
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
+  /** This device's agent connection record (ADR-0421). Without them no agent access is offered. */
+  readonly loadAgent?: () => Promise<AgentRecord>;
+  readonly saveAgent?: (record: AgentRecord) => void;
   /** Notes to self on this device (ADR-0397). Without them the entry is not offered. */
   readonly loadNotes?: () => Promise<readonly Note[]>;
   readonly saveNotes?: (notes: readonly Note[]) => void;
@@ -242,6 +248,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     showDrafts(new Map(draftsNow.current).set(id, next));
     draftSync?.save(id, next);
   };
+  // The person's own agent (ADR-0421): answered while OM is open, within what Core says it was given.
+  const loadAgent = draftSync?.loadAgent;
+  const saveAgent = draftSync?.saveAgent;
+  const agentStore = useMemo(() => (loadAgent === undefined || saveAgent === undefined ? undefined : { load: loadAgent, save: saveAgent }), [loadAgent, saveAgent]);
+  const agent = useAgentHost(services, agentStore, {
+    of: (id) => draftsNow.current.get(id) ?? "",
+    set: (id, text) => { writeDraft(id, text); },
+  });
   // Files and voice notes waiting to be sent. Memory only: they survive switching chats but never reach disk, and locking or switching identity drops them.
   const [replies, setReplies] = useState<ReadonlyMap<ConversationId, ReplyTarget>>(() => new Map());
   const endReply = (id: ConversationId): void => { setReplies((m) => { const n = new Map(m); n.delete(id); return n; }); };
@@ -744,7 +758,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
     delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
-    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true, pool: pool !== undefined,
+    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true, pool: pool !== undefined, agent: agentStore !== undefined,
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
@@ -1016,6 +1030,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     </Sheet>
   ) : null;
 
+  // A send the agent asks for is put to the person on whatever screen they are (ADR-0421).
+  const agentAsks = agent.pending === null ? null : <AgentSendApproval key={agent.pending.id} pending={agent.pending} />;
+
   if (replacingKey !== null && invite !== undefined) {
     const done = (): void => { setReplacingKey(null); };
     return (
@@ -1033,6 +1050,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             </div>
           )}
         />
+        {agentAsks}
       </>
     );
   }
@@ -1058,6 +1076,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           )}
         />
         {inviteScan.dialog}
+        {agentAsks}
       </>
     );
   }
@@ -1082,6 +1101,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         />
         {inviteScan.dialog}
         {newChatSheet}
+        {agentAsks}
       </>
     );
   }
@@ -1126,6 +1146,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
             {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(invite === undefined ? {} : { copyText })} startOpen={moveAsked} /></Tiered>}
+            {agentAsks}
           </>
         );
         case "protection": return (
@@ -1135,8 +1156,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {services.presence === undefined ? null : <Tiered setting="privacy.presence"><PresenceSetting services={services} copy={conversationCopy.presence.setting} /></Tiered>}
             <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
+            {agentAsks}
           </>
         );
+        case "agent": return agentStore === undefined ? null : <Tiered setting="devices.agent"><AgentSettings services={services} host={agent} /></Tiered>;
         // Lock and Appearance hold settings of two tiers; each screen shows only the current pass's own.
         case "lock": return lock === undefined ? null : <LockScreen services={lock} />;
         case "display": return display === undefined ? null : <DisplayScreen services={display} />;
@@ -1146,6 +1169,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
             <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
             {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
+            {agentAsks}
           </>
         );
         case "plugins": return plugins === undefined ? null : <Tiered setting="advanced.plugins"><PluginSettings service={plugins} copy={pluginsCopy} /></Tiered>;
@@ -1193,7 +1217,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     // These parts have no title of their own at level one (lock and appearance drop theirs under "More"), so moving their
     // headings down under the page's title would skip a level.
     const headsAtTwo = (pass: SettingsPass, section: SettingsSection): boolean =>
-      ["beaconSees", "storageUsed", "pool", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
+      ["beaconSees", "storageUsed", "pool", "agent", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
     // A page showing only such a part still needs its own level-one heading.
     const titled = second || settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
@@ -1262,6 +1286,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         />
         {inviteScan.dialog}
         {newChatSheet}
+        {agentAsks}
       </>
     );
   }
@@ -1490,6 +1515,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       ) : groupsSetup === undefined ? null : <GroupsGate setup={groupsSetup} copy={groupsLoadCopy} newGroup={false} onClose={closeGroupLink} />}
       {groupsGateOpen !== null && groupsSetup !== undefined ? <GroupsGate setup={groupsSetup} copy={groupsLoadCopy} newGroup={groupsGateOpen === "new_group"} onClose={() => { setGroupsGateOpen(null); }} /> : null}
       <LiveRegion>{selected === null ? "" : t.conversationOpened}</LiveRegion>
+      {agentAsks}
     </>
   );
 }
@@ -1534,6 +1560,7 @@ const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: str
   beaconSees: { title: t.beaconSees.heading, words: t.settingsKeywords.beaconSees },
   storageUsed: { title: t.storageUsed.heading, words: t.settingsKeywords.storageUsed },
   pool: { title: t.settingsNames["storage.pool"], words: t.settingsKeywords.pool },
+  agent: { title: t.settingsNames["devices.agent"], words: t.settingsKeywords.agent },
   plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },
   diagnostics: { title: t.settingsNames["advanced.diagnostics"], words: t.settingsKeywords.diagnostics },
   rawEditor: { title: t.settingsNames["advanced.editAll"], words: t.settingsKeywords.rawEditor },

@@ -1750,6 +1750,12 @@ pub struct AppState {
     /// per relationship. Kept across a restart with their own expiry (ADR-0334). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lan_fetch_grants: BTreeMap<String, Vec<LanFetchGrant>>,
+    /// Agent connections and what was said about them (ADR-0421). Never in a backup or history export.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::flows::agent::AgentState::is_empty"
+    )]
+    pub agent: crate::flows::agent::AgentState,
     /// This person's own optional profile photo (ADR-0357). It travels to contacts only inside their 1:1 sessions;
     /// a version with no `data` is a removal. Additive: absent in older records.
     #[serde(default, skip_serializing_if = "Option::is_none")]

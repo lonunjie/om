@@ -1,4 +1,5 @@
 import type { ExpressiveTarget } from "./expressive";
+import type { AgentAccess } from "./views";
 import type { RecoveryCustodianCode, RecoveryScope } from "./devices";
 import type { ConversationId, DeviceId, MessageId, OperationId, PersonId, ProfileExecutionContext, ProfileId, Brand } from "./ids";
 import type { SyncedKey } from "./views";
@@ -208,6 +209,12 @@ export interface RetryRecoveryRecord extends IntentBase { readonly kind: "RetryR
 /** On the restricted device with its request waiting: send that exact request to the controller whose `om:recover-approve/` link it was given. An enrollment link is refused. */
 export interface JoinRecoveryApproval extends IntentBase { readonly kind: "JoinRecoveryApproval"; readonly link: string }
 
+/** Connect the person's own AI agent to this device, or rename it and move its end (ADR-0421). Main devices only; `expiresAt` is Unix ms, at most 366 days ahead. A new connection gets no chat. */
+export interface ConnectAgent extends IntentBase { readonly kind: "ConnectAgent"; readonly name: string; readonly expiresAt: number }
+/** What the agent connected here may do in one one-to-one chat; absent takes it away. */
+export interface SetAgentChat extends IntentBase { readonly kind: "SetAgentChat"; readonly conversationId: ConversationId; readonly access?: AgentAccess }
+/** Remove the agent connected here, or with `deviceId` the one connected on another of the person's devices. */
+export interface RemoveAgent extends IntentBase { readonly kind: "RemoveAgent"; readonly deviceId?: DeviceId }
 export interface OfferControllerChange extends IntentBase { readonly kind: "OfferControllerChange"; readonly deviceId: DeviceId; readonly remove: boolean }
 export interface JoinControllerChange extends IntentBase { readonly kind: "JoinControllerChange"; readonly link: string }
 export interface ConfirmControllerChange extends IntentBase { readonly kind: "ConfirmControllerChange"; readonly requestId: string; readonly confirmation: ConfirmationToken }
@@ -230,7 +237,7 @@ export interface StopLiveLocation extends IntentBase { readonly kind: "StopLiveL
 export interface SendStatus extends IntentBase { readonly kind: "SendStatus"; readonly conversationId: ConversationId; readonly text: string; readonly until: number }
 
 export type CoreIntent =
-  | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
+  | ConnectAgent | SetAgentChat | RemoveAgent | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
   | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | DeleteForMe | ClearChat | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | SetSynced | PinNavigationTarget | RestoreHistory
@@ -241,7 +248,7 @@ export type CoreIntent =
 export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
-  "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
+  "ConnectAgent", "SetAgentChat", "RemoveAgent", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
   "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "DeleteForMe", "ClearChat", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "SetSynced", "PinNavigationTarget", "RestoreHistory",

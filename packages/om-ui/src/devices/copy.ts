@@ -151,6 +151,8 @@ export interface DevicesCopy {
   readonly loadFailed: string;
   readonly controlState: Readonly<Record<FrozenControlState, string>>;
   readonly deviceLinkedNotice: (deviceLabel: string, epochMs: number) => string;
+  /** Another device has an AI agent connected (ADR-0421). */
+  readonly agentNotice: (deviceLabel: string) => string;
   /** Accessible name of the strip that carries the enrollment notices. */
   readonly noticesLabel: string;
   readonly linkRequestsHeading: string;

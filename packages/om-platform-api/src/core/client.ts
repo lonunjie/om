@@ -6,7 +6,7 @@ import type { ExpressiveApi } from "./expressive";
 import type { GroupApi } from "./groups";
 import type { PrivacyPolicyLevel } from "./intents";
 import type { DevicesView, HistoryTransferView, LinkOfferView, LinkRequestView, RecoveryApprovalOfferView, RecoveryStatusView } from "./devices";
-import type { CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, SeenMarksView, SyncedView, ReconnectContactView, RecoveryKeyView } from "./views";
+import type { AgentsView, CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, SeenMarksView, SyncedView, ReconnectContactView, RecoveryKeyView } from "./views";
 
 export interface GetConversationView { readonly kind: "GetConversationView"; readonly ctx: ProfileExecutionContext; readonly conversationId: ConversationId }
 export interface GetConversationList { readonly kind: "GetConversationList"; readonly ctx: ProfileExecutionContext }
@@ -55,10 +55,12 @@ export interface GetSynced { readonly kind: "GetSynced"; readonly ctx: ProfileEx
 export interface GetPresence { readonly kind: "GetPresence"; readonly ctx: ProfileExecutionContext }
 /** A profile photo as a data URL (ADR-0357): a contact's, or with no `conversationId` this person's own. `null` when there is none. */
 export interface GetPhoto { readonly kind: "GetPhoto"; readonly ctx: ProfileExecutionContext; readonly conversationId?: ConversationId }
+/** This account's agent connections (ADR-0421): this device's with its chats, and the other devices'. */
+export interface GetAgents { readonly kind: "GetAgents"; readonly ctx: ProfileExecutionContext }
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetSeenMarks | GetSynced | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetSeenMarks | GetSynced | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto | GetAgents;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -93,6 +95,7 @@ export interface QueryResultMap {
   GetSynced: SyncedView;
   GetPresence: PresenceView;
   GetPhoto: string | null;
+  GetAgents: AgentsView;
 }
 export type QueryResult<Q extends CoreQuery> = QueryResultMap[Q["kind"]];
 

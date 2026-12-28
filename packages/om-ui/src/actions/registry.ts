@@ -778,6 +778,25 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (hash !== undefined && (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash))) return null;
     return { intent: (ctx, op) => ({ kind: "RequestDeviceLink", ctx, operationId: op, link: link.trim(), ...(hash === undefined ? {} : { admissionHash: hash }) }) };
   } },
+  // The person's own AI agent (ADR-0421). Core refuses a device that may not connect one and an end past 366 days.
+  "connect-agent": { destructive: false, parse: (p) => {
+    const name = p["name"];
+    const expiresAt = p["expiresAt"];
+    if (!exactly(p, ["name", "expiresAt"]) || typeof name !== "string" || name.trim() === "" || typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) return null;
+    return { intent: (ctx, op) => ({ kind: "ConnectAgent", ctx, operationId: op, name: name.trim(), expiresAt }) };
+  } },
+  "set-agent-chat": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    const access = p["access"];
+    if (!exactly(p, access === undefined ? ["conversationId"] : ["conversationId", "access"]) || c === null) return null;
+    if (access !== undefined && access !== "read" && access !== "draft" && access !== "ask") return null;
+    return { intent: (ctx, op) => ({ kind: "SetAgentChat", ctx, operationId: op, conversationId: asConversationId(c), ...(access === undefined ? {} : { access }) }) };
+  } },
+  "remove-agent": { destructive: false, parse: (p) => {
+    const d = p["deviceId"] === undefined ? undefined : id(p["deviceId"]);
+    if (!exactly(p, d === undefined ? [] : ["deviceId"]) || d === null) return null;
+    return { intent: (ctx, op) => ({ kind: "RemoveAgent", ctx, operationId: op, ...(d === undefined ? {} : { deviceId: asDeviceId(d) }) }) };
+  } },
   "offer-controller-change": { destructive: false, parse: (p) => {
     const deviceId = id(p["deviceId"]);
     const remove = p["remove"];

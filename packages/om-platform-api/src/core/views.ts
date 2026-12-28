@@ -99,11 +99,27 @@ export interface ConversationSummary {
   readonly shareableContact?: boolean;
   /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */
   readonly photoTag?: string;
+  /** Agents that can read this chat (ADR-0421), for chat info; absent when none on either side. Only in GetConversationView. */
+  readonly agents?: ChatAgentsView;
   /** Live locations this device is sharing here (ADR-0405); absent when none. */
   readonly liveShares?: readonly LiveShareView[];
   /** Statuses in this chat, theirs and ours (ADR-0405); they are not in the timeline. Absent when none. */
   readonly statuses?: readonly StatusView[];
 }
+
+/** What an agent may do in one chat; each includes the ones before it. `ask`: the person approves each exact message. */
+export type AgentAccess = "read" | "draft" | "ask";
+export interface ChatAgentsView { readonly yours?: AgentAccess; readonly theirs?: AgentAccess }
+export interface AgentsView {
+  /** This device may connect an agent: it is a current main device. */
+  readonly canConnect: boolean;
+  readonly mine?: AgentView;
+  readonly others: readonly RemoteAgentView[];
+}
+export interface AgentView { readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[] }
+/** `ready`: the contact has been told, so the chat may be handed to the program. */
+export interface AgentChatView { readonly conversationId: ConversationId; readonly access: AgentAccess; readonly ready: boolean }
+export interface RemoteAgentView { readonly deviceId: string; readonly deviceLabel: string; readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; readonly removing: boolean }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */
 export type PeerRecoveryState = "waiting" | "ready" | "accepted" | "vetoed" | "declined" | "stale";

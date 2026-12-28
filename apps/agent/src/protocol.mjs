@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // The link between the OM web app and this program (ADR-0421). Both sides prove they hold the connect code before any
 // chat text moves, and every request the program hands the app is MACed, so another program that takes the port cannot
-// ask for anything. The web app's side is apps/web/src/core/agentLink.ts; keep the two in step.
+// ask for anything. The web app's side is apps/web/src/core/agent/link.ts; keep the two in step.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const PORT = 8737;

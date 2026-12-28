@@ -3,7 +3,8 @@
 Lets an AI agent on this computer read and write the OM chats you choose (ADR-0421). No dependencies, Node 24.
 
 1. Get your connect code: `node apps/agent/src/main.mjs code`
-2. In OM on the same computer: **Settings > Devices > Agent access**, paste the code, choose the chats.
+2. In OM on the same computer, which must be one of your main devices: **Settings > Devices > Agent access**, paste
+   the code, then choose the chats.
 3. Point your AI app at the program. For an app that reads an MCP config:
 
 ```json

@@ -391,6 +391,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if super::synced::is_synced(p) {
             return self.on_synced(sender, p).is_some();
         }
+        // So is what an agent connection holds, or its removal (ADR-0421).
+        if super::agent::is_agent_record(p) {
+            return self.on_agent_record(sender, p).is_some();
+        }
         // So is the note that a chat was read (ADR-0409).
         if super::seen::is_seen(p) {
             return self.on_seen(sender, p).is_some();

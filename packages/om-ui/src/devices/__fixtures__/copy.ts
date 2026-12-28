@@ -15,7 +15,7 @@ export const testOutcome: OutcomeCopy = {
 export const testDevicesCopy: DevicesCopy = {
   heading: "Devices", loading: "Loading devices", loadFailed: "Could not load",
   controlState: { control_conflict: "Control conflict", safety_freeze: "Safety Freeze is on", fork_detected: "Fork detected" },
-  deviceLinkedNotice: (label) => `New device linked: ${label}`, noticesLabel: "New devices",
+  deviceLinkedNotice: (label) => `New device linked: ${label}`, agentNotice: (label) => `Agent connected on ${label}`, noticesLabel: "New devices",
   linkRequestsHeading: "Devices asking to link", linkRequestRow: (label) => `${label} wants to link`,
   currentHeading: "This device", otherHeading: "Other devices", noOtherDevices: "No other devices", linkLater: "Linking is not available yet", historyDegraded: { sender: "Some older chats could not be copied to the new device", receiver: "Some older chats could not be copied to this device" }, removedHeading: "Removed devices",
   role: { control: "Can manage account", messaging: "Messages only" },

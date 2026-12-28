@@ -1,0 +1,9 @@
+.om-agent { display: flex; flex-direction: column; gap: var(--om-space-3); }
+.om-agent__form { display: flex; flex-direction: column; gap: var(--om-space-3); }
+.om-agent__field { display: flex; flex-direction: column; gap: var(--om-space-1); }
+.om-agent__field input, .om-agent__field select, .om-agent__row select { min-block-size: 44px; font: inherit; padding: var(--om-space-2) var(--om-space-3); border-radius: var(--om-radius-md); border: 1px solid var(--om-hairline); background: var(--om-color-bg-surface); color: inherit; }
+.om-agent__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--om-space-2); }
+.om-agent__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--om-space-2); }
+.om-agent__text { margin: 0; padding: var(--om-space-3); border-inline-start: 3px solid currentColor; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+.om-agent__chat { display: block; }
+.om-agent__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }

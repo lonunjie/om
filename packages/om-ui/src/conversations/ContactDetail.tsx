@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { ConversationSummary } from "@om/platform-api";
 import { useOperation } from "../devices/operation";
 import { PatternAvatar } from "../groups/PatternAvatar";
+import { SecurityNoticeBanner } from "../shell/theme/SecurityNoticeBanner";
 import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
@@ -74,6 +75,9 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
             <Text as="p" size="sm" tone="secondary" data-original-name="true">{copy.theirName}: <bdi>{summary.displayName}</bdi></Text>
           </div>
         </div>
+        {/* Who has an agent in this chat is said on the reserved surface: themes and plugins cannot hide it (ADR-0421). */}
+        {summary.agents?.theirs === undefined ? null : <SecurityNoticeBanner reasonCode="agent_theirs" label={(summary.agents.theirs === "read" ? copy.agents.theirs : copy.agents.theirsWrites)(name)} />}
+        {summary.agents?.yours === undefined ? null : <SecurityNoticeBanner reasonCode="agent_yours" label={summary.agents.yours === "read" ? copy.agents.yours : copy.agents.yoursWrites} />}
         <form className="om-contact__form" onSubmit={(e) => { e.preventDefault(); if (dirty && !op.locked) void save(text); }}>
           <label htmlFor={inputId}><Text as="span" weight="bold">{copy.nicknameLabel}</Text></label>
           <input id={inputId} data-sheet-initial="true" type="text" maxLength={64} autoComplete="off" spellCheck={false} value={text} aria-describedby={hintId} placeholder={copy.nicknamePlaceholder} onChange={(e) => { setText(e.target.value); setSaid(null); }} />

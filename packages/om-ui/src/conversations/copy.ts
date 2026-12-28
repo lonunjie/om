@@ -332,6 +332,13 @@ export interface ConversationCopy {
       readonly unmute: string;
     };
     /** The disappearing-messages timer of this chat (ADR-0318), for both people. */
+    /** ADR-0421: who has an AI agent in this chat. `name` is the contact. */
+    readonly agents: {
+      readonly theirs: (name: string) => string;
+      readonly theirsWrites: (name: string) => string;
+      readonly yours: string;
+      readonly yoursWrites: string;
+    };
     readonly disappearing: {
       readonly heading: string;
       /** What it does, and that it is no guarantee against copies. */
