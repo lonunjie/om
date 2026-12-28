@@ -146,7 +146,17 @@ pub struct RoomQueue {
     pub rotate: Option<(String, String)>,
     /// SHA-256 (hex) of items this device queued.
     pub mine: Vec<String>,
+    /// Outbox items the queue did not take: they go to each device and are not queued again.
+    pub direct: Vec<u64>,
+    /// Devices (hex) this device told, and when (seconds). A capability replaced within [`RETELL_S`] of that is sent to
+    /// them again directly, as they may not have registered yet.
+    pub told: Vec<(String, u64)>,
+    /// Devices in the group when this device last looked.
+    pub devices: usize,
 }
+
+/// How long the queue keeps an item (home-api section 10).
+pub const RETELL_S: u64 = 7 * 24 * 60 * 60;
 
 impl RoomQueue {
     pub fn remember_key(&mut self, epoch: u64, key: &[u8; 32]) {

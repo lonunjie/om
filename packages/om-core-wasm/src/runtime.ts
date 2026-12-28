@@ -14,6 +14,7 @@ import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, Direc
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
+import type { QueueHost, QueueWork } from "./group-queue";
 import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
 import { dropKept, keepSealed, keptIds, keptSealed } from "./kept-files";
@@ -68,7 +69,7 @@ export interface CoreRuntimeOptions {
    * Pass it whenever the module has the group engine, so `groups.available()` is true exactly when the groups module is present.
    * Absent, `client.groups` is the bare engine (tests that carry wires by hand).
    */
-  readonly groupDriver?: { readonly retryMs?: number };
+  readonly groupDriver?: { readonly retryMs?: number; readonly queue?: QueueHost };
   /**
    * The host driver for direct file transfer (ADR-0194, D109 to D112, D120). Needs a transport (ADR-0158 section 4; only the engineering
    * host passes one, over its open same-Wi-Fi channels, ADR-0339; release builds pass none) and the local ciphertext cache. Given,
@@ -766,6 +767,10 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       await kvCommit(r, ctx);
       return { ok: true as const };
     }),
+    queueWork: (ctx) => (core.call({ cmd: "group_queue_work", ctx: ctxOf(ctx) }) as { work?: QueueWork[] }).work ?? [],
+    queueDone: (ctx, conversationId, done) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_queue_done", ctx: ctxOf(ctx), conversationId, done }) as { commit?: Commit | null }, ctx); }),
+    queueReceive: (ctx, conversationId, seq, item) => exclusive(async () => groupStep(await groupCall({ cmd: "group_queue_receive", ctx: ctxOf(ctx), conversationId, seq, item }), ctx)),
+    queueFallback: (ctx, ids) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_queue_fallback", ctx: ctxOf(ctx), ids }) as { commit?: Commit | null }, ctx); }),
     laneFlush: (ctx) => exclusive(async () => {
       const r = core.call({ cmd: "group_lane_flush", ctx: ctxOf(ctx) }) as { moved?: boolean; refused?: string; commit?: Commit | null };
       if (r.refused !== undefined) return { ok: false as const, refused: r.refused };
@@ -843,6 +848,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     settleMint: settleRoomMint,
     wake: (profileId) => { kick(asProfileId(profileId)); },
     ...(opts.groupDriver.retryMs === undefined ? {} : { retryMs: opts.groupDriver.retryMs }),
+    ...(opts.groupDriver.queue === undefined ? {} : { queue: opts.groupDriver.queue }),
   });
 
   function stopCallTimer(profileId: ProfileId): void {

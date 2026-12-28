@@ -68,6 +68,21 @@ group was added all at once, so its change Commit is too large for one item and 
 of a group in use (about 31 KB, ADR-0314) fits. The stored state is about 58 MB at that size, mostly routes, which a
 phone has to be measured against before any release (ADR-0332, "What a phone must show first").
 
+### Slice 3: the host driver
+
+1. **The queue worker** (`om-core-wasm` `group-queue.ts`) does what Core lists: replaces the capability, revokes,
+   registers, writes each item once, and reads. It holds one socket per queued group while the app is on screen; without
+   one it reads at most every 30 minutes, so a queued group on a hidden page is up to that late (doorbells, ADR-0332
+   rule 6, are not built).
+2. **Fallback** (ADR-0332 rule 5): a queue that refuses writes, or has not answered for 10 minutes, hands its items back
+   to go to each device. Above 512 devices on mobile data they wait instead; "send anyway" is not built. The app is told
+   with a `delivery_down` event. A browser that cannot tell whether the connection is mobile data counts as not.
+3. **Turning it on** makes the queue on the admin's own Beacon, the only one they can make a queue on (it needs the owner
+   admission), then names it in the group. Any other Beacon is not offered.
+4. **A capability replaced within 7 days of a device being added** is sent to that device directly too, by the device
+   that added it, as it may not have registered yet. A joiner added by another admin than the one removing is still not
+   covered (the request over the direct route is not built).
+
 ## Where did authority go?
 
 As ADR-0332 rule 9: the chosen Beacon learns the number of devices and their read and write times, and can delay or drop
@@ -77,3 +92,4 @@ copies for everyone. It gets no key, no identity and no say over membership or s
 
 - A Beacon before this slice does not list the feature, so a client does not offer it there.
 - Nothing changes for any group until the app offers the setting.
+- Tested end to end (`infra/cloudflare-home/test/room-runtime.test.ts`): real groups module, driver, clients and Beacon.

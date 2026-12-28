@@ -122,6 +122,12 @@ export type GroupIntent =
   /** Change one Room setting. Anything that loosens the Room is refused `loosening_needs_confirmation` unless `confirmed` (ADR-0189 section 3). */
   | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean }
   /**
+   * ADR-0332: deliver the group through a queue on the person's own Beacon (`on`), or directly again. Asked only after the
+   * screen said what the Beacon then sees. The host driver makes the queue; refused `no_beacon`, `beacon_too_old`,
+   * `beacon_full` or `unavailable` when it cannot.
+   */
+  | { readonly kind: "group_delivery"; readonly conversationId: GroupId; readonly on: boolean }
+  /**
    * Group calls (ADR-0293, ADR-0300): refused `unsupported` unless the host turned group calls on, as production and release builds do (ADR-0340). Join the Room's
    * call `callId`, or start one when it is absent (whoever may send messages, ADR-0382, else `not_authorized`).
    */
@@ -189,7 +195,9 @@ export type GroupRoomSetting =
    * admin's device lifts it, at most 366 days ahead; without it somebody does.
    */
   | { readonly ban: { readonly account: string; readonly banned: boolean; readonly until?: number | null } }
-  | { readonly disappearing_timer: number | null };
+  | { readonly disappearing_timer: number | null }
+  /** The queue of a Beacon the group is delivered through (ADR-0332); all `null` is directly again. Set by the host driver. */
+  | { readonly delivery: { readonly url: string | null; readonly queue: string | null; readonly cap: string | null } };
 
 /** `upload` is photos, voice and files; `change_info` the group's name and description. */
 export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
@@ -318,6 +326,8 @@ export type GroupEvent =
   | { readonly kind: "policy_changed"; readonly conversationId: GroupId; readonly byAccount: string; readonly changes: readonly GroupSettingChange[] }
   /** A queued Room setting could not be carried out (for example the person lost the capability meanwhile). */
   | { readonly kind: "room_setting_blocked"; readonly conversationId: GroupId; readonly reason: string }
+  /** The group's Beacon is not taking or giving messages (`down`), or takes them again; `waiting`: they wait for Wi-Fi. */
+  | { readonly kind: "delivery_down"; readonly conversationId: GroupId; readonly down: boolean; readonly waiting: boolean }
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
   /** This device is on the losing side of two changes made at once (ADR-0367). Core repairs it; nothing to show yet. */

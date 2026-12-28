@@ -2158,10 +2158,17 @@ fn a_queued_group_writes_once_and_a_removal_replaces_the_capability() {
     let (r, step) = a.rt.core.group_queue_fallback(&a.ctx, &ids).unwrap();
     r.unwrap();
     assert!(a.rt.settle(&step));
+    // what goes the long way stays that way, also after the next step; only what is new is queued
+    a.say(&conv, "and more");
+    assert_eq!(a.queue_work().writes.len(), 1);
     let before = queue.len();
     assert_eq!(drain(a, b, &mut queue), 1);
-    assert_eq!(queue.len(), before);
+    assert_eq!(queue.len(), before + 1);
     assert_eq!(b.texts(&conv).last().unwrap(), "the long way");
+    let last = queue[queue.len() - 1].clone();
+    b.read(&conv, queue.len() as u64, &last).unwrap();
+    assert_eq!(b.texts(&conv).last().unwrap(), "and more");
+    assert_eq!(a.queue_work().devices, 2);
 
     let GroupView::Group(detail) = a.view(GroupQuery::Group {
         conversation_id: conv.clone(),

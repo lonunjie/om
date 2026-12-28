@@ -2,6 +2,7 @@ export { instantiateCore } from "./wasm";
 export type { WasmCore, WasmHost } from "./wasm";
 export { createCoreRuntime } from "./runtime";
 export { createGroupDriver } from "./groups-driver";
+export type { QueueClient, QueueHost, QueueSocketHandlers, QueueWork } from "./group-queue";
 export type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupDriverOptions, GroupOutItem, SealedFrame } from "./groups-driver";
 export type { CallDescription, CallDriver, CoreRuntimeOptions, GroupCallDriver, WasmCoreClient } from "./runtime";
 export type { ChannelOp, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel } from "./channels";

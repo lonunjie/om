@@ -306,6 +306,11 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           g.messages[at] = { id: m.id, senderAccount: m.senderAccount, senderDevice: m.senderDevice, epoch: m.epoch, text: "", atMs: m.atMs, outgoing: m.outgoing, redacted: true };
           return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
         }
+        case "group_delivery": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
+          if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          return Promise.resolve(done([]));
+        }
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));

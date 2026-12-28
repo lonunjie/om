@@ -68,6 +68,8 @@ pub struct QueueWork {
     pub read_cap: Option<String>,
     /// Read what came after this item.
     pub after: u64,
+    /// Devices in the group.
+    pub devices: usize,
 }
 
 /// What the host did of one [`QueueWork`].
@@ -205,6 +207,10 @@ impl AppState {
         let dir = self.group_dir(&conv);
         let me = h(ctx.engine.device_id());
         let mut q = self.group_carriage.queues.remove(room).unwrap_or_default();
+        let now_s = ctx.now_ms / 1000;
+        q.devices = dir.len();
+        q.told
+            .retain(|(d, at)| dir.contains_key(d) && at.saturating_add(queue::RETELL_S) > now_s);
         q.remember_key(epoch, &key);
         if q.read.is_none() && q.cap.is_some() {
             q.read = Some(hex(&arr32(&mut StepRng(&mut *ctx.rng))));
@@ -237,8 +243,15 @@ impl AppState {
                 to = dir.keys().filter(|d| **d != me).cloned().collect();
                 q.announce = false;
             }
-            to.extend(q.tell.iter().filter(|d| dir.contains_key(*d)).cloned());
+            for d in q.tell.iter().filter(|d| dir.contains_key(*d)) {
+                q.told.retain(|(t, _)| t != d);
+                q.told.push((d.clone(), now_s));
+                to.push(d.clone());
+            }
             q.tell.retain(|d| !dir.contains_key(d));
+            if tell_all {
+                to.extend(q.told.iter().map(|(d, _)| d.clone()));
+            }
             to.sort();
             to.dedup();
             if tell_all || !to.is_empty() {
@@ -262,7 +275,7 @@ impl AppState {
                         item: hex(&item),
                         of: digest(&frame),
                     };
-                    self.group_queue_push(to, wire.clone(), ctx.now_ms / 1000);
+                    self.group_queue_push(to, wire.clone(), now_s);
                 }
                 for d in to {
                     if let Some(rec) = dir.get(&d) {
@@ -270,7 +283,7 @@ impl AppState {
                             account: rec.account.clone(),
                             device: d,
                         };
-                        self.group_queue_push(to, wire.clone(), ctx.now_ms / 1000);
+                        self.group_queue_push(to, wire.clone(), now_s);
                     }
                 }
             }
@@ -351,6 +364,10 @@ impl AppState {
         // A wire whose frame does not fit the queue: not built again for every copy.
         let mut direct_only: Vec<Arc<GroupWire>> = vec![];
         for item in items {
+            if q.direct.contains(&item.id) {
+                kept.push(item);
+                continue;
+            }
             let of_room = queueable(&item.wire) == Some(room);
             let target = match &item.to {
                 // The capability sent to one device is for a device that cannot read the queue yet.
@@ -437,6 +454,7 @@ impl AppState {
                 ..item
             });
         }
+        q.direct.retain(|id| kept.iter().any(|o| o.id == *id));
         self.group_carriage.outbox = kept;
         Ok(())
     }
@@ -488,6 +506,7 @@ impl AppState {
                 writes,
                 read_cap: q.read.clone().filter(|_| q.registered),
                 after: q.cursor,
+                devices: q.devices,
             });
         }
         out
@@ -523,6 +542,7 @@ impl AppState {
             else {
                 continue;
             };
+            let first = self.group_carriage.next_out;
             for (d, rec) in self.group_dir(&un(conversation_id)?) {
                 if d != me {
                     self.group_queue_push(
@@ -534,6 +554,10 @@ impl AppState {
                         now_s,
                     );
                 }
+            }
+            let next = self.group_carriage.next_out;
+            if let Some(q) = self.group_carriage.queues.get_mut(conversation_id) {
+                q.direct.extend(first..next);
             }
         }
         Ok(())
