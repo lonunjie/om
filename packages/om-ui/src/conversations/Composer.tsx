@@ -1,5 +1,5 @@
 import { formatShortcut } from "./markup";
-import { ScheduleForm, ScheduledList } from "./Schedule";
+import { ScheduleForm, withTaken, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
 import type { MentionCandidate } from "./mentions";
@@ -272,7 +272,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   ];
   return (
     <>
-      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(item.text); }} />}
+      {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(withTaken(draft, item.text)); }} />}
       {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={onSubmit}>
       {replyTo ? <ReplyChip copy={copy.reply} who={peerName ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}

@@ -118,6 +118,13 @@ describe("scheduled send", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit scheduled message: happy birthday" }));
     expect((box as HTMLTextAreaElement).value).toBe("happy birthday");
     expect(items).toHaveLength(0);
+    // Taken back while other words are typed: both are kept.
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await userEvent.type(box, "see you");
+    await userEvent.click(screen.getByRole("button", { name: "Edit scheduled message: happy birthday" }));
+    expect((box as HTMLTextAreaElement).value).toBe("see you\nhappy birthday");
   });
 
   it("lists nothing for another chat", () => {
