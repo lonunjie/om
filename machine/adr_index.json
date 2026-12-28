@@ -3593,7 +3593,9 @@
       "date": "2026-12-12",
       "path": "decisions/ADR-0311-mute-a-chat-on-this-device.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0428"
+      ]
     },
     {
       "id": "ADR-0312",
@@ -3641,7 +3643,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0316-archive-a-chat-on-this-device.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0428"
+      ]
     },
     {
       "id": "ADR-0317",
@@ -4385,7 +4389,9 @@
       "date": "2026-12-25",
       "path": "decisions/ADR-0384-pin-a-chat-and-mark-it-unread-on-this-device.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0428"
+      ]
     },
     {
       "id": "ADR-0385",
@@ -4394,7 +4400,9 @@
       "date": "2026-12-25",
       "path": "decisions/ADR-0385-starred-messages-on-this-device.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0428"
+      ]
     },
     {
       "id": "ADR-0386",
@@ -4824,6 +4832,20 @@
       "path": "decisions/ADR-0427-building-the-agent-connection.md",
       "amends": [],
       "index_title": "Building the agent connection",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0428",
+      "title": "Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices",
+      "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0428-drafts-mute-archive-folders-follow-your-devices.md",
+      "amends": [
+        "ADR-0311",
+        "ADR-0316",
+        "ADR-0384",
+        "ADR-0385"
+      ],
       "amended_by": []
     }
   ]

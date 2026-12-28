@@ -331,6 +331,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         }
         case "GetSeenMarks":
           return { marks: stateFor(q.ctx).seenElsewhere ?? {} };
+        case "GetSynced":
+          // One simulated device: nothing arrives from another.
+          return { entries: [] };
         case "GetPresence": {
           const s = stateFor(q.ctx);
           const available = s.privacyLevel === "recommended";
@@ -705,6 +708,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       case "MarkConversationSeen":
         // The simulated contact never asks: there is nobody to tell.
         return conversationFor(intent.ctx, st, intent.conversationId) ? record(intent, { kind: "Committed" }) : rejected("not_found");
+      case "SetSynced":
+        return record(intent, { kind: "Committed" });
       case "SetDisappearingTimer": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");

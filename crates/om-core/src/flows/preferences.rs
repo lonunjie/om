@@ -10,42 +10,69 @@ const CODEC: [u8; 32] = [
     0x96, 0x11, 0xae, 0xed, 0x3b, 0x72, 0x95, 0x40, 0x1c, 0xee, 0x15, 0x95, 0x4d, 0xa1, 0xb4, 0x1f,
 ];
 const MAX_ITEMS: usize = 256;
-const MAX_ORIGINS: usize = 64;
+pub(super) const MAX_ORIGINS: usize = 64;
 const MAX_PER_PASS: usize = 8;
-const RETRY_MS: u64 = 30_000;
+/// How long an unacknowledged record waits before it goes again: longer each time, so a device that is off for a week
+/// does not cost a deposit every half minute.
+const RETRY_MS: [u64; 5] = [30_000, 120_000, 600_000, 3_600_000, 21_600_000];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preferences {
     sequence: u64,
-    items: BTreeMap<String, NicknameItem>,
+    items: BTreeMap<String, Register>,
+}
+
+/// The causal register of one item: what each device of ours last wrote, and its last clear (ADR-0149).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Register {
+    pub(super) origins: BTreeMap<String, Origin>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct NicknameItem {
-    origins: BTreeMap<String, Origin>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-struct Origin {
-    latest: Option<Mutation>,
-    tombstone: Option<Mutation>,
+pub(super) struct Origin {
+    pub(super) latest: Option<Mutation>,
+    pub(super) tombstone: Option<Mutation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Mutation {
-    generation: u64,
-    sequence: u64,
-    logical: u64,
-    value: Option<String>,
-    seen: BTreeMap<String, u64>,
+pub(super) struct Mutation {
+    pub(super) generation: u64,
+    pub(super) sequence: u64,
+    pub(super) logical: u64,
+    pub(super) value: Option<String>,
+    pub(super) seen: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    delivery: BTreeMap<String, Delivery>,
+    pub(super) delivery: BTreeMap<String, Delivery>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Delivery {
+pub(super) enum Delivery {
+    /// Kept for stored records written before the waits grew.
     RetryAt(u64),
+    Again {
+        tries: u8,
+        at_ms: u64,
+    },
     Acked,
+}
+
+impl Delivery {
+    /// The state after sending now, or `None` when `before` says it is not time yet.
+    pub(super) fn send(before: Option<&Delivery>, now: u64) -> Option<Delivery> {
+        let tries = match before {
+            Some(Delivery::Acked) => return None,
+            Some(Delivery::RetryAt(at) | Delivery::Again { at_ms: at, .. }) if *at > now => {
+                return None;
+            }
+            Some(Delivery::Again { tries, .. }) => *tries,
+            _ => 0,
+        };
+        let wait = RETRY_MS[usize::from(tries).min(RETRY_MS.len() - 1)];
+        Some(Delivery::Again {
+            tries: tries.saturating_add(1),
+            at_ms: now.saturating_add(wait),
+        })
+    }
 }
 
 pub(super) fn eligible(head: &Acs, device: &[u8; 16]) -> bool {
@@ -63,13 +90,18 @@ fn item_id(conversation: &str, account: &str) -> String {
     format!("{conversation}:{account}")
 }
 
-fn observes(origin: &str, m: &Mutation, other_origin: &str, seq: u64) -> bool {
+pub(super) fn observes(origin: &str, m: &Mutation, other_origin: &str, seq: u64) -> bool {
     (origin == other_origin && m.sequence >= seq)
         || m.seen.get(other_origin).is_some_and(|s| *s >= seq)
 }
 
-impl NicknameItem {
-    fn next(&self, generation: u64, sequence: u64, value: Option<String>) -> Option<Mutation> {
+impl Register {
+    pub(super) fn next(
+        &self,
+        generation: u64,
+        sequence: u64,
+        value: Option<String>,
+    ) -> Option<Mutation> {
         let mut seen = BTreeMap::<String, u64>::new();
         let mut logical = 0;
         for (device, origin) in &self.origins {
@@ -90,7 +122,7 @@ impl NicknameItem {
         })
     }
 
-    fn insert(&mut self, device: &str, m: Mutation) -> bool {
+    pub(super) fn insert(&mut self, device: &str, m: Mutation) -> bool {
         if self.origins.len() >= MAX_ORIGINS && !self.origins.contains_key(device) {
             return false;
         }
@@ -114,7 +146,9 @@ impl NicknameItem {
         true
     }
 
-    fn nickname(&self) -> Option<String> {
+    /// The value the register holds: the causally latest write that has seen every clear, ties broken the same way on
+    /// every device.
+    pub(super) fn winner(&self) -> Option<String> {
         let heads = || {
             self.origins
                 .iter()
@@ -137,10 +171,10 @@ impl NicknameItem {
     }
 }
 
-impl NicknameItem {
+impl Register {
     /// The highest sequence this device has itself received and authenticated from `origin` for this item (its own records
     /// for our device id). Nothing a sibling claims raises it.
-    fn highest(&self, origin: &str) -> u64 {
+    pub(super) fn highest(&self, origin: &str) -> u64 {
         self.origins.get(origin).map_or(0, |o| {
             let latest = o.latest.as_ref().map_or(0, |m| m.sequence);
             latest.max(o.tombstone.as_ref().map_or(0, |m| m.sequence))
@@ -155,7 +189,11 @@ impl Mutation {
     /// vector is what is stored and what this device later sends, so a claim never suppresses an origin's later records and
     /// is never propagated beyond what we verified. Clamping happens once, at ingest, so a later removal of the claimant
     /// leaves nothing to reconcile.
-    fn clamp(&mut self, item: &NicknameItem, eligible_at_generation: impl Fn(&[u8; 16]) -> bool) {
+    pub(super) fn clamp(
+        &mut self,
+        item: &Register,
+        eligible_at_generation: impl Fn(&[u8; 16]) -> bool,
+    ) {
         self.seen.retain(|origin, seq| {
             let Ok(id) = h16(origin) else { return false };
             if !eligible_at_generation(&id) {
@@ -320,15 +358,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             {
                 record.delivery.retain(|d, _| peers.contains(d));
                 for d in &peers {
-                    let due = match record.delivery.get(d) {
-                        Some(Delivery::Acked) => false,
-                        Some(Delivery::RetryAt(at)) => *at <= now,
-                        None => true,
-                    };
-                    if due && owed.len() < MAX_PER_PASS && !pending.contains(d) {
-                        record
-                            .delivery
-                            .insert(d.clone(), Delivery::RetryAt(now.saturating_add(RETRY_MS)));
+                    if owed.len() < MAX_PER_PASS
+                        && !pending.contains(d)
+                        && let Some(next) = Delivery::send(record.delivery.get(d), now)
+                    {
+                        record.delivery.insert(d.clone(), next);
                         owed.push((d.clone(), record.encode(&head.account_id, key)));
                     }
                 }
@@ -352,6 +386,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if super::own_files::is_place(p) {
             return self.on_file_place(sender, p).is_some();
+        }
+        // So are drafts, mute, archive, pins, stars, folders and the look (ADR-0428).
+        if super::synced::is_synced(p) {
+            return self.on_synced(sender, p).is_some();
         }
         // So is the note that a chat was read (ADR-0409).
         if super::seen::is_seen(p) {
@@ -438,7 +476,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !item.insert(&sender_id, mutation) {
             return Some(());
         }
-        self.st.app.relationships.get_mut(&conv)?.nickname = item.nickname();
+        self.st.app.relationships.get_mut(&conv)?.nickname = item.winner();
         let ack = cbor::encode(&V::M(vec![
             (0, V::U(KIND_PREFERENCE)),
             (1, V::B(CODEC.to_vec())),
@@ -469,17 +507,13 @@ mod tests {
 
     #[test]
     fn concurrent_values_converge_and_only_causal_recreation_survives_a_clear() {
-        let mutation = |value: &str| {
-            NicknameItem::default()
-                .next(1, 1, Some(value.into()))
-                .unwrap()
-        };
+        let mutation = |value: &str| Register::default().next(1, 1, Some(value.into())).unwrap();
         let a = mutation("Alice");
         let b = mutation("Bob");
-        let clear = NicknameItem::default().next(1, 2, None).unwrap();
+        let clear = Register::default().next(1, 2, None).unwrap();
 
         for order in [false, true] {
-            let mut item = NicknameItem::default();
+            let mut item = Register::default();
             if order {
                 item.insert("a", a.clone());
                 item.insert("b", b.clone());
@@ -487,15 +521,15 @@ mod tests {
                 item.insert("b", b.clone());
                 item.insert("a", a.clone());
             }
-            assert_eq!(item.nickname().as_deref(), Some("Bob"));
+            assert_eq!(item.winner().as_deref(), Some("Bob"));
             item.insert("a", clear.clone());
-            assert_eq!(item.nickname(), None);
+            assert_eq!(item.winner(), None);
             item.insert("b", b.clone()); // a replay of the concurrent value
-            assert_eq!(item.nickname(), None);
+            assert_eq!(item.winner(), None);
             let recreate = item.next(1, 3, Some("New name".into())).unwrap();
             item.insert("b", recreate);
             item.insert("a", clear.clone()); // a late duplicate cannot erase its descendant
-            assert_eq!(item.nickname().as_deref(), Some("New name"));
+            assert_eq!(item.winner().as_deref(), Some("New name"));
         }
     }
 
@@ -517,14 +551,14 @@ mod tests {
     #[test]
     fn a_claim_beyond_what_we_received_does_not_suppress_the_origins_next_update() {
         let (x, s) = (dev(1), dev(2));
-        let mut item = NicknameItem::default();
+        let mut item = Register::default();
         item.insert(&x, rec(1, 1, Some("X1"), &[]));
         let mut claim = rec(1, 1, Some("S"), &[(x.clone(), 1000)]);
         claim.clamp(&item, |_| true);
         assert_eq!(claim.seen.get(&x), Some(&1), "clamped to what we received");
         item.insert(&s, claim);
         item.insert(&x, rec(2, 2, Some("X2"), &[]));
-        assert_eq!(item.nickname().as_deref(), Some("X2"));
+        assert_eq!(item.winner().as_deref(), Some("X2"));
         // the clamped claim is what we would send on
         let next = item.next(1, 9, Some("N".into())).unwrap();
         assert!(next.seen.values().all(|v| *v <= 2));
@@ -534,7 +568,7 @@ mod tests {
     fn claims_about_unseen_or_ineligible_origins_are_dropped_and_an_unreceived_clear_is_not_waived()
     {
         let (x, s, ghost) = (dev(1), dev(2), dev(3));
-        let mut item = NicknameItem::default();
+        let mut item = Register::default();
         item.insert(&x, rec(1, 1, Some("X1"), &[]));
         let mut claim = rec(1, 2, Some("S"), &[(x.clone(), 9), (ghost.clone(), 4)]);
         claim.clamp(&item, |d| d != &h16(&ghost).unwrap());
@@ -550,9 +584,9 @@ mod tests {
             "malformed and never-seen origins carry no claim"
         );
         item.insert(&s, claim);
-        assert_eq!(item.nickname().as_deref(), Some("S"));
+        assert_eq!(item.winner().as_deref(), Some("S"));
         // X's clear at 9 arrives later: the claim of having seen it cannot waive it
         item.insert(&x, rec(9, 3, None, &[]));
-        assert_eq!(item.nickname(), None);
+        assert_eq!(item.winner(), None);
     }
 }

@@ -17,6 +17,16 @@ export type DeliveryState =
 export interface ReadReceiptsView { readonly on: boolean; readonly available: boolean }
 /** Per chat and group, the time of the newest message of theirs that was read on any of this account's devices (ADR-0409). */
 export interface SeenMarksView { readonly marks: Readonly<Record<string, number>> }
+/** One thing that follows the person to their other devices (ADR-0428). Chats are named by their ids on this device. */
+export type SyncedKey =
+  | { readonly kind: "mute" | "archive" | "pin" | "draft"; readonly conversationId: ConversationId }
+  | { readonly kind: "star"; readonly conversationId: ConversationId; readonly messageId: string }
+  | { readonly kind: "folder"; readonly folderId: string }
+  | { readonly kind: "folderChat"; readonly folderId: string; readonly conversationId: ConversationId }
+  | { readonly kind: "look"; readonly name: "appearance" | "wallpaper" };
+/** `value` null: cleared. `version` names what the change had seen; hand it back as `base` when changing a draft. */
+export interface SyncedEntry { readonly key: SyncedKey; readonly value: string | null; readonly version: string }
+export interface SyncedView { readonly entries: readonly SyncedEntry[] }
 export interface PresenceRoute { readonly relay_uri: string; readonly capability: string }
 /** ADR-0403. The lists are empty while it is off. */
 export interface PresenceView {

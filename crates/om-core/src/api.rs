@@ -514,6 +514,10 @@ pub enum IntentBody {
     MarkConversationSeen {
         conversation_id: ConversationId,
     },
+    /// Something that follows the person to their other devices changed here (ADR-0428).
+    SetSynced {
+        changes: Vec<SyncedChange>,
+    },
     PinNavigationTarget {
         target_id: String,
     },
@@ -770,6 +774,7 @@ impl IntentBody {
             IntentBody::SetReadReceipts { .. } => "SetReadReceipts",
             IntentBody::SetPresence { .. } => "SetPresence",
             IntentBody::MarkConversationSeen { .. } => "MarkConversationSeen",
+            IntentBody::SetSynced { .. } => "SetSynced",
             IntentBody::PinNavigationTarget { .. } => "PinNavigationTarget",
             IntentBody::RestoreHistory { .. } => "RestoreHistory",
             IntentBody::CreateIdentityProfile { .. } => "CreateIdentityProfile",
@@ -1016,6 +1021,10 @@ pub enum Query {
     GetSeenMarks {
         ctx: ProfileExecutionContext,
     },
+    /// Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0428).
+    GetSynced {
+        ctx: ProfileExecutionContext,
+    },
     /// The online-and-last-seen switch and, while it is on, what the host needs to act on it (ADR-0403).
     GetPresence {
         ctx: ProfileExecutionContext,
@@ -1060,6 +1069,7 @@ impl Query {
             | Query::GetPrivacyLevel { ctx }
             | Query::GetReadReceipts { ctx }
             | Query::GetSeenMarks { ctx }
+            | Query::GetSynced { ctx }
             | Query::GetPresence { ctx }
             | Query::GetPhoto { ctx, .. } => Some(ctx),
         }
@@ -1114,6 +1124,72 @@ pub struct PresenceRoute {
     pub relay_uri: String,
     /// The deposit capability of that route (hex).
     pub capability: String,
+}
+
+/// One thing that follows the person (ADR-0428). Chats are named by their ids on this device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SyncedKey {
+    /// Muted until a time (ms, in decimal).
+    Mute {
+        conversation_id: ConversationId,
+    },
+    /// Archived. Written with any value; read as the time of the newest message it was archived at (`-1` for none).
+    Archive {
+        conversation_id: ConversationId,
+    },
+    Pin {
+        conversation_id: ConversationId,
+    },
+    /// The unsent words of a chat.
+    Draft {
+        conversation_id: ConversationId,
+    },
+    Star {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// A folder of chats; its value is its name.
+    Folder {
+        folder_id: String,
+    },
+    FolderChat {
+        folder_id: String,
+        conversation_id: ConversationId,
+    },
+    /// `appearance` or `wallpaper`.
+    Look {
+        name: String,
+    },
+}
+
+/// A change made on this device. No value clears the item. `base` is the `version` of the entry the change was made
+/// from: a draft replaces only what its writer had seen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncedChange {
+    pub key: SyncedKey,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncedEntry {
+    pub key: SyncedKey,
+    /// `None`: cleared (unmuted, unstarred, the draft sent).
+    pub value: Option<String>,
+    pub version: String,
+}
+
+/// Answer of `Query::GetSynced`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncedView {
+    pub entries: Vec<SyncedEntry>,
 }
 
 /// Answer of `Query::GetSeenMarks`: per conversation id, the time of the newest message of theirs that was read on any

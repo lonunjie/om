@@ -6,11 +6,10 @@ import { asOperationId, asProfileId, webInviteLink, type ConversationId, type Co
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
   DeviceNotices, HomeScreenFirst, JoinInvite, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
-  useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices,
+  useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices, NOTES_DRAFT_ID,
 } from "@om/ui";
 import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
-import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, skipHomeScreenFirst } from "../install/useInstall";
 import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
@@ -57,7 +56,9 @@ import { createCoreHistorySource, createPortabilityService } from "../host/porta
 import { createLockServices, type LockServices } from "./lockServices";
 import { readIdleMinutes, writeIdleMinutes, type IdleMinutes } from "./lockPrefs";
 import { readDisplay, writeDisplay, type DisplayPrefs } from "./displayPrefs";
-import { DisplayContext, type DisplayServices } from "./DisplayScreen";
+import { DisplayContext, useDisplay, type DisplayServices } from "./DisplayScreen";
+import { createSyncedPrefs } from "./syncedPrefs";
+import type { TypingService } from "../../../../packages/om-ui/src/conversations/typing";
 import { useIdleLock } from "./useIdleLock";
 import { ClosingProfile } from "./ClosingProfile";
 import type { ClosePorts } from "./closeProfile";
@@ -164,6 +165,8 @@ let coreLeft: Promise<void> = Promise.resolve();
 
 export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv, leaving }: RealAppProps) {
   const beacon = useMemo(() => presenceHost(provider), [provider]);
+  // One function for the life of the Beacon: the stores built on it would otherwise be made again at each draw.
+  const quietAlerts = useMemo(() => pushQuieter(provider), [provider]);
   const [boot, setBoot] = useState<Boot>({ k: "loading" });
   const [display, setDisplayState] = useState<DisplayPrefs>(readDisplay);
   const [left] = useState(() => leaving?.read());
@@ -223,7 +226,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
       {boot.k === "no_vault" ? <Notice heading={t.vaultUnavailable.heading} body={t.vaultUnavailable.body} /> : null}
       {boot.k === "failed" ? <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} /> : null}
       {boot.k === "ready" ? (
-        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={pushQuieter(provider)} beacon={beacon} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} {...(leaving === undefined ? {} : { leaving })} />
+        <Profiles rt={boot.rt} vault={boot.vault} registry={boot.registry} drafts={boot.drafts} searchKv={boot.searchKv} platform={boot.platform} capture={boot.capture} known={boot.known} {...(boot.scopeFor === undefined ? {} : { scopeFor: boot.scopeFor })} callMedia={provider?.mediaCapabilities && provider.issueTurn ? provider as CallMediaProvider : undefined} connected={provider !== null} quietAlerts={quietAlerts} beacon={beacon} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} providerEnv={providerEnv} {...(leaving === undefined ? {} : { leaving })} />
       ) : null}
       </>}
       </div>
@@ -485,6 +488,19 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
       ...(quietAlerts === undefined || ctx === null ? {} : { onMutedNow: (muted: ReadonlySet<ConversationId>) => { quietMuted(rt, ctx, muted, quietAlerts); } }) }),
     [drafts, activeId, quietAlerts, rt, ctx],
   );
+  // What follows the person to their other devices (ADR-0428): changes here are written to Core, and theirs are read back.
+  const outerDisplay = useDisplay();
+  const displayRef = useRef(outerDisplay);
+  displayRef.current = outerDisplay;
+  const synced = useMemo(() => (draftSync === null || activeId === null || ctx === null ? null : createSyncedPrefs({
+    base: draftSync, client: rt, ctx,
+    versions: { load: () => drafts.loadSynced(activeId), save: (versions) => { drafts.setSynced(activeId, versions); } },
+    display: { get: () => displayRef.current?.value ?? readDisplay(), set: (next) => { displayRef.current?.set(next); } },
+    localDrafts: new Set([NOTES_DRAFT_ID]),
+  })), [draftSync, rt, ctx, activeId, drafts]);
+  useEffect(() => synced?.start(), [synced]);
+  const syncedDisplay = useMemo<DisplayServices | undefined>(() => (outerDisplay === undefined || synced === null ? outerDisplay
+    : { value: outerDisplay.value, set: (next) => { synced.lookChanged(outerDisplay.value, next); outerDisplay.set(next); } }), [outerDisplay, synced]);
   // The search index at rest, sealed by this identity's vault (ADR-0208); gone with the identity.
   const searchStore = useMemo(() => (activeId === null ? null : createSearchStore(searchKv(activeId))), [searchKv, activeId]);
   // Opening OM clears its "New message" notice on this device (NotificationRemoval, UI_CORE_PLATFORM_CONTRACT).
@@ -514,6 +530,12 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   }), [pool]);
   const shellServices = useMemo(() => (settingsServices === null || (nearby === undefined && scoped.typing === undefined && presence === undefined && keepFile === undefined) ? settingsServices
     : { ...settingsServices, ...(nearby === undefined ? {} : { nearby }), ...(scoped.typing === undefined ? {} : { typing: scoped.typing }), ...(presence === undefined ? {} : { presence }), ...(keepFile === undefined ? {} : { keepFile }) }), [settingsServices, nearby, scoped.typing, presence, keepFile]);
+  // Words that came from another device are not typing, so they send no typing hint.
+  const screenServices = useMemo(() => {
+    const typing: TypingService | undefined = shellServices !== null && "typing" in shellServices ? shellServices.typing as TypingService | undefined : undefined;
+    if (shellServices === null || typing === undefined || synced === null) return shellServices;
+    return { ...shellServices, typing: { prefs: () => typing.prefs(), set: (prefs, ticket) => typing.set(prefs, ticket), done: (id) => { typing.done(id); }, watch: (id, seen) => typing.watch(id, seen), input: (id) => { if (!synced.fromElsewhere(id)) typing.input(id); } } satisfies TypingService };
+  }, [shellServices, synced]);
   // Once Core closed this identity, its own page clears up on the Beacon and then wipes it here (ADR-0377 decision 3). A closed identity that
   // is still on this device (the page was reloaded half way) goes back to that page.
   const [closing, setClosing] = useState<ProfileId | null>(null);
@@ -540,18 +562,20 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   }), [rt, ctx, activeId, channels, leaving, othersHere]);
   const finishClosing = useCallback((left: Unfinished): Promise<void> => (activeId === null ? Promise.resolve() : forgetIdentity(activeId, left)), [activeId, forgetIdentity]);
   const deleting = useMemo(() => (leaving === undefined ? undefined : { othersHere, beaconUse: leaving.look }), [leaving, othersHere]);
-  if (activeId === null || ctx === null || lock === null || backup === null || draftSync === null || searchStore === null || settingsServices === null || shellServices === null) return <Text>{t.loading}</Text>;
+  if (activeId === null || ctx === null || lock === null || backup === null || synced === null || searchStore === null || settingsServices === null || screenServices === null) return <Text>{t.loading}</Text>;
   if (closing === activeId && closePorts !== null) return <ClosingProfile key={activeId} ports={closePorts} onReady={finishClosing} />;
   const resolve = (): void => { clearPendingSafetyCode(activeId); setResolved((n) => n + 1); };
   return (
     <>
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
+    <DisplayContext.Provider value={syncedDisplay}>
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={shellServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} {...(pool === undefined ? {} : { pool })} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={draftSync} onAllRead={onAllRead} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
+      key={`${activeId}:${ctx.generation}`} services={screenServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} {...(pool === undefined ? {} : { pool })} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={synced.sync} onAllRead={onAllRead} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       guest={{ active: guestRec !== null, onSwitched: markUseExisting, stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}
     />
+    </DisplayContext.Provider>
     {nearbyScan.dialog}
     </>
   );

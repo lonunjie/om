@@ -2720,6 +2720,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/syncedPrefs.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/syncedPrefs.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/systemAlerts.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -4737,6 +4751,13 @@
     },
     {
       "path": "crates/om-core/src/flows/social.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/flows/synced.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -9420,6 +9441,13 @@
     },
     {
       "path": "decisions/ADR-0427-building-the-agent-connection.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0428-drafts-mute-archive-folders-follow-your-devices.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
