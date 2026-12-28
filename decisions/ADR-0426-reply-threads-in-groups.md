@@ -1,4 +1,4 @@
-# ADR-0425 — Reply threads under a group message
+# ADR-0426 — Reply threads under a group message
 
 - **Status:** Accepted. The operator asked for every unbuilt item ("Build all the unbuilt items.", Majal, 2026-12-28); threads were the first on the list. The details below are by the agent under [`PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md`](../docs/constitution/PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md) P-09 (ADR-0379), and the operator may change them. It makes no security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-28

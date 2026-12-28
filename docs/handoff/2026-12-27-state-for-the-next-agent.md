@@ -172,10 +172,10 @@ members in none of its groups, and communities inside communities.
 Wire vectors for event kind 22 and object 75 are in
 [`group-transport-vectors.json.gz`](../../verification/vectors/group-transport-vectors.json.gz) (added 2026-12-28).
 
-## Reply threads in groups are built (ADR-0425, not released)
+## Reply threads in groups are built (ADR-0426, not released)
 
 "Reply in thread" on a group message opens a thread view; replies stay out of the group's timeline
-([ADR-0425](../../decisions/ADR-0425-reply-threads-in-groups.md), with its choices). Any release note must say everyone in
+([ADR-0426](../../decisions/ADR-0426-reply-threads-in-groups.md), with its choices). Any release note must say everyone in
 a group needs the update before using threads. Not built: following or muting a thread, a list of threads, scheduling
 into a thread, polls and stickers in a thread. Tried in unit and browser tests, not on real phones.
 

@@ -653,7 +653,7 @@ export interface GroupMessageView {
   readonly pinnedAt?: number;
   /** The Room topic it is placed in (ADR-0303, ADR-0412). */
   readonly topicId?: string;
-  /** The message whose reply thread this one is in (ADR-0425). */
+  /** The message whose reply thread this one is in (ADR-0426). */
   readonly threadRootId?: string;
   /** Present when this message is a poll; `text` is then its question. */
   readonly poll?: GroupPollView;

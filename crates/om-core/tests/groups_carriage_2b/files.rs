@@ -499,7 +499,7 @@ fn a_scheduled_send_keeps_its_topic_and_the_members_still_there() {
     }
 }
 
-/// A reply thread (`thread_root_event_id`, ADR-0425): every member sees which message it belongs to, a quote inside it
+/// A reply thread (`thread_root_event_id`, ADR-0426): every member sees which message it belongs to, a quote inside it
 /// stays in it, a thread has one level, and one that names a message that is not
 /// here is refused.
 #[test]

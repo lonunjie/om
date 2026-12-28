@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// A reply thread under a group message (ADR-0425) on the real Core: the replies reach the others inside the thread, not in the group.
+// A reply thread under a group message (ADR-0426) on the real Core: the replies reach the others inside the thread, not in the group.
 import { expect, test } from "@playwright/test";
 import { pressMessageAction } from "./helpers.ts";
 import { closeAll, createGroup, expectSealedOnly, firstLink, hears, joinByLink, joinGroup, openGroup, readyGroups, roomLog, say, startPerson, type Person } from "./groups-live-people.ts";

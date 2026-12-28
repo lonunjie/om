@@ -365,7 +365,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
           </Button>
         </header>
       ) : (
-        // A thread is inside the group: its back button, at every width, returns there (ADR-0425).
+        // A thread is inside the group: its back button, at every width, returns there (ADR-0426).
         <header className="om-conv-view__header">
           <IconButton className="om-group-thread__back" label={c.back} icon={<Icon name="back" />} onClick={() => { openThread(services, groupId, null); }} />
           <div className="om-conv-view__who">
@@ -603,7 +603,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   // What is written while a topic is open goes into it.
   const topics = useTopics(services, groupId);
   const topic = topics.open;
-  // In a thread, what is written goes into it, wherever its first message was (ADR-0425).
+  // In a thread, what is written goes into it, wherever its first message was (ADR-0426).
   const openedThread = useThread(services, groupId);
   const thread = openedThread !== null && heldMessages.some((m) => m.id === openedThread) ? openedThread : null;
   const inPlace = thread !== null ? { threadRootId: thread } : topic === null ? {} : { topicId: topic.id };

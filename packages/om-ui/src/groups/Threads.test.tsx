@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Reply threads under a group message (ADR-0425). The harness keeps the group; a wrapper says what Core would report.
+// Reply threads under a group message (ADR-0426). The harness keeps the group; a wrapper says what Core would report.
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";

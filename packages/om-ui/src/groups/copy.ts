@@ -158,7 +158,7 @@ export interface GroupsCopy {
     readonly paused: string;
     /** Said where the composer is, to a person Core reports may not send. */
     readonly adminsOnly: string;
-    /** Reply threads under a message (ADR-0425). */
+    /** Reply threads under a message (ADR-0426). */
     readonly thread: {
       /** Starts or opens the thread of a message. */
       readonly action: string;

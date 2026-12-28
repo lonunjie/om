@@ -3959,7 +3959,7 @@ impl AppState {
         }
     }
 
-    /// Put a new message in its reply thread (`message.create` key 5, ADR-0425): the one asked for, else the one of the
+    /// Put a new message in its reply thread (`message.create` key 5, ADR-0426): the one asked for, else the one of the
     /// message it answers. A thread is one level deep, so a thread asked for inside a thread is that same thread.
     /// Returns the thread's first message. Call it before the topic is placed (canonical key order).
     fn group_place_in_thread(

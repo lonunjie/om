@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Reply threads under a group message (ADR-0425). Which thread is open is a view choice on this screen only, like the
+// Reply threads under a group message (ADR-0426). Which thread is open is a view choice on this screen only, like the
 // open topic: never saved and never sent. The timeline and the box to write in are placed apart, so both read it here.
 import { useSyncExternalStore } from "react";
 import type { GroupId, GroupMessageView } from "@om/platform-api";

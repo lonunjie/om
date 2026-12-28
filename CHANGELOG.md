@@ -1,6 +1,6 @@
 # 2026-12-28 PHT — Reply threads in groups (not released)
 
-- **Reply in a thread** under a group message ([ADR-0425](decisions/ADR-0425-reply-threads-in-groups.md)). The replies stay under that message, which shows how many there are and how many are new.
+- **Reply in a thread** under a group message ([ADR-0426](decisions/ADR-0426-reply-threads-in-groups.md)). The replies stay under that message, which shows how many there are and how many are new.
 - **For the release note:** older builds do not show messages sent into a thread, so everyone in a group needs the update.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 
