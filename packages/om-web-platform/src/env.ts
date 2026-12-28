@@ -18,6 +18,7 @@ export interface FileLike {
   readonly size: number;
   readonly type: string;
   arrayBuffer(): Promise<ArrayBuffer>;
+  slice?(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
 }
 export interface FileInputLike {
   type: string;

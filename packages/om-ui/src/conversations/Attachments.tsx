@@ -70,8 +70,23 @@ const GIF = "image/gif";
 
 type Fetch = { readonly status: "idle" | "busy" | "done" } | { readonly status: "failed"; readonly refusal: AttachmentRefusal };
 
-/** Fetching tells the sender's delivery service when and from where you looked, so it only ever happens when the person asks. */
-function useOpen(services: ConversationServices, messageId: MessageId, index: number) {
+const joined = (parts: readonly Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+
+/** The pieces of one large file shown as that file: the whole size, still on its way while any piece is. */
+const asOneFile = (parts: readonly AttachmentView[], size: number): AttachmentView => {
+  const first = parts[0] as AttachmentView;
+  const state = parts.find((p) => p.state !== first.state && (p.state === "uploading" || first.state === "stored_for_later"))?.state ?? first.state;
+  return { ...first, size, state };
+};
+
+/** Fetching tells the sender's delivery service when and from where you looked, so it only ever happens when the person asks.
+ * A file sent in pieces (ADR-0422) is `count` attachments from `index`, fetched in order and joined. */
+function useOpen(services: ConversationServices, messageId: MessageId, index: number, count = 1) {
   const [state, setState] = useState<Fetch>({ status: "idle" });
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -80,11 +95,16 @@ function useOpen(services: ConversationServices, messageId: MessageId, index: nu
     if (api === undefined || state.status === "busy") return null;
     setState({ status: "busy" });
     try {
-      const r = await api.open(services.ctx, messageId, index);
+      let r = await api.open(services.ctx, messageId, index);
+      const parts: Uint8Array[] = [];
+      for (let at = 1; r.ok && alive.current && at < count; at += 1) {
+        parts.push(r.bytes);
+        r = await api.open(services.ctx, messageId, index + at);
+      }
       if (!alive.current) return null;
       if (!r.ok) { setState({ status: "failed", refusal: r.refusal }); return null; }
       setState({ status: "done" });
-      return r;
+      return parts.length === 0 ? r : { ...r, bytes: joined([...parts, r.bytes]) };
     } catch {
       if (alive.current) setState({ status: "failed", refusal: { error: "unavailable" } });
       return null;
@@ -125,8 +145,8 @@ function useWithdraw(services: ConversationServices, messageId: MessageId): { re
   return { busy, run };
 }
 
-function FileChip({ services, messageId, a, copy, onView, recordedName }: { /** The name for a recording, which travels without one. */ readonly recordedName?: string; readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
-  const { state, run, available } = useOpen(services, messageId, a.index);
+function FileChip({ services, messageId, a, copy, onView, recordedName, count = 1 }: { /** Attachments that make up this file (ADR-0422). */ readonly count?: number; /** The name for a recording, which travels without one. */ readonly recordedName?: string; readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
+  const { state, run, available } = useOpen(services, messageId, a.index, count);
   const name = safeFileName(a.filename ?? recordedName, copy.file);
   const status = storedText(a, copy, services.directChannel === true);
   const withdraw = useWithdraw(services, messageId);
@@ -141,7 +161,7 @@ function FileChip({ services, messageId, a, copy, onView, recordedName }: { /** 
     setSaved(await out);
   };
   // A GIF moves in the chat itself, and only after a press: nothing is fetched or set moving on its own (ADR-0399).
-  const gif = a.mediaType === GIF && a.state === "remote" && available;
+  const gif = a.mediaType === GIF && a.state === "remote" && available && count === 1;
   const [playing, setPlaying] = useState<string | null>(null);
   useEffect(() => () => { if (playing !== null) URL.revokeObjectURL(playing); }, [playing]);
   const play = async () => {
@@ -311,6 +331,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   const link = item.presentation?.linkPreview;
   const contact = item.presentation?.contactCard;
   const live = item.presentation?.liveLocation;
+  const pieced = item.presentation?.filePieces;
   // A view-once message shows its own row and nothing that would fetch, save or preview the file (ADR-0400).
   if (item.viewOnce !== undefined && conversationId !== undefined) {
     return <div className="om-attachments"><ViewOnceMessage services={services} conversationId={conversationId} item={item} once={item.viewOnce} copy={copy} /></div>;
@@ -318,7 +339,7 @@ export function MessageAttachments({ services, item, copy, renderWebp, reviewPac
   if (files.length === 0 && card === undefined && link === undefined && contact === undefined && live === undefined) return null;
   return (
     <div className="om-attachments">
-      {files.map((a) => {
+      {pieced !== undefined && files.length > 1 && files[0] !== undefined ? <FileChip services={services} messageId={item.messageId} a={asOneFile(files, pieced.size)} count={files.length} copy={copy} /> : files.map((a) => {
         if (video?.attachmentIndex === a.index) return <VideoNote key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} />;
         if (voice?.attachmentIndex === a.index) return <VoiceNote key={a.index} services={services} messageId={item.messageId} a={a} waveform={voice.waveform} copy={copy} />;
         const file = <FileChip key={a.index} services={services} messageId={item.messageId} a={a} copy={copy} onView={onViewPhoto === undefined || !isPhoto(a.mediaType) ? undefined : () => { onViewPhoto(item.messageId, a.index); }} />;

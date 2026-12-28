@@ -24,8 +24,10 @@ One object holds at most 16 MiB and the Beacon's spool takes 4 MiB per object, s
 3. **A piece is 16 MiB less the 16-byte seal** (the last one smaller), and a message has at most 32 attachments, so a file
    is at most 512 MiB.
 4. **Where the pieces go.** Through the delivery service only when it takes objects of the full piece size, which means a
-   store the person added (the free spool takes 4 MiB and is not filled with video). Otherwise directly to the other
-   person while both are online, as a large file goes today, at most 16 pieces (256 MiB). Groups need a store.
+   store the person added (the free spool takes 4 MiB and is not filled with video). Without one, a file too big for one
+   object is offered or refused as before. Sending the pieces straight to the other person is allowed by this format but
+   not built: the receiving screen does not handle a direct download yet. The first build also holds the
+   whole file in memory while the receiver saves it.
 5. The bridge between the app and Core accepts a command large enough for one full piece. Before this, a file over about
    8 MiB failed to send although the design allows 16 MiB.
 

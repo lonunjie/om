@@ -567,20 +567,25 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "send-attachments": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
     const topic = p["topicId"] === undefined ? undefined : id(p["topicId"]);
-    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo", "topicId"]) || r === null || topic === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
-    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
+    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo", "topicId"]) || r === null || topic === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 32) return null;
+    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean; piece?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
       const o = x as Rec;
       const blobId = o["blobId"];
-      const voice = o["voiceNote"]; const video = o["videoNote"];
+      const voice = o["voiceNote"]; const video = o["videoNote"]; const piece = o["piece"];
+      // A piece of a large file (ADR-0422) is never a recording.
+      if (piece !== undefined && (piece !== true || voice !== undefined || video !== undefined)) return null;
       if (typeof blobId !== "string" || !/^[0-9a-f]{64}$/.test(blobId)) return null;
       if (video !== undefined && (video !== true || voice !== undefined)) return null;
-      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}) }); continue; }
+      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}), ...(piece === true ? { piece: true } : {}) }); continue; }
       const wf = voice !== null && typeof voice === "object" ? (voice as Rec)["waveform"] : undefined;
       if (voice === null || typeof voice !== "object" || (wf !== undefined && (typeof wf !== "string" || !/^([0-9a-f]{2}){16,256}$/.test(wf)))) return null;
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
+    // Up to 8 files in a message, or one large file in up to 32 pieces.
+    const pieces = items.filter((i) => i.piece === true).length;
+    if (pieces === 0 ? items.length > 8 : pieces !== items.length || pieces < 2) return null;
     if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.filter((i) => i.videoNote === true).length > 1) return null; // one recording of a kind per message
     return { intent: (ctx, op) => ({ kind: "SendAttachments", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }), ...(topic === undefined ? {} : { topicId: topic }) }, attachments: items }) };
   } },
@@ -684,7 +689,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
   "forward-message": { destructive: false, parse: (p) => {
     const s = id(p["sourceConversationId"]); const m = id(p["messageId"]); const c = id(p["conversationId"]); const a = p["attachments"];
     if (!exactly(p, ["sourceConversationId", "messageId", "conversationId", "attachments"]) || !s || !m || !c) return null;
-    if (a !== undefined && (!Array.isArray(a) || a.length < 1 || a.length > 8 || !a.every((b) => id(b) !== null))) return null;
+    if (a !== undefined && (!Array.isArray(a) || a.length < 1 || a.length > 32 || !a.every((b) => id(b) !== null))) return null;
     const blobs = a as readonly string[] | undefined;
     return { intent: (ctx, op) => ({ kind: "ForwardMessage", ctx, operationId: op, sourceConversationId: asConversationId(s), messageId: asMessageId(m), conversationId: asConversationId(c), ...(blobs === undefined ? {} : { attachments: blobs }) }) };
   } },

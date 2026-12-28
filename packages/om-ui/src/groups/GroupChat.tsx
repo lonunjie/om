@@ -25,7 +25,7 @@ import { Avatar } from "../conversations/Avatar";
 import { firstOutcome, resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
-import { MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
+import { attachmentInputs, MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
@@ -459,7 +459,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       )}
       {viewing === null || attachmentCopy === undefined ? null : (
         <PhotoViewer services={services} start={viewing} copy={attachmentCopy} onClose={() => { setViewing(null); }}
-          photos={photosOf(messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments }])), attachmentCopy.file)} />
+          photos={photosOf(messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments, ...(m.presentation === undefined ? {} : { presentation: m.presentation }) }])), attachmentCopy.file)} />
       )}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
@@ -614,6 +614,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const sendFiles = async (text: string, tray: readonly StagedItem[]): Promise<void> => {
     const held = tray[0] === undefined ? undefined : fileSends.get(tray[0]);
     if (once && (text.trim() !== "" || replyTo !== undefined && replyTo !== null)) { setNotice(attachmentCopy.viewOnce.noWords); return; }
+    // A file sent in pieces is the whole message's files (ADR-0422).
+    if (tray.length > 1 && tray.some((i) => i.pieces !== undefined)) { setNotice(attachmentCopy.direct.alone); return; }
     if (held !== undefined && held.once === once && held.text === text && held.replyTo === replyTo?.messageId && held.ids.join() === tray.map((i) => i.id).join()) { await deliver(held); return; }
     setBusy(true);
     setNotice(null);
@@ -624,7 +626,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       const r = once ? resolveIntent(services, "send-view-once", { conversationId, blobId: key.blobId ?? "" }) : resolveIntent(services, "send-attachments", {
         ...inTopic,
         conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
-        attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
+        attachments: attachmentInputs(sealed),
       });
       if (r.status !== "intent") { setNotice(c.sendFailed); return; }
       setBusy(false);

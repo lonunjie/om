@@ -265,8 +265,8 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
   it("takes a whole 16 MiB piece over the bridge (ADR-0422)", async () => {
     const provider = createMemoryProvider();
     const { alice } = await connect(provider);
-    const r = await alice.rt.attachments.prepareDirect!(alice.ctx, new Uint8Array(16 * 1024 * 1024 - 16), { mediaType: "video/mp4" });
-    expect(r.ok).toBe(true);
+    const r = await alice.rt.attachments.prepareDirect?.(alice.ctx, new Uint8Array(16 * 1024 * 1024 - 16), { mediaType: "video/mp4" });
+    expect(r?.ok).toBe(true);
   });
 
   describe("direct transfer of a file too big for the delivery service", () => {

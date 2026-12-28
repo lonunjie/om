@@ -33,7 +33,7 @@ export function webShareInbox(slot: ShareSlot = idbShareSlot, now: () => number 
     take: async () => {
       const r = await slot.take();
       if (r === undefined || now() - r.at > SHARE_KEEP_MS) return null;
-      const files = r.files.map((f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()) }));
+      const files = r.files.map((f): PickedFile => ({ name: f.name, size: f.size, mimeType: f.type, bytes: async () => new Uint8Array(await f.arrayBuffer()), slice: async (start, end) => new Uint8Array(await f.slice(start, end).arrayBuffer()) }));
       return { text: shareText(r), files, skipped: r.skipped };
     },
     subscribe: () => () => undefined,

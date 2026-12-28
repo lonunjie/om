@@ -11,7 +11,7 @@ import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
 import type { ConversationCopy } from "./copy";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
-import { MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "./staging";
+import { attachmentInputs, MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality, type ComposerCapture, type StagedItem } from "./staging";
 import { ComposerMore, type ComposerMoreItem } from "./ComposerMore";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
@@ -198,7 +198,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
   // View once (ADR-0400): offered for one picture, video or voice note that goes through the delivery service.
   const [onceAsked, setOnceAsked] = useState(false);
   const onceHint = useId();
-  const single = items.length === 1 && items[0] !== undefined && items[0].direct !== true && /^(image|video|audio)\//.test(items[0].mediaType) ? items[0] : null;
+  const single = items.length === 1 && items[0] !== undefined && items[0].direct !== true && items[0].pieces === undefined && /^(image|video|audio)\//.test(items[0].mediaType) ? items[0] : null;
   const once = onceAsked && single !== null;
   // A switch never carries over to the next file.
   useEffect(() => { if (items.length === 0) setOnceAsked(false); }, [items.length]);
@@ -215,6 +215,8 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       let resolved = tray;
       const direct = tray.some((i) => i.direct === true);
       if (direct && (tray.some((i) => i.direct !== true) || services.directChannel !== true)) { setNotice(tray.some((i) => i.direct !== true) ? att.direct.alone : att.direct.unavailable); return; }
+      // A file sent in pieces is the whole message's files (ADR-0422).
+      if (tray.length > 1 && tray.some((i) => i.pieces !== undefined)) { setNotice(att.direct.alone); return; }
       if (tray.length > 0) {
         const sealed = await seal(tray, direct, once);
         if (sealed === null || !alive()) return;
@@ -232,7 +234,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
           : once ? resolveIntent(services, "send-view-once", { conversationId, blobId: resolved[0]?.blobId ?? "" })
           : resolveIntent(services, direct ? "send-attachments-direct" : "send-attachments", {
             conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
-            attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
+            attachments: attachmentInputs(resolved),
           });
         if (r.status !== "intent") { setNotice(copy.composer.sendFailed); return; }
         intent = r.intent;
