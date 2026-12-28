@@ -95,6 +95,13 @@ test("a text written while a contact is recovering is held on the real Core, nev
     await bob.waitForTimeout(4_000);
     await expect(bob.getByText(text, { exact: true })).toHaveCount(0);
   } finally {
+    // A failed run's screens go into its log: the result folders cannot be downloaded from every workspace. Made-up people only.
+    if (test.info().status !== test.info().expectedStatus) {
+      for (const [i, page] of contexts.flatMap((c) => c.pages()).entries()) {
+        const tree = await page.locator("body").ariaSnapshot({ timeout: 10_000 }).catch((e: unknown) => `no snapshot: ${String(e)}`);
+        console.log(`--- page ${String(i + 1)} ---\n${tree.slice(0, 4000)}`);
+      }
+    }
     for (const c of contexts) await c.close().catch(() => undefined);
   }
 });
