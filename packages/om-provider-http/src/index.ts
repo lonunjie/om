@@ -20,5 +20,6 @@ export { freeUsePercent, readFreeUse, type FreeUseResult } from "./free-use";
 export { readRelease, type RunningRelease } from "./release";
 export { createSfuOwnerClient, createSfuParticipantClient, isPrivateOrigin, SfuError, type SfuFailure, type SfuOwnerClient, type SfuOwnerRoom, type SfuParticipantClient } from "./media-sfu";
 export { MEDIA_GB_PER_USD, MEDIA_LIMIT_USD_MAX } from "@om/home-wire";
+export { createRoomClient, openRoomSocket, type RoomClient, type RoomClientOptions, type RoomFailure, type RoomResult, type RoomSocket, type RoomSocketFactory, type RoomSocketHandlers } from "./room";
 export { createPublicationClient, EMPTY_PUBLICATION_LOG, type PublicationClient, type PublicationFailure, type PublicationOptions, type PublicationRead, type PublicationResult, type PublicationTail } from "./publication";
 export type { PublicationLog } from "@om/home-wire";

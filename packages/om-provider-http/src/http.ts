@@ -2,7 +2,7 @@
 // One HTTP exchange with a Home, classified for Core's outbox: a definite typed answer, or a network failure whose
 // outcome is unknown. Bearer capabilities travel only in the Authorization header or the CBOR body; nothing here puts one
 // in a URL, sends a cookie, follows a redirect or leaks a referrer (ADR-0141).
-import { ADMISSION_HEADER, DEVICES_PATH, MEDIA_SETTINGS_PATH, MEDIA_TURN_PATH, RELEASE_PATH, USAGE_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
+import { ADMISSION_HEADER, DEVICES_PATH, MEDIA_SETTINGS_PATH, MEDIA_TURN_PATH, RELEASE_PATH, ROOMS_PATH, USAGE_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
 
 export type Exchange =
   | { readonly kind: "ok"; readonly status: number; readonly body: Uint8Array; readonly headers: Headers }
@@ -24,6 +24,7 @@ const needsAdmission = (url: string, method: string): boolean => {
   const path = new URL(url).pathname;
   if (path === MEDIA_SETTINGS_PATH || path === USAGE_PATH || path === RELEASE_PATH || path === DEVICES_PATH || path.startsWith(`${DEVICES_PATH}/`)) return true;
   if (method === "GET") return false;
+  if (method === "PUT" && path.startsWith(`${ROOMS_PATH}/`)) return true; // making a group queue (ADR-0332); the rest of it is capability only
   return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
 };
 

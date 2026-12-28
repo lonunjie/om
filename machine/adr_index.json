@@ -4724,6 +4724,16 @@
         "ADR-0414"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0419",
+      "title": "Building the group queue for larger groups (ADR-0332)",
+      "status": "Accepted for engineering (delegated; additive). Built in slices; this ADR records each slice as it lands. No",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0419-building-the-group-queue-for-larger-groups.md",
+      "amends": [],
+      "index_title": "Building the group queue for larger groups",
+      "amended_by": []
     }
   ]
 }

@@ -8,11 +8,12 @@ import {
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
   PUBLICATIONS_PATH, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, parsePublicationPath,
+  ROOMS_PATH, ROOM_CAP_BYTES, ROOM_ITEM_MAX_BYTES, ROOM_SUBPROTOCOL, decodeRoomRegister, decodeRoomRevoke, decodeRoomRotate, parseRoomPath,
   MEDIA_SETTINGS_PATH, mediaSettingsStateBody, parseMediaSettings, type MediaSettings,
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
 import { DAY, GUEST_LIMITS, LIMITS } from "./limits";
@@ -26,12 +27,13 @@ import { IntroGate } from "./intro";
 import { KeyPool } from "./keys";
 import { MailboxQueue } from "./queue";
 import { PublicationMirror } from "./publications";
+import { RoomFanout } from "./rooms";
 import { PushHub } from "./push";
 import { RecoveryStore } from "./recovery";
 import { SfuRoom, mediaBudgetBytes } from "./sfu";
 import { turnBackendOf } from "./turn-backend";
 
-export { BlobSpool, DescriptorStore, GuestRegistry, IntroGate, KeyPool, MailboxQueue, PublicationMirror, PushHub, RecoveryStore, SfuRoom, UsageMeter };
+export { BlobSpool, DescriptorStore, GuestRegistry, IntroGate, KeyPool, MailboxQueue, PublicationMirror, RoomFanout, PushHub, RecoveryStore, SfuRoom, UsageMeter };
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const queueOf = (env: Env, cap: Uint8Array): DurableObjectStub<MailboxQueue> => env.QUEUES.get(env.QUEUES.idFromName(`q:${hex(cap.slice(0, 16))}`));
@@ -303,6 +305,8 @@ const PRESENCE_PATH = "/v1/relay/presence";
  */
 function heldFrom(request: Request, path: string): ShedLevel {
   if (path.startsWith(`${PUBLICATIONS_PATH}/`)) return request.method === "GET" ? 1 : request.method === "PUT" ? 2 : 0;
+  // Group queues (ADR-0419): a new queue or new devices are held like new queues, a write like a new message; reads and revocations never.
+  if (path.startsWith(`${ROOMS_PATH}/`)) return request.method === "PUT" || (request.method === "POST" && path.endsWith("/devices")) ? 2 : request.method === "POST" && path.endsWith("/items") ? 3 : 0;
   if (request.method !== "POST") return 0;
   if (path === QUIET_DEPOSIT_PATH || path === PRESENCE_PATH) return 1;
   if (path === "/v1/blobs") return 2;
@@ -539,6 +543,10 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   }
 
   // ----------------------------------------------------------------------------------------------- publication mirror (om.publication.mirror.v1, ADR-0365)
+  if (path.startsWith(`${ROOMS_PATH}/`)) {
+    const rooms = roomsOn(env) && env.ROOMS !== undefined ? env.ROOMS.get(env.ROOMS.idFromName("rooms")) : undefined;
+    return rooms === undefined ? fail("not_found") : room(request, path, rooms, env);
+  }
   if (path.startsWith(`${PUBLICATIONS_PATH}/`)) {
     const mirror = publicationsOn(env) ? mirrorOf(env) : undefined;
     if (!mirror) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
@@ -778,6 +786,47 @@ async function recovery(request: Request, path: string, store: DurableObjectStub
     return req.cap.length === RECOVERY_CAP_BYTES ? fromReply(await store.ack(inboxId, req.cap, req.itemIds)) : fail("unauthorized");
   }
   return fail("not_found");
+}
+
+// ------------------------------------------------------------------------------------------------------------------- group queue routes
+
+const ROOM_REGISTER_BODY_MAX = 16_384;
+
+/**
+ * Group queues (om.room.fanout.v1, ADR-0332, home-api.md section 10). Making a queue needs the owner's admission; everything else is a
+ * bearer capability of that queue: the registration capability, or a device's read or write capability.
+ */
+async function room(request: Request, path: string, rooms: DurableObjectStub<RoomFanout>, env: Env): Promise<Response> {
+  const m = request.method;
+  const at = parseRoomPath(path);
+  if (!at) return fail("not_found");
+  if (at.op === "wake") {
+    if (m !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket" || request.headers.get("sec-websocket-protocol")?.trim() !== ROOM_SUBPROTOCOL) return fail("invalid_request");
+    // The queue of this socket is named by the internal address alone, so nothing the client sent can change it.
+    return rooms.fetch(new Request(new URL(`/${toBase64Url(at.id)}`, request.url), request));
+  }
+  const cap = bearer(request);
+  if (cap?.length !== ROOM_CAP_BYTES) return fail("unauthorized");
+  switch (at.op) {
+    case "room":
+      if (m === "PUT") {
+        if ((await admittedOwn(request, env)) === false) return fail("unauthorized");
+        return fromReply(await rooms.create(at.id, cap));
+      }
+      return m === "DELETE" ? fromReply(await rooms.remove(at.id, cap)) : fail("invalid_request");
+    case "devices":
+      return m === "POST" ? fromReply(await rooms.register(at.id, cap, parse(decodeRoomRegister, await body(request, ROOM_REGISTER_BODY_MAX)))) : fail("invalid_request");
+    case "revoke":
+      return m === "POST" ? fromReply(await rooms.revoke(at.id, cap, parse(decodeRoomRevoke, await body(request, 2048)))) : fail("invalid_request");
+    case "registration":
+      return m === "POST" ? fromReply(await rooms.rotate(at.id, cap, parse(decodeRoomRotate, await body(request, 64)))) : fail("invalid_request");
+    case "items":
+      return m === "POST" ? fromReply(await rooms.append(at.id, cap, await body(request, ROOM_ITEM_MAX_BYTES))) : fail("invalid_request");
+    case "read":
+      return m === "GET" ? fromReply(await rooms.read(at.id, cap, at.after ?? 0)) : fail("invalid_request");
+    default:
+      return fail("not_found");
+  }
 }
 
 // ------------------------------------------------------------------------------------------------------------------- publication mirror routes

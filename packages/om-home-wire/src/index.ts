@@ -17,12 +17,14 @@ export * from "./push";
 export * from "./media";
 export * from "./media-sfu";
 export * from "./publication";
+export * from "./room";
 import { USAGE_FEATURE } from "./usage";
 import { RELEASE_FEATURE } from "./release";
 import { DEVICES_FEATURE } from "./devices";
 import { RECOVERY_FEATURE } from "./recovery";
 import { PUSH_FEATURE } from "./push";
 import { PUBLICATION_FEATURE } from "./publication";
+import { ROOM_FEATURE } from "./room";
 import { MEDIA_FEATURE } from "./media";
 import { MEDIA_SFU_FEATURE } from "./media-sfu";
 export { Obj } from "./fields";
@@ -65,4 +67,6 @@ export const FEATURES = {
   deviceAdmissions: DEVICES_FEATURE,
   /** The pages of a channel's append-only logs (ADR-0365, home-api.md section 9); offered only where the Home has owner admission. */
   publicationMirror: PUBLICATION_FEATURE,
+  /** One queue per group, written once and read by every device of the group (ADR-0332, ADR-0419, home-api.md section 10); offered only where the Home has owner admission. */
+  roomFanout: ROOM_FEATURE,
 } as const;

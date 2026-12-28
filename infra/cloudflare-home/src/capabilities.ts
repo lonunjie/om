@@ -34,6 +34,9 @@ export const recoveryOn = (env: Env): boolean => env.RECOVERY !== undefined && e
 /** The publication mirror (om.publication.mirror.v1, ADR-0365): bound, not switched off, and owner admission (only the owner writes). */
 export const publicationsOn = (env: Env): boolean => env.PUBLICATIONS !== undefined && env.OM_PUBLICATIONS !== "0" && admissionHashes(env).length > 0;
 
+/** Group queues (om.room.fanout.v1, ADR-0332): bound, not switched off, and owner admission (making a queue is an owner act). */
+export const roomsOn = (env: Env): boolean => env.ROOMS !== undefined && env.OM_ROOMS !== "0" && admissionHashes(env).length > 0;
+
 /**
  * The push wake (om.relay.push.v1, ADR-0210) is offered only where all three hold: the deployment bound it, the owner did not switch it off,
  * and the Home has owner admission (registering an address this Home will call is an owner act), so an open Home never becomes a free push sender.
@@ -68,7 +71,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => ((f !== FEATURES.relayWake && f !== FEATURES.relayPresence) || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.deviceAdmissions || devicesOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env))).sort(),
+    features: Object.values(FEATURES).filter((f) => ((f !== FEATURES.relayWake && f !== FEATURES.relayPresence) || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.deviceAdmissions || devicesOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env)) && (f !== FEATURES.roomFanout || roomsOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",
@@ -101,6 +104,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
         recovery_record_retention_seconds: L.recoveryRecordRetentionSeconds, recovery_inbox_retention_seconds: L.recoveryInboxRetentionSeconds,
       } : {}),
       ...(publicationsOn(env) ? { max_publications: LIMITS.maxPublications, max_publication_bytes: LIMITS.maxPublicationBytes, max_publication_page_bytes: PUBLICATION_PAGE_MAX_BYTES, publication_read_rate: { burst: LIMITS.publicationReadBurst, per_second: LIMITS.publicationReadRefillPerSecond } } : {}),
+      ...(roomsOn(env) ? { max_rooms: LIMITS.maxRooms, max_room_devices: LIMITS.maxRoomDevices, max_room_bytes: LIMITS.maxRoomBytes, max_room_items: LIMITS.maxRoomItems, room_retention_seconds: LIMITS.defaultRetentionSeconds, room_read_rate: { burst: LIMITS.roomReadBurst, refill_seconds: LIMITS.roomReadRefillSeconds } } : {}),
       ...(pushOn(env) ? { push_subscriptions_per_queue: PUSH_LIMITS.perQueue, push_subscriptions_per_home: PUSH_LIMITS.perHome, push_lifetime_seconds: PUSH_LIMITS.lifetimeSeconds, push_min_interval_seconds: pushPacing(env).minInterval, push_per_day: pushPacing(env).perDay } : {}),
       ...(wakeOn(env) ? { wake_sockets_per_queue: LIMITS.maxWakeSockets, wake_auth_seconds: WAKE_AUTH_SECONDS } : {}),
     },

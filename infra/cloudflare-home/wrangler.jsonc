@@ -28,7 +28,8 @@
       { "name": "PUSH", "class_name": "PushHub" },
       { "name": "SFU", "class_name": "SfuRoom" },
       { "name": "GUESTS", "class_name": "GuestRegistry" },
-      { "name": "PUBLICATIONS", "class_name": "PublicationMirror" }
+      { "name": "PUBLICATIONS", "class_name": "PublicationMirror" },
+      { "name": "ROOMS", "class_name": "RoomFanout" }
     ]
   },
   // SQLite-backed Durable Objects are available on the Workers Free plan; no R2, KV or Queues binding is needed.
@@ -45,6 +46,8 @@
     { "tag": "v6", "new_sqlite_classes": ["SfuRoom"] },
     { "tag": "v7", "new_sqlite_classes": ["GuestRegistry"] },
     // v8 (ADR-0365): the publication mirror, one per Home, holding the pages of the owner's channels.
-    { "tag": "v8", "new_sqlite_classes": ["PublicationMirror"] }
+    { "tag": "v8", "new_sqlite_classes": ["PublicationMirror"] },
+    // v9 (ADR-0332, ADR-0419): the group queues of larger groups, one object per Home.
+    { "tag": "v9", "new_sqlite_classes": ["RoomFanout"] }
   ]
 }

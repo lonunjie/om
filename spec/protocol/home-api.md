@@ -349,3 +349,48 @@ A delete removes every page and leaves a tombstone, also for an id nothing was w
 
 The read bucket is kept in memory, so it can start full again after the Home restarts. When the Home's free use (section
 3.5) reaches 80%, page reads are answered `quota`, detail class 3; from 90% page writes too. A delete is never held.
+
+## 10. Group queue (ADR-0332, ADR-0419, feature `om.room.fanout.v1`)
+
+Optional. It is one queue per group, on the Home the group's admin chose: a sender writes one copy and every device of the
+group reads it, so a large group does not cost the sender one upload per device. A Home offers it only with owner
+admission. A Home that does not list the feature cannot hold a group queue; a client checks the capability document first.
+
+The Home treats an item as opaque bytes. They are sealed under a key of the group that the Home never holds, so it parses
+nothing and is no authority for them. It learns how many devices the group has and when they write and read, never who
+they are or what is said (METADATA_THREAT_MODEL section 6; the group says so to its members).
+
+A queue is named by 32 random bytes, written base64url without padding, in canonical form. It has three kinds of bearer
+capability, each 32 random bytes, stored only as hashes (section 3.1): one **registration capability**, held by the devices
+that may add and remove the group's devices, and per device one **read** and one **write** capability. A device is named to
+the Home only by a random 16-byte **handle** its registrar chose, so that whoever may register can also revoke it.
+
+| Operation | Binding | Auth | Body -> answer |
+|---|---|---|---|
+| make queue | `PUT /v1/rooms/{room}` | owner admission and registration cap | empty -> `204`; the same cap again succeeds, another is `unauthorized` |
+| remove queue | `DELETE /v1/rooms/{room}` | registration cap | `204`, idempotent |
+| rotate registration | `POST /v1/rooms/{room}/registration` | registration cap | `{0: 1, 2: new_cap}` -> `204`; the new cap again succeeds (a retry) |
+| register devices | `POST /v1/rooms/{room}/devices` | registration cap | `{0: 1, 2: [1*64 {0: handle, 1: read_cap, 2: write_cap}]}` -> `204`; a handle registered again gets the new caps and loses the old |
+| revoke devices | `POST /v1/rooms/{room}/devices/revoke` | registration cap | `{0: 1, 2: [1*64 handle]}` -> `204`, idempotent; their sockets close |
+| write an item | `POST /v1/rooms/{room}/items` | write cap | `application/octet-stream`, at most 133,000 bytes -> `{0: 1, 1: seq}`; the same bytes again, while held, answer the same `seq` |
+| read | `GET /v1/rooms/{room}/items/after/{seq}` | read cap | `{0: 1, 1: [*[seq, bytes]], 2: more, 3: head, 4: floor}`: items after `seq`, oldest first, at most 256 items or 1 MiB (at least one) |
+| socket | `GET /v1/rooms/{room}/wake` (WebSocket, subprotocol `om-room.v1`) | read cap as first frame `{0: 1, 1: read_cap}` | `{0: 1, 1: 1, 2: head}` once authenticated, then `{0: 1, 1: 2, 2: seq, 3: bytes}` for each new item; `ping` is answered `pong` |
+
+An unknown queue and a wrong capability are both `unauthorized`. Socket close codes are those of the wake channel. A newer
+socket of the same device replaces the older. `head` is the newest sequence ever given; `floor` is the oldest still held
+(`head + 1` when empty), so a device whose cursor is below `floor - 1` knows items expired before it read them.
+
+| Limit (`ProviderCapabilities.limits`; implementation parameters) | Value | Past it |
+|---|---|---|
+| queues per Home (`max_rooms`) | 10 | `quota`, detail class 4 |
+| devices in all queues (`max_room_devices`) | 2,000 | `quota`, detail class 1 |
+| one queue's held bytes and items (`max_room_bytes`, `max_room_items`) | 32 MiB, 16,384 | `quota`, detail class 2 |
+| retention (`room_retention_seconds`) | 7 days | the item is gone |
+| writes per write cap | as deposits: burst 30, then 1 per second | `rate_limited` |
+| reads per read cap (`room_read_rate`) | burst 10, then one per 1,440 s (about 60 a day) | `rate_limited` |
+
+The buckets are kept in memory. A queue nobody wrote to or read for 400 days is removed. As the Home's free use (section
+3.5) rises, a new queue and new devices are held from 90% and writes from 97% (`quota`, detail class 3, `hard = true`), as
+for new queues and new messages; reads, revocations and removal are never held. A sender whose write is refused delivers to
+each device itself (ADR-0332 rule 5).
+
