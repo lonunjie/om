@@ -262,6 +262,13 @@ describe.skipIf(!present)("attachments through the real Core and the loopback st
     expect(loc?.text).toContain("geo:14.3583000,121.0000000");
   });
 
+  it("takes a whole 16 MiB piece over the bridge (ADR-0422)", async () => {
+    const provider = createMemoryProvider();
+    const { alice } = await connect(provider);
+    const r = await alice.rt.attachments.prepareDirect!(alice.ctx, new Uint8Array(16 * 1024 * 1024 - 16), { mediaType: "video/mp4" });
+    expect(r.ok).toBe(true);
+  });
+
   describe("direct transfer of a file too big for the delivery service", () => {
     const BIG = 3000; // over a 1 KiB spool bound: offered directly (the plan says so before anything is sealed)
 

@@ -291,11 +291,13 @@ fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
                         waveform: Some("07".repeat(32)),
                     }),
                     video_note: false,
+                    piece: false,
                 },
                 AttachmentInput {
                     blob_id: doc,
                     voice_note: None,
                     video_note: false,
+                    piece: false,
                 },
             ],
         },
@@ -381,6 +383,7 @@ fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
                 blob_id: photo,
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );

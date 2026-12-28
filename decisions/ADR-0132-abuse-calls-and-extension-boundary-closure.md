@@ -5,6 +5,7 @@
 - **Decided by:** integrator under operator delegation 2026-09-25
 - **Resolves:** A-032, A-035 and the remote-mini-app plaintext boundary gap
 - **Amends:** ADR-0128, ADR-0129
+- **Amended by:** ADR-0421 (rule 4 for a personal agent connection).
 
 ## Decision
 

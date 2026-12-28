@@ -179,7 +179,7 @@ OM does not require disclosure that spellcheck, translation, an LLM, accessibili
 
 If a service has authority to act without per-action Account confirmation, the canonical event is authored by its `ServicePrincipal`.
 
-The client presents it as automation/service content. The protocol does not need to claim whether the service uses an LLM, deterministic code or human workers.
+The client presents it as automation/service content (for a representing service the person may turn the mark off, ADR-0421). The protocol does not need to claim whether the service uses an LLM, deterministic code or human workers.
 
 ### 9.3 Service acting on behalf of an AccountPrincipal
 
@@ -215,7 +215,7 @@ The UI can render:
 Alice · via Personal Assistant
 ```
 
-or another clear equivalent.
+or another clear equivalent, such as a small icon. The mark is on by default. The represented person may turn it off; the event stays service-authored ([ADR-0421](../../../decisions/ADR-0421-a-persons-own-agent-and-what-others-are-told.md)).
 
 The service does **not** become an Account device and cannot vote in `AccountControlState` merely because it represents Alice in a Room.
 
@@ -225,14 +225,14 @@ The service does **not** become an Account device and cannot vote in `AccountCon
 2. The grant records that device and head as its **basis** (ADR-0122 rule 2). The grant is valid only while its basis is: if the issuing device is quarantined or revoked, the grant stops being valid at the first epoch after the recipient validates that head, and it must be re-issued by another control device to survive. A grant is never valid against an AccountControlState older than the one it names (ADR-0122 rule 6).
 3. Issuing or expanding a grant produces the non-suppressible notice on the account's other devices and appears under **Connected services** ([`ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE.md`](../client/ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE.md) §2).
 
-#### Counterparties must be told when a service reads their messages (ADR-0129)
+#### Counterparties are told in chat info (ADR-0129, amended by ADR-0421)
 
-A grant that makes a service a recipient of other people's messages (for example "answer direct messages from an allowlist") sends those people's plaintext to a third party. That happens only visibly:
+A grant that lets a service read other people's messages (for example "answer direct messages from an allowlist") is visible to them, without asking their permission: they could not enforce a refusal, since a recipient can always have software process what they receive.
 
-1. The service's endpoint is added to the conversation as a recipient in conversation state, never reached by Alice's device silently forwarding. (Forwarding would be continuous egress, which the taint rule in [`SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md`](SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md) mode 2 already forbids without both participants' `plaintext_egress` policy.)
-2. Before the counterparty's client encrypts anything to the service endpoint, it shows a conversation-state notice on the Bridge §8 pattern: **"Alice's messages here are handled by Assistant. Assistant can read what you send."**
-3. The counterparty may decline. Representation is then unavailable in that conversation and Alice's client says so; nothing is forwarded.
-4. The notice is reserved security UI ([`THEMES_FONTS_AND_PERSONALIZATION.md`](../ux/THEMES_FONTS_AND_PERSONALIZATION.md)) and stays visible while the grant is active.
+1. The service is recorded in conversation state, never fed by silent forwarding. A service that runs elsewhere is added as a recipient; a person's own agent connection reads from their own OM on their computer ([`SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md`](SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md)).
+2. Chat info says **"Assistant can read this chat for Alice"** (or send in it). In a group everyone sees it.
+3. ~~Before the counterparty's client encrypts anything to the service endpoint, it shows a conversation-state notice. The counterparty may decline.~~ No pop-up, no notice before sending and no decline (ADR-0421).
+4. The line is reserved security UI ([`THEMES_FONTS_AND_PERSONALIZATION.md`](../ux/THEMES_FONTS_AND_PERSONALIZATION.md)) and stays while the grant is active, also when the mark on messages is turned off. The person's own client publishes it, so it is only as honest as that client.
 
 ## 10. Representation is scoped, not impersonation
 
@@ -255,7 +255,7 @@ It does not imply:
 - broad access to all Rooms;
 - permission to re-delegate itself unless separately authorized.
 
-Recipients can distinguish:
+Recipients' clients can tell these apart cryptographically, and show the difference unless the person turned the mark off (ADR-0421):
 
 ```text
 Alice                    # AccountPrincipal authored
@@ -342,7 +342,7 @@ Automation lineage/hop/rate controls remain mandatory. A service cannot make ano
 5. OM never promises to detect AI-generated content.
 6. User-confirmed Account actions may remain Account-authored regardless of drafting assistance.
 7. Autonomous delegated actions remain ServicePrincipal-authored.
-8. Representation grants are visible, scoped, revocable and cannot bootstrap Account control. They are issued by a control device, die with their basis, and are shown to every counterparty whose messages the service receives (ADR-0129).
+8. Representation grants are visible, scoped, revocable and cannot bootstrap Account control. They are issued by a control device, die with their basis, and are noted in chat info for everyone whose messages the service reads (ADR-0129, ADR-0421).
 9. Human-readable aliases are replaceable claims, not service identity.
 10. No OM Project bot store/cloud/registry is required for protocol correctness.
 
@@ -353,7 +353,7 @@ V-011 must now include:
 - permissionless ServiceGenesis verification;
 - controller/no-self-bootstrap transitions;
 - endpoint-host migration/revocation;
-- representation grants and attempted impersonation, including a grant issued by a messaging-only device (must be rejected), a grant whose issuing controller is later quarantined (must stop validating) and a counterparty-recipient grant without the counterparty notice (must fail);
+- representation grants and attempted impersonation, including a grant issued by a messaging-only device (must be rejected), a grant whose issuing controller is later quarantined (must stop validating) and a counterparty-reading grant without the chat info record (must fail);
 - distinction between Account-confirmed and autonomous service actions;
 - installation/data-access boundaries;
 - catalog/alias replacement without identity replacement;

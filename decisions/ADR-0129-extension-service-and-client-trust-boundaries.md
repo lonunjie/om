@@ -14,6 +14,7 @@
   [`PWA_NATIVE_AND_CLIENT_DISTRIBUTION_STRATEGY.md`](../docs/architecture/client/PWA_NATIVE_AND_CLIENT_DISTRIBUTION_STRATEGY.md), [`PWA_REFERENCE_CLIENT.md`](../docs/architecture/client/PWA_REFERENCE_CLIENT.md), [`ACCESSIBILITY_AND_INPUT.md`](../docs/architecture/ux/ACCESSIBILITY_AND_INPUT.md),
   [`SECURITY_PRIVACY_PROFILES.md`](../docs/architecture/ux/SECURITY_PRIVACY_PROFILES.md), [`THEMES_FONTS_AND_PERSONALIZATION.md`](../docs/architecture/ux/THEMES_FONTS_AND_PERSONALIZATION.md), [`UI_CORE_PLATFORM_CONTRACT.md`](../docs/architecture/ux/UI_CORE_PLATFORM_CONTRACT.md),
   [`UI_UX_SYSTEM.md`](../docs/architecture/ux/UI_UX_SYSTEM.md)
+- **Amended by:** ADR-0421 (rules 2, 3, 5 and 9).
 
 ## Context
 

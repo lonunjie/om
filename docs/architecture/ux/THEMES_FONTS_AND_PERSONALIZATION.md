@@ -75,10 +75,10 @@ The following remain under OM semantic control:
 - external-link destination presentation;
 - safety numbers, verification codes and QR verification text;
 - permission, recovery and passkey prompts;
-- service/automation authorship labels ("Assistant", "Alice · via Assistant");
+- service/automation authorship labels ("Assistant", "Alice · via Assistant"); only the represented person's own switch turns a representation mark off (ADR-0421);
 - bridge-active and "OM encryption ends at Bridge X" indicators;
 - foreign-provenance and `foreign_actor_unverified` labels;
-- full-Room service and other plaintext-recipient roster entries, and counterparty notices for representing services;
+- full-Room service and other plaintext-recipient roster entries, and the chat info line for representing services (ADR-0421);
 - device-link and connected-service notices;
 - focus indicator;
 - accessibility/high-contrast override.

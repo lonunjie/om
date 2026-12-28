@@ -61,6 +61,7 @@ fn a_video_message_is_marked_and_nothing_else_can_be() {
                     blob_id: p.blob_id,
                     voice_note: None,
                     video_note: true,
+                    piece: false,
                 }],
             },
         );

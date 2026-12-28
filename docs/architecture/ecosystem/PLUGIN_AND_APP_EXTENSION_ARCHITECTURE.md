@@ -133,7 +133,7 @@ A permission to read plaintext does not imply permission to transmit it. Network
 
 ### Plaintext taint applies to plugins (ADR-0129, extending ADR-0124 rule 2)
 
-ADR-0124's taint rule covers every executable extension that reads conversation plaintext: local plugins, personal-scope service installations, personal `AutomationRule`s and Room-installed services alike.
+ADR-0124's taint rule covers every executable extension that reads conversation plaintext: local plugins, personal-scope service installations, personal `AutomationRule`s and Room-installed services alike. A person's own agent connection is not an extension and is outside this rule ([ADR-0421](../../../decisions/ADR-0421-a-persons-own-agent-and-what-others-are-told.md)); a plugin never counts as one.
 
 1. A plugin invocation that has read conversation plaintext through any `content.*` capability (or received it as a trigger) is **tainted** for that conversation.
 2. A tainted invocation gets **no network egress** (`net.fetch_origin_scoped`, `service.invoke` or any other outbound channel) unless the conversation's policy grants `plaintext_egress`. In a Room that is the Room policy. In a 1:1 it needs the policy of **both** participants.

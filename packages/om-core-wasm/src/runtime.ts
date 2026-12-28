@@ -12,7 +12,7 @@ import type { MessageId } from "@om/platform-api";
 import type { ChannelOp, ChannelReply } from "./channels";
 import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
-import { MAX_WASM_COMMAND_BYTES, type WasmCore } from "./wasm";
+import { type WasmCore } from "./wasm";
 import { createGroupDriver } from "./groups-driver";
 import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
@@ -30,6 +30,8 @@ const MAY_CLEAR: ReadonlySet<string> = new Set(["quota", "rate_limited", "unavai
 const PACK_CACHE_PREFIX = "pack-cache/";
 const PACK_INVENTORY_KEY = KEY_PREFIX + "expressive-packs";
 const PACK_FILE_CHUNK = 4 * 1024 * 1024;
+/** The most one expressive-pack command may carry, in hex characters. */
+const PACK_COMMAND_BYTES = 16 << 20;
 /** How long an advertised-limits answer is trusted before the Home is asked again. */
 const LIMITS_TTL_MS = 5 * 60_000;
 /** Between recovery ticks while a recovery waits. Days-long waits need no finer credit, and a throttled background tab can still keep up. */
@@ -900,7 +902,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     if (result.call === undefined) return placeholder;
     let got: NetResult;
     try { got = await provider.perform(result.call); } catch { return placeholder; }
-    if (got.result !== "bytes" || got.bytes.length >= MAX_WASM_COMMAND_BYTES) return placeholder;
+    if (got.result !== "bytes" || got.bytes.length >= PACK_COMMAND_BYTES) return placeholder;
     let answer: ExpressiveOpenJson | null;
     try {
       answer = core.call({ cmd: "expressive_query", ctx, query: { kind: "open", messageId, source, ciphertext: got.bytes } }) as ExpressiveOpenJson | null;
@@ -1053,7 +1055,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         if (intent.kind === "install_pack") {
           const { input, cached } = intent;
           const total = cached.reduce((size, blob) => size + blob.ciphertext.length, input.release.length + (input.control?.length ?? 0));
-          if (total >= MAX_WASM_COMMAND_BYTES / 2) return { refused: "size_limit" };
+          if (total >= PACK_COMMAND_BYTES / 2) return { refused: "size_limit" };
         }
         if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
         const command = intent.kind !== "install_pack" ? intent : {

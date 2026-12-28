@@ -24,11 +24,9 @@ fn carried(ext: Option<&str>, files: &[AttachRec]) -> Option<Extensions> {
         return Some(Extensions::default());
     };
     let value = cbor::decode(&unhex(ext).ok()?).ok()?;
-    let known = value
-        .tm()
-        .ok()?
-        .iter()
-        .all(|(id, _)| id == present::EXT_VOICE || id == present::EXT_VIDEO);
+    let known = value.tm().ok()?.iter().all(|(id, _)| {
+        id == present::EXT_VOICE || id == present::EXT_VIDEO || id == present::EXT_PIECES
+    });
     if !known {
         return None;
     }
@@ -42,6 +40,9 @@ fn carried(ext: Option<&str>, files: &[AttachRec]) -> Option<Extensions> {
         video: parsed
             .video
             .filter(|i| whole && present::video_binds(*i, &refs)),
+        pieces: parsed
+            .pieces
+            .filter(|total| whole && present::pieces_size(&refs) == Some(*total)),
         ..Default::default()
     })
 }
@@ -135,6 +136,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 width: r.width,
                 height: r.height,
                 duration_ms: r.duration_ms,
+                piece: false,
             },
         )?;
         if let Some(p) = self.st.app.prepared.get_mut(&prepared.blob_id) {
@@ -202,6 +204,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         waveform: v.waveform.as_deref().map(hex),
                     }),
                 video_note: source.ext.video.is_some_and(|v| v as usize == i),
+                piece: source.ext.pieces.is_some(),
             })
             .collect();
         self.send_attachments(op, conv, &source.text, &inputs, (None, None), kind)

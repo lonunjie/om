@@ -80,6 +80,9 @@ pub struct Meta {
     pub height: Option<u32>,
     #[serde(default)]
     pub duration_ms: Option<u64>,
+    /// This is one piece of a large file (ADR-0422), so it may be offered directly however small it is. Never sent.
+    #[serde(default)]
+    pub piece: bool,
 }
 
 /// A decoded `attachment-ref`.

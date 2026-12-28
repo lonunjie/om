@@ -65,6 +65,7 @@
       "om.status.v1",
       "om.contact-card.v1",
       "om.video-note.v1",
+      "om.file-pieces.v1",
       "om.critical.view-once.v1",
       "om.group.invite-offer.v1",
       "om.group.invite-consent.v1",

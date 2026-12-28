@@ -1090,6 +1090,7 @@ mod tests {
             label: Some("Home".into()),
         };
         let ext = Extensions {
+            pieces: None,
             view_once: false,
             contact: None,
             video: None,

@@ -1,6 +1,6 @@
 # Design summary: client_endpoint_distribution
 
-<!-- sources: aa6a9060e1f42f6dcdea03b10f0635abcc62239c3f606df0f82a2a077f4a25ea -->
+<!-- sources: 0b146d2c3ab8d77b6659099289dcd8d8c5e651319b720a615dd797a2a46f4b16 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Client host, vault, push, update and extension code needs the originals in full.
@@ -32,7 +32,7 @@
 
 ## Extensions
 - No in-process plugins: executable ones are sandboxed Wasm components with no ambient authority and never receive keys, recovery, governance or a way to cover security UI. [PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Local client plugin execution format; PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Capabilities plugins never receive directly]
-- A plugin send is confirmed by the user each time; unattended action is a labelled ServicePrincipal. Reading plaintext taints: no egress without the conversation's `plaintext_egress` (both people in a 1:1). [ADR-0129; PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Plaintext taint applies to plugins]
+- A plugin send is confirmed by the user each time; unattended action is a labelled ServicePrincipal. Reading plaintext taints: no egress without the conversation's `plaintext_egress` (both people in a 1:1). A person's own agent connection is outside this: it sends the chats they grant to their AI, and others see a line in chat info. [ADR-0129; ADR-0421 §Decision; PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Plaintext taint applies to plugins]
 - In the PWA, plugins and mini-apps run on a different site, isolated; else content capabilities are off. Added permissions on update need approval. [PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §PWA: plugins run on a separate site; PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Permission upgrades never ride silently]
 - Content, theme and sticker bundles are inert data. [PLUGIN_AND_APP_EXTENSION_ARCHITECTURE §Content bundles stay inert]
 

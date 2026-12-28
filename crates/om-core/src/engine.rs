@@ -1726,6 +1726,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
             height: Some(facts.height),
             duration_ms: facts.duration_ms.map(u64::from),
             filename: None,
+            piece: false,
         };
         let (result, commit) = self.txn(&ctx.profile_id, |tx| {
             let result = tx.prepare_attachment(tx.blob_limits, &plaintext, meta);

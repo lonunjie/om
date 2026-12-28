@@ -133,6 +133,7 @@ fn offer(p: &mut Pair, op: &str, text: &str, plain: &[u8]) -> String {
                 blob_id: prep.blob_id.clone(),
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );

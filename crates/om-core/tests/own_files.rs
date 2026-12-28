@@ -51,6 +51,7 @@ fn sent() -> Sent {
                 blob_id: blob_id.clone(),
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );
@@ -262,6 +263,7 @@ fn received(label: &str, tablet: bool) -> Got {
                 blob_id: blob_id.clone(),
                 voice_note: None,
                 video_note: false,
+                piece: false,
             }],
         },
     );

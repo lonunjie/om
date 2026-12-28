@@ -55,6 +55,17 @@ export const LIMITS = {
   maxPublicationBytes: 16 * 1024 * 1024,
   publicationReadBurst: 600,
   publicationReadRefillPerSecond: 1,
+  /** Group queues (ADR-0332, ADR-0420): queues per Home, devices registered in all of them (the free-plan budget of one 2,000-device group or about four of 512), and what one queue holds. */
+  maxRooms: 10,
+  maxRoomDevices: 2000,
+  maxRoomBytes: 32 * 1024 * 1024,
+  maxRoomItems: 16_384,
+  /** Per read capability: about 60 reads a day with a burst of 10. A device with its socket open is pushed new items and reads only to catch up. */
+  roomReadBurst: 10,
+  roomReadRefillSeconds: 1440,
+  maxRoomWaitingSockets: 64,
+  /** A queue nobody wrote to or read for this long is removed with its devices. */
+  roomIdleDays: 400,
   /** IntroGate. */
   maxTicketsPerService: 256,
   maxTicketUses: 16,

@@ -4185,6 +4185,22 @@
         }
       ]
     },
+    "FilePiecesV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "total_size",
+          "type": {
+            "uint": [
+              1,
+              null
+            ]
+          },
+          "req": true,
+          "note": "plaintext size of the one file whose pieces are the message's attachments, in order (ADR-0422)"
+        }
+      ]
+    },
     "VideoNoteV1Extension": {
       "fields": [
         {
@@ -14996,6 +15012,17 @@
       "wave": "W1",
       "adr": "ADR-0402",
       "note": "non-critical: marks one video attachment of a message.create as a video message recorded in the app; an app that does not know it shows an ordinary video file; meaningful only on message.create; an index that names no video with a duration is ignored, never the event (ADR-0155)"
+    },
+    {
+      "name": "om.file-pieces.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "FilePiecesV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0422",
+      "note": "non-critical: the attachments of a message.create are the pieces of one large file; meaningful only on message.create; ignored unless there are at least two attachments of one media type and name whose sizes add up to total_size (ADR-0155)"
     },
     {
       "name": "om.live-location.v1",
