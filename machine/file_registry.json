@@ -19555,6 +19555,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/groups/CommunityList.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/groups/CommunityPage.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",

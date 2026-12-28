@@ -12,3 +12,5 @@ export * from "./RoomSettings";
 export * from "./RoomScope";
 export * from "./protection";
 export * from "./GroupLinkJoin";
+export * from "./CommunityList";
+export { communitiesOf } from "./CommunityPage";

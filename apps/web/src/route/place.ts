@@ -4,6 +4,7 @@
 //   /                  chats (the root)          /settings/profile        Settings > Profile
 //   /chats#<id>        one chat                  /settings/notifications  Settings > Notifications
 //   /requests          message requests
+//   /communities       your communities and their groups (ADR-0415)
 //   /status            statuses (ADR-0405)
 //   /qr                your QR code and the scanner
 //   /settings/<page>/more  a page's less used settings, on a screen of their own (ADR-UIUX-0024)
@@ -32,6 +33,7 @@ export type Place =
   | { readonly kind: "qr" }
   | { readonly kind: "safety-code" }
   | { readonly kind: "requests" }
+  | { readonly kind: "communities" }
   | { readonly kind: "status" };
 
 export const CHATS: Place = { kind: "chats", chat: null };
@@ -64,6 +66,7 @@ export function parsePlace(pathname: string, hash: string): Place {
   if (legacy !== undefined) return { kind: "settings", page: legacy.page, section: legacy.section };
   if (path === "/safety-code") return { kind: "safety-code" };
   if (path === "/requests") return { kind: "requests" };
+  if (path === "/communities") return { kind: "communities" };
   if (path === "/status") return { kind: "status" };
   if (path === "/qr") return { kind: "qr" };
   if (path === "/chats") {
@@ -80,6 +83,7 @@ export function placeUrl(place: Place): string {
     case "qr": return "/qr";
     case "safety-code": return "/safety-code";
     case "requests": return "/requests";
+    case "communities": return "/communities";
     case "status": return "/status";
     case "chats": return place.chat === null ? "/" : `/chats#${encodeURIComponent(place.chat)}`;
   }

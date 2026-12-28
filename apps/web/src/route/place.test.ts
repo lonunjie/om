@@ -18,6 +18,7 @@ describe("places and addresses", () => {
     { kind: "settings", page: "advanced" },
     { kind: "safety-code" },
     { kind: "requests" },
+    { kind: "communities" },
     { kind: "status" },
     { kind: "settings", page: "privacy", more: true },
     { kind: "settings", page: "profile", more: true },

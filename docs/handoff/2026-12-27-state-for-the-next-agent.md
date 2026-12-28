@@ -45,6 +45,9 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - Bold, italic and strikethrough typed as `*bold*`, `_italic_`, `~struck~`
   ([ADR-0413](../../decisions/ADR-0413-bold-and-italic-as-typed.md)). 0.4.1 reads them as formatting too.
 - Pick up to 30 messages to forward or delete for me.
+- A community list: a "Communities" row above the chats, shown only when the person has one, opens `/communities` with
+  each community's groups. A group they are in opens; the others can be asked to join. Changing a community stays on a
+  group's Community page. Also in the Omnibar. Not tried on a real phone.
 - Scheduled send in groups ([ADR-0414](../../decisions/ADR-0414-scheduled-send-in-groups.md)): plain words to the whole
   group, not inside a topic.
 - Operator's screen feedback of 2026-12-28
@@ -72,7 +75,7 @@ Still missing, most used first. None of these is built:
 |---|---|
 | Lists while writing | Core writing RichTextV1 list blocks from typed lines (receiving already renders them) |
 | Mentions, files or a topic in a scheduled message | the queue holds plain words only ([ADR-0224](../../decisions/ADR-0224-device-local-scheduled-send.md)) |
-| Communities | a first version is built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
+| Communities | a first version and its list are built ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md)); see "Communities" below for what is missing |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
 
@@ -126,7 +129,7 @@ An admin makes a community from a group (More controls, Community) and adds othe
 those groups presses "Join community"; only members receive the list of groups, and ask to join one by its link
 ([ADR-0415](../../decisions/ADR-0415-communities-first-version.md), with its choices and departures). The join is
 answered by the maker's device, so it waits until that device is online. Still missing, from the
-[build plan](../reports/2026-12-28-communities-build-plan.md): a community list on the main screen, more than one
+[build plan](../reports/2026-12-28-communities-build-plan.md): more than one
 community admin, the maker approving or removing members, renaming, vectors for event kind 22 and object 75, and a
 release note saying older builds show no community.
 

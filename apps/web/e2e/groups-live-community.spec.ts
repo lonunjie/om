@@ -65,6 +65,14 @@ test("an admin makes a community of two groups and a member of one joins to see 
     }
   }).toPass({ timeout: 120_000 });
 
+  // The same community is listed from the chats, and a group there opens.
+  const back = bob.page.getByRole("button", { name: "Back to chats" });
+  if (await back.isVisible()) await back.click();
+  await bob.page.getByRole("button", { name: "Communities" }).click();
+  await expect(bob.page.getByRole("heading", { name: "Neighbours" })).toBeVisible();
+  await bob.page.getByRole("button", { name: /^Trip/ }).click();
+  await expect(bob.page.getByRole("button", { name: /^People in Trip/ })).toBeVisible();
+
   expectSealedOnly(alice, [/Neighbours|Garden/]);
   expectSealedOnly(bob, [/Neighbours|Garden/]);
 });

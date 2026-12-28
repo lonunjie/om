@@ -22,6 +22,21 @@ export function communitiesOf(services: ConversationServices): readonly Communit
   try { return groupApiOf(services)?.communities?.(services.ctx) ?? []; } catch { return []; }
 }
 
+/** What someone who is not in a community's group sees under its name: ask by its link, the wait, or who to ask. */
+export function JoinGroup({ copy, group, asked, busy, onAsk }: {
+  readonly copy: GroupsCopy;
+  readonly group: CommunityGroupView;
+  readonly asked: boolean;
+  readonly busy: boolean;
+  readonly onAsk: (link: string) => void;
+}) {
+  const c = copy.community;
+  const link = group.link;
+  if (asked) return <Text as="p" size="sm" role="status">{c.asked}</Text>;
+  if (link === null) return <Text as="p" size="sm" tone="secondary">{c.askAdmin}</Text>;
+  return <Button variant="secondary" disabled={busy} aria-label={c.askToJoinLabel(group.name)} onClick={() => { onAsk(link); }}>{c.askToJoin}</Button>;
+}
+
 export function CommunityPage({ services, copy, detail, onChanged }: CommunityPageProps) {
   const c = copy.community;
   const [busy, setBusy] = useState(false);
@@ -80,12 +95,9 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
               <Text as="p" weight="bold"><bdi>{g.name}</bdi></Text>
               {g.announcements ? <Text as="p" size="sm" tone="secondary">{c.announcements}</Text> : null}
               {g.joined ? <Text as="p" size="sm" tone="secondary">{c.joined}</Text>
-                : asked.has(g.conversationId) ? <Text as="p" size="sm" role="status">{c.asked}</Text>
-                : g.link === null ? <Text as="p" size="sm" tone="secondary">{c.askAdmin}</Text>
-                : <Button variant="secondary" disabled={busy} aria-label={c.askToJoinLabel(g.name)} onClick={() => {
-                    const link = g.link;
-                    if (link !== null) void run("group-link-join", { text: link }).then((ok) => { if (ok !== null) setAsked(new Set([...asked, g.conversationId])); });
-                  }}>{c.askToJoin}</Button>}
+                : <JoinGroup copy={copy} group={g} asked={asked.has(g.conversationId)} busy={busy} onAsk={(link) => {
+                    void run("group-link-join", { text: link }).then((ok) => { if (ok !== null) setAsked(new Set([...asked, g.conversationId])); });
+                  }} />}
               {current.mine ? <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(g.name)} onClick={() => { setAsk(g); }}>{c.remove}</Button> : null}
             </li>
           ))}

@@ -11,6 +11,7 @@ import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import type { ConversationServices } from "../conversations/services";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
+import { CommunityList } from "./CommunityList";
 import { GroupChat } from "./GroupChat";
 
 const ME = asProfileId("me");
@@ -119,5 +120,33 @@ describe("communities", () => {
     expect(asked).toEqual([]);
     await press(/^Remove$/);
     expect(asked).toEqual([{ kind: "community_remove", spaceId: "c0ffee", conversationId: gid }]);
+  });
+});
+
+describe("the community list", () => {
+  it("opens a group the person is in, and asks to join the others by their link", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [] });
+    const asked: GroupIntent[] = [];
+    const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(h.groups) as typeof h.groups, {
+      do: (_ctx: unknown, intent: GroupIntent) => { asked.push(intent); return Promise.resolve({ ok: true as const, events: [], out: [] }); },
+    });
+    let n = 0;
+    const services: ConversationServices = { client: { ...h, groups }, registry: createActionRegistry({ newOperationId: () => asOperationId(`op-${String(++n)}`) }), ctx: h.contextFor(ME) };
+    const opened: string[] = [];
+    const communities: readonly CommunityView[] = [{ id: "c0ffee", name: "Neighbours", mine: false, groups: [
+      { conversationId: asGroupId("0a"), name: "Family", announcements: true, joined: true, link: null },
+      { conversationId: asGroupId("0b"), name: "Garden", announcements: false, joined: false, link: TEXT },
+      { conversationId: asGroupId("0c"), name: "Tools", announcements: false, joined: false, link: null },
+    ] }];
+    const { container } = render(<CommunityList services={services} copy={copy} communities={communities} onOpen={(id) => { opened.push(id); }} onBack={() => undefined} backLabel="Back" />);
+    await userEvent.click(screen.getByRole("button", { name: /^Family/ }));
+    expect(opened).toEqual(["0a"]);
+    await userEvent.click(screen.getByRole("button", { name: "Ask to join Garden" }));
+    expect(asked).toEqual([{ kind: "link_join", text: TEXT }]);
+    expect(screen.getByRole("status").textContent).toBe("Waiting for an admin");
+    expect(screen.getByText("Ask an admin to add you")).toBeTruthy();
+    const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 });

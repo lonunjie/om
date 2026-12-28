@@ -1312,7 +1312,7 @@ export const groupsCopy: GroupsCopy = {
   },
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
   community: {
-    title: "Community", intro: "Keep related groups together. People who join it see each group's name",
+    title: "Community", list: "Communities", listNone: "You are not in a community", intro: "Keep related groups together. People who join it see each group's name",
     none: "This group is not in a community", name: "Community name", create: "Create community",
     addTo: (n) => `Add to ${n}`, useForAnnouncements: "Show it as the announcements group", announcements: "Announcements",
     joined: "You are in it", askToJoin: "Ask to join", askToJoinLabel: (n) => `Ask to join ${n}`, asked: "Waiting for an admin",

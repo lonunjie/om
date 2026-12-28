@@ -16,7 +16,7 @@ import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type
 import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions,
-  GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform,
 } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
@@ -278,6 +278,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Invitations held before this device has the group files (D70): listed by a base-module query, never accepted.
   const heldGroups = useHeldGroupInvites(services);
   const groupApi = groupApiOf(services);
+  // Communities this person made or is in (ADR-0415), read again when the groups change.
+  const communities = useMemo(() => (groups.groups.length === 0 ? [] : communitiesOf(services)), [services, groups.groups]);
   // Join requests this person may answer, across groups; Core lists them only for someone who may.
   const joins = useMemo(() => {
     const waiting = groups.groups.flatMap((g) => {
@@ -869,6 +871,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       const made = services.ctx;
       out.push({ id: "new-group", kind: "action", label: groupsCopy.newGroup.action, keywords: groupsKeywords, run: () => { if (made === services.ctx) { setOmniOpen(false); startNewGroup(); } } });
     }
+    if (communities.length > 0) out.push({ id: "communities", kind: "action", label: groupsCopy.community.list, run: () => { setOmniOpen(false); go({ kind: "communities" }); } });
     out.push({ id: "chats", kind: "action", label: t.omniActions.chats, keywords: t.omniKeywords.chats, run: () => { go(CHATS); } });
     if (notesOn) out.push({ id: "notes", kind: "action", label: conversationCopy.notes.title, run: () => { setOmniOpen(false); go(CHATS); setShowStarred(false); setShowNotes(true); } });
     if (starsOn) out.push({ id: "starred", kind: "action", label: conversationCopy.star.title, run: () => { setOmniOpen(false); go(CHATS); setShowNotes(false); setShowStarred(true); } });
@@ -891,7 +894,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openQr, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openQr, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn, communities.length]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -1230,6 +1233,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         onBack={toChats}
         list={place.kind === "requests" ? (
           <RequestsPage services={services} requests={requests} contacts={requestContacts} backLabel={t.backToChats} onBack={toChats} />
+        ) : place.kind === "communities" ? (
+          <CommunityList services={services} copy={groupsCopy} communities={communities} backLabel={t.backToChats} onBack={toChats} onOpen={(group) => { select(asConversationId(group)); }} />
         ) : (
           <>
             <header className="om-page-head om-page-head--row">
@@ -1337,6 +1342,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             ) : (
               <>
                 {statusArea.row}
+                {communities.length === 0 ? null : (
+                  <div className="om-page om-status-row">
+                    <button type="button" className="om-status-row__open" onClick={() => { go({ kind: "communities" }); }}>
+                      <span className="om-status-row__title">{groupsCopy.community.list}</span>
+                      <Icon name="chevron" size={20} />
+                    </button>
+                  </div>
+                )}
                 {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
                 <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
                 {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}

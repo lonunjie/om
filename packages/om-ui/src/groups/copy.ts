@@ -292,6 +292,9 @@ export interface GroupsCopy {
   /** Communities (ADR-0415): the group's page about its community. */
   readonly community: {
     readonly title: string;
+    /** The list of the person's communities, from the chat list. */
+    readonly list: string;
+    readonly listNone: string;
     readonly intro: string;
     readonly none: string;
     readonly name: string;
