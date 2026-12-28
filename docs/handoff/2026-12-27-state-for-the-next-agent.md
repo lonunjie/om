@@ -125,6 +125,10 @@ repeated (the test Beacon runs out of guest places, so it only fails when repeat
 GitHub shut down two of its own machines part way (`webkit 1/4`, `phone-webkit 4/4`); what had run there passed apart
 from `guest-journey`.
 
+Bug hunting by reading the chat screens (2026-12-28) fixed: a cancelled or edited scheduled message, Cancel while forwarding, files
+left in the box after switching chats, a too-long scheduled message with no reason shown, and an edit that lost the new
+wording when it had to wait on the person. The changelog has each.
+
 Browsers cannot be downloaded in the cloud workspace, so browser runs and screenshots come from GitHub only. The result
 folders of a failed run cannot be downloaded there either (GitHub's artifact storage host is not on the network's allow
 list), so reading a recording needs a computer or that host allowed. Local Node

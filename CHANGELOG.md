@@ -10,6 +10,7 @@
 - **Editing a scheduled message** no longer replaces what you had already typed; both stay.
 - **A file sent just before opening another chat** no longer stays in the box as if unsent, and the reply it answered ends.
 - **Scheduling a very long message** now says why it can't be done.
+- **Editing a message** keeps your new wording if the change could not be made yet.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 

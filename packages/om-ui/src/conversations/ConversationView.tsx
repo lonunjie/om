@@ -160,7 +160,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     setChangeFailed(null);
     const fail = (): void => { setChangeFailed(failed); };
     services.client.dispatch(r.intent).then((h) => firstOutcome(services, h.operationId)).then((o) => {
-      if (o.kind === "Rejected") fail(); else { setEditing(null); setDeleting(null); }
+      // Waiting on the person is not done either: the box stays, with the new words in it.
+      if (o.kind === "Rejected" || o.kind === "NeedsUserAction") fail(); else { setEditing(null); setDeleting(null); }
     }, fail);
   };
 
