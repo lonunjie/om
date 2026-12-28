@@ -5,6 +5,8 @@ export { createGroupDriver } from "./groups-driver";
 export type { QueueClient, QueueHost, QueueSocketHandlers, QueueWork } from "./group-queue";
 export type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupDriverOptions, GroupOutItem, SealedFrame } from "./groups-driver";
 export type { CallDescription, CallDriver, CoreRuntimeOptions, GroupCallDriver, WasmCoreClient } from "./runtime";
+export { POOL_TARGET_COPIES, createMemoryBlobStore, joinPool, syncPool } from "./pool";
+export type { BlobStore, PoolCore, PoolFileView, PoolOp, PoolPieceView, PoolRefusal, PoolReply, PoolStoreKind, PoolStoreView, PoolSync, PoolView } from "./pool";
 export type { ChannelOp, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel } from "./channels";
 export { parseGroupCallKeys } from "./group-call-keys";
 export { BACKUP_REFUSALS, CoreCallError, CoreStorageError, backupRefusal, fromHex, toHex } from "./types";

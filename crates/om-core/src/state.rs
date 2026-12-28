@@ -80,6 +80,9 @@ pub struct PendingRecovery {
     pub child_hash: Hex,
     /// The `RecoveryPolicy` body the new root's method key belongs to (epoch one above the current one).
     pub policy: Hex,
+    /// The storage pool's key sealed to the new root (ADR-0419), put in place when the key is confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool_slot: Option<crate::flows::pool::SlotRec>,
     /// The type-38 bytes of the kit for the new root, when the account has a recovery place.
     pub kit: Option<SecretHex>,
 }
@@ -1559,6 +1562,9 @@ pub struct AppState {
     /// before recovery policies existed, which stays `pending`.
     #[serde(default)]
     pub recovery_policy: Option<Hex>,
+    /// The storage pool on this device (ADR-0419). Never synced, never in a backup or an export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<crate::flows::pool::PoolRec>,
     pub invites: BTreeMap<OperationId, InviteRec>,
     pub accepted_invites: BTreeSet<Hex>,
     /// Addresses this profile wrote to, pinned to the SHA-256 of the intro key that answered (ADR-0290, trust on first

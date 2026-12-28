@@ -9,6 +9,9 @@ use crate::api::*;
 use crate::backup::{self, BackupPlan};
 use crate::crypto::rng::{CryptoRng, RngCore};
 use crate::flows::Tx;
+pub use crate::flows::pool::{
+    PoolFileView, PoolOp, PoolPieceView, PoolReply, PoolStoreView, PoolView,
+};
 use crate::groups::GroupError;
 use crate::groups::carriage::Sealed;
 use crate::groups::carry::CarryEnv;
@@ -1648,6 +1651,23 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let (out, commit) = self.txn(&ctx.profile_id, |tx| {
             Ok(tx.prepare_attachment(tx.blob_limits, plaintext, meta))
         })?;
+        Ok((
+            out,
+            Step {
+                commit,
+                handle: None,
+            },
+        ))
+    }
+
+    /// One storage pool operation (ADR-0419). Changes are durable with `Step.commit`.
+    pub fn pool(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        op: PoolOp,
+    ) -> Result<(PoolReply, Step), CoreError> {
+        self.slot(ctx)?;
+        let (out, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.pool_op(op)))?;
         Ok((
             out,
             Step {

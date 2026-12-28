@@ -22,6 +22,14 @@ pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
 pub const EXT_VIDEO: &str = "om.video-note.v1";
 /// A large file sent as several attachments (ADR-0422). Value: {0: total plaintext size}.
 pub const EXT_PIECES: &str = "om.file-pieces.v1";
+
+/// A message's stored extensions (hex) say its files are the pieces of one large file (ADR-0422).
+pub(crate) fn has_pieces(ext: &str) -> bool {
+    crate::crypto::unhex(ext)
+        .ok()
+        .and_then(|b| parse_extensions(crate::crypto::cbor::decode(&b).ok().as_ref()))
+        .is_some_and(|p| p.pieces.is_some())
+}
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 /// A location that follows its sender for a limited time (ADR-0405): on the `message.create` and on every edit that
