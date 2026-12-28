@@ -1062,6 +1062,11 @@ impl AppState {
             && c.space_id == space
         {
             c.linked = false;
+            // Nobody answers a question asked through a group that is out: with no other group of it here, it can be asked
+            // again when one comes back.
+            if !(self.group_community.values()).any(|c| c.linked && c.space_id == space) {
+                self.communities_asked.remove(&space);
+            }
             // a group left a community this person made: it stops listing it
             let listed = self
                 .communities

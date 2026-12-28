@@ -5,6 +5,7 @@
 
 # 2026-12-28 PHT — Rename a community (not released)
 
+- A request to join a community can be made again after its group leaves and comes back.
 - **The maker of a community** can give it another name, from a group's Community page ([ADR-0415](decisions/ADR-0415-communities-first-version.md)). Members and people in its groups see the new name.
 - **When one person's Beacon is down or full, the others in a group still get your messages at once.** Before, everything after that person waited too.
 - **A group message waiting for the network no longer keeps the phone busy.** The retries piled up; now there is one every two seconds.

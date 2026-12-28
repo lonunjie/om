@@ -6420,3 +6420,41 @@ fn a_group_renamed_after_it_joined_a_community_is_listed_by_its_name_now() {
         assert_eq!(held.version, before + 1, "device {i}");
     }
 }
+
+/// A request to join that never got an answer, because the group left the community first, does not stand for ever: when
+/// the group is back, the person can ask again.
+#[test]
+fn a_request_to_join_ends_when_the_group_leaves_the_community() {
+    let (mut devs, conv) = room();
+    let space = community_with(&mut devs, &conv, false);
+    let d = &mut devs[1];
+    let lost = d.app.group_do(
+        ctx!(d),
+        GroupIntent::CommunityJoin {
+            conversation_id: conv.clone(),
+        },
+    );
+    drop(lost.unwrap());
+    assert!(part_of(&devs[1], &conv).unwrap().asked);
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityRemove {
+            space_id: space.clone(),
+            conversation_id: conv.clone(),
+        },
+    );
+    assert_eq!(part_of(&devs[1], &conv), None);
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityAdd {
+            space_id: space,
+            conversation_id: conv.clone(),
+            announcements: false,
+        },
+    );
+    assert!(!part_of(&devs[1], &conv).unwrap().asked);
+    ask_to_join(&mut devs, 1, &conv);
+    assert!(part_of(&devs[1], &conv).unwrap().member);
+}
