@@ -428,6 +428,23 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const text = p["text"];
     return !exactly(p, ["text"]) || typeof text !== "string" || !GROUP_LINK.test(text) ? null : { group: { kind: "link_join", text } };
   } },
+  // Communities (ADR-0415): each is the person's own tap. A group admin adds or takes out their own group.
+  "group-community-create": { destructive: false, parse: (p) => {
+    const name = p["name"];
+    return !exactly(p, ["name"]) || typeof name !== "string" || name.trim() === "" || Array.from(name.trim()).length > 64 ? null : { group: { kind: "community_create", name: name.trim() } };
+  } },
+  "group-community-add": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const c = id(p["spaceId"]); const announcements = p["announcements"];
+    return !exactly(p, ["conversationId", "spaceId", "announcements"]) || g === null || c === null || typeof announcements !== "boolean" ? null : { group: { kind: "community_add", spaceId: c, conversationId: asGroupId(g), announcements } };
+  } },
+  "group-community-remove": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const c = id(p["spaceId"]);
+    return !exactly(p, ["conversationId", "spaceId"]) || g === null || c === null ? null : { group: { kind: "community_remove", spaceId: c, conversationId: asGroupId(g) } };
+  } },
+  "group-community-leave": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]);
+    return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_leave", conversationId: asGroupId(g) } };
+  } },
   "group-link-cancel": { destructive: false, parse: (p) => {
     const i = id(p["inviteId"]);
     return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "link_cancel", inviteId: i } };

@@ -1791,6 +1791,12 @@ pub struct AppState {
     /// Group links this device answers or has asked to help answer, by `join_ref` (hex) (ADR-0373). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_links: BTreeMap<Hex, crate::groups::flow::GroupLinkRec>,
+    /// Communities by SpaceID (hex): the newest state this device accepted of each (ADR-0415). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub communities: BTreeMap<Hex, crate::groups::flow::CommunityRec>,
+    /// ConversationID (hex) -> what the group last said about its community (ADR-0415). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_community: BTreeMap<Hex, crate::groups::flow::GroupCommunity>,
     /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
     /// this device ends the link if nobody else has. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

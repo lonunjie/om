@@ -91,6 +91,14 @@ export type GroupIntent =
   /** Withdraw a request made through a link, or take one that is over from the list. */
   | { readonly kind: "link_cancel"; readonly inviteId: string }
   /**
+   * Communities (ADR-0415). `community_create` answers `community_made`. Only its maker adds or removes groups; a group is
+   * added by someone who may edit its profile, who also takes it out (`community_leave`).
+   */
+  | { readonly kind: "community_create"; readonly name: string }
+  | { readonly kind: "community_add"; readonly spaceId: string; readonly conversationId: GroupId; readonly announcements: boolean }
+  | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
+  | { readonly kind: "community_leave"; readonly conversationId: GroupId }
+  /**
    * Room services and bridges (ADR-0303 slice 3, wire ADR-0307), engineering builds only. `object` 1 is a service, 2 a
    * bridge; byte strings are hex. Core checks each exactly as every member will and refuses with a reason before sending.
    */
@@ -281,6 +289,8 @@ export type GroupEvent =
   /** This person made a link, or asked to join through one (ADR-0373). */
   | { readonly kind: "link_made"; readonly conversationId: GroupId; readonly joinRef: string }
   | { readonly kind: "link_asked"; readonly inviteId: string }
+  | { readonly kind: "community_made"; readonly spaceId: string }
+  | { readonly kind: "community_changed"; readonly conversationId: GroupId }
   | { readonly kind: "member_added" | "member_removed"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "joined" | "no_longer_member"; readonly conversationId: GroupId }
   | { readonly kind: "message_sent"; readonly conversationId: GroupId; readonly id: string }
@@ -461,8 +471,27 @@ export interface GroupProtectionView {
   readonly membersMay?: readonly GroupMemberRight[];
   readonly disappearingTimer: number | null;
 }
+/** A group in a community (ADR-0415). `link`: its join link, for someone who is not in it. */
+export interface CommunityGroupView {
+  readonly conversationId: GroupId;
+  readonly name: string;
+  readonly announcements: boolean;
+  readonly joined: boolean;
+  readonly link: string | null;
+}
+/** A community this person made, or one a group of theirs is part of. */
+export interface CommunityView {
+  readonly id: string;
+  readonly name: string;
+  /** This person made it and may add or remove groups. */
+  readonly mine: boolean;
+  readonly groups: readonly CommunityGroupView[];
+}
+
 export interface GroupDetailView {
   readonly summary: GroupSummaryView;
+  /** The community this group is part of. */
+  readonly community?: { readonly id: string; readonly name: string };
   readonly people: readonly GroupMemberView[];
   /** Accounts that appear in this Room's messages and notices but are not in `people`. */
   readonly former: readonly GroupFormerView[];
@@ -671,6 +700,8 @@ export interface GroupApi {
    * (ADR-0299); a release client has neither, so no screen shows them.
    */
   topics?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupTopicView[];
+  /** Communities (ADR-0415). Missing on hosts that do not have them. */
+  communities?(ctx: ProfileExecutionContext): readonly CommunityView[];
   scope?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupScopeView[];
   /** The announced changes of a Room's settings, oldest first. */
   notices(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupNoticeView[];

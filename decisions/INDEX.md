@@ -421,3 +421,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0412 — Group topics for everyone](ADR-0412-group-topics-in-every-build.md)
 - [ADR-0413 — Bold, italic and strikethrough, typed with markers](ADR-0413-bold-and-italic-as-typed.md)
 - [ADR-0414 — Scheduled send in groups](ADR-0414-scheduled-send-in-groups.md)
+- [ADR-0415 — Communities: a first version carried by its groups](ADR-0415-communities-first-version.md)

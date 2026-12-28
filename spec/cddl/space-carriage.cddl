@@ -1,0 +1,15 @@
+; A community's state carried in its groups: ConversationEvent kind 22 (space.state, ADR-0415). Fields:
+; spec/registries/om-numeric-fields.json (SpaceStateCarry) and om-w1-event-bodies.json for the dispatch.
+;
+; Reuses common.cddl, events.cddl (event-common) and group.cddl (ConversationEventW1).
+; The event carries required_capabilities ["om.space.state.v1"] (enforced by Core; CDDL cannot express it).
+; signed_state is the exact bytes of one SignedEnvelope of a SpaceControlState (space-publication.cddl), signed with the
+; device role by a device of an account in its governance. linked is the group's own yes (true) or no (false).
+
+ConversationEventSpace = ConversationEventW1 / event-space-state
+event-space-state = { event-common, 8: 22, 11: SpaceStateCarry }
+
+SpaceStateCarry = {
+  0: bstr .size (1..61440),  ; signed_state
+  1: bool,                    ; linked
+}

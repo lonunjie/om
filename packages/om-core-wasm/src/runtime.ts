@@ -4,7 +4,7 @@
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
   CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal, ForwardedFile,
-  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
+  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, CommunityView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
@@ -652,6 +652,9 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     // A module without the query reads as empty rather than failing the screen.
     recentChanges: (ctx, conversationId) => {
       try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "recent_changes", conversationId } }) as { notices?: GroupNoticeView[] }).notices ?? []; } catch { return []; }
+    },
+    communities: (ctx) => {
+      try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "communities" } }) as { communities?: CommunityView[] }).communities ?? []; } catch { return []; }
     },
     // A module without the query (an older groups module) reads as empty rather than failing the screen.
     topics: (ctx: ProfileExecutionContext, conversationId: GroupId) => {

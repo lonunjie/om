@@ -1108,6 +1108,9 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   bad_limit: "Enter a whole number of people, or leave it empty.",
   no_home: "Finish setting up OM on this device first, then try again.",
   too_many_links: "This device already answers as many links as it can. End one first.",
+  // Communities (ADR-0415).
+  in_another_community: "This group is already in another community. Take it out there first.",
+  too_many: "That is as many as this community can hold.",
   room_has_service_member: "A group with a connected service cannot have links.",
   no_controller_head: "Open OM on the device that holds your account first, then try again here.",
   link_unknown: "That link has ended.",
@@ -1306,6 +1309,15 @@ export const groupsCopy: GroupsCopy = {
     slowLeft: (s) => `You can send again in ${String(s)} s`,
   },
   profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
+  community: {
+    title: "Community", intro: "Keep related groups together. People in them see the community and each group's name",
+    none: "This group is not in a community", name: "Community name", create: "Create community",
+    addTo: (n) => `Add to ${n}`, useForAnnouncements: "Show it as the announcements group", announcements: "Announcements",
+    joined: "You are in it", askToJoin: "Ask to join", askToJoinLabel: (n) => `Ask to join ${n}`, asked: "Waiting for an admin",
+    askAdmin: "Ask an admin to add you", addMore: "To add a group, open it and choose More controls, then Community",
+    remove: "Remove", removeLabel: (n) => `Remove ${n} from the community`, removeAsk: (n) => `Remove ${n} from the community?`,
+    removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Take this group out of the community?", keep: "Keep it",
+  },
   links: {
     title: "Group links", intro: "Anyone who has a link can ask to join. An admin lets them in, unless this group lets anyone join",
     none: "There is no link yet", make: "Make a link", makeTitle: "Make a link",

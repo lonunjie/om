@@ -55,7 +55,8 @@
       "18": "W1",
       "19": "W4",
       "20": "W4",
-      "21": "W1"
+      "21": "W1",
+      "22": "W1"
     },
     "lan_frame_kind": {
       "8": "W1"
@@ -252,7 +253,8 @@
       "18": "group.rejoin_request",
       "19": "scope.control_head",
       "20": "scope.installation",
-      "21": "group.route_refresh"
+      "21": "group.route_refresh",
+      "22": "space.state"
     },
     "receipt_type": {
       "1": "delivered",
@@ -8571,6 +8573,31 @@
           },
           "req": true,
           "note": "the author device's own fresh route for that Room, signed with role device; receivers verify it exactly as a route_update (ADR-0346, ADR-0351)"
+        }
+      ]
+    },
+    "SpaceStateCarry": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "signed_state",
+          "type": {
+            "bstr": [
+              1,
+              61440
+            ]
+          },
+          "req": true,
+          "note": "exact bytes of one SignedEnvelope of a SpaceControlState (type 24), signed with the device role by a device in the group's directory whose account governs the community (ADR-0415)"
+        },
+        {
+          "key": 1,
+          "name": "linked",
+          "type": {
+            "bool": null
+          },
+          "req": true,
+          "note": "the group's own side of the link: true says this group is part of the community, false that it left. It counts only from a member holding room.manage_profile (ADR-0415)"
         }
       ]
     },

@@ -289,6 +289,30 @@ export interface GroupsCopy {
     readonly noRecent: string;
     readonly nameAndDescription: string;
   };
+  /** Communities (ADR-0415): the group's page about its community. */
+  readonly community: {
+    readonly title: string;
+    readonly intro: string;
+    readonly none: string;
+    readonly name: string;
+    readonly create: string;
+    readonly addTo: (community: string) => string;
+    readonly useForAnnouncements: string;
+    readonly announcements: string;
+    readonly joined: string;
+    readonly askToJoin: string;
+    readonly askToJoinLabel: (group: string) => string;
+    readonly asked: string;
+    readonly askAdmin: string;
+    readonly addMore: string;
+    readonly remove: string;
+    readonly removeLabel: (group: string) => string;
+    readonly removeAsk: (group: string) => string;
+    readonly removeNote: string;
+    readonly leave: string;
+    readonly leaveAsk: string;
+    readonly keep: string;
+  };
   /** Links that let people ask to join (ADR-0373): the admin's page, the sheet of whoever opens one, and their waiting card. */
   readonly links: {
     readonly title: string;

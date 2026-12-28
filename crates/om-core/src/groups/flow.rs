@@ -722,6 +722,25 @@ pub enum GroupIntent {
     LinkCancel {
         invite_id: String,
     },
+    /// Make a community (ADR-0415). It lists no group yet.
+    CommunityCreate {
+        name: String,
+    },
+    /// Put a group this person runs into a community they made.
+    CommunityAdd {
+        space_id: String,
+        conversation_id: Vec<u8>,
+        announcements: bool,
+    },
+    /// The community's maker takes a group out of it.
+    CommunityRemove {
+        space_id: String,
+        conversation_id: Vec<u8>,
+    },
+    /// An admin of the group takes it out of its community.
+    CommunityLeave {
+        conversation_id: Vec<u8>,
+    },
     Invite {
         conversation_id: Vec<u8>,
         relationship_id: String,
@@ -964,6 +983,8 @@ pub enum GroupQuery {
         conversation_id: Vec<u8>,
     },
     Invites,
+    /// The communities this person made or has a group in (ADR-0415).
+    Communities,
     /// What a link says, read on this device alone (ADR-0373).
     LinkPreview {
         text: String,
@@ -1042,6 +1063,9 @@ pub struct FormerView {
 #[serde(rename_all = "camelCase")]
 pub struct GroupDetail {
     pub summary: GroupSummary,
+    /// The community this group is part of, where both say so (ADR-0415).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub community: Option<CommunityRef>,
     pub people: Vec<MemberView>,
     /// Accounts named in this Room's messages and notices that are not in `people`.
     pub former: Vec<FormerView>,
@@ -1181,6 +1205,7 @@ pub enum GroupView {
     Messages(Vec<GroupMsg>),
     Topics(Vec<GroupTopicView>),
     Scope(Vec<GroupScopeView>),
+    Communities(Vec<CommunityView>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1194,6 +1219,13 @@ pub enum GroupEvent {
     /// This person asked to join through a link.
     LinkAsked {
         invite_id: String,
+    },
+    CommunityMade {
+        space_id: Vec<u8>,
+    },
+    /// What a group says about its community changed, or the community itself.
+    CommunityChanged {
+        conversation_id: Vec<u8>,
     },
     /// This device's admit of a service (`object` 1) or bridge (2) was accepted: `welcome` (MLS Welcome) and `state`
     /// (the Room's control state after it) go to its endpoints. The host carries them until the endpoint route exists
@@ -1517,6 +1549,11 @@ macro_rules! env {
     };
 }
 
+/// Communities (ADR-0415).
+mod community;
+pub use community::{
+    CommunityGroup, CommunityGroupView, CommunityRec, CommunityRef, CommunityView, GroupCommunity,
+};
 /// A person's other device joins their groups (ADR-0380). After `env!`, which it uses.
 mod own_devices;
 /// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
@@ -1668,8 +1705,12 @@ struct Author {
     caps: BTreeSet<String>,
 }
 
-/// A Room plaintext of kind 19 or 20 (ADR-0307), which only an engineering build decodes; `None` elsewhere.
+/// A plaintext of a kind that carries a `required_capabilities` entry: a community's state (22, ADR-0415), or kind 19 or 20
+/// (ADR-0307), which only an engineering build decodes.
 fn carriage_event(plain: &[u8]) -> Option<events::Event> {
+    if let Some(ev) = community::parse_carry(plain) {
+        return Some(ev);
+    }
     #[cfg(feature = "scope-engines")]
     return scope::parse_carriage(plain);
     #[cfg(not(feature = "scope-engines"))]
@@ -1681,6 +1722,9 @@ fn carriage_event(plain: &[u8]) -> Option<events::Event> {
 
 /// The `required_capabilities` an outgoing event of `kind` carries: only the two carriage kinds have one.
 fn carriage_capabilities(kind: u64) -> Option<V> {
+    if kind == community::K_SPACE_STATE {
+        return Some(community::required_capabilities());
+    }
     #[cfg(feature = "scope-engines")]
     return scope::is_carriage_kind(kind).then(scope::required_capabilities);
     #[cfg(not(feature = "scope-engines"))]
@@ -2078,6 +2122,19 @@ impl AppState {
                 join_ref,
             } => self.group_link_help(ctx, &conversation_id, &join_ref, &mut rep)?,
             GroupIntent::LinkJoin { text } => self.group_link_join(ctx, &text, &mut rep)?,
+            GroupIntent::CommunityCreate { name } => self.community_create(ctx, &name, &mut rep)?,
+            GroupIntent::CommunityAdd {
+                space_id,
+                conversation_id,
+                announcements,
+            } => self.community_add(ctx, &space_id, &conversation_id, announcements, &mut rep)?,
+            GroupIntent::CommunityRemove {
+                space_id,
+                conversation_id,
+            } => self.community_remove(ctx, &space_id, &conversation_id, &mut rep)?,
+            GroupIntent::CommunityLeave { conversation_id } => {
+                self.community_leave(ctx, &conversation_id, &mut rep)?
+            }
             GroupIntent::LinkCancel { invite_id } => {
                 self.group_link_cancel(&invite_id, ctx.now_ms / 1000)?
             }
@@ -3017,6 +3074,7 @@ impl AppState {
                 by_this_device: true,
             };
             self.group_topics_tell_newcomers(ctx, &conv, newcomer, rep);
+            self.community_tell_newcomers(ctx, &conv, rep);
         }
         // a queued Room setting goes on with its next Commit now that the journal is free
         if let Err(x) = self.group_room_advance(ctx, &conv, rep) {
@@ -4685,6 +4743,10 @@ impl AppState {
     /// say, never what the event claims. Every register takes an event only if it is ordered after what it holds, so replay,
     /// reordering and repetition converge.
     fn group_apply_event(&mut self, conv: &[u8], author: &Author, ev: &events::Event) -> Applied {
+        // a community's state is no message: it is taken in `community_received`, and written by the intents
+        if ev.kind == community::K_SPACE_STATE {
+            return Applied::Nothing;
+        }
         #[cfg(feature = "scope-engines")]
         if scope::is_carriage_kind(ev.kind) {
             return self.group_apply_carriage(conv, author, ev);
@@ -5799,6 +5861,9 @@ impl AppState {
                         by_this_device: false,
                     };
                     self.group_topics_tell_newcomers(ctx, conv, newcomer, rep);
+                    if account == ctx.my_account {
+                        self.community_tell_newcomers(ctx, conv, rep);
+                    }
                 }
             }
             ReceiveOutcome::Duplicate | ReceiveOutcome::OwnCandidate(_) | ReceiveOutcome::Loses => {
@@ -5898,6 +5963,11 @@ impl AppState {
             }
             if no_links && events::has_link(&ev) {
                 rep.events.push(GroupEvent::Dropped("links_not_allowed"));
+                return Ok(());
+            }
+            if ev.kind == community::K_SPACE_STATE {
+                self.group_hlc_seen(conv, ev.clock, ctx.now_ms);
+                self.community_received(ctx, conv, &caps, &ev, rep);
                 return Ok(());
             }
             let author = Author {
@@ -6039,6 +6109,13 @@ impl AppState {
                     v.push(summary(&r.open()?));
                 }
                 Ok(GroupView::Groups(v))
+            }
+            GroupQuery::Communities => {
+                let mut joined = BTreeSet::new();
+                for r in self.groups.values() {
+                    joined.insert(summary(&r.open()?).conversation_id);
+                }
+                Ok(GroupView::Communities(self.community_views(&me, &joined)))
             }
             GroupQuery::Notices { conversation_id } => Ok(GroupView::Notices(
                 self.group_notices
@@ -6234,6 +6311,9 @@ impl AppState {
                             .contains("room.invite")
                         && !has_automated(&g),
                     join_requests,
+                    community: self
+                        .community_of(&g.conversation_id)
+                        .map(|(id, name)| CommunityRef { id, name }),
                     summary: summary(&g),
                     people,
                     former,
