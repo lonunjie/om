@@ -106,7 +106,7 @@ test("the alerts switch: off until turned on, registers at the Home, renews on r
   // The details sit behind the info button.
   await page.getByRole("button", { name: "More about notifications" }).click();
   await expect(page.getByText("A notification only says New message.", { exact: false })).toBeVisible();
-  await expect(page.getByText("Add to Home Screen", { exact: false })).toBeVisible();
+  await expect(page.getByText("add OM to your Home Screen", { exact: false })).toBeVisible();
   await expect(page.getByText("Off on this device")).toBeVisible();
   expect((await stand(page)).asked).toBe(0);
   expect(wire).toEqual([]);
