@@ -6,7 +6,7 @@ import type {
   PlatformAdapter,
 } from "@om/platform-api";
 import { FAMILY_NAMES, available, partial, unavailable } from "@om/platform-api";
-import type { BlobLike, FileInputLike, FileLike, MediaStreamLike, WebEnv } from "./env";
+import type { BlobLike, FileLike, MediaStreamLike, WebEnv } from "./env";
 import { browserEnv } from "./env";
 import { browserLanEnvironment, probeLanChannel } from "./lan/channel";
 import type { LanChannelEnvironment } from "./lan/channel";
@@ -37,14 +37,15 @@ function pickViaInput(env: WebEnv, accept: string, multiple: boolean): Promise<r
   const input = env.document?.createElement?.("input");
   if (input === undefined) return Promise.resolve([]);
   return new Promise((resolve) => {
-    const finish = (el: FileInputLike): void => {
-      resolve(Array.from(el.files ?? []).map(toPicked));
-    };
+    const finish = (picked: readonly PickedFile[]): void => { input.remove?.(); resolve(picked); };
     input.type = "file";
     input.multiple = multiple;
     input.accept = accept;
-    input.addEventListener("change", () => { finish(input); });
-    input.addEventListener("cancel", () => { resolve([]); });
+    input.addEventListener("change", () => { finish(Array.from(input.files ?? []).map(toPicked)); });
+    input.addEventListener("cancel", () => { finish([]); });
+    // In the page while the person chooses: a browser may let go of an input nothing holds, and then its answer never comes.
+    input.hidden = true;
+    env.document?.body?.append?.(input);
     input.click();
   });
 }

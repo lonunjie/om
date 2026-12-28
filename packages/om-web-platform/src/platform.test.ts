@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { degrade, describeLimits, requireCapability } from "@om/platform-api";
 import type { CapabilityState } from "@om/platform-api";
-import type { RegistrationLike, WebEnv } from "./env";
+import type { FileLike, RegistrationLike, WebEnv } from "./env";
 import { createWebPlatform, mapHrefFor } from "./platform";
 
 const { decodeExpressiveAsset } = vi.hoisted(() => ({ decodeExpressiveAsset: vi.fn() }));
@@ -124,6 +124,28 @@ describe("probing is side-effect free", () => {
     p.capabilities();
     for (const k of Object.keys(p) as (keyof typeof p)[]) if (k !== "capabilities") p[k]();
     for (const spy of Object.values(s)) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("choosing files through an input", () => {
+  it("keeps the input in the page until the person has chosen", async () => {
+    const handlers = new Map<string, () => void>();
+    let inPage = false;
+    const input = {
+      type: "", multiple: false, accept: "", hidden: false, files: null as FileLike[] | null,
+      click: () => undefined, remove: () => { inPage = false; },
+      addEventListener: (e: "change" | "cancel", h: () => void) => { handlers.set(e, h); },
+    };
+    const files = createWebPlatform({ document: { createElement: () => input, body: { append: () => { inPage = true; } } } }).files();
+    if (files.state === "unavailable") throw new Error("expected api");
+    const picked = files.api.pick({ multiple: true });
+    await Promise.resolve();
+    expect(inPage).toBe(true);
+    expect(input.hidden).toBe(true);
+    input.files = [{ name: "a.jpg", size: 1, type: "image/jpeg", arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }];
+    handlers.get("change")?.();
+    expect((await picked).map((f) => f.name)).toEqual(["a.jpg"]);
+    expect(inPage).toBe(false);
   });
 });
 

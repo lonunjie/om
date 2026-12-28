@@ -23,8 +23,10 @@ export interface FileInputLike {
   type: string;
   multiple: boolean;
   accept: string;
+  hidden?: boolean;
   readonly files: ArrayLike<FileLike> | null;
   click(): void;
+  remove?(): void;
   addEventListener(event: "change" | "cancel", handler: () => void): void;
 }
 export interface MediaStreamLike { getTracks(): readonly { stop(): void }[] }
@@ -85,6 +87,7 @@ export interface WebEnv {
   readonly document?: {
     readonly visibilityState?: string;
     readonly createElement?: (tag: "input") => FileInputLike;
+    readonly body?: { append?(el: FileInputLike): void } | null;
   };
   readonly open?: (url: string, target: string, features: string) => unknown;
 }
