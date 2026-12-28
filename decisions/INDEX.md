@@ -425,3 +425,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0416 — A received file asked for from your own device](ADR-0416-a-received-file-asked-for-from-your-own-device.md)
 - [ADR-0417 — The web app moves to omchat.app](ADR-0417-the-web-app-moves-to-omchat-app.md)
 - [ADR-0418 — A scheduled message keeps its topic, its reply and the people it names](ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)
+- [ADR-0419 — The storage pool: how the file list and its keys survive losing every device](ADR-0419-the-storage-pool-file-list-and-keys.md)

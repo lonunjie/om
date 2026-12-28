@@ -4724,6 +4724,15 @@
         "ADR-0414"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0419",
+      "title": "The storage pool: how the file list and its keys survive losing every device",
+      "status": "Accepted",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0419-the-storage-pool-file-list-and-keys.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
