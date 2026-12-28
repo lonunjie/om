@@ -98,7 +98,8 @@ export interface TopicBarProps {
 /** "All" and one button per topic, shown only once the group has a topic. */
 export function TopicBar({ services, copy, groupId, topics, canCreate, onChanged }: TopicBarProps) {
   const c = copy.topics;
-  const [sheet, setSheet] = useState<"new" | "options" | null>(null);
+  // The options belong to one topic: when that one is no longer open they are gone, and never those of the next one.
+  const [sheet, setSheet] = useState<"new" | { readonly optionsOf: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const shown = topics.all.filter((t) => t.status !== 3);
@@ -123,11 +124,11 @@ export function TopicBar({ services, copy, groupId, topics, canCreate, onChanged
             <bdi>{t.title}</bdi>
           </button>
         ))}
-        {open?.canManage === true ? <button type="button" className="om-topics__chip" aria-label={c.options(open.title)} onClick={() => { setProblem(null); setSheet("options"); }}><Icon name="more" size={16} /></button> : null}
+        {open?.canManage === true ? <button type="button" className="om-topics__chip" aria-label={c.options(open.title)} onClick={() => { setProblem(null); setSheet({ optionsOf: open.id }); }}><Icon name="more" size={16} /></button> : null}
         {canCreate ? <button type="button" className="om-topics__chip" aria-label={c.create} onClick={() => { setSheet("new"); }}><Icon name="plus" size={16} /></button> : null}
       </nav>
       {sheet === "new" ? <NewTopicSheet services={services} copy={copy} groupId={groupId} onClose={() => { setSheet(null); onChanged(); }} /> : null}
-      {sheet === "options" && open !== null ? (
+      {sheet !== null && sheet !== "new" && open !== null && sheet.optionsOf === open.id ? (
         <Sheet title={c.options(open.title)} closeLabel={c.close} onClose={() => { setSheet(null); }}>
           <TitleForm key={open.id} copy={copy} initial={open.title} submit={c.rename} busy={busy} onSubmit={(title) => { void run("group-rename-topic", { conversationId: groupId, topicId: open.id, title }); }} />
           <div className="om-topics__actions">

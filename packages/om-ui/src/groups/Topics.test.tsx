@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Topics of a group (ADR-0412) at phone size. The harness keeps the group; a wrapper adds what Core would report about topics.
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -109,6 +109,20 @@ describe("group topics", () => {
     // an archived topic leaves the row and the whole group is shown again
     await waitFor(() => { expect(screen.getByText("dinner at six")).toBeTruthy(); });
     expect(within(bar()).queryByRole("button", { name: "Camping" })).toBeNull();
+  });
+
+  it("does not show the options of the next topic when the one they were open for is archived by someone else", async () => {
+    const { state, services, gid } = await open();
+    const user = userEvent.setup();
+    const topic = (id: string, title: string, status = 1): GroupTopicView => ({ id, title, status, createdBy: "acct-me", canManage: true }) as GroupTopicView;
+    state.topics = [topic("t1", "Camping"), topic("t2", "Food")];
+    chooseTopic(services, gid, "t1");
+    await user.click(await screen.findByRole("button", { name: copy.topics.options("Camping") }));
+    state.topics = [topic("t1", "Camping", 3), topic("t2", "Food")];
+    chooseTopic(services, gid, "t1");
+    act(() => { chooseTopic(services, gid, "t2"); });
+    await screen.findByRole("button", { name: copy.topics.options("Food") });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens on the whole group when something unread is outside the topic left open", async () => {

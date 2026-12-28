@@ -8,6 +8,7 @@
 - **The maker of a community** can give it another name, from a group's Community page ([ADR-0415](decisions/ADR-0415-communities-first-version.md)). Members and people in its groups see the new name.
 - **When one person's Beacon is down or full, the others in a group still get your messages at once.** Before, everything after that person waited too.
 - **A group message waiting for the network no longer keeps the phone busy.** The retries piled up; now there is one every two seconds.
+- The options of a group topic close when someone else archives it, instead of coming back for the next topic you open.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Scheduled messages keep their topic and names (not released)
