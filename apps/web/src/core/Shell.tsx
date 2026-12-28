@@ -1387,7 +1387,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         }
         composerZone={channelOpen ? channelSurface.composer : selected !== null && selectedIsGroup(selected) ? (
           <GroupComposer
-            key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} draft={drafts.get(selected) ?? ""}
+            key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} draft={drafts.get(selected) ?? ""} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })}
             expressive={expressive} attachmentCopy={conversationCopy.attachments}
             {...(capture === undefined ? {} : { capture })} staged={staged.get(selected) ?? NO_STAGED}
             onStagedChange={(next) => { setStaged((m) => new Map(m).set(selected, next)); }} linkPreviews={linkPreviews}
