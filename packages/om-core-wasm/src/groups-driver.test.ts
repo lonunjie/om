@@ -172,11 +172,35 @@ describe("group driver (scripted Core)", () => {
     r.fail.add(68);
     await d.flush(ctx);
     const reports = (): number[] => core.calls.filter((c) => c.startsWith("done:")).map((c) => c.slice(5).split(",").length);
-    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 4]);
-    expect(core.box.map((i) => i.id)).toEqual([68, 69, 70]);
+    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 6]);
+    expect(core.box.map((i) => i.id)).toEqual([68]);
     await d.flush(ctx);
-    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 4, 3]);
+    expect(reports()).toEqual([1, 2, 4, 8, 16, 32, 6, 1]);
     expect(core.box).toEqual([]);
+  });
+
+  it("a member whose delivery service is down or full does not hold back the others", async () => {
+    const core = scripted({ seal: (i) => ({ ok: true, sealed: [{ device: "", wrapper: `${"device" in i.to ? i.to.device : ""}:${String(i.id)}`, entry }] }) });
+    const r = relay();
+    const perform = r.perform.bind(r);
+    const down = new Set(["d1", "d2", "d3", "d4"]);
+    let tries = 0;
+    r.perform = (call) => {
+      if (call.call === "deposit" && down.has(call.bytes.split(":")[0] ?? "")) { tries++; return Promise.resolve({ result: "err", error: { kind: "unavailable" } }); }
+      return perform(call);
+    };
+    // Four members in a row cannot be reached; two that can come after them.
+    core.box = [item(1, dev(1)), item(2, dev(1)), item(3, dev(2)), item(4, dev(3)), item(5, dev(4)), item(6, dev(5)), item(7, dev(6))];
+    const d = mk(core, r, createMemoryKv());
+    await d.flush(ctx);
+    expect(tries).toBe(3); // three in a row: it could be this device that is offline, so the pass ends there
+    await d.flush(ctx);
+    expect(r.deposits).toEqual(["d5:6", "d6:7"]);
+    expect(core.box.map((i) => i.id)).toEqual([1, 2, 3, 4, 5]);
+    down.clear();
+    await d.flush(ctx);
+    expect(core.box).toEqual([]);
+    expect(r.deposits.indexOf("d1:1")).toBeLessThan(r.deposits.indexOf("d1:2"));
   });
 
   it("a report that cannot be stored does not repeat a whole batch of deposits on every try", async () => {

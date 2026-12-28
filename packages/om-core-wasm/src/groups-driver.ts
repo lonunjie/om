@@ -132,6 +132,8 @@ export interface GroupDriver extends GroupApi {
 const CUR = "gdrv/cur/";
 /** The most deposits reported in one call, so Core writes its state once for all of them (ADR-0369 "Size"). */
 const REPORT_BATCH = 64;
+/** Destinations in a row that may fail before a pass takes it that this device is offline and stops trying. */
+const MAX_DOWN = 3;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -144,6 +146,9 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   const keyUpdateMs = opts.keyUpdateMs ?? 3_600_000;
   const keysAsked = new Map<ProfileId, number>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  /** Destinations whose last deposit failed, with when (a count): the next pass tries them last, the longest ago first. */
+  const failing = new Map<string, number>();
+  let failures = 0;
   const listeners = new Set<(profileId: ProfileId, events: readonly GroupEvent[]) => void>();
   let disposed = false;
   let dropped = 0;
@@ -256,12 +261,16 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
 
   /**
    * Core's outbox, oldest first: seal, deposit every wrapper, then report the items done, up to {@link REPORT_BATCH} in one
-   * call. A report that is lost only means those deposits are repeated, which receivers drop. Order is kept per destination.
+   * call. A report that is lost only means those deposits are repeated, which receivers drop. Order is kept per destination:
+   * each member has a delivery service of their own, so one that is down or full must not hold back what is for the others.
    */
   async function drainOutbox(ctx: ProfileExecutionContext): Promise<{ moved: boolean; retry: boolean }> {
     let moved = false;
     let retry = false;
     const blocked = new Set<string>();
+    let down = 0;
+    const tried = (to: GroupTarget): string => `${ctx.profileId} ${destKey(to)}`;
+    const items = [...core.outbox(ctx)].map((item) => ({ item, last: failing.get(tried(item.to)) ?? 0 })).sort((a, b) => a.last - b.last);
     const done: number[] = [];
     const report = async (): Promise<void> => {
       if (done.length === 0) return;
@@ -271,7 +280,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       batch = next;
     };
     try {
-      for (const item of core.outbox(ctx)) {
+      for (const { item } of items) {
         const key = destKey(item.to);
         if (blocked.has(key)) continue; // nothing later goes ahead of an earlier frame for the same destination
         let sealed = await core.frameSend(ctx, item.to, item.wire);
@@ -292,7 +301,15 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
           if (result === "retry" || (result === "refused" && item.wire.t === "route_update")) { ok = false; break; }
           if (result === "refused") dropped++;
         }
-        if (!ok) { retry = true; blocked.add(key); break; } // the provider is down: every later deposit would fail alike
+        if (!ok) {
+          retry = true;
+          blocked.add(key);
+          failing.set(tried(item.to), ++failures);
+          if (++down === MAX_DOWN) break;
+          continue;
+        }
+        down = 0;
+        failing.delete(tried(item.to));
         done.push(item.id);
         if (done.length >= batch) await report();
         moved = true;
