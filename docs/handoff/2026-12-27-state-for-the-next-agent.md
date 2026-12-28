@@ -14,6 +14,11 @@ so anything they found and had not fixed is not recorded.
 - The `Design-Read` lines on `ceb1fb7b` and `27c03b86` carry over what the stopped helper recorded for that work; they were
   not read again when the commits were made.
 
+Browser run on `339bae0e` (after those fixes): 19 of 20 groups passed. Phone-size Chromium failed once on
+`invite-link` ("someone already set up opens a link"): the second tab never showed "Accept this invite?". The same test
+passed on the other four screens. Inferred, not shown: the first tab still counted as busy, so the second one waited
+([one window at a time](../../apps/web/src/core/windowTurn.ts)). Look there first if it fails again.
+
 ## Released
 
 Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/release-log/public-log.jsonl)).
