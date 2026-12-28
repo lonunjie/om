@@ -71,7 +71,7 @@ export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): C
   const tokenUrl = httpsUrl(env.VITE_OM_CF_OAUTH_TOKEN_URL);
   const revokeUrl = httpsUrl(env.VITE_OM_CF_OAUTH_REVOKE_URL);
   const apiBase = apiUrl(env.VITE_OM_CF_API_URL, appUrl);
-  const releaseBase = httpsUrl(env.VITE_OM_RELAY_RELEASE_URL);
+  const releaseBase = apiUrl(env.VITE_OM_RELAY_RELEASE_URL?.replace(/\/$/, ""), appUrl);
   const scopes = (env.VITE_OM_CF_OAUTH_SCOPES ?? "").split(/\s+/).filter(Boolean);
   let redirectUri: string | undefined;
   try { const u = new URL(appUrl); u.search = ""; u.hash = ""; redirectUri = u.protocol === "https:" || u.hostname === "localhost" ? u.href : undefined; } catch { redirectUri = undefined; }

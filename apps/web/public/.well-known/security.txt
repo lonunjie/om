@@ -3,5 +3,5 @@ Contact: https://github.com/lonunjie/om/security/advisories/new
 Contact: https://github.com/lonunjie/om/issues
 Expires: 2027-09-29T00:00:00Z
 Preferred-Languages: en
-Canonical: https://om.lonunjie.org/.well-known/security.txt
+Canonical: https://omchat.app/.well-known/security.txt
 Policy: https://github.com/lonunjie/om/blob/main/SECURITY.md

@@ -144,6 +144,16 @@ def cmd_needs(args: list[str]) -> int:
 TRAILER = lambda name, text: re.search(rf"^{name}:[ \t]*(.+)$", text, re.M | re.I)  # noqa: E731
 
 
+# Operator, 2026-12-28 (now ADR-0417; the path below is the one that commit added): the address move to omchat.app may list every domain by its summary. Only the one
+# commit that ADDS this record gets that; no other commit can claim it.
+SUMMARY_EXCEPTION = "decisions/ADR-0416-the-web-app-moves-to-omchat-app.md"
+
+
+def adds_exception(*diff_args: str) -> bool:
+    r = subprocess.run(["git", *diff_args, "--diff-filter=A", "--name-only"], cwd=ROOT, capture_output=True, text=True)
+    return SUMMARY_EXCEPTION in r.stdout.split()
+
+
 def cmd_commit_msg(file: str) -> int:
     text = Path(file).read_text()
     if re.match(r"^(Merge|Revert) ", text):
@@ -158,7 +168,7 @@ def cmd_commit_msg(file: str) -> int:
     left = sorted(set(doms) - have)
     if left:
         missing.append("Design-Read must list every domain this change touches; missing: " + ", ".join(left))
-    full = full_for(paths, amap)
+    full = set() if adds_exception("diff", "--cached") else full_for(paths, amap)
     if full & summary:
         missing.append("Design-Read marks (summary) a domain that must be read in full: " + ", ".join(sorted(full & summary)))
     none = sorted(d for d in summary if not has_summary(d))
@@ -214,6 +224,8 @@ def cmd_audit() -> int:
             continue
         have, summary = read_trailer(msg)
         must = full_for(files, amap) & full_for(files, then)
+        if adds_exception("diff-tree", "--no-commit-id", "-r", full):
+            must = set()
         have -= must & summary
         dep = TRAILER("Design-Departures", msg)
         fix = next((v for k, v in late.items() if full.startswith(k)), None)

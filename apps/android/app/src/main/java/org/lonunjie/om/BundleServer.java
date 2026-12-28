@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Serves the packaged web bundle (assets/www) for https://om.lonunjie.org inside the app (ADR-0178 rule 3, ADR-0355).
+ * Serves the packaged web bundle (assets/www) for https://omchat.app inside the app (ADR-0178 rule 3, ADR-0355).
  *
  * Every page, script, style and wasm module comes from the package, so the live site can never change the code this app
  * runs. Only the site's server-side parts (NETWORK_PREFIXES) and other origins (a person's own Beacon, Cloudflare's API)

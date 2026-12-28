@@ -8,7 +8,7 @@
 const https = (hostAndPath: string): string => ["https", hostAndPath].join("://");
 
 /** OM's public site: the page a post points to. */
-export const PUBLIC_SITE = https("om.lonunjie.org");
+export const PUBLIC_SITE = https("omchat.app");
 /** The project on GitHub (Other ways to help). */
 export const PROJECT_PAGE = https("github.com/lonunjie/om");
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The Android host packages a built OM web bundle (a release folder's site/) as app assets and serves it to a system WebView
-// at https://om.lonunjie.org from inside the app (ADR-0178 rule 3, ADR-0355). It never loads app code from the live site.
+// at https://omchat.app from inside the app (ADR-0178 rule 3, ADR-0355). It never loads app code from the live site.
 //
 //   -PomWebDir=<dir>  the web bundle to package: a signed release's site/ for a store build, or a dev build's site/.
 //                     Default: ../../web/dist (whatever `pnpm --filter @om/web build` left there).
@@ -35,7 +35,7 @@ android {
     // 0.3.3 build 0 -> 30300; 1.2.3 build 4 -> 1020304. Always grows with the web version.
     versionCode ((versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]) * 100 + omBuild)
     versionName webVersion
-    buildConfigField "String", "WEB_HOST", "\"om.lonunjie.org\""
+    buildConfigField "String", "WEB_HOST", "\"omchat.app\""
   }
 
   buildFeatures {

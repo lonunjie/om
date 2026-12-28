@@ -1,6 +1,6 @@
 # OM for Android (thin host)
 
-A small Android app that shows OM's own web bundle in a system WebView, at `https://om.lonunjie.org`, served from inside
+A small Android app that shows OM's own web bundle in a system WebView, at `https://omchat.app`, served from inside
 the app ([ADR-0355](../../decisions/ADR-0355-android-first-a-thin-host-that-packages-the-web-bundle.md), under
 [ADR-0178](../../decisions/ADR-0178-pwa-canonical-store-independent-distribution.md)). The web app (PWA)
 stays the canonical client. This host adds only platform capabilities; no messaging, crypto or account logic lives in Java.
@@ -11,7 +11,7 @@ stays the canonical client. This host adds only platform capabilities; no messag
 ## What it does
 
 - Packages a built web bundle (a release folder's `site/`) as `assets/www` and answers every request for
-  `https://om.lonunjie.org/...` from it (`BundleServer.java`), with the bundle's own `_headers` (CSP and the rest).
+  `https://omchat.app/...` from it (`BundleServer.java`), with the bundle's own `_headers` (CSP and the rest).
   Addresses without a file extension get the app shell, as on the site. A missing file is a 404, never a network fetch.
 - Only the site's server-side parts go to the network: `/cf-setup/` (the setup pass-through, ADR-0353) and
   `/relay-release/`. Other origins (a person's Beacon, Cloudflare's API) are reached as the web app reaches them.
@@ -24,7 +24,7 @@ stays the canonical client. This host adds only platform capabilities; no messag
   a Custom Tab (`SignInTab.java`) and, while notifications are on, listen for new messages (`HostAlerts.java`,
   `WakeService.java`). No messaging or crypto logic is in Java.
 - No cloud backup and no device-to-device copy of app data (OM moves to a new device by linking it).
-- App Links: `https://om.lonunjie.org/...` links open the app once the site serves `/.well-known/assetlinks.json`
+- App Links: `https://omchat.app/...` links open the app once the site serves `/.well-known/assetlinks.json`
   (template: [`assetlinks.template.json`](assetlinks.template.json)).
 
 ## Check on an emulator
