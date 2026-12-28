@@ -31,7 +31,7 @@ import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "..
 import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { formatShortcut } from "../conversations/markup";
 import { leftAfter } from "../conversations/Composer";
-import { MAX_SELECTED, SelectionBar } from "../conversations/Selection";
+import { MAX_SELECTED, SelectionBar, tapToPick } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
 import type { ArchiveControl } from "../conversations/archive";
@@ -362,7 +362,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
                     {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(m.id)} aria-label={c.select.message(gist)} onChange={() => { toggle(m.id); }} /></label>}
-                    <TouchBubble className="om-conv-view__bubble" onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
+                    <TouchBubble className="om-conv-view__bubble" onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(m.id); })} onOpenActions={inTouch ? () => { setActionsFor(m.id); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined}>
                       {tag === undefined ? null : tag.status === 3
                         ? <span className="om-topics__tag"><bdi>{tag.title}</bdi></span>
                         : <button type="button" className="om-topics__tag" aria-label={copy.topics.openTopic(tag.title)} onClick={() => { chooseTopic(services, groupId, tag.id); }}><bdi>{tag.title}</bdi></button>}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import type { AttachmentRefusal, ConversationId, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import type { ConversationCopy } from "./copy";
@@ -7,6 +7,9 @@ import { firstOutcome, resolveIntent, type ConversationServices } from "./servic
 
 /** Messages one selection holds at most. */
 export const MAX_SELECTED = 30;
+
+/** While messages are being picked, a tap anywhere on one picks it, and nothing inside it (a link, a photo) opens. */
+export const tapToPick = (toggle: () => void) => (e: MouseEvent): void => { e.preventDefault(); e.stopPropagation(); toggle(); };
 
 /** One picked message, and what can be done with it. */
 export interface PickedMessage extends ForwardSource { readonly canForward: boolean; readonly canDrop: boolean }

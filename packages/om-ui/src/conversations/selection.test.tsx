@@ -53,6 +53,24 @@ describe("selecting several messages", () => {
     expect(screen.getByText("Forwarded to Sam")).toBeTruthy();
   });
 
+  it("a tap on the message itself picks it and lets it go, and a link inside does not open", async () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: MARIA, personId: asPersonId("maria"), displayName: "Maria", messages: [{ text: "see https://example.org/x", direction: "incoming" }] }] });
+    const services: ConversationServices = { client: h, registry: createActionRegistry({}), ctx: h.contextFor(ME) };
+    render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
+    await pick();
+    const box = screen.getByRole<HTMLInputElement>("checkbox");
+    let opened = 0;
+    const onClick = (): void => { opened += 1; };
+    document.addEventListener("click", onClick);
+    await userEvent.click(screen.getByRole("link"));
+    document.removeEventListener("click", onClick);
+    expect(box.checked).toBe(true);
+    expect(opened).toBe(0);
+    await userEvent.click(screen.getByText(/^see/));
+    expect(box.checked).toBe(false);
+  });
+
   it("deletes the picked ones for me after one question, and Cancel leaves everything", async () => {
     const { services, texts } = setup();
     render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);

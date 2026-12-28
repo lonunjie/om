@@ -30,7 +30,7 @@ import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf, isSettled } from "./d
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { ForwardPicker, forwardable } from "./Forward";
-import { MAX_SELECTED, SelectionBar } from "./Selection";
+import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
 import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
@@ -350,6 +350,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   <div className="om-conv-view__row">
                   {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(item.messageId)} aria-label={copy.select.message(messageGist(item, copy))} onChange={() => { toggle(item.messageId); }} /></label>}
                   <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
+                    onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
                     onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (

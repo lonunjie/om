@@ -176,6 +176,16 @@ describe("everyday chat in a group (D143)", () => {
     expect(within(poll).getByRole("radio", { name: "Pizza" }).hasAttribute("disabled")).toBe(true);
   });
 
+  it("while picking messages a tap on the message itself picks it", async () => {
+    const { services, gid } = await joined();
+    render(<Room services={services} gid={gid} />);
+    await userEvent.click(await screen.findByRole("button", { name: /^People in/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /More controls/ }));
+    await userEvent.click(await screen.findByRole("button", { name: copy.chat.select.open }));
+    await userEvent.click(screen.getByText("Dinner at seven?"));
+    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  });
+
   it("Escape ends a reply without sending", async () => {
     const { services, gid } = await joined();
     render(<Room services={services} gid={gid} />);
