@@ -512,6 +512,8 @@ export interface AttachmentCopy {
   readonly size: (bytes: number) => string;
   /** The file is over what the delivery service takes: said before anything is sent. */
   readonly tooBig: (maxBytes: number | null) => string;
+  /** More files than one message takes: the first `max` stay. */
+  readonly tooMany: (max: number) => string;
   /** The switch that sends photos as picked instead of the smaller copy (ADR-0406), and what that adds. */
   readonly fullQuality: string;
   readonly fullQualityNote: string;

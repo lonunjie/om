@@ -10,6 +10,7 @@
 - **Editing a scheduled message** no longer replaces what you had already typed; both stay.
 - **A file sent just before opening another chat** no longer stays in the box as if unsent, and the reply it answered ends.
 - **Scheduling a very long message** now says why it can't be done.
+- **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.
 - **Waiting screen mark:** it was drawn too large (a size the drawing did not accept). Fixed.

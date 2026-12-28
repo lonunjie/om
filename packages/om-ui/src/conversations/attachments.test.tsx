@@ -492,3 +492,50 @@ it("a file and reply answered after the box was replaced are reported, so they a
   expect(onSentAway.mock.calls[0]?.[0]).toMatchObject({ replyTo: messageId });
   expect((onSentAway.mock.calls[0]?.[0] as { fileIds: string[] }).fileIds).toHaveLength(1);
 });
+
+describe("files that take a moment to read", () => {
+  /** A file whose bytes arrive when the test says so, as a large one does on a phone. */
+  const slow = (name: string): { readonly file: PickedFile; readonly arrive: () => void } => {
+    let arrive = (): void => undefined;
+    const read = new Promise<Uint8Array>((resolve) => { arrive = () => { resolve(bytes(20)); }; });
+    return { file: { name, size: 20, mimeType: "text/plain", bytes: () => read }, arrive: () => { arrive(); } };
+  };
+  const pickInTurn = (...rounds: PickedFile[][]): FilesApi => { let n = 0; return { pick: () => Promise.resolve(rounds[n++] ?? []) }; };
+
+  it("keeps both of two choices made before the first was read", async () => {
+    const { h, make } = setup();
+    const [a, b] = [slow("a.txt"), slow("b.txt")];
+    render(<Screen services={make(h)} capture={{ files: pickInTurn([a.file], [b.file]) }} />);
+    await fromMore("Attach a file");
+    await fromMore("Attach a file");
+    b.arrive();
+    await screen.findByText("b.txt");
+    a.arrive();
+    await screen.findByText("a.txt");
+    expect(screen.getByText("b.txt")).toBeTruthy();
+  });
+
+  it("does not bring back a file that was sent while the next one was read", async () => {
+    const { h, make } = setup();
+    const late = slow("late.txt");
+    render(<Screen services={make(h)} capture={{ files: pickInTurn([picked("first.txt", 20)], [late.file]) }} />);
+    await fromMore("Attach a file");
+    await screen.findByText("first.txt");
+    await fromMore("Attach a file");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(screen.queryByRole("list", { name: "Ready to send" })).toBeNull(); });
+    late.arrive();
+    const tray = await screen.findByRole("list", { name: "Ready to send" });
+    expect(within(tray).getByText("late.txt")).toBeTruthy();
+    expect(within(tray).queryByText("first.txt")).toBeNull();
+  });
+
+  it("says that files past the eighth were left out", async () => {
+    const { h, make } = setup();
+    render(<Screen services={make(h)} capture={{ files: files(...Array.from({ length: 10 }, (_, i) => picked(`f${String(i)}.txt`, 5))) }} />);
+    await fromMore("Attach a file");
+    const tray = await screen.findByRole("list", { name: "Ready to send" });
+    expect(within(tray).getAllByRole("listitem")).toHaveLength(8);
+    expect(screen.getByRole("alert").textContent).toBe("Up to 8 files");
+  });
+});

@@ -91,7 +91,7 @@ export const testCopy: ConversationCopy = {
       refused: "Moves cannot reach them.", already: "Already sharing here.", sharing: (first, others) => `Sharing with ${first} +${String(others)}`, noPlace: "No place",
     }, removeStaged: (n) => `Remove ${n}`, tray: "Ready to send", waiting: "Waiting to send the files",
     fullQuality: "Send in full quality", fullQualityNote: "Sends the file as it is.", heicAsFile: "Goes as the original file.",
-    size: (b) => `${String(b)} bytes`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
+    size: (b) => `${String(b)} bytes`, tooMany: (m) => `Up to ${String(m)} files`, tooBig: (m) => (m === null ? "This file is too big to send right now." : `This file is too big to send right now. Up to ${String(m)} bytes.`),
     refusal: (r) => (r.error === "too_large" ? `Too big: ${String(r.max)}` : `Refused: ${r.error}`),
     file: "File", uploading: "Uploading", keptUntil: (w) => `Kept until ${w}`, download: (n) => `Download ${n}`.trim(), downloading: "Downloading", photo: { open: "View", view: (n) => `View ${n}`, title: (n, t) => `Photo ${String(n)} of ${String(t)}`, previous: "Previous", next: "Next", zoom: "Zoom", save: "Save", close: "Close" }, downloaded: "Download started", saved: "Saved", notSaved: "Not saved", formatDay: (ms) => `day${String(ms)}`,
     direct: {

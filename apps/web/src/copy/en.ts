@@ -417,6 +417,7 @@ export const conversationCopy: ConversationCopy = {
     fullQualityNote: "Sends the file as it is, including hidden details such as where the photo was taken.",
     heicAsFile: "This HEIC photo goes as the original file, hidden details such as location included",
     tooBig: (max) => (max === null ? "This file is too big to send right now." : `This file is too big to send right now. Files up to ${fileSize(max)} can be sent.`),
+    tooMany: (max) => `Up to ${String(max)} files at a time. Send these first`,
     refusal: (r) => {
       switch (r.error) {
         case "too_large": return r.max > 0 ? `This file is too big to send right now. Files up to ${fileSize(r.max)} can be sent.` : "This file is too big to send right now.";

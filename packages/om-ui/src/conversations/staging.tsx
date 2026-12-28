@@ -122,10 +122,10 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
   };
 
   const addFiles = async (picked: readonly PickedFile[]): Promise<void> => {
-    const next = [...itemsRef.current];
+    const next: StagedItem[] = [];
     let refused: string | null = null;
     for (const f of picked) {
-      if (next.length >= MAX_STAGED) break;
+      if (itemsRef.current.length + next.length >= MAX_STAGED) { refused = att.tooMany(MAX_STAGED); break; }
       const isPack = services.client.expressive?.available() === true && (f.mimeType === PACK_FILE_MEDIA_TYPE || f.name.toLowerCase().endsWith(".ompack"));
       let read: Uint8Array | undefined;
       if (!isPack && mayBePhoto(f)) {
@@ -165,7 +165,13 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
       } catch { refused = att.refusal({ error: "unavailable" }); }
     }
     // A photo added after full quality was chosen follows that choice, so the switch never reads off while one goes as picked.
-    setItems(next.some((i) => i.full === true) ? withQuality(next, true) : next);
+    // Reading takes time: what was added, removed or sent meanwhile stands, so this goes after the tray as it is now.
+    const room = Math.max(0, MAX_STAGED - itemsRef.current.length);
+    if (next.length > room) refused = att.tooMany(MAX_STAGED);
+    if (room > 0 && next.length > 0) {
+      const all = [...itemsRef.current, ...next.slice(0, room)];
+      setItems(all.some((i) => i.full === true) ? withQuality(all, true) : all);
+    }
     if (refused !== null) setNotice(refused);
   };
 
