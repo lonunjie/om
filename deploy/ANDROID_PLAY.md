@@ -28,12 +28,17 @@ The developer email on your store page is public. Use one you are happy to publi
 
 ### 2. Create the app
 
+**Settle OM's web domain before this step.** The package name is permanent, and the app keeps a person's data under its web
+address. The code today says `org.lonunjie.om` and `om.lonunjie.org`. If OM moves to another domain, change the app first
+(`applicationId` and `WEB_HOST` in `apps/android/app/build.gradle`, the link filter in the manifest, `assetlinks.json`, the
+privacy policy) and create the Play app with the new name.
+
 **Create app**:
 
 | Field | Value |
 |---|---|
 | App name | `OM (Oh Messenger)` |
-| Package name | `org.lonunjie.om` (**permanent**, it can never be changed or reused) |
+| Package name | the `applicationId` above (**permanent**, it can never be changed or reused) |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | Free |

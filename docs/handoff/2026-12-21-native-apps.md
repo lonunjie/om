@@ -34,6 +34,9 @@ Operator-only steps: see [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md); and 
 - **Camera and microphone** need both the web permission and Android's runtime permission; the host maps one to the other
   and grants only OM's own page. Calls in the background: Android may stop the camera and microphone when the app leaves
   the screen unless a foreground service with the `camera`/`microphone` type runs (Android 14+ rules). Not built.
+- **Already installed.** The web app cannot yet tell that it runs inside the app (release 0.4.1 cannot), so the host marks
+  the "add OM to your Home Screen" step as passed before the web scripts run. Later, `isStandalone` in
+  `apps/web/src/install/useInstall.ts` can treat the host (`window.omHost`) as installed.
 - **Back button.** Android 16 with target SDK 36 uses predictive back only; the host registers `OnBackInvokedCallback`
   (back in OM's history, then leave). The web app's own in-page back (closing a sheet) is not seen by the host; if a sheet
   should close on Back, the web app needs to push a history entry for it.

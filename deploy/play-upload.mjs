@@ -15,7 +15,12 @@ import { createHash, createSign } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const PACKAGE = "org.lonunjie.om";
+// One source for the package name: the Android project's own applicationId.
+const PACKAGE = (() => {
+  const found = /^\s*applicationId\s+"([a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+)"\s*$/m.exec(readFileSync(new URL("../apps/android/app/build.gradle", import.meta.url), "utf8"));
+  if (found === null) throw new Error("no applicationId in apps/android/app/build.gradle");
+  return found[1];
+})();
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const GOOGLE_API = "https://androidpublisher.googleapis.com";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
