@@ -93,13 +93,14 @@ draft across a reload (`invite-link`, passed on retry).
 **2026-12-28.** `verify` and `browser-tests` (all 20 groups) both passed on `2b6361b`. Seen since, each passing in another
 run or on retry:
 
-- `peer-recovery-live`, desktop and phone Chromium, on `cc904bb`: Bob's chat did not show "hi" after closing Settings.
-  Chromium has no retries, so one miss fails the run. The test now prints its screens into the log.
+- `peer-recovery-live`, desktop and phone Chromium, from `cc904bb` on: Bob was still in Settings when the test looked for
+  his chat (seen on a phone-size screen). The test now waits to have left Settings. Check the next run; if it fails again,
+  its log has the screens.
 - iPhone-size WebKit group messages (`groups-live-rooms`, `groups-live`, `groups-chat-context`). Once, the words stayed in
   the box with Send enabled and nothing went to the Beacon, which points to a lost press or a silent refusal, not a slow
   delivery (inferred). A failed group test now prints its trail, with clicks and submits, into the log.
-- One screenshot timeout on phone-size Chromium (`bridges`, "waiting for fonts to load"), and Firefox `page.goto`
-  timeouts.
+- One screenshot timeout on phone-size Chromium (`bridges`, "waiting for fonts to load"), one browser that closed under
+  the test there (`calls`, the disallowed offer), and Firefox `page.goto` timeouts.
 - The web part of `verify` failed twice reading a Core module while a release-build test rewrote it (`core.test.ts`,
   `lan-direct.test.ts`). `web:check` now runs the build tests after the others.
 
@@ -131,6 +132,7 @@ release note saying older builds show no community.
 
 ## Next steps
 
-1. Look at the latest `browser-tests` and `verify` runs on main.
+1. Look at the latest `browser-tests` and `verify` runs, on main and on `claude/project-thread-wmpoda` (the last runs
+   were started there around 12:30 to 13:00 Manila on 2026-12-28; `verify` had not finished on the omchat.app merge).
 2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
    iPhone-size screen) or are cosmetic (accessible names an automated check flags).

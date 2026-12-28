@@ -81,7 +81,12 @@ test("a text written while a contact is recovering is held on the real Core, nev
     const log = alice.getByRole("log");
     await expect(log.getByText(text, { exact: true })).toBeVisible();
     await expect(log.getByText("Waiting until their new device is confirmed")).toBeVisible();
-    await closeSettings(bob); // he is still in Settings, where he saved the code
+    // He is still in Settings, where he saved the code. The screen may still be sliding, and the step back can be taken for done
+    // too early (seen on phone and desktop Chromium, 2026-12-28): go on only once the chats are what is on screen.
+    await expect(async () => {
+      await closeSettings(bob);
+      await expect(bob.getByRole("navigation", { name: "Settings" })).toHaveCount(0, { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await bob.getByRole("option").first().click({ timeout: 5_000 }).catch(() => undefined); // her chat if it is listed; a text that arrived would show in the list too
     await expect(bob.getByRole("log").getByText("hi", { exact: true })).toBeVisible(); // his chat is the one on screen
     await bob.waitForTimeout(8_000);
