@@ -63,13 +63,26 @@ const sameFiles = (a: Row["files"], b: Row["files"]): boolean => a.length === b.
 
 const SNIPPET = 90;
 
-/** The part of `text` around position `at`, on one line. Positions in the folded text only map onto the original when folding kept every length. */
-function snippetOf(text: string, key: string, at: number): string {
+/** The part of `text` around what matched (the whole phrase, else the first typed word), on one line. */
+function snippetOf(text: string, q: string, word: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  const mapped = key.length === text.length && flat.length === text.length ? at : 0;
   if (flat.length <= SNIPPET) return flat;
-  const start = Math.max(0, Math.min(mapped - Math.floor(SNIPPET / 3), flat.length - SNIPPET));
-  return `${start > 0 ? "…" : ""}${flat.slice(start, start + SNIPPET)}${start + SNIPPET < flat.length ? "…" : ""}`;
+  // Folding can change lengths ("…" becomes "..."), so each folded position remembers where it came from.
+  let key = "";
+  const from: number[] = [];
+  let i = 0;
+  for (const c of flat) {
+    const folded = norm(c);
+    key += folded;
+    for (let k = 0; k < folded.length; k += 1) from.push(i);
+    i += c.length;
+  }
+  const phrase = key.indexOf(q);
+  const at = from[phrase >= 0 ? phrase : key.indexOf(word)] ?? 0;
+  const start = Math.max(0, Math.min(at - Math.floor(SNIPPET / 3), flat.length - SNIPPET));
+  // Never half of an emoji at either end.
+  const shown = flat.slice(start, start + SNIPPET).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "");
+  return `${start > 0 ? "…" : ""}${shown}${start + SNIPPET < flat.length ? "…" : ""}`;
 }
 
 export class LocalSearchIndex {
@@ -150,7 +163,7 @@ export class LocalSearchIndex {
       for (const row of chat.rows) {
         const at = row.key.indexOf(q);
         if (words.every((w) => row.key.includes(w))) {
-          scored.push({ phrase: at >= 0, hit: { kind: "message", conversationId, messageId: row.messageId, displayName: chat.displayName, snippet: snippetOf(row.text, row.key, at >= 0 ? at : row.key.indexOf(words[0] ?? "")), sentAt: row.sentAt } });
+          scored.push({ phrase: at >= 0, hit: { kind: "message", conversationId, messageId: row.messageId, displayName: chat.displayName, snippet: snippetOf(row.text, words.join(" "), words[0] ?? ""), sentAt: row.sentAt } });
         }
         for (const f of row.files) {
           if (words.every((w) => f.key.includes(w))) {

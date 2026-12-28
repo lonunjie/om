@@ -62,6 +62,16 @@ describe("LocalSearchIndex", () => {
     expect(ix.search("x")).toEqual([]);
   });
 
+  it("shows the words that matched, also in a long message with paragraphs or characters that fold to more than one", () => {
+    const filler = "nothing to see here at all, only words that go on and on. ".repeat(4);
+    for (const text of [`${filler}\n\nthe key is under the blue pot`, `${filler}\u2026 the key is under the blue pot`, `  ${filler}\ud55c\uad6d the key is under the blue pot  `]) {
+      const ix = new LocalSearchIndex();
+      ix.replace(C1, "Sam", [item(1, text)]);
+      expect(ix.search("blue pot")[0]?.snippet).toContain("blue pot");
+      expect(ix.search("pot key")[0]?.snippet).toContain("pot");
+    }
+  });
+
   it("never persists or uploads: no storage, network, or beacon call while indexing and searching", () => {
     const set = vi.spyOn(Storage.prototype, "setItem");
     const fetchSpy = vi.fn();
