@@ -180,28 +180,6 @@ impl AppState {
         Ok(())
     }
 
-    /// Record a message's placement when it is posted (`message.create` key 6 present), after the message is logged.
-    pub(super) fn group_topic_post(
-        &mut self,
-        conv: &[u8],
-        author: &Author,
-        ev: &events::Event,
-        topic: &str,
-        top_level: bool,
-    ) {
-        let rec = GroupTopicRec {
-            kind: events::K_CREATE,
-            actor: author.account.clone(),
-            caps: topic_caps(&author.caps),
-            clock: clock(ev),
-            event: hex(&ev.event_id),
-            topic: Some(topic.to_string()),
-            top_level,
-            ..GroupTopicRec::default()
-        };
-        let _ = self.group_topic_accept(conv, rec);
-    }
-
     /// Apply an authenticated event of a Room scope kind (a topic kind).
     pub(super) fn group_apply_scope(
         &mut self,
@@ -285,7 +263,8 @@ impl AppState {
                 else {
                     return Applied::Refused("unknown_message");
                 };
-                // a message posted without a topic enters the reducer at its first move
+                // A message enters the reducer at its first move, where it was sent. Recording every message sent into a
+                // topic would use up the Room's topic records on ordinary chat.
                 let known = self
                     .group_topic_log
                     .get(&h(conv))
@@ -300,6 +279,10 @@ impl AppState {
                             .saturating_mul(65536)
                             .saturating_add(u64::from(m.clock_logical.min(0xffff))),
                         event: message.clone(),
+                        topic: m
+                            .topic
+                            .clone()
+                            .filter(|t| check_topic(self.group_topic_log.get(&h(conv)), t)),
                         top_level: m.reply_to.is_none(),
                         ..GroupTopicRec::default()
                     };

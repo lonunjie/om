@@ -35,6 +35,7 @@
 - **Unread:** a message that came to the chat you left open while OM was in the background was marked read without being seen, so it showed as nothing new if the phone closed OM meanwhile. Fixed.
 - **Communities:** a group you asked to join still says "Waiting for an admin" when you come back, and one whose link has ended no longer offers "Ask to join".
 - **Back online:** after a change of network, new messages could wait up to a minute behind a connection that had died unnoticed, and OM took up to ten minutes to connect again after a longer time offline. It now looks and reconnects at once.
+- **Group topics:** a busy group could stop accepting topic changes after about 4000 messages sent into topics. Those messages no longer count.
 - Tried in tests, not looked at on a screen. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — Files others sent, from your other device (not released)

@@ -480,7 +480,7 @@ pub struct GroupPollView {
 }
 
 /// One accepted topic operation of a Room, kept in arrival order so the topic reducer can be rebuilt from it (ADR-0303
-/// slice 1). `kind` is the event kind (1 for a message placed in a topic when it was posted, 11 to 14 for the topic kinds);
+/// slice 1). `kind` is the event kind (1 for a message that was moved, as it was sent, 11 to 14 for the topic kinds);
 /// `caps` are the topic capabilities the sender held when it was accepted, so a replay authorizes exactly as then.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -4943,14 +4943,10 @@ impl AppState {
                     ord_epoch: order.0,
                     clock_ms: order.1,
                     clock_logical: order.2,
-                    topic: topic.clone(),
+                    topic,
                     expires_at_s: delete_at_s,
                     ..GroupMsg::default()
                 });
-                if let Some(t) = &topic {
-                    let top_level = log.last().is_some_and(|m| m.reply_to.is_none());
-                    self.group_topic_post(conv, author, ev, t, top_level);
-                }
                 Applied::Created(id)
             }
             events::K_POLL_CREATE => {

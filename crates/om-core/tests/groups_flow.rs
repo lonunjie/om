@@ -3564,6 +3564,57 @@ fn a_newcomer_is_told_the_topics_and_a_reply_stays_in_its_topic() {
     }
 }
 
+/// Every message placed in a topic took one of the group's 4096 topic records, so a busy group could soon change no topic.
+#[test]
+fn messages_in_a_topic_leave_room_for_changing_topics() {
+    let (mut devs, conv) = room();
+    for title in ["Plans", "Photos"] {
+        go(
+            &mut devs,
+            0,
+            GroupIntent::CreateTopic {
+                conversation_id: conv.clone(),
+                title: title.into(),
+            },
+        );
+    }
+    let ids: Vec<String> = topics(&devs[0], &conv).into_iter().map(|t| t.id).collect();
+    for n in 0..3 {
+        go(
+            &mut devs,
+            1,
+            GroupIntent::SendInTopic {
+                conversation_id: conv.clone(),
+                topic_id: ids[0].clone(),
+                text: format!("message {n}"),
+                reply_to: None,
+                mentions: vec![],
+            },
+        );
+    }
+    for d in &devs {
+        assert_eq!(d.app.group_topic_log[&om_core::crypto::hex(&conv)].len(), 2);
+    }
+    // a message sent into a topic still moves: to another one by its author, then out by the creator
+    let sent = msgs(&devs[1], &conv).last().unwrap().id.clone();
+    for (who, to) in [(1, Some(ids[1].clone())), (0, None)] {
+        go(
+            &mut devs,
+            who,
+            GroupIntent::MoveToTopic {
+                conversation_id: conv.clone(),
+                message_id: sent.clone(),
+                topic_id: to.clone(),
+            },
+        );
+        for d in &devs {
+            let m = msgs(d, &conv);
+            assert_eq!(m.iter().find(|m| m.id == sent).unwrap().topic, to);
+            assert_eq!(m[0].topic.as_ref(), Some(&ids[0]));
+        }
+    }
+}
+
 #[test]
 fn admins_of_a_group_from_before_topics_can_make_them() {
     let (mut devs, conv) = room();
