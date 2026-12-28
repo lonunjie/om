@@ -76,6 +76,11 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
   const go = (by: number): void => {
     const next = photos[position + by];
     if (next === undefined) return;
+    // A picture that could not be fetched is asked for again when the person comes back to it.
+    if (current !== undefined && "refusal" in current) {
+      asked.current.delete(key);
+      setLoaded((m) => { const kept = new Map(m); kept.delete(key); return kept; });
+    }
     setAt({ messageId: next.messageId, index: next.index });
     setView(FIT);
     turn.current += 1;

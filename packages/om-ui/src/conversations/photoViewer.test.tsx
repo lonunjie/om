@@ -81,4 +81,17 @@ describe("photo viewer", () => {
     expect(screen.queryByText(copy.saved)).toBeNull();
     expect(screen.queryByText(copy.notSaved)).toBeNull();
   });
+
+  it("asks again for a picture that could not be fetched when the person comes back to it", async () => {
+    const open = vi.fn(() => Promise.resolve({ ok: true as const, bytes: new Uint8Array([1]), mediaType: "image/jpeg" }));
+    open.mockResolvedValueOnce({ ok: false, refusal: { error: "unavailable" } } as never);
+    const services = { client: { attachments: { open } } as unknown as CoreClient, ctx: {} } as unknown as ConversationServices;
+    render(<PhotoViewer services={services} photos={photosOf(items, "File")} start={{ messageId: asMessageId("m1"), index: 0 }} copy={copy} onClose={() => undefined} />);
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("img", { name: "two.png" });
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByRole("img", { name: "one.jpg" })).toBeTruthy();
+    expect(open).toHaveBeenCalledTimes(3);
+  });
 });
