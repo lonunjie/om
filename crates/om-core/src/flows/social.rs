@@ -166,6 +166,7 @@ pub(super) fn apply_edit_delete(
     if ev.kind == events::K_DELETE {
         m.deleted = true;
         m.text.clear();
+        m.social.lists.clear();
         m.social.inline_assets.clear();
         m.social.reactions.clear();
         m.social.delivered_at_ms = 0;
@@ -192,6 +193,7 @@ pub(super) fn apply_edit_delete(
     };
     super::live::apply_edit(&mut m.ext, ev.extensions.as_ref());
     m.social.inline_assets = assets;
+    m.social.lists = crate::lists::read(ev.body.opt(1), ev.extensions.as_ref());
     m.text = text;
     m.clock_ms = ev.clock.physical_ms;
     m.clock_logical = ev.clock.logical;
@@ -488,11 +490,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if text.trim().is_empty() && !has_attachments {
             return reject(self, RejectReason::Invalid);
         }
-        let body = V::M(vec![
-            (0, V::B(target.to_vec())),
-            (1, events::formatted_text(text)),
-        ]);
-        let Some((_, clock)) = self.queue_event(op, kind, conv, events::K_EDIT, body)? else {
+        let rich = events::formatted_text(text);
+        let extensions = crate::lists::annotate(None, text, &[]);
+        let lists = crate::lists::read(Some(&rich), extensions.as_ref());
+        let body = V::M(vec![(0, V::B(target.to_vec())), (1, rich)]);
+        let Some((_, clock)) = self.queue_event_with(
+            op,
+            kind,
+            conv,
+            events::K_EDIT,
+            body,
+            extensions,
+            Social::default(),
+        )?
+        else {
             return Ok(());
         };
         if let Some(m) = self
@@ -505,6 +516,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             m.social.inline_assets.clear();
             super::live::apply_edit(&mut m.ext, None);
             m.text = text.to_string();
+            m.social.lists = lists;
             m.clock_ms = clock.physical_ms;
             m.clock_logical = clock.logical;
             m.social.edited = true;

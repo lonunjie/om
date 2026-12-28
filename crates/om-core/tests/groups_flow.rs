@@ -512,6 +512,47 @@ fn invite_accept_add_welcome_then_text_both_ways() {
         }
     }
     assert_eq!(texts(&devs[1], &conv).len(), 3);
+    // a typed list arrives as a list (ADR-0150), and an edit writes it again
+    let d = &mut devs[0];
+    let rep = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::SendText {
+                conversation_id: conv.clone(),
+                text: "- eggs\n- milk".into(),
+            },
+        )
+        .unwrap();
+    pump(&mut devs, 0, rep);
+    let last = |d: &Dev| match d
+        .app
+        .group_query(GroupQuery::Messages {
+            conversation_id: conv.to_vec(),
+        })
+        .unwrap()
+    {
+        GroupView::Messages(m) => m.last().cloned().unwrap(),
+        _ => unreachable!(),
+    };
+    assert_eq!(last(&devs[0]).lists.len(), 2);
+    assert_eq!(last(&devs[1]).lists.len(), 2);
+    let id = last(&devs[0]).id;
+    let d = &mut devs[0];
+    let rep = d
+        .app
+        .group_do(
+            ctx!(d),
+            GroupIntent::EditMessage {
+                conversation_id: conv.clone(),
+                message_id: id,
+                text: "1. eggs".into(),
+            },
+        )
+        .unwrap();
+    pump(&mut devs, 0, rep);
+    assert_eq!(last(&devs[1]).text, "1. eggs");
+    assert_eq!(last(&devs[1]).lists[0].ordinal, Some(1));
 }
 
 /// Finding C-1 (call-code review, 2026-12-14): a group call offers direct candidates only toward an accepted contact,

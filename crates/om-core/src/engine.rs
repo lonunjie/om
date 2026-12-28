@@ -5596,6 +5596,7 @@ fn timeline_item(
             reactions,
             edited,
             mentions,
+            lists: m.social.lists.clone(),
             read_only,
         },
         // A message our own other device sent (self-sync): ours, with no operation on this device behind it.
@@ -5618,6 +5619,7 @@ fn timeline_item(
             reactions,
             edited,
             mentions,
+            lists: m.social.lists.clone(),
             read_only,
         },
         _ => TimelineItem::Incoming {
@@ -5635,6 +5637,7 @@ fn timeline_item(
             reactions,
             edited,
             mentions,
+            lists: m.social.lists.clone(),
             read_only,
         },
     }
@@ -5698,6 +5701,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             reactions: vec![],
             edited: false,
             mentions: vec![],
+            lists: vec![],
             read_only: true,
         }
     } else {
@@ -5715,6 +5719,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             reactions: vec![],
             edited: false,
             mentions: vec![],
+            lists: vec![],
             read_only: true,
         }
     }

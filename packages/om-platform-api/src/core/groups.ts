@@ -1,5 +1,5 @@
 import type { ConversationId, Brand, MessageId, ProfileExecutionContext, ProfileId } from "./ids";
-import type { AttachmentView, PresentationView, ViewOnceView } from "./views";
+import type { AttachmentView, ListLine, PresentationView, ViewOnceView } from "./views";
 
 /**
  * Ordinary groups (scope `groups`, ADR-0177): the typed steps a client drives and the views it renders.
@@ -639,6 +639,8 @@ export interface GroupMessageView {
   readonly poll?: GroupPollView;
   /** Mentions inside the text: code-point ranges and the member named. Absent when there are none. */
   readonly mentions?: readonly GroupMentionInput[];
+  /** The lines of `text` shown as a list (ADR-0150). */
+  readonly lists?: readonly ListLine[];
   /** One entry per reaction key: how many members have it set and whether one is you. */
   readonly reactions?: readonly GroupReactionView[];
   /** When this device deletes it, in ms since the epoch (EVENT_MODEL "Expiry", groups); absent when it does not disappear. */

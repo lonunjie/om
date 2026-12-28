@@ -155,6 +155,9 @@ button.om-quote:focus-visible { outline: 3px solid var(--om-color-focus-ring); o
 .om-autolink { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .om-richtext__destination { font-size: 0.875em; overflow-wrap: anywhere; }
 .om-richtext__list { margin: 0; padding-inline-start: var(--om-space-5, 1.5em); }
+ul.om-richtext__list { list-style: disc; }
+ol.om-richtext__list { list-style: decimal; }
+.om-richtext__list li { white-space: pre-wrap; }
 
 /* ---- composer ---- */
 .om-composer { inline-size: 100%; display: flex; align-items: flex-end; gap: var(--om-space-2); }

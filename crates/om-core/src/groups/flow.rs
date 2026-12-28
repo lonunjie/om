@@ -322,6 +322,9 @@ pub struct GroupMsg {
     /// Mentions of the create: character ranges of the text and the member named (ADR-0199). An edit clears them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<GroupMention>,
+    /// The lines of the text shown as a list (`om.rich-list.v1`, ADR-0150), read again from an accepted edit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lists: Vec<crate::lists::ListLine>,
     /// An accepted `message.delete`: the text and reactions are cleared, the record is kept so a late edit or replay cannot
     /// bring the message back, and it is never listed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -407,6 +410,7 @@ fn tombstone_room_msg(m: &mut GroupMsg) {
     m.redacted = false;
     m.text.clear();
     m.mentions.clear();
+    m.lists.clear();
     m.reactions.clear();
     m.reply_to = None;
     m.poll = None;
@@ -3944,7 +3948,9 @@ impl AppState {
         let mut body = events::message_create_body_reply(Some(text), vec![], reply);
         self.group_place_in_topic(conv, &mut body, topic, reply_to);
         let needs = if reply.is_some() { CAP_REPLY } else { CAP_POST };
-        self.group_emit(ctx, conv, events::K_CREATE, body, Some(needs), rep)
+        let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
+        let list = crate::lists::annotate(None, text, &[]);
+        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, rep)
     }
 
     /// A text with mentions: every mentioned account must be a current member of the Room and the ranges must be valid;
@@ -3976,7 +3982,10 @@ impl AppState {
         let mut body = events::message_create_body_mentions(Some(text), vec![], reply, &spans);
         self.group_place_in_topic(conv, &mut body, topic, reply_to);
         let needs = if reply.is_some() { CAP_REPLY } else { CAP_POST };
-        self.group_emit(ctx, conv, events::K_CREATE, body, Some(needs), rep)
+        let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
+        let ranges: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
+        let list = crate::lists::annotate(None, text, &ranges);
+        self.group_emit_with_extensions(ctx, conv, events::K_CREATE, body, list, &g, rep)
     }
 
     fn group_create_poll(
@@ -4119,7 +4128,9 @@ impl AppState {
         if self.group_has_files(conv, message_id) {
             self.group_post_check(conv, &ctx.my_account, &[CAP_UPLOAD])?;
         }
-        self.group_emit(ctx, conv, events::K_EDIT, body, Some(needs), rep)
+        let g = self.group_post_check(conv, &ctx.my_account, &[needs])?;
+        let list = crate::lists::annotate(None, text, &[]);
+        self.group_emit_with_extensions(ctx, conv, events::K_EDIT, body, list, &g, rep)
     }
 
     fn group_delete(
@@ -4420,6 +4431,8 @@ impl AppState {
             &spans,
         );
         self.group_place_in_topic(conv, &mut body, msg.topic, msg.reply_to);
+        let ranges: Vec<(usize, usize)> = spans.iter().map(|s| (s.start, s.end)).collect();
+        let extension = crate::lists::annotate(extension, msg.text, &ranges);
         let mut reply = GroupReply::default();
         self.group_emit_with_extensions(
             ctx,
@@ -4951,6 +4964,7 @@ impl AppState {
                     outgoing: author.mine,
                     reply_to,
                     mentions,
+                    lists: crate::lists::read(ev.body.opt(0), ev.extensions.as_ref()),
                     view_once,
                     ord_epoch: order.0,
                     clock_ms: order.1,
@@ -5124,6 +5138,7 @@ impl AppState {
                     m.deleted = true;
                     m.poll = None;
                     m.text.clear();
+                    m.lists.clear();
                     m.reactions.clear();
                     // the references hold the content keys: a deleted message keeps none
                     if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
@@ -5148,6 +5163,7 @@ impl AppState {
                 }
                 m.text = text;
                 m.mentions.clear();
+                m.lists = crate::lists::read(ev.body.opt(1), ev.extensions.as_ref());
                 m.edited = true;
                 (m.ord_epoch, m.clock_ms, m.clock_logical) = order;
                 Applied::Changed(id)
@@ -5219,6 +5235,7 @@ impl AppState {
                 m.poll = None;
                 m.text.clear();
                 m.mentions.clear();
+                m.lists.clear();
                 m.reactions.clear();
                 if let Some(a) = self.group_attachments.get_mut(&h(conv)) {
                     a.remove(&id);

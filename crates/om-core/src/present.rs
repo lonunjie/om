@@ -374,8 +374,15 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
         };
         let value = e.get(1).ok()?;
         match id.as_str() {
-            EXT_VOICE | EXT_LOCATION | EXT_LINK | EXT_CONTACT | EXT_VIDEO | EXT_PIECES
-            | EXT_LIVE | EXT_STATUS
+            EXT_VOICE
+            | EXT_LOCATION
+            | EXT_LINK
+            | EXT_CONTACT
+            | EXT_VIDEO
+            | EXT_PIECES
+            | EXT_LIVE
+            | EXT_STATUS
+            | crate::lists::EXT_LIST
                 if critical =>
             {
                 return None;

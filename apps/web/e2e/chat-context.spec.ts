@@ -156,3 +156,14 @@ test("a scheduled message is held on this device and goes out at the chosen time
   await expect(bob.getByRole("log").getByText("scheduled hello")).toBeVisible({ timeout: 150_000 });
   await expect(alice.getByRole("region", { name: "Scheduled messages" })).toHaveCount(0, { timeout: 30_000 });
 });
+
+test("a typed list arrives as a list, and a new line carries it on", async ({ browser }) => {
+  const { alice, bob } = await inviteAndChat(browser, BASE);
+  const box = alice.getByRole("textbox", { name: /message/i });
+  await box.fill("- eggs");
+  await box.press("Shift+Enter");
+  await expect(box).toHaveValue("- eggs\n- ");
+  await box.pressSequentially("milk");
+  await alice.getByRole("button", { name: /send/i }).click();
+  for (const page of [alice, bob]) await expect(page.getByRole("log").locator("ul.om-richtext__list > li")).toHaveText(["eggs", "milk"], { timeout: 60_000 });
+});

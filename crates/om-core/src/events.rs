@@ -394,30 +394,36 @@ pub fn rich_text_with_mentions(text: &str, spans: &[MentionSpan]) -> Option<V> {
             })
             .collect::<Vec<V>>()
     };
-    let mut inlines = vec![];
-    let mut at = 0usize;
-    for s in spans {
-        let (start, end) = (parsed.shift(s.start), parsed.shift(s.end));
-        if start > at {
-            inlines.extend(runs(at, start));
+    // The inlines of the typed characters `a..b`.
+    let inlines_of = |a: usize, b: usize| {
+        let mut inlines = vec![];
+        let mut at = parsed.shift(a);
+        for s in spans.iter().filter(|s| s.start >= a && s.end <= b) {
+            let (start, end) = (parsed.shift(s.start), parsed.shift(s.end));
+            if start > at {
+                inlines.extend(runs(at, start));
+            }
+            inlines.push(V::M(vec![
+                (0, V::U(3)),
+                (4, V::A(runs(start, end))),
+                (5, principal_ref(&s.account)),
+            ]));
+            at = end;
         }
-        inlines.push(V::M(vec![
-            (0, V::U(3)),
-            (4, V::A(runs(start, end))),
-            (5, principal_ref(&s.account)),
-        ]));
-        at = end;
-    }
-    if at < chars.len() {
-        inlines.extend(runs(at, chars.len()));
-    }
-    if inlines.is_empty() {
-        inlines.push(text_inline(""));
-    }
-    Some(V::M(vec![
-        (0, V::U(1)),
-        (1, V::A(vec![V::M(vec![(0, V::U(1)), (1, V::A(inlines))])])),
-    ]))
+        if at < parsed.shift(b) {
+            inlines.extend(runs(at, parsed.shift(b)));
+        }
+        if inlines.is_empty() {
+            inlines.push(text_inline(""));
+        }
+        V::M(vec![(0, V::U(1)), (1, V::A(inlines))])
+    };
+    // A typed list has a paragraph per item (ADR-0150); any other text is one paragraph.
+    let blocks = match crate::lists::blocks(text, &keep) {
+        Some(blocks) => blocks.iter().map(|x| inlines_of(x.start, x.end)).collect(),
+        None => vec![inlines_of(0, text.chars().count())],
+    };
+    Some(V::M(vec![(0, V::U(1)), (1, V::A(blocks))]))
 }
 
 /// [`rich_text_with_mentions`] without mentions: a message or an edit of one, as typed.

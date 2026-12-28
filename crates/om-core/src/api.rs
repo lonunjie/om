@@ -1306,6 +1306,9 @@ pub enum TimelineItem {
         edited: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<MentionView>,
+        /// The lines of `text` shown as a list (`om.rich-list.v1`, ADR-0150).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
     },
@@ -1336,6 +1339,9 @@ pub enum TimelineItem {
         edited: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         mentions: Vec<MentionView>,
+        /// The lines of `text` shown as a list (`om.rich-list.v1`, ADR-0150).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
     },

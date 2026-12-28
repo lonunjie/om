@@ -1751,6 +1751,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     None => super::implied_timer(ev),
                 },
                 reply_to: parts.reply_to,
+                lists: parts.lists,
                 inline_assets: parts.inline_assets,
                 ..Social::default()
             },

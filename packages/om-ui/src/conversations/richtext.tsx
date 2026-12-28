@@ -16,7 +16,7 @@ export type RichInline =
   | { readonly type: "attachment"; readonly name?: string };
 export type RichBlock =
   | { readonly type: "paragraph"; readonly children: readonly RichInline[] }
-  | { readonly type: "list"; readonly ordered?: boolean; readonly items: readonly (readonly (RichInline | RichBlock)[])[] };
+  | { readonly type: "list"; readonly ordered?: boolean; /** The typed number of each item of an ordered list. */ readonly values?: readonly number[]; readonly items: readonly (readonly (RichInline | RichBlock)[])[] };
 export interface RichTextV1 { readonly version: 1; readonly blocks: readonly RichBlock[] }
 
 export const plainTextToRichText = (text: string): RichTextV1 => ({
@@ -87,7 +87,9 @@ function renderNode(node: unknown, depth: number, copy: ConversationCopy["richTe
     case "list": {
       const items = Array.isArray(node["items"]) ? (node["items"] as readonly unknown[]) : [];
       const Tag = node["ordered"] === true ? "ol" : "ul";
-      return <Tag className="om-richtext__list">{items.map((it, i) => <li key={i}>{renderNodes(it, depth + 1, copy, budget, interactive)}</li>)}</Tag>;
+      const values = node["ordered"] === true && Array.isArray(node["values"]) ? (node["values"] as readonly unknown[]) : [];
+      const number = (i: number): { value?: number } => (Number.isSafeInteger(values[i]) ? { value: values[i] as number } : {});
+      return <Tag className="om-richtext__list">{items.map((it, i) => <li key={i} {...number(i)}>{renderNodes(it, depth + 1, copy, budget, interactive)}</li>)}</Tag>;
     }
     default: {
       // Unknown node: show its text if it has any; never throw, never interpret.

@@ -102,3 +102,37 @@ export function formatShortcut(e: KeyboardEvent<HTMLTextAreaElement>, change: (n
   requestAnimationFrame(() => { box.setSelectionRange(next.from, next.to); });
   return true;
 }
+
+const LIST_ITEM = /^( {0,6})(- |([1-9]\d{0,3})\. )/u;
+const EMPTY_ITEM = /^ {0,6}(?:-|[1-9]\d{0,3}\.) ?$/u;
+
+/**
+ * Enter on a list line that makes a new line: the new line starts with the next marker, and Enter on an empty item takes
+ * the marker away instead (ADR-0150). Anywhere else it does nothing and the key works as usual.
+ */
+export function continueList(e: KeyboardEvent<HTMLTextAreaElement>, change: (next: string) => void): boolean {
+  const box = e.currentTarget;
+  const { value, selectionStart: from, selectionEnd: to } = box;
+  if (from !== to || from === 0) return false;
+  const start = value.lastIndexOf("\n", from - 1) + 1;
+  const typed = value.slice(start, from);
+  const item = LIST_ITEM.exec(typed);
+  if (item === null) return false;
+  const end = value.indexOf("\n", from);
+  const empty = typed === item[0] && value.slice(from, end < 0 ? value.length : end).trim() === "";
+  const marker = `\n${item[1] ?? ""}${item[3] === undefined ? "- " : `${String(Number(item[3]) + 1)}. `}`;
+  const next = empty ? value.slice(0, start) + value.slice(from) : value.slice(0, from) + marker + value.slice(from);
+  const caret = empty ? start : from + marker.length;
+  e.preventDefault();
+  change(next);
+  requestAnimationFrame(() => { box.setSelectionRange(caret, caret); });
+  return true;
+}
+
+/** The text to send: a list's last marker with nothing typed after it, left by Enter, is not part of the message. */
+export function withoutEmptyItem(text: string): string {
+  const cut = text.lastIndexOf("\n");
+  if (cut < 0 || !EMPTY_ITEM.test(text.slice(cut + 1))) return text;
+  const before = text.slice(0, cut);
+  return LIST_ITEM.test(before.slice(before.lastIndexOf("\n") + 1)) ? before : text;
+}

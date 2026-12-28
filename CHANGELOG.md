@@ -1,3 +1,9 @@
+# 2026-12-28 PHT — Lists while writing (not released)
+
+- **Start a line with "- " or "1. "** and the message shows it as a list ([ADR-0150](decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md)), in chats and groups. A new line carries the list on; a new line on an empty item ends it.
+- Older builds show the same words with the "- " and numbers as typed.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Schedule a reply (not released)
 
 - Choosing Reply now puts the cursor in the writing box, so you can type at once.
