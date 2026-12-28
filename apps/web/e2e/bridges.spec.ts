@@ -16,7 +16,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.screenshot({ path: testInfo.outputPath("list.png"), fullPage: true });
         await review.click();
-        await expect(page.getByText("The bridge can read all content", { exact: false }).first()).toBeVisible();
+        await expect(page.getByText("A member bridge reads everything shared", { exact: false }).first()).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
         await page.screenshot({ path: testInfo.outputPath("review.png"), fullPage: true });
       });

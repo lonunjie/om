@@ -8,7 +8,7 @@ test("index.html carries the landing text and metadata without running any JavaS
   const html = await res.text();
   const root = /<div id="root">([\s\S]*)<\/body>/.exec(html)?.[1] ?? "";
   for (const text of [
-    "Say hi to the people you love", "The messaging app you own", "no single company, server, or app store is indispensable", "Another app?!", "What’s in a name?",
+    "Say hi to the people you love", "The messaging app you own", "No single company, server or app store is indispensable", "Another app?!", "What’s in a name?",
     "Beta", "Security &amp; privacy", "Add to Home Screen", "Install app", "Run your own copy", "https://github.com/lonunjie/om", "Say hi",
   ]) expect(root, text).toContain(text);
   expect(html).toMatch(/<meta name="description" content="[^"]{40,}"/);

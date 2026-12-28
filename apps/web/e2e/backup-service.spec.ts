@@ -91,7 +91,7 @@ test("add a backup delivery service, see both, then move away from the first", a
   expect(shown).not.toBe("");
   await page.getByLabel("Address of your Beacon").fill("http://127.0.0.1:1");
   await page.getByRole("button", { name: "Check and add" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /could not reach/i })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /couldn.t reach/i })).toBeVisible();
   expect(await read(page, "om-app-config", "config", "homes-v1")).toEqual([{ url: LOCKED_RELAY }]); // a typo stores nothing
   await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY_2);
   await page.getByRole("button", { name: "Check and add" }).click();
