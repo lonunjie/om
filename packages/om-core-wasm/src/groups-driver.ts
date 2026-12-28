@@ -145,7 +145,8 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   const retryMs = opts.retryMs ?? 2000;
   const keyUpdateMs = opts.keyUpdateMs ?? 3_600_000;
   const keysAsked = new Map<ProfileId, number>();
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  /** The one repeat waiting for each profile. */
+  const timers = new Map<ProfileId, ReturnType<typeof setTimeout>>();
   /** Destinations whose last deposit failed, with when (a count): the next pass tries them last, the longest ago first. */
   const failing = new Map<string, number>();
   let failures = 0;
@@ -447,9 +448,9 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
   }
 
   function schedule(ctx: ProfileExecutionContext): void {
-    if (disposed || retryMs <= 0) return;
-    const t = setTimeout(() => { timers.delete(t); void flush(ctx); }, retryMs);
-    timers.add(t);
+    // One repeat per profile: with a second, each would set its own next, and every poll that found the wait on would add one more.
+    if (disposed || retryMs <= 0 || timers.has(ctx.profileId)) return;
+    timers.set(ctx.profileId, setTimeout(() => { timers.delete(ctx.profileId); void flush(ctx); }, retryMs));
   }
 
   function flush(ctx: ProfileExecutionContext): Promise<boolean> {
@@ -527,7 +528,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     dropped: () => dropped,
     dispose() {
       disposed = true;
-      for (const t of timers) clearTimeout(t);
+      for (const t of timers.values()) clearTimeout(t);
       timers.clear();
       listeners.clear();
     },

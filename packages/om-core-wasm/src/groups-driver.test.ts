@@ -203,6 +203,23 @@ describe("group driver (scripted Core)", () => {
     expect(r.deposits.indexOf("d1:1")).toBeLessThan(r.deposits.indexOf("d1:2"));
   });
 
+  it("repeats a pass that could not finish at one steady pace, however often something else asks for a pass", async () => {
+    vi.useFakeTimers();
+    try {
+      const core = scripted();
+      core.box = [item(1, dev(1))];
+      const r = relay();
+      r.perform = () => Promise.resolve({ result: "err", error: { kind: "unavailable" } });
+      const d = createGroupDriver({ core, provider: r, storage: () => createMemoryKv(), contextFor: () => ctx, topUp: () => Promise.resolve(), retryMs: 2000 });
+      const passes = (): number => core.calls.filter((c) => c === "pump").length;
+      for (let i = 0; i < 20; i++) { await d.flush(ctx); await vi.advanceTimersByTimeAsync(3000); } // a minute offline, with the app's own polls
+      const before = passes();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(passes() - before).toBeLessThanOrEqual(10);
+      d.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a report that cannot be stored does not repeat a whole batch of deposits on every try", async () => {
     const core = scripted();
     const r = relay();
