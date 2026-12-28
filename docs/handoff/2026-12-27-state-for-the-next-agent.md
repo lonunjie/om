@@ -23,6 +23,10 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
   amendment of 2026-12-28).
 - Setup and "Update your Beacon" also turn on help for calls: the sign-in asks for `realtime.write`, optional
   ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md)). Not tried on a real account.
+- Group topics for everyone ([ADR-0412](../../decisions/ADR-0412-group-topics-in-every-build.md)): make, rename,
+  resolve, archive, write into one, move a message. 0.4.1 shows no topics and does not show messages sent into one, so a
+  release note must say that everyone in a group needs the update before using topics. Not built: follow or mute a topic,
+  per-topic moderators.
 - A scheduled message going out no longer marks a chat read on the device that sends it (ADR-0408; another of the
   account's devices still counts it, since it cannot tell it apart).
 
@@ -45,7 +49,7 @@ Still missing, most used first. None of these is built:
 | Bold, italic and lists while writing | Core sending RichTextV1 (receiving already renders it) |
 | Select several messages to forward or delete | UI, after the two rows above it |
 | Scheduled send in groups | a safe retry ([ADR-0368](../../decisions/ADR-0368-group-files.md)) |
-| Communities, group topics | the operator: engineering module only, no screens ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) rule 11) |
+| Communities | a way to send a community to its members (no frozen wire object carries it), Core writing and signing it in release builds (it only checks it today), joining, and screens. Engineering module only ([ADR-0365](../../decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md) rule 11) |
 
 Typing hints in groups are not a gap: the design leaves them out ([ADR-0204](../../decisions/ADR-0204-typing-indicators.md)).
 
@@ -77,6 +81,18 @@ list), so reading a recording needs a computer or that host allowed. Local Node
 | Calls with more than 4 people: the trial on a real free account without a card | the operator ([ADR-0381](../../decisions/ADR-0381-setup-turns-on-help-for-calls.md), "Turning it on") |
 | WebKit delivery flakes above | a failed run's recording, read from a computer that can download it |
 | Two-phone and two-device LAN tests, calls on real phones | the operator's devices |
+
+## Communities: where to start
+
+The operator said "Build everything" (2026-12-28). It was not started, because it is several times the size of topics and
+a half-built one should not reach main. Read [`SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md`](../architecture/groups/SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md)
+first: a community is a Space, its groups stay independent, and being in the community puts nobody into a group.
+
+Suggested shape, not yet agreed with the operator: as in WhatsApp, one announcements group plus linked groups, with the
+signed Space state carried inside the announcements group and each linked group recording that it accepts the link. Both
+records are new frozen wire, so write the ADR and the CDDL first. Existing parts: `space_control.rs`,
+`space_binding.rs`, `community_directory.rs` in Core, `crates/om-wasm/src/communities.rs`, and the preview screens in
+`packages/om-ui/src/communities/`.
 
 ## Next steps
 
