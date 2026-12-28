@@ -125,18 +125,18 @@ function useWithdraw(services: ConversationServices, messageId: MessageId): { re
   return { busy, run };
 }
 
-function FileChip({ services, messageId, a, copy, onView }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
+function FileChip({ services, messageId, a, copy, onView, recordedName }: { /** The name for a recording, which travels without one. */ readonly recordedName?: string; readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
   const { state, run, available } = useOpen(services, messageId, a.index);
-  const name = safeFileName(a.filename, copy.file);
+  const name = safeFileName(a.filename ?? recordedName, copy.file);
   const status = storedText(a, copy, services.directChannel === true);
   const withdraw = useWithdraw(services, messageId);
-  const [saved, setSaved] = useState<SaveFileOutcome | "choosing" | null>(null);
+  const [saved, setSaved] = useState<SaveFileOutcome | "choosing" | "started" | null>(null);
   const download = async () => {
     setSaved(null);
     const r = await run();
     if (!r?.ok) return;
-    const out = saveBytes(r.bytes, safeFileName(r.filename ?? a.filename, copy.file));
-    if (typeof out === "boolean") return;
+    const out = saveBytes(r.bytes, safeFileName(r.filename ?? a.filename ?? recordedName, copy.file));
+    if (typeof out === "boolean") { setSaved(out ? "started" : "failed"); return; }
     setSaved("choosing");
     setSaved(await out);
   };
@@ -145,10 +145,11 @@ function FileChip({ services, messageId, a, copy, onView }: { readonly services:
   const [playing, setPlaying] = useState<string | null>(null);
   useEffect(() => () => { if (playing !== null) URL.revokeObjectURL(playing); }, [playing]);
   const play = async () => {
+    setSaved(null);
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setPlaying(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: GIF })));
   };
-  const done = saved === null ? (playing === null ? copy.downloaded : "") : saved === "choosing" ? "" : savedWords(saved, copy);
+  const done = saved === null || saved === "choosing" ? "" : saved === "started" ? copy.downloaded : savedWords(saved, copy);
   return (
     <div className="om-file" data-state={a.state}>
       <span className="om-file__icon" aria-hidden="true"><Icon name="file" /></span>
@@ -183,10 +184,17 @@ function FileChip({ services, messageId, a, copy, onView }: { readonly services:
   );
 }
 
+/** "Voice note.webm": a recording has no name of its own, and one without an ending would not open where it is saved. */
+const recordedAs = (label: string, mediaType: string): string => {
+  const kind = /^(?:audio|video)\/(webm|ogg|mp4)/.exec(mediaType)?.[1];
+  return kind === undefined ? label : `${label}.${kind === "mp4" && mediaType.startsWith("audio/") ? "m4a" : kind}`;
+};
+
 /** The recorded sound opens only when the person plays it; the browser's own audio controls give play, pause, time and seeking. */
 function VoiceNote({ services, messageId, a, waveform, copy }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly waveform: readonly number[] | undefined; readonly copy: AttachmentCopy }) {
   const { state, run, available } = useOpen(services, messageId, a.index);
   const [url, setUrl] = useState<string | null>(null);
+  const [unplayable, setUnplayable] = useState(false);
   useEffect(() => () => { if (url !== null) URL.revokeObjectURL(url); }, [url]);
   const status = storedText(a, copy, services.directChannel === true);
   // Play is replaced by the browser's player: focus follows, so it can be paused without hunting.
@@ -196,6 +204,8 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setUrl(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType.startsWith("audio/") ? r.mediaType : "audio/webm" })));
   };
+  // One browser's recording may not play in another: then it is a file to save (ADR-0402).
+  if (unplayable) return <FileChip services={services} messageId={messageId} a={a} copy={copy} recordedName={recordedAs(copy.voice.note, a.mediaType)} />;
   return (
     <div className="om-voice" data-state={a.state}>
       <span className="om-voice__head">
@@ -207,7 +217,7 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
       {waveform === undefined ? null : (
         <span className="om-voice__wave" aria-hidden="true">{waveform.slice(0, 64).map((v, i) => <span key={i} style={{ blockSize: `${String(Math.max(8, Math.round((v / 255) * 100)))}%` }} />)}</span>
       )}
-      {url !== null ? <audio ref={player} className="om-voice__audio" controls autoPlay src={url} aria-label={copy.voice.note} /> : a.state === "remote" && available ? (
+      {url !== null ? <audio ref={player} className="om-voice__audio" controls autoPlay src={url} aria-label={copy.voice.note} onError={() => { setUnplayable(true); }} /> : a.state === "remote" && available ? (
         <Button variant="secondary" disabled={state.status === "busy"} onClick={() => { void play(); }}>
           <Icon name="play" size={16} /> {state.status === "busy" ? copy.voice.loading : copy.voice.play}
         </Button>
@@ -221,6 +231,7 @@ function VoiceNote({ services, messageId, a, waveform, copy }: { readonly servic
 function VideoNote({ services, messageId, a, copy }: { readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy }) {
   const { state, run, available } = useOpen(services, messageId, a.index);
   const [url, setUrl] = useState<string | null>(null);
+  const [unplayable, setUnplayable] = useState(false);
   useEffect(() => () => { if (url !== null) URL.revokeObjectURL(url); }, [url]);
   const status = storedText(a, copy, services.directChannel === true);
   const player = useRef<HTMLVideoElement>(null);
@@ -229,6 +240,7 @@ function VideoNote({ services, messageId, a, copy }: { readonly services: Conver
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setUrl(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType.startsWith("video/") ? r.mediaType : "video/webm" })));
   };
+  if (unplayable) return <FileChip services={services} messageId={messageId} a={a} copy={copy} recordedName={recordedAs(copy.videoNote.note, a.mediaType)} />;
   return (
     <div className="om-voice om-video-note" data-state={a.state}>
       <span className="om-voice__head">
@@ -237,7 +249,7 @@ function VideoNote({ services, messageId, a, copy }: { readonly services: Conver
         {a.durationMs === undefined ? null : <span className="om-voice__time">{copy.voice.duration(a.durationMs)}</span>}
         {status === null ? null : <span className="om-voice__detail">{status}</span>}
       </span>
-      {url !== null ? <video ref={player} className="om-video-note__player" controls autoPlay playsInline src={url} aria-label={copy.videoNote.note} /> : a.state === "remote" && available ? (
+      {url !== null ? <video ref={player} className="om-video-note__player" controls autoPlay playsInline src={url} aria-label={copy.videoNote.note} onError={() => { setUnplayable(true); }} /> : a.state === "remote" && available ? (
         <Button variant="secondary" disabled={state.status === "busy"} onClick={() => { void play(); }}>
           <Icon name="play" size={16} /> {state.status === "busy" ? copy.videoNote.loading : copy.videoNote.play}
         </Button>

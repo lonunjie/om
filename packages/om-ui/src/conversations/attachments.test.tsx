@@ -460,6 +460,8 @@ describe("a received GIF (ADR-0399)", () => {
     await waitFor(() => { expect(container.querySelector("img.om-file__gif")).not.toBeNull(); });
     await userEvent.click(screen.getByRole("button", { name: "Stop party.gif" }));
     expect(container.querySelector("img.om-file__gif")).toBeNull();
+    // Nothing was downloaded, so nothing says so.
+    expect(screen.queryByText(testCopy.attachments.downloaded)).toBeNull();
   });
 });
 
@@ -508,6 +510,18 @@ describe("view once (ADR-0400)", () => {
     expect(container.querySelector("img.om-photo__image")).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
   });
+});
+
+it("a recording this browser cannot play becomes a file to save, with an ending that opens elsewhere", async () => {
+  const { h, make } = setup([{ text: "", direction: "incoming", attachments: [{ mediaType: "audio/webm", bytes: bytes(64), durationMs: 900 }], voiceNote: 0 }]);
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  const { container } = render(<ConversationView services={make(h)} conversationId={CONV} copy={testCopy} />);
+  await userEvent.click(await screen.findByRole("button", { name: testCopy.attachments.voice.play }));
+  await waitFor(() => { expect(container.querySelector("audio")).not.toBeNull(); });
+  fireEvent.error(container.querySelector("audio") as HTMLAudioElement);
+  await userEvent.click(await screen.findByRole("button", { name: /Download/ }));
+  await waitFor(() => { expect(names).toEqual([`${testCopy.attachments.voice.note}.webm`]); });
 });
 
 it("a view-once picture is not spent when the person leaves while it is fetched", async () => {

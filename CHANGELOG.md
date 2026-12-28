@@ -36,6 +36,7 @@
 - **Long file names** keep their ending (such as .pdf), so the file still opens where it is saved.
 - **A file refused because your Beacon was full** goes out when you press Retry later. Before, Retry always failed and the file was gone.
 - **Attaching on an iPhone:** the file chooser is kept in the page until you have chosen, so a choice should no longer be lost (seen in the code, not on a phone).
+- **Voice and video messages your browser can't play** now offer a download, with a name that opens elsewhere. Before, the player just stayed silent. Pressing Stop on a GIF no longer says a download started.
 - **Adding files:** two choices made quickly both stay in the box, a file already sent no longer comes back into it, and files past the eighth are said to be left out instead of vanishing.
 - **Editing a message** keeps your new wording if the change could not be made yet.
 - **Search** now finds a file sent in a group by its name, as it does in a chat.
