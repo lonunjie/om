@@ -554,3 +554,56 @@ fn a_member_who_blocks_somebody_still_follows_the_changes_they_make() {
     let list: Vec<ConversationSummary> = (ps[0].rt).query(Query::GetConversationList { ctx });
     assert!(list.iter().any(|c| c.id == rel && c.blocked));
 }
+
+/// The device that lets a member's new device in is often the member's other device, which may not create topics or
+/// speak for the group: somebody who may tells it (ADR-0412 rule 6, ADR-0415).
+#[test]
+fn a_members_new_device_learns_the_topics_and_the_community() {
+    let (net, mut ps) = world("told");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    ps[0]
+        .dob(GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Trip".into(),
+        })
+        .unwrap();
+    ps[0]
+        .dob(GroupIntent::CommunityCreate {
+            name: "Neighbours".into(),
+        })
+        .unwrap();
+    let communities = |p: &P| match p.view(GroupQuery::Communities) {
+        GroupView::Communities(c) => c,
+        _ => unreachable!(),
+    };
+    let space_id = communities(&ps[0])[0].id.clone();
+    ps[0]
+        .dob(GroupIntent::CommunityAdd {
+            space_id,
+            conversation_id: conv.clone(),
+            announcements: false,
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &[0, 1, 2]);
+    ps[1]
+        .dob(GroupIntent::CommunityJoin {
+            conversation_id: conv.clone(),
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &[0, 1, 2]);
+    assert_eq!(communities(&ps[1]).len(), 1);
+
+    let phone = link(&mut ps, &net, 1, "bob-phone-told");
+    let refused = a_while(&mut ps, &[0, 1, 2, phone]);
+    assert!(refused.is_empty(), "{refused:?}");
+    let GroupView::Topics(topics) = ps[phone].view(GroupQuery::Topics {
+        conversation_id: conv.clone(),
+    }) else {
+        unreachable!()
+    };
+    let titles: Vec<_> = topics.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, ["Trip"]);
+    let part = ps[phone].detail(&conv).community.expect("part of one");
+    assert_eq!((part.name.as_str(), part.member), ("Neighbours", true));
+    assert_eq!(communities(&ps[phone]).len(), 1);
+}

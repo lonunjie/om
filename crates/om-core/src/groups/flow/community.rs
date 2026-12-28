@@ -707,27 +707,33 @@ impl AppState {
         Ok(())
     }
 
-    /// Someone came into a group that is part of a community: an admin of the group tells them, and the maker's device
-    /// sends the state again to members' devices, which may be new.
+    /// Someone, or a member's new device, came into a group that is part of a community. One account that may speak for
+    /// the group tells them: whoever let the newcomer in if they may, else the first member account that may. The maker's
+    /// device sends the state again to members' devices, one of which may be new.
     pub(super) fn community_tell_newcomers(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         conv: &[u8],
+        newcomer: topics::Newcomer<'_>,
         rep: &mut GroupReply,
     ) {
-        let Some(space) = self
-            .group_community
-            .get(&h(conv))
-            .filter(|c| c.linked)
-            .map(|c| c.space_id.clone())
-        else {
+        let (Some(space), Ok(g)) = (
+            self.group_community
+                .get(&h(conv))
+                .filter(|c| c.linked)
+                .map(|c| c.space_id.clone()),
+            self.group_state(conv),
+        ) else {
             return;
         };
-        if let Ok(rec) = self.community_mine(&ctx.my_account, &space) {
-            self.community_push(ctx, &space, &rec, rep);
-        }
-        if self.community_may_speak_for(ctx, conv).is_ok() {
+        // first the group's say: a device takes a community's state only from the maker the group named
+        if newcomer.told_by(&g, CAP_GROUP_SAYS, &ctx.my_account) {
             self.community_tell(ctx, conv, &space, true, rep);
+        }
+        if (newcomer.device || newcomer.by == ctx.my_account.as_slice())
+            && let Ok(rec) = self.community_mine(&ctx.my_account, &space)
+        {
+            self.community_push(ctx, &space, &rec, rep);
         }
     }
 

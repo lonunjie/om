@@ -16,11 +16,33 @@ const K_MESSAGE_TOPIC: u64 = 14;
 /// Accepted topic operations kept per Room; past it new topic operations are refused (ADR-0303 rule 7).
 pub(super) const MAX_TOPIC_RECORDS: usize = 4096;
 /// Who has just come in, for [`AppState::group_topics_tell_newcomers`].
+#[derive(Clone, Copy)]
 pub(super) struct Newcomer<'a> {
     /// The account that let them in.
     pub by: &'a [u8],
     /// Whether that Commit was made on this device.
     pub by_this_device: bool,
+    /// A member's new device, not a new member.
+    pub device: bool,
+}
+
+impl Newcomer<'_> {
+    /// Whether this device, of the account `me`, tells the newcomer what a member needs `cap` to say. One account does,
+    /// the same one on every device.
+    pub(super) fn told_by(&self, g: &GroupState, cap: &str, me: &[u8]) -> bool {
+        let may = |account: &[u8]| {
+            g.capabilities_of(&Principal::account(account.to_vec()))
+                .contains(cap)
+        };
+        if may(self.by) {
+            return self.by_this_device;
+        }
+        (g.membership.iter())
+            .map(|m| m.principal.id.as_slice())
+            .filter(|id| may(id))
+            .min()
+            == Some(me)
+    }
 }
 
 const TOPIC_CAPS: [&str; 3] = [
@@ -342,21 +364,8 @@ impl AppState {
         let Ok(g) = self.group_state(conv) else {
             return;
         };
-        let may = |g: &GroupState, account: &[u8]| {
-            g.capabilities_of(&Principal::account(account.to_vec()))
-                .contains(crate::room_topics::CREATE_TOPIC)
-        };
-        let speaks = if may(&g, newcomer.by) {
-            newcomer.by_this_device
-        } else {
-            g.membership
-                .iter()
-                .filter(|m| may(&g, &m.principal.id))
-                .map(|m| &m.principal.id)
-                .min()
-                .is_some_and(|first| *first == ctx.my_account)
-        };
-        if !speaks {
+        let create = crate::room_topics::CREATE_TOPIC;
+        if !newcomer.told_by(&g, create, &ctx.my_account) {
             return;
         }
         for t in self.group_topics(conv, &h(&ctx.my_account)) {

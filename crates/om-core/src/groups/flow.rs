@@ -3101,9 +3101,10 @@ impl AppState {
             let newcomer = topics::Newcomer {
                 by: &actor,
                 by_this_device: true,
+                device: intent.operation == op::DEVICE_ADD,
             };
             self.group_topics_tell_newcomers(ctx, &conv, newcomer, rep);
-            self.community_tell_newcomers(ctx, &conv, rep);
+            self.community_tell_newcomers(ctx, &conv, newcomer, rep);
         }
         // a queued Room setting goes on with its next Commit now that the journal is free
         if let Err(x) = self.group_room_advance(ctx, &conv, rep) {
@@ -5910,17 +5911,18 @@ impl AppState {
                 self.group_after_change(conv, &before, &after, &account, ctx.now_ms, rep);
                 self.group_calls_committed(ctx, conv, committer);
                 self.group_calls_sync(ctx, conv, rep);
-                // someone came in and the one who let them may not create topics: another member tells them
-                if committer != ctx.engine.device_id() && intent_body.operation == op::MEMBER_ADMIT
+                // someone, or a member's new device, came in and the one who let them may not say what the group has:
+                // another member tells them
+                if committer != ctx.engine.device_id()
+                    && matches!(intent_body.operation, op::MEMBER_ADMIT | op::DEVICE_ADD)
                 {
                     let newcomer = topics::Newcomer {
                         by: &account,
                         by_this_device: false,
+                        device: intent_body.operation == op::DEVICE_ADD,
                     };
                     self.group_topics_tell_newcomers(ctx, conv, newcomer, rep);
-                    if account == ctx.my_account {
-                        self.community_tell_newcomers(ctx, conv, rep);
-                    }
+                    self.community_tell_newcomers(ctx, conv, newcomer, rep);
                 }
             }
             ReceiveOutcome::Duplicate | ReceiveOutcome::OwnCandidate(_) | ReceiveOutcome::Loses => {
