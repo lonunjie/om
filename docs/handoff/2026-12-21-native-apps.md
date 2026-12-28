@@ -12,9 +12,7 @@ The PWA stays the canonical client. This note is where the next native job start
 | Signing on the operator's machine | [`deploy/android-sign.sh`](../../deploy/android-sign.sh) | tested here with a throwaway key on a fake bundle (AAB path, refusal paths); the APK path needs the SDK's `zipalign` and `apksigner` and is untested |
 | App Links file | [`apps/android/assetlinks.template.json`](../../apps/android/assetlinks.template.json) | template only; publish at `/.well-known/assetlinks.json` once Play shows the app-signing key |
 
-Operator-only steps, when the operator wants them: make the upload key (command in `deploy/android-sign.sh`), open a
-Play Console account (one-time fee, identity check; a new personal account must run a closed test before production),
-and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here needs either account yet.
+Operator-only steps: see [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md); and later the Apple Developer Program (USD 99 a year) for iOS. Only the Google account is needed now.
 
 ## Android host quirks (WebView, not Chrome)
 
@@ -69,6 +67,19 @@ and later the Apple Developer Program (USD 99 a year) for iOS. Nothing here need
   push and other native capabilities is what ADR-0178 and ADR-0355 describe. The host would be WKWebView with a custom
   scheme handler serving the packaged bundle, built on GitHub's macOS runners unsigned and signed on the operator's Mac.
 
+## Google Play (2026-12-28)
+
+The operator's Play developer account is open again. [`deploy/android-release.sh`](../../deploy/android-release.sh) builds the
+host around a signed web release, signs it with the upload key and uploads it to a track (default internal);
+[`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md) has the operator's steps and
+[`deploy/play-listing/`](../../deploy/play-listing/listing.md) the store texts, graphics and draft privacy and data safety answers.
+The script has been run end to end against stand-ins for Gradle and Google with the real 0.4.1 release; **not yet on the build
+computer, with a real key or against Play**. The first upload is by hand. `assetlinks.json` belongs in
+`apps/web/public/.well-known/`, so a web release carries it.
+
+Still open for a track wider than internal testing: screenshots, the foreground service declaration and video, and whether OM asks
+people to accept terms before posting (Play's user content rule; not designed).
+
 ## Web app manifest
 
 Has share target, shortcuts, narrow and wide screenshots, 192 and 512 `any` and `maskable` icons and a `monochrome` icon;
@@ -82,5 +93,5 @@ or installed copies split.
    for hours), share, save and sign-in. The CI emulator job checks only the first screen, the bridge, Back and the file
    picker.
 2. Decide whether a Home may call a UnifiedPush endpoint; then build `unifiedpush`.
-3. Publish `assetlinks.json` once the app-signing key exists.
+3. Add `assetlinks.json` to `apps/web/public/.well-known/` once the app-signing key exists (the next web release publishes it).
 4. iOS host, only when the operator decides to pay for the Apple Developer Program.

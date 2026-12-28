@@ -35,6 +35,11 @@ Output (git-ignored) in `apps/web/release/`: `om-web-<version>[-dev]/` and `.zip
   How a third party rebuilds and compares: [`REBUILD-AND-COMPARE.md`](REBUILD-AND-COMPARE.md).
 - Never edit files in `site/` (including `index.html`): the service worker rejects any byte that differs from the manifest.
 
+## Android app on Google Play
+
+[`android-release.sh`](android-release.sh) packages a signed web release as the Android app, signs it on the operator's machine and
+uploads it to a Play track. Setup and the operator's steps: [`ANDROID_PLAY.md`](ANDROID_PLAY.md).
+
 ## Relay (the delivery service) template
 
 The per-user relay is a separate signed release, deployed from a small template with a verifier as its first step: see
