@@ -36,6 +36,11 @@ Web 0.4.1 and Beacon (relay) 0.6.0, from `c4aa4728` ([public log](../../deploy/r
 - Pick up to 30 messages to forward or delete for me.
 - Scheduled send in groups ([ADR-0414](../../decisions/ADR-0414-scheduled-send-in-groups.md)): plain words to the whole
   group, not inside a topic.
+- Operator's screen feedback of 2026-12-28
+  ([ADR-UIUX-0024](../ux-design/design-decisions/ADR-UIUX-0024-second-screens-qr-card-and-motion.md)): each Settings
+  "More" fold is a named row that opens its own screen; "My QR code" is its own screen with an OM card that can be saved
+  or shared (doing either turns off adding without asking); screens slide in and back; an opened fold scrolls into view;
+  many strings are shorter, including the too-big-call message. Not tried on a real phone.
 
 A bug hunt over the items above (2026-12-27, by reading the code, not on real devices) found that one bug. It read
 status and live location only briefly.
