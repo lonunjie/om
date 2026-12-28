@@ -31,7 +31,7 @@ The developer email on your store page is public. Use one you are happy to publi
 
 **Do these first.** The package name is `app.omchat`, after the domain omchat.app, and it is permanent.
 
-- Buy omchat.app, so the name you lock in is one you keep.
+- Own omchat.app before you create the app, so the name you lock in is one you keep.
 - The app still runs as `om.lonunjie.org`, and keeps a person's data under that address. If that address changes later
   (`WEB_HOST` and the link filter in the manifest), testers lose what the app stored, so move the web app before they rely on it.
 
