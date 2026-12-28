@@ -2,7 +2,7 @@
 // signature, the Beacon one against the same answers the reference Home gives (its own tests cover the Home).
 import { describe, expect, it } from "vitest";
 import { HomeError, encodeHomeError } from "@om/home-wire";
-import { createBeaconPoolStore, createS3PoolStore, parseS3Location, signS3 } from "./index";
+import { createBeaconPoolStore, createDrivePoolStore, createS3PoolStore, driveAccount, parseS3Location, signS3 } from "./index";
 
 const pool = "ab".repeat(32);
 const piece = `pool/${pool}/piece/${"cd".repeat(32)}`;
@@ -107,5 +107,84 @@ describe("the Beacon as a store", () => {
     expect(seen).toContain(`DELETE /v1/${piece}`);
     expect(await store.get(piece)).toBeNull();
     await expect(store.put("pool/../x", bytes)).rejects.toMatchObject({ failure: "unavailable" });
+  });
+});
+
+describe("Google Drive as a store", () => {
+  /** Drive's v3 REST in memory: search by exact name or all files, resumable upload, media download, delete, about. */
+  function fakeDrive(): { fetch: typeof fetch; files: Map<string, { name: string; folder: boolean; bytes: Uint8Array }>; full: { on: boolean } } {
+    const files = new Map<string, { name: string; folder: boolean; bytes: Uint8Array }>();
+    const full = { on: false };
+    let n = 0;
+    const sessions = new Map<string, string>();
+    const fake = (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      const url = new URL(input as string);
+      const method = init?.method ?? "GET";
+      const answer = (r: Response): Promise<Response> => Promise.resolve(r);
+      if ((init?.headers as Record<string, string>)["authorization"] !== "Bearer good") return answer(new Response("", { status: 401 }));
+      if (url.pathname === "/drive/v3/about") return answer(Response.json({ user: { permissionId: "1234" } }));
+      if (url.pathname === "/drive/v3/files" && method === "GET") {
+        const q = url.searchParams.get("q") ?? "";
+        const named = /name = '([^']*)'/.exec(q)?.[1];
+        const folders = q.includes("mimeType = 'application/vnd.google-apps.folder'");
+        const found = [...files].filter(([, f]) => f.folder === folders && (named === undefined || f.name === named));
+        return answer(Response.json({ files: found.map(([id, f]) => ({ id, name: f.name })) }));
+      }
+      if (url.pathname === "/drive/v3/files" && method === "POST") {
+        const id = `d${String(++n)}`;
+        files.set(id, { name: (JSON.parse(init?.body as string) as { name: string }).name, folder: true, bytes: new Uint8Array() });
+        return answer(Response.json({ id }));
+      }
+      const upload = /^\/upload\/drive\/v3\/files(?:\/(\w+))?$/.exec(url.pathname);
+      if (upload && url.searchParams.get("uploadType") === "resumable" && method !== "PUT") {
+        if (full.on) return answer(Response.json({ error: { errors: [{ reason: "storageQuotaExceeded" }] } }, { status: 403 }));
+        const id = upload[1] ?? `d${String(++n)}`;
+        if (!upload[1]) files.set(id, { name: (JSON.parse(init?.body as string) as { name: string }).name, folder: false, bytes: new Uint8Array() });
+        sessions.set(`s${String(++n)}`, id);
+        return answer(new Response("", { status: 200, headers: { location: `${url.origin}/upload/session/s${String(n)}` } }));
+      }
+      const session = /^\/upload\/session\/(\w+)$/.exec(url.pathname)?.[1];
+      if (session !== undefined) {
+        const id = sessions.get(session) ?? "";
+        const file = files.get(id);
+        if (!file) return answer(new Response("", { status: 404 }));
+        file.bytes = new Uint8Array(init?.body as Uint8Array);
+        return answer(Response.json({ id }));
+      }
+      const id = /^\/drive\/v3\/files\/(\w+)$/.exec(url.pathname)?.[1] ?? "";
+      const file = files.get(id);
+      if (!file) return answer(new Response("", { status: 404 }));
+      if (method === "DELETE") { files.delete(id); return answer(new Response(null, { status: 204 })); }
+      return answer(new Response(new Uint8Array(file.bytes)));
+    };
+    return { fetch: fake, files, full };
+  }
+
+  const api = "https://drive.example";
+
+  it("keeps objects as files in one folder, replaces, lists, finds the pools and deletes", async () => {
+    const drive = fakeDrive();
+    const store = createDrivePoolStore({ token: "good", api, fetch: drive.fetch });
+    expect(await driveAccount({ token: "good", api, fetch: drive.fetch })).toBe("1234");
+    await store.put(list, bytes);
+    await store.put(piece, bytes);
+    await store.put(list, new Uint8Array([9]));
+    expect([...drive.files.values()].map((f) => f.name).sort()).toEqual(["OM storage", list, piece].sort());
+    // Another device, with nothing remembered.
+    const other = createDrivePoolStore({ token: "good", api, fetch: drive.fetch });
+    expect(await other.pools()).toEqual([pool]);
+    expect(await other.list(`pool/${pool}/piece/`)).toEqual([piece]);
+    expect(await other.get(list)).toEqual(new Uint8Array([9]));
+    await other.delete(piece);
+    await other.delete(piece);
+    expect(await other.get(piece)).toBeNull();
+    await expect(store.put("x' or name != '", bytes)).rejects.toMatchObject({ failure: "unavailable" });
+  });
+
+  it("says when the sign-in ran out and when the Drive is full", async () => {
+    const drive = fakeDrive();
+    await expect(createDrivePoolStore({ token: "old", api, fetch: drive.fetch }).pools()).rejects.toMatchObject({ failure: "unauthorized" });
+    drive.full.on = true;
+    await expect(createDrivePoolStore({ token: "good", api, fetch: drive.fetch }).put(piece, bytes)).rejects.toMatchObject({ failure: "full" });
   });
 });

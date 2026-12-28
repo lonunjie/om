@@ -4825,6 +4825,15 @@
       "amends": [],
       "index_title": "Building the agent connection",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0428",
+      "title": "Google Drive as a store of the storage pool",
+      "status": "Accepted",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0428-google-drive-as-a-pool-store.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

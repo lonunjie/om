@@ -60,6 +60,8 @@ pub const STORE_BEACON: u64 = 1;
 pub const STORE_S3: u64 = 2;
 /// A device that keeps files (not a cache).
 pub const STORE_DEVICE: u64 = 3;
+/// The person's Google Drive (ADR-0428).
+pub const STORE_DRIVE: u64 = 4;
 
 /// The default target (ADR-0419 decision 5).
 pub const TARGET_COPIES: usize = 2;
@@ -171,6 +173,8 @@ pub struct Store {
     pub label: String,
     /// Where it is: host and bucket. Never a key or a token.
     pub location: String,
+    /// The most the pool writes there, in bytes; 0 for no cap of its own (ADR-0419 decision 6).
+    pub cap: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -357,6 +361,7 @@ impl FileList {
                     (1, V::U(s.kind)),
                     (2, V::T(s.label.clone())),
                     (3, V::T(s.location.clone())),
+                    (4, V::U(s.cap)),
                 ])
             })
             .collect();
@@ -416,6 +421,7 @@ impl FileList {
                 kind: uint(field(s, 1)?)?,
                 label: text(field(s, 2)?, MAX_LABEL_BYTES)?,
                 location: text(field(s, 3)?, MAX_LOCATION_BYTES)?,
+                cap: uint(field(s, 4)?)?,
             });
         }
         Ok(list)
@@ -632,6 +638,7 @@ mod tests {
             kind: STORE_S3,
             label: format!("store {n}"),
             location: format!("s{n}.example/bucket"),
+            cap: 0,
         }
     }
 

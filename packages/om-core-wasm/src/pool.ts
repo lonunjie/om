@@ -7,7 +7,7 @@ export type PoolOp =
   | { readonly op: "view" | "code_saved" | "turn_off" | "list_object" }
   | { readonly op: "turn_on"; readonly secret?: string }
   | { readonly op: "join"; readonly secret: string; readonly objects: readonly string[] }
-  | { readonly op: "add_store"; readonly store: PoolStoreKind; readonly label: string; readonly location: string }
+  | { readonly op: "add_store"; readonly store: PoolStoreKind; readonly label: string; readonly location: string; readonly cap?: number }
   | { readonly op: "forget_store"; readonly storeId: string }
   | { readonly op: "keep"; readonly messageId: string; readonly index: number }
   | { readonly op: "forget_file"; readonly fileId: string }
@@ -17,12 +17,13 @@ export type PoolOp =
   | { readonly op: "seal_piece"; readonly blobId: string; readonly plaintext: string }
   | { readonly op: "open_piece"; readonly blobId: string; readonly ciphertext: string };
 
-/** 1: the owner's Beacon (their R2 bucket). 2: S3-compatible, a NAS included. */
-export type PoolStoreKind = 1 | 2;
+/** 1: the owner's Beacon (their R2 bucket). 2: S3-compatible, a NAS included. 4: Google Drive (3 is a device that keeps files). */
+export type PoolStoreKind = 1 | 2 | 4;
 
 export interface PoolPieceView { readonly blobId: string; readonly name: string; readonly size: number; readonly stores: readonly string[] }
 export interface PoolFileView { readonly fileId: string; readonly name: string; readonly mediaType: string; readonly size: number; readonly addedMs: number; readonly copies: number; readonly pieces: readonly PoolPieceView[] }
-export interface PoolStoreView { readonly storeId: string; readonly store: PoolStoreKind; readonly label: string; readonly location: string }
+/** `cap`: the most the pool writes there, in bytes; 0 for no cap of its own. */
+export interface PoolStoreView { readonly storeId: string; readonly store: PoolStoreKind; readonly label: string; readonly location: string; readonly cap: number }
 export interface PoolView {
   readonly on: boolean;
   /** The files code to write down, until `code_saved`. */
@@ -71,6 +72,8 @@ export interface PoolCore {
 export interface PoolSync {
   /** Stores that could not be reached or refused a write, by id. */
   readonly failed: ReadonlySet<string>;
+  /** Stores with no room left: at their cap, or saying so themselves. */
+  readonly full: ReadonlySet<string>;
   readonly view: PoolView;
 }
 
@@ -119,8 +122,9 @@ export async function joinPool(core: PoolCore, store: BlobStore, secret: string)
  */
 export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => BlobStore | null): Promise<PoolSync> {
   const failed = new Set<string>();
+  const full = new Set<string>();
   let view = await viewOf(core, { op: "view" });
-  if (!view.on || view.poolId === null) return { failed, view };
+  if (!view.on || view.poolId === null) return { failed, full, view };
   const poolId = view.poolId;
 
   // Lists first, from every store: another device may have added files or stores.
@@ -158,6 +162,12 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
   }
   view = await viewOf(core, { op: "view" });
 
+  // What the kept pieces already take in each store, so that nothing is written past its cap.
+  const used = new Map<string, number>();
+  const sealedSize = (p: PoolPieceView): number => p.size + 16;
+  for (const p of view.files.flatMap((f) => f.pieces)) for (const s of p.stores) used.set(s, (used.get(s) ?? 0) + sealedSize(p));
+  const caps = new Map(view.stores.map((s) => [s.storeId, s.cap]));
+
   for (const p of view.files.flatMap((f) => f.pieces)) {
     const have = p.stores.filter((s) => known.has(s));
     let need = POOL_TARGET_COPIES - p.stores.length;
@@ -165,14 +175,20 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
     let sealed: Uint8Array | null | undefined;
     for (const [storeId, store] of known) {
       if (need <= 0 || have.includes(storeId)) continue;
+      const cap = caps.get(storeId) ?? 0;
+      if (cap > 0 && (used.get(storeId) ?? 0) + sealedSize(p) > cap) {
+        full.add(storeId);
+        continue;
+      }
       sealed ??= await sealedPiece(core, p, have.flatMap((s) => known.get(s) ?? []));
       if (!sealed) break;
       try {
         await store.put(p.name, sealed);
-      } catch {
-        failed.add(storeId);
+      } catch (e) {
+        (isFull(e) ? full : failed).add(storeId);
         continue;
       }
+      used.set(storeId, (used.get(storeId) ?? 0) + sealedSize(p));
       await core.do({ op: "stored", blobId: p.blobId, storeId });
       need--;
     }
@@ -196,13 +212,16 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
     for (const [storeId, store] of known) {
       try {
         await store.put(object.name, fromHex(object.bytes));
-      } catch {
-        failed.add(storeId);
+      } catch (e) {
+        (isFull(e) ? full : failed).add(storeId);
       }
     }
   }
-  return { failed, view: await viewOf(core, { op: "view" }) };
+  return { failed, full, view: await viewOf(core, { op: "view" }) };
 }
+
+/** A store's own "no room" (`PoolStoreError` of the real stores). */
+const isFull = (e: unknown): boolean => (e as { failure?: unknown } | null)?.failure === "full";
 
 /** The piece's sealed bytes: from a store that has a good copy, else sealed again from this device's copy of the message. */
 async function sealedPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[]): Promise<Uint8Array | null> {

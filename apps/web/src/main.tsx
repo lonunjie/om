@@ -14,6 +14,8 @@ import { hostFileSaver } from "./core/hostSave";
 import { revealOnExpand } from "./core/revealOnExpand";
 import { hostBridge } from "@om/web-platform";
 import { appReturnUrl } from "./core/appReturn";
+import { handleDriveReturn } from "./pool/google";
+import { DriveReturnScreen } from "./pool/DriveReturnScreen";
 import { AppReturnScreen } from "./core/AppReturnScreen";
 import "./landing/landing.css";
 
@@ -29,6 +31,9 @@ announceMountedStatuses();
 // Whatever a press opens comes into view (ADR-UIUX-0024).
 revealOnExpand();
 
+// Google's answer to a Drive sign-in, in the separate window it was asked in (ADR-0428): handed over, and no app here.
+const driveWindow = handleDriveReturn(location.href, (url) => { history.replaceState(history.state, "", url); });
+
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
 watchInviteAddress();
 watchGroupLinkAddress();
@@ -42,7 +47,10 @@ if (signInStore !== undefined) routeSignInReturn(signInStore, location, (url) =>
 // locally; it never fakes a provider. The landing page opens the first run.
 // Statically dead in a plain production build (DEV is false, the flags are unset), so the harness and the e2e
 // loopback are never bundled.
-if (import.meta.env.DEV || import.meta.env.VITE_OM_DEV_HARNESS === "1") {
+if (driveWindow) {
+  createRoot(root).render(<StrictMode><DriveReturnScreen /></StrictMode>);
+  window.close();
+} else if (import.meta.env.DEV || import.meta.env.VITE_OM_DEV_HARNESS === "1") {
   void import("./dev/main.dev").then((m) => { m.mountDev(root); });
 } else if (import.meta.env.VITE_OM_SCOPE_ENGINES === "1") {
   // Engineering build only (ADR-0299): the scoped services over the engineering Core. Refused in any non-dev build (vite.config.ts).

@@ -434,3 +434,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0425 — The Beacon keeps the storage pool's objects in the owner's bucket](ADR-0425-the-beacon-keeps-the-pool.md)
 - [ADR-0426 — Reply threads under a group message](ADR-0426-reply-threads-in-groups.md)
 - [ADR-0427 — Building the agent connection](ADR-0427-building-the-agent-connection.md)
+- [ADR-0428 — Google Drive as a store of the storage pool](ADR-0428-google-drive-as-a-pool-store.md)
