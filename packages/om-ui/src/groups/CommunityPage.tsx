@@ -2,7 +2,7 @@
 // The group's community page (ADR-0415): which community it is part of and that community's groups, or, for an admin, how to
 // put it into one. Core decides what each person may do; this page offers only what the views say.
 import { useState } from "react";
-import type { CommunityGroupView, CommunityView, GroupDetailView } from "@om/platform-api";
+import type { CommunityGroupView, CommunityView, GroupDetailView, GroupLinkPreview } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationServices } from "../conversations/services";
@@ -22,8 +22,13 @@ export function communitiesOf(services: ConversationServices): readonly Communit
   try { return groupApiOf(services)?.communities?.(services.ctx) ?? []; } catch { return []; }
 }
 
+function linkState(services: ConversationServices, link: string): GroupLinkPreview["state"] | null {
+  try { return groupApiOf(services)?.linkPreview?.(services.ctx, link)?.state ?? null; } catch { return null; }
+}
+
 /** What someone who is not in a community's group sees under its name: ask by its link, the wait, or who to ask. */
-export function JoinGroup({ copy, group, asked, busy, onAsk }: {
+export function JoinGroup({ services, copy, group, asked, busy, onAsk }: {
+  readonly services: ConversationServices;
   readonly copy: GroupsCopy;
   readonly group: CommunityGroupView;
   readonly asked: boolean;
@@ -32,8 +37,10 @@ export function JoinGroup({ copy, group, asked, busy, onAsk }: {
 }) {
   const c = copy.community;
   const link = group.link;
-  if (asked) return <Text as="p" size="sm" role="status">{c.asked}</Text>;
-  if (link === null) return <Text as="p" size="sm" tone="secondary">{c.askAdmin}</Text>;
+  // Core knows a request that is still waiting, and a link that has ended, also after this screen was closed.
+  const state = link === null ? null : linkState(services, link);
+  if (asked || state === "asked") return <Text as="p" size="sm" role="status">{c.asked}</Text>;
+  if (link === null || state === "expired") return <Text as="p" size="sm" tone="secondary">{c.askAdmin}</Text>;
   return <Button variant="secondary" disabled={busy} aria-label={c.askToJoinLabel(group.name)} onClick={() => { onAsk(link); }}>{c.askToJoin}</Button>;
 }
 
@@ -95,7 +102,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
               <Text as="p" weight="bold"><bdi>{g.name}</bdi></Text>
               {g.announcements ? <Text as="p" size="sm" tone="secondary">{c.announcements}</Text> : null}
               {g.joined ? <Text as="p" size="sm" tone="secondary">{c.joined}</Text>
-                : <JoinGroup copy={copy} group={g} asked={asked.has(g.conversationId)} busy={busy} onAsk={(link) => {
+                : <JoinGroup services={services} copy={copy} group={g} asked={asked.has(g.conversationId)} busy={busy} onAsk={(link) => {
                     void run("group-link-join", { text: link }).then((ok) => { if (ok !== null) setAsked(new Set([...asked, g.conversationId])); });
                   }} />}
               {current.mine ? <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(g.name)} onClick={() => { setAsk(g); }}>{c.remove}</Button> : null}

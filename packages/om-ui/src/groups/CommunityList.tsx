@@ -56,7 +56,7 @@ export function CommunityList({ services, copy, communities, onOpen, onBack, bac
                   <>
                     <Text as="p" weight="bold"><bdi>{g.name}</bdi></Text>
                     {g.announcements ? <Text as="p" size="sm" tone="secondary">{c.announcements}</Text> : null}
-                    <JoinGroup copy={copy} group={g} asked={asked.has(g.conversationId)} busy={busy} onAsk={(link) => { void ask(g.conversationId, link); }} />
+                    <JoinGroup services={services} copy={copy} group={g} asked={asked.has(g.conversationId)} busy={busy} onAsk={(link) => { void ask(g.conversationId, link); }} />
                   </>
                 )}
               </li>

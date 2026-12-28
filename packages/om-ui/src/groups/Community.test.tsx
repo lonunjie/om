@@ -149,4 +149,21 @@ describe("the community list", () => {
     const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
+
+  it("still says a request is waiting after coming back, and offers no link that has ended", () => {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [] });
+    const ended = `${TEXT}E`;
+    const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(h.groups) as typeof h.groups, {
+      linkPreview: (_ctx: unknown, text: string) => ({ name: "Garden", expiresAt: 1, state: text === ended ? "expired" as const : "asked" as const, conversationId: null, inviteId: null }),
+    });
+    const services: ConversationServices = { client: { ...h, groups }, registry: createActionRegistry({ newOperationId: () => asOperationId("op-1") }), ctx: h.contextFor(ME) };
+    render(<CommunityList services={services} copy={copy} onOpen={() => undefined} onBack={() => undefined} backLabel="Back" communities={[{ id: "c0ffee", name: "Neighbours", mine: false, groups: [
+      { conversationId: asGroupId("0b"), name: "Garden", announcements: false, joined: false, link: TEXT },
+      { conversationId: asGroupId("0c"), name: "Tools", announcements: false, joined: false, link: ended },
+    ] }]} />);
+    expect(screen.queryByRole("button", { name: /^Ask to join/ })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Waiting for an admin");
+    expect(screen.getByText("Ask an admin to add you")).toBeTruthy();
+  });
 });
