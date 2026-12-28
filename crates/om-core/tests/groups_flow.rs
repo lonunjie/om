@@ -1322,7 +1322,7 @@ fn adding_c_after(
 }
 
 /// A invites C over `rc`, C says yes, and A's Commit lets C in; returns what the prepared Add told the others.
-fn let_c_in(devs: &mut Vec<Dev>, conv: &[u8], rc: String) -> Vec<(usize, GroupEvent)> {
+fn let_c_in(devs: &mut [Dev], conv: &[u8], rc: String) -> Vec<(usize, GroupEvent)> {
     let d = &mut devs[0];
     let rep = d
         .app

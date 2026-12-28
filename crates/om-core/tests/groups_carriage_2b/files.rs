@@ -488,6 +488,6 @@ fn a_scheduled_send_keeps_its_topic_and_the_members_still_there() {
         let sent = all.iter().find(|m| m.text == text).unwrap();
         assert_eq!(sent.topic.as_deref(), Some(topics[0].id.as_str()));
         let named: Vec<_> = sent.mentions.iter().map(|m| m.account.clone()).collect();
-        assert_eq!(named, [bob.clone()], "device {i}");
+        assert_eq!(named, std::slice::from_ref(&bob), "device {i}");
     }
 }
