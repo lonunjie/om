@@ -193,7 +193,7 @@ export const conversationCopy: ConversationCopy = {
     allowCallsFailed: "Couldn’t change this setting.",
     nearby: {
       label: "Find each other on the same Wi-Fi",
-      hint: "Send straight to each other, even offline. They can tell when you're nearby.",
+      hint: "Send straight to each other, even offline. They can tell when you’re nearby.",
       on: "On for this person.",
       off: "Off.",
       notNow: "Needs an active chat and Recommended protection",
