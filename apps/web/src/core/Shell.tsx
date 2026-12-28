@@ -119,7 +119,8 @@ export interface DraftSync {
   readonly onMutedNow?: (muted: ReadonlySet<ConversationId>) => void;
   /** Chats archived on this device (ADR-0316) and their marks. Without them no archive is offered. */
   readonly loadArchived?: () => Promise<ArchivedMarks>;
-  readonly saveArchived?: (conversationId: ConversationId, mark: number | null) => void;
+  /** `byItself`: the list did it (a new message), not the person. */
+  readonly saveArchived?: (conversationId: ConversationId, mark: number | null, byItself?: boolean) => void;
   /** Chats pinned, and chats marked unread, on this device (ADR-0384). Without them neither is offered. */
   readonly loadPinned?: () => Promise<ReadonlySet<ConversationId>>;
   readonly savePinned?: (conversationId: ConversationId, pinned: boolean) => void;
@@ -137,6 +138,8 @@ export interface DraftSync {
   /** Folders of chats on this device (ADR-0386). Without them no folders are offered. */
   readonly loadFolders?: () => Promise<readonly ChatFolder[]>;
   readonly saveFolders?: (folders: readonly ChatFolder[]) => void;
+  /** Told when another of the person's devices changed something here (ADR-0429): read the lists again. Drafts that changed come with it. */
+  readonly onRemote?: (listener: (drafts: ReadonlyMap<ConversationId, string>) => void) => () => void;
 }
 
 const NO_STAGED: readonly StagedItem[] = [];
@@ -424,15 +427,15 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return () => { live = false; };
   }, [draftSync]);
   const saveArchived = draftSync?.saveArchived;
-  const markArchived = useCallback((id: ConversationId, mark: number | null): void => {
-    saveArchived?.(id, mark);
+  const markArchived = useCallback((id: ConversationId, mark: number | null, byItself?: boolean): void => {
+    if (byItself === true) saveArchived?.(id, mark, true); else saveArchived?.(id, mark);
     setArchived((prev) => { const next = new Map(prev ?? []); if (mark === null) next.delete(id); else next.set(id, mark); return next; });
   }, [saveArchived]);
   const split = useMemo(() => (chatRows === null ? null : splitArchived(chatRows, archived ?? new Map(), mutedNow)), [chatRows, archived, mutedNow]);
   // A chat a new message brought back loses its mark; a muted archived chat's mark follows its latest message.
   useEffect(() => {
     if (archived === null || chatRows === null || saveArchived === undefined) return;
-    for (const [id, mark] of archiveChanges(chatRows, archived, mutedNow)) markArchived(id, mark);
+    for (const [id, mark] of archiveChanges(chatRows, archived, mutedNow)) markArchived(id, mark, true);
   }, [chatRows, archived, mutedNow, saveArchived, markArchived]);
   useEffect(() => { if (showArchived && split !== null && split.archived.length === 0) setShowArchived(false); }, [showArchived, split]);
   const archiveFor = (id: ConversationId): ArchiveControl | undefined => {
@@ -513,6 +516,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   }, [draftSync]);
   const saveStarred = draftSync?.saveStarred;
   const starsOn = saveStarred !== undefined && starred !== null;
+  // Something changed on another of the person's devices (ADR-0429): read the lists again in place, without closing what is open.
+  useEffect(() => draftSync?.onRemote?.((remote) => {
+    const again = <T,>(read: (() => Promise<T>) | undefined, show: (value: T) => void): void => { read?.().then(show, () => undefined); };
+    again(draftSync.loadMuted, setMutedUntil);
+    again(draftSync.loadArchived, setArchived);
+    again(draftSync.loadPinned, setPinnedIds);
+    again(draftSync.loadStarred, setStarred);
+    again(draftSync.loadFolders, setFolders);
+    if (remote.size > 0) showDrafts(new Map([...draftsNow.current, ...remote]));
+  }), [draftSync]);
   const setStar = (key: string, on: boolean): void => {
     saveStarred?.(key, on);
     setStarred((prev) => { const next = new Set(prev ?? []); if (on) next.add(key); else next.delete(key); return next; });

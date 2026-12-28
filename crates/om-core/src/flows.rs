@@ -67,7 +67,9 @@ mod recovery_writer;
 mod reset;
 mod seen;
 pub use seen::SeenRec;
+pub use synced::Synced;
 pub(crate) mod social;
+pub(crate) mod synced;
 mod view_once;
 
 pub(crate) use blobs::{attachment_view, attachment_views, presentation, rec_ref};
@@ -465,8 +467,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             operations.push(op.clone());
         }
-        // Each look at a chat makes one, and nobody asks about the one before.
-        if kind == "MarkConversationSeen" {
+        // Each look at a chat and each pause in typing makes one, and nobody asks about the one before.
+        if matches!(kind, "MarkConversationSeen" | "SetSynced") {
             self.st.app.ops.retain(|_, r| r.kind != kind);
         }
         self.st.app.ops.insert(
@@ -1441,6 +1443,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             IntentBody::SetReadReceipts { on } => self.set_read_receipts(*on),
             IntentBody::SetPresence { on } => self.set_presence(*on),
             IntentBody::MarkConversationSeen { conversation_id } => self.mark_seen(conversation_id),
+            IntentBody::SetSynced { changes } => self.set_synced(changes),
             IntentBody::SetDisappearingTimer {
                 conversation_id,
                 seconds,

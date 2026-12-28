@@ -274,6 +274,272 @@ fn contact_nickname_syncs_only_to_eligible_sibling_devices_and_clears_after_rest
     assert_eq!(nickname(&w.phone, &w.n), None);
 }
 
+fn synced(rt: &Runtime, ctx: &ProfileExecutionContext) -> Vec<SyncedEntry> {
+    let view: SyncedView = rt.query(Query::GetSynced { ctx: ctx.clone() });
+    view.entries
+}
+
+fn entry(rt: &Runtime, ctx: &ProfileExecutionContext, key: &SyncedKey) -> Option<SyncedEntry> {
+    synced(rt, ctx).into_iter().find(|e| e.key == *key)
+}
+
+fn value(rt: &Runtime, ctx: &ProfileExecutionContext, key: &SyncedKey) -> Option<String> {
+    entry(rt, ctx, key).and_then(|e| e.value)
+}
+
+fn change(key: SyncedKey, value: Option<&str>) -> SyncedChange {
+    SyncedChange {
+        key,
+        value: value.map(Into::into),
+        base: None,
+    }
+}
+
+fn put(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, changes: Vec<SyncedChange>) {
+    rt.dispatch(ctx, op, IntentBody::SetSynced { changes });
+    assert_eq!(rt.outcome(ctx, op), Some(OutcomeClass::Committed));
+}
+
+/// The id of the message `text` in a chat.
+fn message_id(rt: &Runtime, ctx: &ProfileExecutionContext, conv: &str, text: &str) -> String {
+    let view: ConversationView = rt.query(Query::GetConversationView {
+        ctx: ctx.clone(),
+        conversation_id: conv.into(),
+    });
+    view.timeline
+        .into_iter()
+        .find_map(|item| match item {
+            TimelineItem::Incoming {
+                message_id,
+                text: t,
+                ..
+            }
+            | TimelineItem::Outgoing {
+                message_id,
+                text: t,
+                ..
+            } if t == text => Some(message_id),
+            _ => None,
+        })
+        .expect("the message")
+}
+
+fn linked() -> World {
+    let mut w = world();
+    let request = w.offer_and_ask();
+    assert_eq!(w.approve(&request, "ok"), Some(OutcomeClass::Committed));
+    w.settle();
+    w.settle();
+    w
+}
+
+/// ADR-0429: mute, pin, star, folders, the look and archive follow the person, and their clears too.
+#[test]
+fn what_follows_the_person_reaches_their_other_device() {
+    let mut w = linked();
+    w.say("carol", "c1", "keep this one");
+    w.settle();
+    w.settle();
+    let (a_conv, p_conv) = (w.a_conv.clone(), conv_of(&w.phone, &w.n));
+    let keys = |conv: &str, message: &str| {
+        let conversation_id = conv.to_string();
+        [
+            SyncedKey::Mute {
+                conversation_id: conversation_id.clone(),
+            },
+            SyncedKey::Pin {
+                conversation_id: conversation_id.clone(),
+            },
+            SyncedKey::Star {
+                conversation_id: conversation_id.clone(),
+                message_id: message.into(),
+            },
+            SyncedKey::Folder {
+                folder_id: "f1".into(),
+            },
+            SyncedKey::FolderChat {
+                folder_id: "f1".into(),
+                conversation_id: conversation_id.clone(),
+            },
+            SyncedKey::Look {
+                name: "appearance".into(),
+            },
+        ]
+    };
+    let values = ["1790000999999", "1", "1", "Family", "1", "dark"];
+    let on_alice = keys(
+        &a_conv,
+        &message_id(&w.alice, &w.a, &a_conv, "keep this one"),
+    );
+    let on_phone = keys(
+        &p_conv,
+        &message_id(&w.phone, &w.n, &p_conv, "keep this one"),
+    );
+    let archive = SyncedKey::Archive {
+        conversation_id: a_conv.clone(),
+    };
+    let mut changes: Vec<SyncedChange> = on_alice
+        .iter()
+        .zip(values)
+        .map(|(k, v)| change(k.clone(), Some(v)))
+        .collect();
+    changes.push(change(archive, Some("1")));
+    put(&mut w.alice, &w.a, "set", changes);
+    w.settle();
+    for (key, v) in on_phone.iter().zip(values) {
+        assert_eq!(value(&w.phone, &w.n, key).as_deref(), Some(v), "{key:?}");
+    }
+    // The archive reads as the time this device shows the message it was made at.
+    let phone_archive = SyncedKey::Archive {
+        conversation_id: p_conv.clone(),
+    };
+    let listed: Vec<ConversationSummary> = w
+        .phone
+        .query(Query::GetConversationList { ctx: w.n.clone() });
+    assert_eq!(
+        value(&w.phone, &w.n, &phone_archive),
+        listed[0].last_message_at.map(|at| at.to_string())
+    );
+    assert!(synced(&w.carol, &w.c).is_empty(), "nothing for the contact");
+
+    // Cleared on the phone, after a restart: cleared on both.
+    w.n = w.phone.restart().remove(0);
+    let mut clears: Vec<SyncedChange> = on_phone.iter().map(|k| change(k.clone(), None)).collect();
+    clears.push(change(phone_archive, None));
+    put(&mut w.phone, &w.n, "clear", clears);
+    w.settle();
+    for e in synced(&w.alice, &w.a) {
+        assert_eq!(e.value, None, "{:?}", e.key);
+    }
+    assert_eq!(synced(&w.alice, &w.a).len(), 7);
+}
+
+/// ADR-0429, ADR-0149: a draft follows the person; two written apart are both kept; sending clears it everywhere; a
+/// revoked device gets nothing.
+#[test]
+fn drafts_follow_and_two_written_apart_are_both_kept() {
+    let mut w = linked();
+    let mine = SyncedKey::Draft {
+        conversation_id: w.a_conv.clone(),
+    };
+    let theirs = SyncedKey::Draft {
+        conversation_id: conv_of(&w.phone, &w.n),
+    };
+    put(
+        &mut w.alice,
+        &w.a,
+        "d1",
+        vec![change(mine.clone(), Some("Hi"))],
+    );
+    w.settle();
+    assert_eq!(value(&w.phone, &w.n, &theirs).as_deref(), Some("Hi"));
+
+    // Both write on without having seen the other.
+    let base = |w: &World, alice: bool| {
+        if alice {
+            entry(&w.alice, &w.a, &mine).map(|e| e.version)
+        } else {
+            entry(&w.phone, &w.n, &theirs).map(|e| e.version)
+        }
+    };
+    let (base_a, base_p) = (base(&w, true), base(&w, false));
+    w.alice.tick(60_000);
+    w.phone.tick(60_000);
+    let written = |key: &SyncedKey, text: &str, base: Option<String>| SyncedChange {
+        key: key.clone(),
+        value: Some(text.into()),
+        base,
+    };
+    put(
+        &mut w.alice,
+        &w.a,
+        "d2",
+        vec![written(&mine, "Hi, lunch?", base_a)],
+    );
+    put(
+        &mut w.phone,
+        &w.n,
+        "d3",
+        vec![written(&theirs, "Dinner at 7", base_p)],
+    );
+    w.settle();
+    let both = value(&w.alice, &w.a, &mine).unwrap();
+    assert!(both.contains("Hi, lunch?") && both.contains("Dinner at 7"));
+    assert_eq!(value(&w.phone, &w.n, &theirs).as_deref(), Some(&both[..]));
+
+    // Sent from the phone, which had seen both: gone everywhere.
+    let sent = SyncedChange {
+        key: theirs.clone(),
+        value: None,
+        base: base(&w, false),
+    };
+    w.phone.tick(60_000);
+    put(&mut w.phone, &w.n, "sent", vec![sent]);
+    w.settle();
+    assert_eq!(value(&w.alice, &w.a, &mine), None);
+
+    let id = w
+        .devices(false)
+        .devices
+        .into_iter()
+        .find(|d| d.is_current)
+        .unwrap()
+        .id;
+    let confirmation = nonce(&mut w.alice, &w.a, "RevokeDevice", &id);
+    w.alice.dispatch(
+        &w.a,
+        "revoke-draft-reader",
+        IntentBody::RevokeDevice {
+            device_id: id,
+            confirmation,
+        },
+    );
+    w.settle();
+    w.alice.tick(60_000);
+    put(
+        &mut w.alice,
+        &w.a,
+        "after",
+        vec![change(mine.clone(), Some("Not for the old phone"))],
+    );
+    w.settle();
+    assert_eq!(value(&w.phone, &w.n, &theirs), None);
+}
+
+/// ADR-0429: above Recommended a draft stays where it was written, as read marks do; the rest still follows.
+#[test]
+fn a_draft_stays_on_its_device_above_recommended() {
+    let mut w = linked();
+    let confirmation = nonce(&mut w.alice, &w.a, "ChangePrivacyPolicy", "hardened");
+    w.alice.dispatch(
+        &w.a,
+        "private",
+        IntentBody::ChangePrivacyPolicy {
+            policy: PrivacyPolicyLevel::Hardened,
+            confirmation,
+        },
+    );
+    assert_eq!(
+        w.alice.outcome(&w.a, "private"),
+        Some(OutcomeClass::Committed)
+    );
+    let conversation_id = w.a_conv.clone();
+    let draft = SyncedKey::Draft {
+        conversation_id: conversation_id.clone(),
+    };
+    let pin = SyncedKey::Pin { conversation_id };
+    put(
+        &mut w.alice,
+        &w.a,
+        "set",
+        vec![change(draft, Some("Hi")), change(pin, Some("1"))],
+    );
+    w.settle();
+    let there = synced(&w.phone, &w.n);
+    assert_eq!(there.len(), 1);
+    assert!(matches!(there[0].key, SyncedKey::Pin { .. }));
+}
+
 #[test]
 fn two_cores_link_and_both_send_and_receive_with_a_third() {
     let mut w = world();

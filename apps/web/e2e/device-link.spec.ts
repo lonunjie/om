@@ -106,4 +106,22 @@ test("the new device shows the older messages of the existing device (history sn
   await expect(log.getByText("hi alice")).toBeVisible({ timeout: 60_000 });
   const text = (await log.innerText()).replace(/\s+/g, " ");
   expect(text.indexOf("hello bob")).toBeLessThan(text.indexOf("hi alice"));
+
+  // What follows the person (ADR-0429): words written and not sent on the first device wait on the new one, a send there
+  // clears them on both, and a pin made on the new device shows on the first.
+  await alice.goto("/");
+  await alice.getByRole("option").click();
+  await alice.getByRole("textbox", { name: /message/i }).fill("half a thought");
+  const theirs = phone.getByRole("textbox", { name: /message/i });
+  await expect(theirs).toHaveValue("half a thought", { timeout: 60_000 });
+  await phone.getByRole("button", { name: /send/i }).click();
+  await expect(log.getByText("half a thought")).toBeVisible();
+  await expect(alice.getByRole("textbox", { name: /message/i })).toHaveValue("", { timeout: 60_000 });
+
+  await alice.goto("/");
+  await phone.goto("/");
+  await phone.getByRole("listbox", { name: "Conversations" }).focus();
+  await phone.keyboard.press("Shift+F10");
+  await phone.getByRole("dialog").getByRole("button", { name: "Pin", exact: true }).click();
+  await expect(alice.getByRole("option")).toHaveAttribute("data-pinned", "true", { timeout: 60_000 });
 });

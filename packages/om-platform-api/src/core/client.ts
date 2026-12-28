@@ -6,7 +6,7 @@ import type { ExpressiveApi } from "./expressive";
 import type { GroupApi } from "./groups";
 import type { PrivacyPolicyLevel } from "./intents";
 import type { DevicesView, HistoryTransferView, LinkOfferView, LinkRequestView, RecoveryApprovalOfferView, RecoveryStatusView } from "./devices";
-import type { AgentsView, CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, SeenMarksView, ReconnectContactView, RecoveryKeyView } from "./views";
+import type { AgentsView, CallNotice, CallView, AttachmentPlanView, ConfirmationView, DirectOfferView, ConversationSummary, ConversationView, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, AddressView, ContactSharingView, AddressLookupView, AddressCheckView, PendingOperationView, ProfileSummary, PresenceView, ReadReceiptsView, SeenMarksView, SyncedView, ReconnectContactView, RecoveryKeyView } from "./views";
 
 export interface GetConversationView { readonly kind: "GetConversationView"; readonly ctx: ProfileExecutionContext; readonly conversationId: ConversationId }
 export interface GetConversationList { readonly kind: "GetConversationList"; readonly ctx: ProfileExecutionContext }
@@ -50,6 +50,8 @@ export interface GetPrivacyLevel { readonly kind: "GetPrivacyLevel"; readonly ct
 /** Read receipts on this device (ADR-0388). Local, never sent. */
 export interface GetReadReceipts { readonly kind: "GetReadReceipts"; readonly ctx: ProfileExecutionContext }
 export interface GetSeenMarks { readonly kind: "GetSeenMarks"; readonly ctx: ProfileExecutionContext }
+/** Drafts, mute, archive, pins, stars, folders and the look as they stand across this account's devices (ADR-0429). */
+export interface GetSynced { readonly kind: "GetSynced"; readonly ctx: ProfileExecutionContext }
 export interface GetPresence { readonly kind: "GetPresence"; readonly ctx: ProfileExecutionContext }
 /** A profile photo as a data URL (ADR-0357): a contact's, or with no `conversationId` this person's own. `null` when there is none. */
 export interface GetPhoto { readonly kind: "GetPhoto"; readonly ctx: ProfileExecutionContext; readonly conversationId?: ConversationId }
@@ -58,7 +60,7 @@ export interface GetAgents { readonly kind: "GetAgents"; readonly ctx: ProfileEx
 export type CoreQuery =
   | GetConversationView | GetConversationList | GetProfileList | GetIntroductions | GetRecoveryKey | GetInvite | GetHomeSummary
   | GetDevices | GetLinkRequest | GetLinkOffer | GetHistoryTransfer | GetRecoveryStatus | GetRelationshipRestore | GetRecoveryApprovalOffer | GetConfirmation | GetIntroductionLoad
-  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetSeenMarks | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto | GetAgents;
+  | PlanAttachment | GetDirectOffers | GetPrivacyLevel | GetReadReceipts | GetSeenMarks | GetSynced | GetPresence | GetCallView | GetCallNotices | GetAddresses | GetContactSharing | GetAddressLookup | CheckAddress | GetConversationMailboxes | GetPhoto | GetAgents;
 
 export interface QueryResultMap {
   GetConversationView: ConversationView;
@@ -90,6 +92,7 @@ export interface QueryResultMap {
   GetPrivacyLevel: PrivacyPolicyLevel;
   GetReadReceipts: ReadReceiptsView;
   GetSeenMarks: SeenMarksView;
+  GetSynced: SyncedView;
   GetPresence: PresenceView;
   GetPhoto: string | null;
   GetAgents: AgentsView;

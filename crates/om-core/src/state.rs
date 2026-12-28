@@ -1586,6 +1586,10 @@ pub struct AppState {
     pub relationships: BTreeMap<String, Relationship>,
     #[serde(default)]
     pub preferences: Preferences,
+    /// Drafts, mute, archive, pins, stars, folders and the look, as they follow the person (ADR-0429). Never in a
+    /// backup or an export. Additive.
+    #[serde(default)]
+    pub synced: crate::flows::Synced,
     /// History restored from a backup file: read-only, additive to version 4 (absent in older records).
     #[serde(default)]
     pub restored: BTreeMap<String, RestoredChat>,
