@@ -45,3 +45,7 @@ jobs:
           name: wire-results
           path: verification/results/*group*latest.json
           retention-days: 3
+      # Cloud workspaces cannot download artifacts, so the same files go to the log, packed, for them to commit.
+      - name: Print the result files
+        if: ${{ !cancelled() }}
+        run: tar -cz verification/results/*group*latest.json | base64 -w 200 | sed 's/^/RESULT:/'
