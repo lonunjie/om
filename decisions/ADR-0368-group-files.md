@@ -20,7 +20,7 @@ The messenger baseline counts files, photos, video, audio and voice notes as cor
 5. **Older clients.** A client from before this refuses a message with files it does not know as `unsupported_event` and shows nothing. A device's credential advertises only the sticker capabilities, so the sender cannot tell which members would miss a file, and no new capability is invented here. The sender is therefore not warned. A text with a link preview still shows as text on an older client. No released version of OM lacks group files, so no capability is advertised for them and no screen warns about older apps.
 6. **Forwarding** to and from a group follows ADR-0315: the text alone, sent on tap. A message with files, a card or a poll, or one that disappears, is refused.
 7. **Link previews** in a group are the sender-made card of ADR-0320. Nothing is fetched by anyone who receives it, and a group with a disappearing timer sends none.
-8. **Scheduled send in groups is not offered.** The device-local queue of ADR-0224 releases through a Core intent with an operation id. A group text is a group step with no such id, so a release interrupted between sending and removing the item could send it twice. A retry-safe group send intent is needed first.
+8. **Scheduled send in groups is not offered.** The device-local queue of ADR-0224 releases through a Core intent with an operation id. A group text is a group step with no such id, so a release interrupted between sending and removing the item could send it twice. A retry-safe group send intent is needed first. **Since ADR-0414** there is one, and scheduling is offered.
 
 ## Where did authority go?
 
@@ -36,4 +36,4 @@ The group composer uses the chat's own tray, voice button and link card; photos,
 
 ## Not covered
 
-Scheduled send (point 8), and another app's share into a group.
+Another app's share into a group.

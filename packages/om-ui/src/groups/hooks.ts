@@ -153,7 +153,7 @@ export function usePeopleNames(detail: GroupDetailView | null): PeopleNames {
 export function digestOfGroup(messages: readonly GroupMessageView[]): ConversationDigest {
   // A removed message has nothing to preview.
   const last = [...messages].reverse().find((m) => m.redacted !== true);
-  const mine = messages.map((m) => m.outgoing).lastIndexOf(true);
+  const mine = messages.map((m) => m.outgoing && m.scheduled !== true).lastIndexOf(true);
   const answered = messages.slice(0, Math.max(mine, 0)).filter((m) => !m.outgoing).map((m) => m.atMs);
   return {
     ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),

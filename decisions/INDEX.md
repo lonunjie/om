@@ -420,3 +420,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0411 — Delete for me, and clear a chat](ADR-0411-delete-for-me.md)
 - [ADR-0412 — Group topics for everyone](ADR-0412-group-topics-in-every-build.md)
 - [ADR-0413 — Bold, italic and strikethrough, typed with markers](ADR-0413-bold-and-italic-as-typed.md)
+- [ADR-0414 — Scheduled send in groups](ADR-0414-scheduled-send-in-groups.md)

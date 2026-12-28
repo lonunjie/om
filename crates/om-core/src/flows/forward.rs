@@ -175,7 +175,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if source.files.is_empty() {
             if self.st.app.groups.contains_key(conv) {
-                return self.send_room_text(op, kind, conv, &source.text, (None, None), &[], None);
+                return self.send_room_text(
+                    op,
+                    kind,
+                    conv,
+                    &source.text,
+                    (None, None),
+                    &[],
+                    None,
+                    false,
+                );
             }
             return self.compose(op, kind, conv, Some(&source.text), vec![], None, None, &[]);
         }

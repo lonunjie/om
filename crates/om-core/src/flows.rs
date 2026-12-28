@@ -1073,6 +1073,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 draft,
             } => {
+                // A group takes the same intent, so a send released from the device's schedule has an operation id that
+                // Core answers from its record when it is repeated (ADR-0414, ADR-0368 point 8).
+                if self.st.app.groups.contains_key(conversation_id) {
+                    return self.send_room_text(
+                        op,
+                        "SendMessage",
+                        conversation_id,
+                        &draft.text,
+                        (draft.reply_to.as_deref(), None),
+                        &[],
+                        None,
+                        true,
+                    );
+                }
                 return self.send_message(
                     op,
                     conversation_id,
@@ -2198,6 +2212,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 (draft.reply_to.as_deref(), draft.topic_id.as_deref()),
                 &mentions,
                 present::extensions_value(&ext),
+                false,
             );
         }
         self.send_message_mentioning(
@@ -2221,6 +2236,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         (reply_to, topic): (Option<&str>, Option<&str>),
         mentions: &[crate::groups::flow::GroupMention],
         extension: Option<V>,
+        // A release from the schedule keeps its item when the group is only busy (ADR-0414): a membership change still
+        // on its way is answered "not now" instead of "unavailable".
+        waits: bool,
     ) -> Result<(), CoreError> {
         let conv = h32(room).map_err(|_| CoreError::Invalid("room id"))?;
         let sent = self.in_room(|app, ctx| {
@@ -2247,6 +2265,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     "not_authorized" => RejectReason::Unauthorized,
                     "links_not_allowed" => RejectReason::PolicyDenied,
                     "slow_mode" => RejectReason::RateLimited,
+                    "commit_in_flight" | "revoked_leaf_pending" if waits => {
+                        RejectReason::RateLimited
+                    }
                     _ => RejectReason::Unavailable,
                 };
                 self.record(op, kind, OutcomeClass::Rejected { reason }, None);

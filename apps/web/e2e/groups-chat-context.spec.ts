@@ -175,3 +175,30 @@ test("in a Room: a poll is created, voted in, changed and closed, and every memb
   await expect(bobPoll.getByText("Poll closed")).toBeVisible({ timeout: 90_000 });
   await expect(bobPoll.getByRole("radio", { name: /Pizza/ })).toBeDisabled();
 });
+
+test("in a Room: a scheduled message is held on this device and goes out once at the chosen time", async ({ browser }) => {
+  const alice = await startPerson(browser, "Alice");
+  everyone.push(alice);
+  const bob = await joinByLink(browser, "Bob", await firstLink(alice), alice);
+  everyone.push(bob);
+  await createGroup(alice, "Later room", ["Bob"]);
+  await joinGroup(bob, "Later room", "Alice");
+  await openGroup(alice, "Later room");
+  await openGroup(bob, "Later room");
+
+  await alice.page.getByRole("textbox", { name: "Message the group" }).fill("see you all later");
+  await alice.page.getByRole("button", { name: "More", exact: true }).click();
+  await alice.page.getByRole("button", { name: "Schedule for later" }).click();
+  const form = alice.page.getByRole("form", { name: "Schedule this message" });
+  // The form is minute-granular and refuses a time under 30 s away: the first whole minute at least 40 s ahead.
+  const at = new Date(Math.ceil((Date.now() + 40_000) / 60_000) * 60_000);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  await form.getByLabel("Send at").fill(`${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`);
+  await form.getByRole("button", { name: "Schedule" }).click();
+  await expect(alice.page.getByRole("region", { name: "Scheduled messages" })).toContainText("see you all later");
+  await expect(roomLog(bob).getByText("see you all later")).toHaveCount(0);
+  await expect(roomLog(bob).getByText("see you all later")).toBeVisible({ timeout: 150_000 });
+  await expect(alice.page.getByRole("region", { name: "Scheduled messages" })).toHaveCount(0, { timeout: 30_000 });
+  await expect(roomLog(alice).getByText("see you all later")).toHaveCount(1);
+});
+

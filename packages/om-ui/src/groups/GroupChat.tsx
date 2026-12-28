@@ -27,6 +27,7 @@ import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
 import { MAX_STAGED, RecordingBar, StagedTray, useStaging, withQuality, type ComposerCapture, type StagedItem } from "../conversations/staging";
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
+import { ScheduleForm, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { formatShortcut } from "../conversations/markup";
 import { MAX_SELECTED, SelectionBar } from "../conversations/Selection";
@@ -484,6 +485,8 @@ export interface GroupComposerProps {
   readonly onIncomingTaken?: () => void;
   /** The person turned Link previews on (ADR-0320). A group with a disappearing timer offers none whatever this says. */
   readonly linkPreviews?: boolean;
+  /** Device-local scheduled send (ADR-0224, ADR-0414). Without it no scheduling is offered. */
+  readonly schedule?: ScheduleControl;
 }
 
 /** A send with files that has not been answered yet, so that asking again is the same operation and not a second message. */
@@ -496,7 +499,7 @@ const UNTIL_ANSWERED_MS = 2_147_483_647;
 const enterSends = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
 /** The same pill, "+" sheet, tray and voice button as a chat's. The draft stays until the step went through; a refusal is said and the words stay. */
-export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, expressive, attachmentCopy, capture, staged, onStagedChange, incoming, onIncomingTaken, linkPreviews = false }: GroupComposerProps) {
+export function GroupComposer({ services, copy, groupId, draft, onDraftChange, trailing, onSent, replyTo, onCancelReply, expressive, attachmentCopy, capture, staged, onStagedChange, incoming, onIncomingTaken, linkPreviews = false, schedule }: GroupComposerProps) {
   const c = copy.chat;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -667,6 +670,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }
   };
   const [stickersOpen, setStickersOpen] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const locked = busy || waiting;
   const sendable = draft.trim() !== "" || items.length > 0;
   // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".
@@ -677,6 +681,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(media === undefined || topic !== null ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
+    // Plain words to the whole group, as a chat's schedule holds them: no files, reply or topic travels with it (ADR-0414).
+    ...(schedule === undefined || topic !== null || items.length > 0 || replyTo ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || draft.trim() === "" || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
   if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
@@ -684,6 +690,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   }
   return (
     <>
+    {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} onEdit={(item) => { schedule.cancel(item.id); onDraftChange(item.text); }} />}
+    {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={draft} held={schedule.items.length} onDone={() => { setScheduling(false); onDraftChange(""); mentions.reset(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />

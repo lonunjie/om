@@ -67,6 +67,8 @@ export interface GroupSim extends GroupApi {
   setModuleLoaded(loaded: boolean): void;
   /** "Delete for me" (`ids`) or "clear chat" (`null`) in a group: this device only. `false`: not a group here. */
   dropLocal(ctx: ProfileExecutionContext, conversationId: ConversationId, ids: ReadonlySet<string> | null): boolean;
+  /** `SendMessage` into a group (ADR-0414): the new message's id, `false` when refused, `null` when not a group here. */
+  sendPlain(ctx: ProfileExecutionContext, conversationId: ConversationId, text: string, scheduled: boolean): string | false | null;
   /** Invitations that were lost because the held queue was full (what the real Core counts). */
   simulateHeldOverflow(ctx: ProfileExecutionContext, invites: number, replies?: number): void;
   /** The other person answers an invitation this person sent. `false`: no such outgoing invitation. */
@@ -139,6 +141,15 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
       g.messages = g.messages.filter((m) => ids !== null && !ids.has(m.id));
       for (const l of [...changeListeners]) l(ctx.profileId);
       return true;
+    },
+    sendPlain(ctx, conversationId, text, scheduled) {
+      const g = store(ctx).groups.get(conversationId as string as GroupId);
+      if (g === undefined) return null;
+      if (!loaded || !selfIn(g) || !mayPost(g) || text.trim() === "") return false;
+      const id = hex(16);
+      g.messages.push({ id, senderAccount: SELF, senderDevice: "dev-self", epoch: g.epoch, text, atMs: opts.clock(), outgoing: true, ...expiring(g), ...(scheduled ? { scheduled: true as const } : {}) });
+      for (const l of [...changeListeners]) l(ctx.profileId);
+      return id;
     },
     do(ctx, intent: GroupIntent) {
       if (!loaded) return none();

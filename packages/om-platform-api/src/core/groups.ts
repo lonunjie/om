@@ -583,6 +583,8 @@ export interface GroupMessageView {
   readonly presentation?: PresentationView;
   /** The local expressive send committed as a plain image and text. */
   readonly expressiveFallback?: true;
+  /** Ours, sent by this device from its schedule: it says nothing about what its writer has read since (ADR-0408, ADR-0414). */
+  readonly scheduled?: true;
   /** A view-once message (ADR-0404): no file for its sender; `opened` once this person has opened it. */
   readonly viewOnce?: ViewOnceView;
   /** The id of the message this one answers. Whether it is still here is read from the messages the viewer holds. */

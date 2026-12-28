@@ -315,6 +315,10 @@ pub struct GroupMsg {
     /// A locally sent sticker or loop committed without expressive presentation.
     #[serde(skip)]
     pub expressive_fallback: bool,
+    /// Ours, and released by this device from its schedule, so it says nothing about what its writer has read since
+    /// (ADR-0408, ADR-0414). Filled when messages are read, never stored.
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub scheduled: bool,
     /// Mentions of the create: character ranges of the text and the member named (ADR-0199). An edit clears them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<GroupMention>,
@@ -6359,7 +6363,14 @@ impl AppState {
                             .collect()
                     })
                     .unwrap_or_default();
+                let scheduled: std::collections::BTreeSet<&str> = self
+                    .ops
+                    .values()
+                    .filter(|r| r.operation_id.starts_with("sched:"))
+                    .filter_map(|r| r.message_id.as_deref())
+                    .collect();
                 for m in &mut out {
+                    m.scheduled = scheduled.contains(m.id.as_str());
                     if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id)) {
                         let files: Vec<AttachRec> = a.files().cloned().collect();
                         m.presentation = a.extension.as_deref().and_then(|x| {

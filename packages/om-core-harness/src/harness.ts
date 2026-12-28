@@ -533,6 +533,10 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       case "SendMessage":
       case "SendMessageMentioning":
       case "SendMessageWithLinkPreview": {
+        if (intent.kind === "SendMessage") {
+          const id = groups.sendPlain(intent.ctx, intent.conversationId, intent.draft.text, intent.operationId.startsWith("sched:"));
+          if (id !== null) return id === false ? rejected("unauthorized") : record(intent, { kind: "Committed" }, asMessageId(id));
+        }
         const conv = conversationFor(intent.ctx, st, intent.conversationId);
         if (!conv) return rejected("not_found");
         if (intent.draft.text.trim() === "") return rejected("invalid");

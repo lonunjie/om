@@ -389,3 +389,39 @@ fn a_view_once_photo_is_opened_once_by_a_member_and_never_by_its_sender() {
     let kept = state["groupAttachments"][hex(&conv)].as_object();
     assert!(kept.is_none_or(|k| k.is_empty()), "no key is kept");
 }
+
+/// ADR-0414: a group takes `SendMessage`, so a release from the device's schedule repeats safely: the same operation id
+/// makes one message, and only the sender's own copy says it came from the schedule (ADR-0408).
+#[test]
+fn a_scheduled_send_into_a_group_is_made_once_and_marked_for_its_sender() {
+    let (mut ps, conv) = pair();
+    for _ in 0..2 {
+        let alice = &mut ps[0];
+        alice.rt.dispatch(
+            &alice.ctx,
+            "sched:one:0",
+            IntentBody::SendMessage {
+                conversation_id: hex(&conv),
+                draft: Draft {
+                    text: "see you at *eight*".into(),
+                    reply_to: None,
+                    topic_id: None,
+                },
+            },
+        );
+        assert_eq!(
+            outcome(&ps[0], "sched:one:0"),
+            Some(OutcomeClass::Committed)
+        );
+        drain(&mut ps, 0);
+    }
+    for (i, mine) in [(0, true), (1, false)] {
+        let all = messages(&ps[i], &conv);
+        let sent: Vec<_> = all
+            .iter()
+            .filter(|m| m.text == "see you at *eight*")
+            .collect();
+        assert_eq!(sent.len(), 1, "one message on device {i}");
+        assert_eq!(sent[0].scheduled, mine);
+    }
+}

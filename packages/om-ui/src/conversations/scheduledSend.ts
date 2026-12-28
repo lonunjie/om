@@ -53,7 +53,11 @@ export function canSchedule(text: string, dueAt: number, now: number, held: numb
   return text.trim() !== "" && text.length <= MAX_SCHEDULED_CHARS && Number.isFinite(dueAt) && dueAt >= now + MIN_AHEAD_MS && dueAt <= now + MAX_AHEAD_MS && held < MAX_SCHEDULED;
 }
 
-const isGone = (o: OutcomeClass): boolean => o.kind === "Rejected";
+/** Refused for now, not for good: a group's slow mode, or a chat or group that is paused. The item stays. */
+const isLater = (o: OutcomeClass): boolean => o.kind === "Rejected" && (o.reason === "rate_limited" || o.reason === "unavailable");
+const isGone = (o: OutcomeClass): boolean => o.kind === "Rejected" && !isLater(o);
+/** The longest wait between two tries of an item that was refused for now; each refusal leaves a record in Core. */
+export const RETRY_LATER_MAX_MS = 15 * 60_000;
 const isSent = (o: OutcomeClass): boolean => o.kind === "Committed" || o.kind === "PendingAuthorization" || o.kind === "PendingNetwork" || o.kind === "PendingReconciliation";
 
 export interface ScheduledSender {
@@ -75,13 +79,15 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
   const live = useRef(true);
   const isLive = (): boolean => live.current;
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  /** When an item refused for now may be tried again, by item id. Forgotten on a restart, which simply tries once. */
+  const notBefore = useRef(new Map<string, number>());
   useEffect(() => {
     const release = async (): Promise<void> => {
       if (running.current) return;
       running.current = true;
       try {
         for (const item of [...itemsRef.current].sort((a, b) => a.dueAt - b.dueAt)) {
-          if (!isLive() || !isDue(item, now())) continue;
+          if (!isLive() || !isDue(item, now()) || now() < (notBefore.current.get(item.id) ?? 0)) continue;
           const late = now() - item.dueAt > LATE_AFTER_MS;
           const r = resolveIntent(services, "send-message", { conversationId: item.conversationId, text: item.text });
           let outcome: OutcomeClass = { kind: "Rejected", reason: "invalid" };
@@ -91,7 +97,8 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
           }
           if (!isLive()) return;
           if (!isSent(outcome) && !isGone(outcome)) {
-            // Needs the person: keep it and try again at the next opportunity, as a new operation (Core still holds the answer to this one).
+            // Needs the person, or is refused for now: keep it and try again, as a new operation (Core still holds the answer to this one).
+            if (isLater(outcome)) notBefore.current.set(item.id, now() + Math.min(60_000 * 2 ** (item.attempt ?? 0), RETRY_LATER_MAX_MS));
             itemsRef.current = itemsRef.current.map((x) => (x.id === item.id ? { ...x, attempt: (x.attempt ?? 0) + 1 } : x));
             onItems(itemsRef.current);
             continue;

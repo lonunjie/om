@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asConversationId, asGroupId, asOperationId, asPersonId, asProfileId } from "@om/platform-api";
+import { asConversationId, asGroupId, asOperationId, asPersonId, asProfileId, type GroupMessageView } from "@om/platform-api";
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
-import type { ConversationServices } from "../conversations/index";
-import { GroupChat, groupApiOf, runGroupAction } from "./index";
+import { testCopy } from "../conversations/__fixtures__/copy";
+import { useScheduledSender, type ConversationServices, type ScheduleControl, type ScheduledItem } from "../conversations/index";
+import { GroupChat, GroupComposer, groupApiOf, runGroupAction } from "./index";
+import { digestOfGroup } from "./hooks";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 
 /** jsdom has no PointerEvent: without this the events carry no pointer type, id or position. */
@@ -89,5 +92,27 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     await waitFor(() => { expect(screen.queryByText("meet at six")).toBeNull(); });
     expect(screen.queryByText("bring bread")).toBeNull();
     expect(screen.getByText("composer")).toBeTruthy();
+  });
+});
+
+describe("scheduled send in a group (ADR-0414)", () => {
+  it("offers the schedule in the box, releases into the group, and the released message is no reply", async () => {
+    const { services, gid } = await setup();
+    let items: readonly ScheduledItem[] = [];
+    const schedule: ScheduleControl = {
+      copy: testCopy.schedule, items, notices: [], now: () => 1000, dismiss: () => undefined, cancel: () => undefined,
+      add: (conversationId, text, dueAt) => { items = [{ id: "n1", conversationId: asConversationId(conversationId), text, dueAt, createdAt: 0 }]; },
+    };
+    render(<GroupComposer services={services} copy={copy} groupId={gid} draft="see you at eight" onDraftChange={() => undefined} attachmentCopy={testCopy.attachments} schedule={schedule} />);
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("button", { name: "Schedule for later" }));
+    await userEvent.click(within(screen.getByRole("form", { name: testCopy.schedule.title })).getByRole("button", { name: testCopy.schedule.confirm }));
+    expect(items.map((i) => i.text)).toEqual(["see you at eight"]);
+
+    renderHook(() => useScheduledSender({ services, items, onItems: (next) => { items = next; }, now: () => 100_000_000, intervalMs: 20 }));
+    const query = (): readonly GroupMessageView[] => groupApiOf(services)?.messages(services.ctx, gid) ?? [];
+    await waitFor(() => { expect(query().map((m) => [m.text, m.scheduled === true])).toEqual([["meet at six", false], ["see you at eight", true]]); });
+    expect(digestOfGroup(query()).answeredUpTo).toBeUndefined();
+    expect(items).toEqual([]);
   });
 });
