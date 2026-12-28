@@ -19,6 +19,8 @@ const enter = (start: string): string => {
   box.setSelectionRange(start.length, start.length);
   fireEvent.keyDown(box, { key: "Enter" });
   const value = box.value;
+  // The caret is where the next letter goes, at once.
+  expect(box.selectionStart).toBe(value === start ? start.length : value.length);
   view.unmount();
   return value;
 };

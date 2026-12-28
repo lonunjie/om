@@ -115,6 +115,8 @@ pub const FK_MEMBER_INVITE: u64 = 14;
 pub const FK_LINK_SHARE: u64 = 15;
 /// `space_object` (ADR-0415): a community's signed state, or a signed request to join or leave it.
 pub const FK_SPACE_OBJECT: u64 = 16;
+/// `queue_access` (ADR-0420): the queue's registration capability, sealed under the group's queue key.
+pub const FK_QUEUE_ACCESS: u64 = 17;
 /// Non-critical extensions of the lane events (ADR-0372): the signed offer of an Invite, the signed consent of an Accept.
 pub const EXT_INVITE_OFFER: &str = "om.group.invite-offer.v1";
 pub const EXT_INVITE_CONSENT: &str = "om.group.invite-consent.v1";
@@ -655,6 +657,11 @@ pub enum FrameBody {
     SpaceObject {
         signed: Vec<u8>,
     },
+    /// `frame-body-queue-access` (kind 17, ADR-0420): the queue's registration capability, sealed under the group's
+    /// queue key.
+    QueueAccess {
+        sealed: Vec<u8>,
+    },
 }
 
 /// Where a migration Welcome's successor ratchet tree is (ADR-0286, exactly one of fields 2 and 3; ADR-0322).
@@ -896,6 +903,7 @@ impl FrameBody {
             FrameBody::MemberInvite { .. } => FK_MEMBER_INVITE,
             FrameBody::LinkShare { .. } => FK_LINK_SHARE,
             FrameBody::SpaceObject { .. } => FK_SPACE_OBJECT,
+            FrameBody::QueueAccess { .. } => FK_QUEUE_ACCESS,
             FrameBody::Recovery { .. } => FK_RECOVERY,
         }
     }
@@ -1155,6 +1163,7 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
         ])),
         FrameBody::LinkShare { share } => cbor::encode(&V::M(vec![(0, V::B(share.clone()))])),
         FrameBody::SpaceObject { signed } => cbor::encode(&V::M(vec![(0, V::B(signed.clone()))])),
+        FrameBody::QueueAccess { sealed } => cbor::encode(&V::M(vec![(0, V::B(sealed.clone()))])),
         FrameBody::ReaddRequest { request } => {
             cbor::encode(&V::M(vec![(0, V::B(request.clone()))]))
         }
@@ -1239,6 +1248,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         FK_MEMBER_INVITE if max == MAX_FRAME_BODY => "FrameBodyMemberInvite",
         FK_LINK_SHARE if max == MAX_FRAME_BODY => "FrameBodyLinkShare",
         FK_SPACE_OBJECT if max == MAX_FRAME_BODY => "FrameBodySpaceObject",
+        FK_QUEUE_ACCESS if max == MAX_FRAME_BODY => "FrameBodyQueueAccess",
         // A migration Welcome is never inside a blob: its tree goes as a blob of its own (ADR-0322).
         FK_MIGRATION_WELCOME if max == MAX_FRAME_BODY => "FrameBodyMigrationWelcome",
         _ => return drop_("frame_invalid"),
@@ -1367,6 +1377,9 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
         },
         FK_SPACE_OBJECT => FrameBody::SpaceObject {
             signed: c(c(b.get(0))?.b())?.to_vec(),
+        },
+        FK_QUEUE_ACCESS => FrameBody::QueueAccess {
+            sealed: c(c(b.get(0))?.b())?.to_vec(),
         },
         FK_READD_REQUEST => FrameBody::ReaddRequest {
             request: c(c(b.get(0))?.b())?.to_vec(),
@@ -1601,7 +1614,7 @@ pub const MAX_PENDING: usize = 8;
 pub const PENDING_TTL_S: u64 = 7 * 24 * 60 * 60;
 /// Frames waiting in the Core-owned outbox (a bound, not a wire limit). One group event takes a frame per other device,
 /// so at the device cap eight can wait (ADR-0369 "Size").
-pub const MAX_OUTBOX: usize = 2048;
+pub const MAX_OUTBOX: usize = 4096;
 /// Invite, Accept and Decline the group flow produced, waiting for the 1:1 lane to take them (ADR-0189 1.1). A bound.
 pub const MAX_LANE_OUT: usize = 64;
 /// A lane item not taken by the 1:1 queue after this long is dropped and counted (same horizon as a held frame).
@@ -1705,7 +1718,17 @@ pub fn app_key(ciphertext_hex: &str) -> String {
 #[serde(rename_all = "snake_case")]
 pub enum OutTarget {
     Relationship(String),
-    Device { account: String, device: String },
+    Device {
+        account: String,
+        device: String,
+    },
+    /// ADR-0420: one item for the group's queue, already sealed (hex). `of` is the SHA-256 of the frame inside, so it
+    /// is sealed again when that frame changes.
+    Queue {
+        conversation_id: String,
+        item: String,
+        of: String,
+    },
 }
 
 /// One frame the Core owns until the host deposits it (G10 condition 1: the Commit and every destination's frames are
@@ -1836,6 +1859,8 @@ impl OutItem {
                 account: crate::crypto::unhex(account).ok()?,
                 device: crate::crypto::unhex(device).ok()?,
             },
+            // Sealed already: the host writes the item as it is.
+            OutTarget::Queue { .. } => return None,
         };
         Some(Outbound {
             to,
@@ -1945,6 +1970,9 @@ pub struct GroupCarriageRec {
     /// [`FRAME_WRAPPER_TTL_S`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub large_out: Vec<LargeOut>,
+    /// `ConversationID` hex -> what this device holds about the group's queue (ADR-0420).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub queues: BTreeMap<String, super::queue::RoomQueue>,
     /// Frames this Core owns until the host reports them deposited, oldest first. A body that goes to several
     /// destinations is stored once (see [`first_with_same_wire`]).
     #[serde(default, with = "shared_wires")]

@@ -6499,3 +6499,41 @@ fn a_request_to_join_ends_when_the_group_leaves_the_community() {
     ask_to_join(&mut devs, 1, &conv);
     assert!(part_of(&devs[1], &conv).unwrap().member);
 }
+
+/// The maker takes someone out: their device forgets the community, asking again is not answered, and only the maker can
+/// put them back (ADR-0424).
+#[test]
+fn a_member_the_maker_removes_stays_out_until_added_back() {
+    let (mut devs, conv) = room();
+    let space = community_with(&mut devs, &conv, false);
+    ask_to_join(&mut devs, 1, &conv);
+    let person = communities(&devs[0])[0].people[0].clone();
+    assert!(!person.removed);
+    // a member sees nobody else and removes nobody
+    assert!(communities(&devs[1])[0].people.is_empty());
+    let out = || GroupIntent::CommunityRemoveMember {
+        space_id: space.clone(),
+        account: person.account.clone(),
+    };
+    let d = &mut devs[1];
+    assert_eq!(
+        d.app.group_do(ctx!(d), out()).err().map(|e| e.0),
+        Some("not_authorized")
+    );
+    go(&mut devs, 0, out());
+    assert!(communities(&devs[1]).is_empty());
+    assert!(!part_of(&devs[1], &conv).unwrap().member);
+    assert!(communities(&devs[0])[0].people[0].removed);
+    ask_to_join(&mut devs, 1, &conv);
+    assert!(communities(&devs[1]).is_empty());
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityAddBack {
+            space_id: space.clone(),
+            account: person.account.clone(),
+        },
+    );
+    assert_eq!(communities(&devs[1]).len(), 1);
+    assert!(!communities(&devs[0])[0].people[0].removed);
+}

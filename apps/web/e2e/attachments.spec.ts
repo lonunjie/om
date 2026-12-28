@@ -32,6 +32,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   const voice = browserName === "chromium";
   if (voice) await page.context().grantPermissions(["geolocation", "microphone"]);
   else test.info().annotations.push({ type: "skipped part", description: `voice note: ${browserName} cannot pre-grant a microphone or supply a fake media stream in this setup (Chromium only)` });
+  test.setTimeout(300_000); // the scheduled file waits for its minute
   await noPasskeys(page);
   // The browser's own file dialog cannot be driven; without it OM uses an ordinary file input, which Playwright can.
   await page.addInitScript(() => { Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }); });
@@ -107,6 +108,24 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
     await expect(log.getByText("Voice note")).toBeVisible({ timeout: 30_000 });
   }
 
+  // ---- a file scheduled for later: held on this device, and sent when the time comes (ADR-0423) ----
+  const [later] = await Promise.all([page.waitForEvent("filechooser"), fromMore(page, "Attach a file")]);
+  await later.setFiles({ name: "later.txt", mimeType: "text/plain", buffer: Buffer.from("for later") });
+  await expect(tray).toContainText("later.txt");
+  await fromMore(page, "Schedule for later");
+  const form = page.getByRole("form", { name: "Schedule this message" });
+  // The first whole minute at least 40 s ahead: the form counts in minutes and refuses anything under 30 s away.
+  const at = new Date(Math.ceil((Date.now() + 40_000) / 60_000) * 60_000);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  await form.getByLabel("Send at").fill(`${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`);
+  await form.getByRole("button", { name: "Schedule" }).click();
+  const queue = page.getByRole("region", { name: "Scheduled messages" });
+  await expect(queue).toContainText("later.txt");
+  await expect(tray).toBeHidden();
+  await expect(log.getByText("later.txt")).toHaveCount(0);
+  await expect(log.getByText("later.txt")).toBeVisible({ timeout: 150_000 });
+  await expect(queue).toHaveCount(0, { timeout: 30_000 });
+
   // ---- a location card: nothing is sent until confirmed ----
   await fromMore(page, "Share your location");
   const confirm = page.getByRole("group", { name: "Share your location?" });
@@ -132,6 +151,7 @@ test("files, a voice note and a location card cross a locked Home; oversize is r
   await page.getByRole("option").click();
   await expect(log.getByText("note.txt")).toBeVisible({ timeout: 60_000 });
   await expect(log.getByText("quarterly budget attached")).toBeVisible();
+  await expect(log.getByText("later.txt")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("audio")).toHaveCount(0); // nothing was fetched or played on arrival
   const [download] = await Promise.all([page.waitForEvent("download"), log.getByRole("button", { name: "Download note.txt" }).click()]);
   expect(download.suggestedFilename()).toBe("note.txt");

@@ -508,6 +508,7 @@ export const conversationCopy: ConversationCopy = {
     pastTime: "Choose a time at least a minute from now.", tooMany: "You have too many scheduled messages. Cancel one first.", tooLong: "This message is too long to schedule.", listLabel: "Scheduled messages",
     item: (when) => `scheduled for ${when}`, cancelItem: (excerpt) => `Cancel scheduled message: ${excerpt}`, editItem: (excerpt) => `Edit scheduled message: ${excerpt}`,
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, reply: "Reply", dismiss: "Dismiss",
+    filesTooBig: "Too many files are waiting. Cancel one first.", filesWaiting: "Send or remove the files in the box first.", notHeld: "The files could not be kept on this device.",
   },
   mentions: {
     listLabel: "People you can mention",
@@ -1071,6 +1072,12 @@ export interface AppStrings {
 const GROUP_REFUSED: Readonly<Record<string, string>> = {
   not_authorized: "You are not allowed to do that in this group.",
   group_full: "This group is full.",
+  no_beacon: "This needs your own Beacon.",
+  beacon_too_old: "Update your Beacon first.",
+  beacon_full: "Your Beacon has no room for another group.",
+  unavailable: "Your Beacon didn’t answer. Try again in a moment.",
+  large_rooms_off: "This version can’t do this yet.",
+  group_profile_small: "This group is too old for this.",
   bad_title: "Choose a different title.",
   no_rights_chosen: "Choose at least one thing they can do.",
   relationship_not_active: "Add people you already chat with.",
@@ -1324,6 +1331,7 @@ export const groupsCopy: GroupsCopy = {
     removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Leave this community?", keep: "Keep it",
     joinNote: "Join to see its other groups", join: "Join community", joinAsked: "Asked. You're in once its admin is online",
     takeOut: "Take group out", takeOutAsk: "Take this group out of the community?", quitNote: "Your groups and messages stay",
+    people: "People", unnamedPerson: (n) => `Someone ${String(n)}`, removePersonNote: "They stay in its groups, and can't rejoin unless you add them back", removed: "Removed", addBack: "Add back", addBackLabel: (n) => `Add ${n} back`,
   },
   links: {
     title: "Group links", intro: "Anyone with a link can ask to join",
@@ -1497,6 +1505,7 @@ export const groupsCopy: GroupsCopy = {
       dismiss: "OK",
     },
     settingBlocked: { title: (g) => (g === "" ? "A settings change could not be made" : `A settings change in ${g} could not be made`), dismiss: "OK" },
+    deliveryDown: { title: (g) => (g === "" ? "A group’s Beacon isn’t responding" : `${g}’s Beacon isn’t responding`), direct: "Messages go to each person directly for now.", waiting: "Your messages wait for Wi-Fi." },
     admitBlocked: { title: (who) => `${who === "" ? "Someone" : who} said yes but is not in the group yet`, dismiss: "OK" },
     reason: (code, kind) => {
       if (code === "room_too_large") return "This group is full. Nothing changed.";
@@ -1522,6 +1531,13 @@ export const groupsCopy: GroupsCopy = {
     endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
     installs: (n) => (n === 1 ? "Added to this group once" : `${String(n)} additions to this group`),
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
+  },
+  delivery: {
+    title: "How messages are sent", direct: "Directly", beacon: "Through a Beacon",
+    offer: "In a group this big, messages send faster through your Beacon. It can see how many devices are in the group and when they read, but not what anyone says or who they are.",
+    use: "Use your Beacon",
+    via: (host) => `Messages in this group go through ${host}. It can see how many devices are in the group and when they read, but not what anyone says or who they are.`,
+    stop: "Send directly instead", stopCost: "Sending gets slower and uses more data.",
   },
   refused: (code) => GROUP_REFUSED[code] ?? "That did not work. Try again in a moment.",
   done: { created: (g) => `Group ${g} created.`, invited: "Invitation sent.", removed: "Removed from the group.", left: "You left the group." },

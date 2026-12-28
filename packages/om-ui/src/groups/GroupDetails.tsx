@@ -28,8 +28,11 @@ import { RoomSettings, type SettingRow } from "./RoomSettings";
 import { groupApiOf, runGroupAction, type GroupSharing } from "./services";
 import "./groups.css";
 
+/** Above this many devices an admin is offered delivery through their Beacon (ADR-0332 rule 4). */
+const DELIVERY_OFFER_DEVICES = 256;
+
 type View =
-  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "community" | "links" | "safety" | "recent" | "profile" }
+  | { readonly k: "top" | "people" | "send" | "add" | "more" | "admins" | "can" | "joining" | "community" | "links" | "safety" | "recent" | "profile" | "delivery" }
   | { readonly k: "person"; readonly account: string };
 
 export interface GroupDetailsProps {
@@ -53,6 +56,9 @@ export interface GroupDetailsProps {
   readonly onMarkedUnread?: (() => void) | undefined;
   readonly sharing?: GroupSharing | undefined;
 }
+
+/** The host of an address, or the address itself where it cannot be read. */
+const hostOf = (url: string): string => { try { return new URL(url).host; } catch { return url; } };
 
 /** What the person using this device may decide, as Core answers it. An older Core says only whether they manage the group. */
 export function mayOf(detail: GroupDetailView) {
@@ -98,6 +104,16 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
       </button>
     </li>
   );
+  // Everyone sees where the group goes through a Beacon; an admin of a large group may turn it on.
+  const delivery = detail.delivery ?? null;
+  const showDelivery = delivery !== null || (detail.canManageDelivery === true && (detail.devices ?? 0) > DELIVERY_OFFER_DEVICES);
+  const setDelivery = async (on: boolean): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const r = await runGroupAction(services, "group-delivery", { conversationId: detail.summary.conversationId, on });
+    setBusy(false);
+    if (r.ok) onChanged("admin"); else setProblem(copy.refused(r.refused));
+  };
   const answer = async (actionId: "group-approve-join" | "group-decline-join", inviteId: string): Promise<void> => {
     setBusy(true);
     setProblem(null);
@@ -112,6 +128,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   const title: Readonly<Record<View["k"], string>> = {
     top: copy.members.title(group), people: c.people, person: person?.text ?? c.people, send: rows.send.title, add: rows.add.title, more: c.more,
     admins: c.admins, can: c.membersCan, joining: c.joining, safety: c.safety, community: copy.community.title, links: copy.links.title, recent: c.recent, profile: c.nameAndDescription,
+    delivery: copy.delivery.title,
   };
   // Where the host keeps the list of changes separately from the timeline, ask it; newest first.
   const recent = (): readonly GroupNoticeView[] => {
@@ -186,6 +203,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
               {may.setting("join") ? nav(c.joining, "joining") : null}
               {detail.links === undefined || (detail.canMakeLink !== true && detail.links.length === 0) ? null : nav(copy.links.title, "links")}
               {nav(c.safety, "safety")}
+              {showDelivery ? nav(copy.delivery.title, "delivery", delivery === null ? copy.delivery.direct : copy.delivery.beacon) : null}
               {nav(c.recent, "recent")}
               {detail.canManageProfile === true ? nav(c.nameAndDescription, "profile") : null}
             </ul>
@@ -226,6 +244,22 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
             </ul>
           );
         })() : null}
+        {view.k === "delivery" ? (delivery === null ? (
+          <>
+            <Text as="p">{copy.delivery.offer}</Text>
+            <div className="om-contact__actions"><Button disabled={busy} onClick={() => { void setDelivery(true); }}>{copy.delivery.use}</Button></div>
+          </>
+        ) : (
+          <>
+            <Text as="p"><bdi>{copy.delivery.via(hostOf(delivery))}</bdi></Text>
+            {detail.canManageDelivery !== true ? null : (
+              <>
+                <Text as="p" size="sm" tone="secondary">{copy.delivery.stopCost}</Text>
+                <div className="om-contact__actions"><Button variant="secondary" disabled={busy} onClick={() => { void setDelivery(false); }}>{copy.delivery.stop}</Button></div>
+              </>
+            )}
+          </>
+        )) : null}
         {view.k === "profile" ? <GroupProfile services={services} copy={copy} detail={detail} onChanged={() => { onChanged("admin"); }} /> : null}
 
         {problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}

@@ -386,7 +386,7 @@ fn a_client_without_these_operations_refuses_them_and_the_state_that_holds_them(
         next("om.critical.group-moderation.v9"),
         "unknown_critical_extension"
     );
-    let unknown = intent(&s, 24, 1, person(4)).unwrap_err().0;
+    let unknown = intent(&s, 25, 1, person(4)).unwrap_err().0;
     assert_eq!(unknown, "value_range");
 }
 

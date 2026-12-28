@@ -1,3 +1,14 @@
+# 2026-12-28 PHT — Remove someone from a community (not released)
+
+- **The maker of a community** can remove a member, and add them back, on a group's Community page ([ADR-0424](decisions/ADR-0424-the-maker-of-a-community-can-remove-a-member.md)). Removal does not take them out of any group.
+- **For the release note:** older builds show no community, so everyone in one needs the update.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
+# 2026-12-28 PHT — Files in scheduled messages (not released)
+
+- **A scheduled message can hold files**, photos and voice notes, with or without words ([ADR-0423](decisions/ADR-0423-a-scheduled-message-can-hold-files.md)). They stay on your device until the time comes.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Lists while writing (not released)
 
 - **Start a line with "- " or "1. "** and the message shows it as a list ([ADR-0150](decisions/ADR-0150-v1-offline-local-rich-lists-and-native-reference-targets.md)), in chats and groups. A new line carries the list on; a new line on an empty item ends it.

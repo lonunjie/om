@@ -716,6 +716,48 @@ impl AppState {
 
     /// [`Self::carry_frame_out`] for the frames that change nothing in the profile (one device's copy of anything but a
     /// Welcome or a re-adding frame), so Core seals them without a transaction (ADR-0369 "Size").
+    /// The frame `wire` becomes, the same for a direct send and for the group's queue (ADR-0420). Only the kinds that
+    /// every member gets alike have one here.
+    pub(crate) fn carry_inner_frame<Rg: RngCore + CryptoRng>(
+        &self,
+        env: &mut CarryEnv<'_, Rg>,
+        wire: &GroupWire,
+    ) -> R<Vec<u8>> {
+        match wire {
+            GroupWire::App { ciphertext, .. } => cg::encode_frame(&FrameBody::App(un(ciphertext)?)),
+            GroupWire::Commit { .. } => {
+                let mut body = self.carry_commit_body(env, wire)?;
+                // A Commit whose heads would not fit one frame goes without them: the receiver then holds it for the
+                // missing head (fail closed), exactly as before D93, and nothing is dropped silently on the wire.
+                match cg::encode_frame(&body) {
+                    Ok(f) => Ok(f),
+                    Err(GroupError("room_too_large")) => {
+                        if let FrameBody::Commit { heads, .. } = &mut body {
+                            heads.clear();
+                        }
+                        // Still too large: it goes through a BlobStore (ADR-0317, `Core::group_large_prepare`).
+                        cg::encode_frame(&body).map_err(large)
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            // ADR-0330: the in-place move as a `migration` frame (kind 7); too large for one bucket, it goes through a
+            // BlobStore like a Commit (ADR-0322, `Core::group_large_prepare`).
+            GroupWire::Migration { .. } => cg::encode_frame(&migration_body(wire)?).map_err(large),
+            // ADR-0331: an own-leaf refresh (kind 11) always fits one frame; it never goes large.
+            GroupWire::KeyUpdate {
+                signed_binding,
+                commit,
+                ..
+            } => cg::encode_frame(&FrameBody::KeyUpdate {
+                binding: un(signed_binding)?,
+                commit: un(commit)?,
+            }),
+            GroupWire::Recovery { .. } => cg::encode_frame(&recovery_body(wire)?).map_err(large),
+            _ => err("frame_kind_not_wired"),
+        }
+    }
+
     pub(crate) fn carry_device_frame_out<Rg: RngCore + CryptoRng>(
         &self,
         env: &mut CarryEnv<'_, Rg>,
@@ -725,8 +767,7 @@ impl AppState {
             (
                 Target::Device { device, .. },
                 GroupWire::App {
-                    conversation_id,
-                    ciphertext,
+                    conversation_id, ..
                 },
             ) => {
                 if !self
@@ -739,29 +780,25 @@ impl AppState {
                 if self.group_has_revoked_leaf(&un(conversation_id)?) {
                     return err("revoked_leaf_pending");
                 }
-                let frame = cg::encode_frame(&FrameBody::App(un(ciphertext)?))?;
+                let frame = self.carry_inner_frame(env, &out.wire)?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             (
                 Target::Device { device, .. },
                 GroupWire::Commit {
                     conversation_id, ..
+                }
+                | GroupWire::Migration {
+                    conversation_id, ..
+                }
+                | GroupWire::KeyUpdate {
+                    conversation_id, ..
+                }
+                | GroupWire::Recovery {
+                    conversation_id, ..
                 },
             ) => {
-                let mut body = self.carry_commit_body(env, &out.wire)?;
-                // A Commit whose heads would not fit one frame goes without them: the receiver then holds it for the
-                // missing head (fail closed), exactly as before D93, and nothing is dropped silently on the wire.
-                let frame = match cg::encode_frame(&body) {
-                    Ok(f) => f,
-                    Err(GroupError("room_too_large")) => {
-                        if let FrameBody::Commit { heads, .. } = &mut body {
-                            heads.clear();
-                        }
-                        // Still too large: it goes through a BlobStore (ADR-0317, `Core::group_large_prepare`).
-                        cg::encode_frame(&body).map_err(large)?
-                    }
-                    Err(e) => return Err(e),
-                };
+                let frame = self.carry_inner_frame(env, &out.wire)?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             (
@@ -785,32 +822,6 @@ impl AppState {
             ) => {
                 let routes = routes.iter().map(|r| un(r)).collect::<R<Vec<_>>>()?;
                 let frame = cg::encode_frame(&FrameBody::RouteUpdate { routes })?;
-                self.carry_seal_to(env, conversation_id, device, &frame)
-            }
-            (
-                Target::Device { device, .. },
-                GroupWire::Migration {
-                    conversation_id, ..
-                },
-            ) => {
-                // ADR-0330: the in-place move as a `migration` frame (kind 7); too large for one bucket, it goes
-                // through a BlobStore like a Commit (ADR-0322, `Core::group_large_prepare`).
-                let frame = cg::encode_frame(&migration_body(&out.wire)?).map_err(large)?;
-                self.carry_seal_to(env, conversation_id, device, &frame)
-            }
-            (
-                Target::Device { device, .. },
-                GroupWire::KeyUpdate {
-                    conversation_id,
-                    signed_binding,
-                    commit,
-                },
-            ) => {
-                // ADR-0331: an own-leaf refresh (kind 11) always fits one frame; it never goes large.
-                let frame = cg::encode_frame(&FrameBody::KeyUpdate {
-                    binding: un(signed_binding)?,
-                    commit: un(commit)?,
-                })?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             (
@@ -847,11 +858,14 @@ impl AppState {
             }
             (
                 Target::Device { device, .. },
-                wire @ GroupWire::Recovery {
-                    conversation_id, ..
+                GroupWire::QueueAccess {
+                    conversation_id,
+                    sealed,
                 },
             ) => {
-                let frame = cg::encode_frame(&recovery_body(wire)?).map_err(large)?;
+                let frame = cg::encode_frame(&FrameBody::QueueAccess {
+                    sealed: un(sealed)?,
+                })?;
                 self.carry_seal_to(env, conversation_id, device, &frame)
             }
             _ => err("frame_kind_not_wired"),
@@ -1713,6 +1727,7 @@ impl AppState {
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
                     | GroupWire::RouteUpdate { .. }
+                    | GroupWire::QueueAccess { .. }
             ) {
                 continue;
             }
@@ -1900,7 +1915,7 @@ impl AppState {
                 .get(&d.room)
                 .and_then(|roster| roster.get(device))
                 .is_some_and(|r| &r.account == account),
-            cg::OutTarget::Relationship(_) => false,
+            cg::OutTarget::Relationship(_) | cg::OutTarget::Queue { .. } => false,
         });
         for d in self.group_carriage.route_debt.clone() {
             if self.group_carriage.outbox.iter().any(|o| o.to == d.to
@@ -2272,6 +2287,10 @@ impl AppState {
 
     /// Open a wrapper with the per-Room route it names: the Room and the inner frame bytes.
     fn carry_open_wrapper(&self, now_s: u64, wrapper: &[u8]) -> R<(String, Vec<u8>)> {
+        // An item read from a group's queue (ADR-0420): the ConversationID, then the item.
+        if let Some(rest) = wrapper.strip_prefix(super::queue::LOCAL_MAGIC) {
+            return self.group_queue_open(rest);
+        }
         let key_id = cg::wrapper_key_id(wrapper).ok_or(GroupError("frame_invalid"))?;
         let (room, route) = self
             .group_carriage
@@ -2358,6 +2377,7 @@ impl AppState {
                 head,
             } => self.carry_member_invite_in(gctx, &held, offer, consent, releases, head),
             FrameBody::LinkShare { share } => self.carry_link_share_in(gctx, &held, &share),
+            FrameBody::QueueAccess { sealed } => self.carry_queue_access_in(&held, &room, &sealed),
             FrameBody::SpaceObject { signed } => {
                 let mut rep = GroupReply::default();
                 self.community_object_in(gctx, &un(&room)?, &signed, &mut rep)?;
@@ -2417,6 +2437,38 @@ impl AppState {
             }
             _ => err("frame_kind_not_wired"),
         }
+    }
+
+    /// `queue_access` (kind 17, ADR-0420): the registration capability of the group's queue. Only a current member can
+    /// have sealed it; one that no kept key opens waits for the Commit that brings the key.
+    fn carry_queue_access_in(
+        &mut self,
+        held: &Held<'_>,
+        room: &str,
+        sealed: &[u8],
+    ) -> R<GroupReply> {
+        if room.starts_with("invite:") {
+            return err("welcome_missing");
+        }
+        let conv = un(room)?;
+        let cap: Option<[u8; 32]> = self
+            .group_carriage
+            .queues
+            .get(room)
+            .and_then(|q| {
+                q.newest_keys()
+                    .find_map(|k| super::queue::open_item(&k, &conv, sealed))
+            })
+            .and_then(|c| c.try_into().ok());
+        let Some(cap) = cap else {
+            return self.carry_hold(held, "commit_parent_missing", vec![], vec![]);
+        };
+        self.group_carriage
+            .queues
+            .entry(room.to_string())
+            .or_default()
+            .cap = Some(hex(&cap));
+        Ok(GroupReply::default())
     }
 
     /// `migration` (kind 7). Only the in-place limit-only move of ADR-0328 is wired (ADR-0330); a ReInit record stays

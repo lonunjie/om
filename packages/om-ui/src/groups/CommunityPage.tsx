@@ -44,13 +44,16 @@ export function JoinGroup({ services, copy, group, asked, busy, onAsk }: {
   return <Button variant="secondary" disabled={busy} aria-label={c.askToJoinLabel(group.name)} onClick={() => { onAsk(link); }}>{c.askToJoin}</Button>;
 }
 
+/** Someone in a community, as its maker's list shows them. */
+type Person = { readonly account: string; readonly label: string };
+
 export function CommunityPage({ services, copy, detail, onChanged }: CommunityPageProps) {
   const c = copy.community;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [announcements, setAnnouncements] = useState(false);
-  const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | null>(null);
+  const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | Person | null>(null);
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const conversationId = detail.summary.conversationId;
@@ -77,15 +80,16 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     </label>
   );
   const said = problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>;
-  const question = ask === null ? "" : ask === "quit" ? c.leaveAsk : ask === "takeOut" ? c.takeOutAsk : c.removeAsk(ask.name);
+  const question = ask === null ? "" : ask === "quit" ? c.leaveAsk : ask === "takeOut" ? c.takeOutAsk : c.removeAsk("account" in ask ? ask.label : ask.name);
   const confirm = ask === null ? null : (
     <div role="group" aria-label={question} className="om-request__confirm">
       <Text as="p">{question}</Text>
-      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : c.removeNote}</Text>
+      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : ask !== "takeOut" && "account" in ask ? c.removePersonNote : c.removeNote}</Text>
       <Button variant="secondary" onClick={() => { setAsk(null); }}>{c.keep}</Button>
       <Button variant="danger" disabled={busy} onClick={() => {
         const done = ask === "quit" ? run("group-community-quit", { spaceId: detail.community?.id ?? "" })
           : ask === "takeOut" ? run("group-community-leave", { conversationId })
+          : "account" in ask ? run("group-community-remove-member", { spaceId: current?.id ?? "", account: ask.account })
           : run("group-community-remove", { spaceId: current?.id ?? "", conversationId: ask.conversationId });
         void done.then((ok) => { if (ok !== null) setAsk(null); });
       }}>{ask === "quit" ? c.leave : ask === "takeOut" ? c.takeOut : c.remove}</Button>
@@ -123,6 +127,25 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
             </li>
           ))}
         </ul>
+        {current.people === undefined || current.people.length === 0 ? null : (
+          <>
+            <Text as="h4" size="sm" weight="bold">{c.people}</Text>
+            <ul className="om-group-links">
+              {current.people.map((p, i) => {
+                const label = p.name ?? c.unnamedPerson(i + 1);
+                return (
+                  <li key={p.account} className="om-group-settings__row">
+                    <Text as="p"><bdi>{label}</bdi></Text>
+                    {p.removed ? <>
+                      <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
+                      <Button variant="quiet" disabled={busy} aria-label={c.addBackLabel(label)} onClick={() => { void run("group-community-add-back", { spaceId: current.id, account: p.account }); }}>{c.addBack}</Button>
+                    </> : <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { setAsk({ account: p.account, label }); }}>{c.remove}</Button>}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
         {confirm ?? (current.mine
           ? <Text as="p" size="sm" tone="secondary">{c.addMore}</Text>
           : <><Button variant="quiet" disabled={busy} onClick={() => { setAsk("quit"); }}>{c.leave}</Button>{takeOut}</>)}

@@ -99,6 +99,7 @@ export type GroupIntent =
   | { readonly kind: "community_add"; readonly spaceId: string; readonly conversationId: GroupId; readonly announcements: boolean }
   | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
   | { readonly kind: "community_rename"; readonly spaceId: string; readonly name: string }
+  | { readonly kind: "community_remove_member" | "community_add_back"; readonly spaceId: string; readonly account: string }
   | { readonly kind: "community_leave"; readonly conversationId: GroupId }
   | { readonly kind: "community_join"; readonly conversationId: GroupId }
   | { readonly kind: "community_quit"; readonly spaceId: string }
@@ -120,6 +121,12 @@ export type GroupIntent =
   | { readonly kind: "create_with_protection"; readonly name: string; readonly relationshipIds: readonly ConversationId[]; readonly protection: GroupProtectionLevel; readonly adminsOnly?: boolean }
   /** Change one Room setting. Anything that loosens the Room is refused `loosening_needs_confirmation` unless `confirmed` (ADR-0189 section 3). */
   | { readonly kind: "room_setting"; readonly conversationId: GroupId; readonly setting: GroupRoomSetting; readonly confirmed?: boolean }
+  /**
+   * ADR-0332: deliver the group through a queue on the person's own Beacon (`on`), or directly again. Asked only after the
+   * screen said what the Beacon then sees. The host driver makes the queue; refused `no_beacon`, `beacon_too_old`,
+   * `beacon_full` or `unavailable` when it cannot.
+   */
+  | { readonly kind: "group_delivery"; readonly conversationId: GroupId; readonly on: boolean }
   /**
    * Group calls (ADR-0293, ADR-0300): refused `unsupported` unless the host turned group calls on, as production and release builds do (ADR-0340). Join the Room's
    * call `callId`, or start one when it is absent (whoever may send messages, ADR-0382, else `not_authorized`).
@@ -188,7 +195,9 @@ export type GroupRoomSetting =
    * admin's device lifts it, at most 366 days ahead; without it somebody does.
    */
   | { readonly ban: { readonly account: string; readonly banned: boolean; readonly until?: number | null } }
-  | { readonly disappearing_timer: number | null };
+  | { readonly disappearing_timer: number | null }
+  /** The queue of a Beacon the group is delivered through (ADR-0332); all `null` is directly again. Set by the host driver. */
+  | { readonly delivery: { readonly url: string | null; readonly queue: string | null; readonly cap: string | null } };
 
 /** `upload` is photos, voice and files; `change_info` the group's name and description. */
 export type GroupMemberRight = "upload" | "react" | "pin" | "change_info";
@@ -317,6 +326,8 @@ export type GroupEvent =
   | { readonly kind: "policy_changed"; readonly conversationId: GroupId; readonly byAccount: string; readonly changes: readonly GroupSettingChange[] }
   /** A queued Room setting could not be carried out (for example the person lost the capability meanwhile). */
   | { readonly kind: "room_setting_blocked"; readonly conversationId: GroupId; readonly reason: string }
+  /** The group's Beacon is not taking or giving messages (`down`), or takes them again; `waiting`: they wait for Wi-Fi. */
+  | { readonly kind: "delivery_down"; readonly conversationId: GroupId; readonly down: boolean; readonly waiting: boolean }
   /** This device's own Commit lost a same-parent race or its parent moved: nothing of it was merged. */
   | { readonly kind: "commit_superseded"; readonly intentId: string }
   /** This device is on the losing side of two changes made at once (ADR-0367). Core repairs it; nothing to show yet. */
@@ -490,6 +501,8 @@ export interface CommunityView {
   /** This person made it and may add or remove groups. */
   readonly mine: boolean;
   readonly groups: readonly CommunityGroupView[];
+  /** For its maker: the other people in it and those taken out, by account; `name` is this device's contact name (ADR-0424). */
+  readonly people?: readonly { readonly account: string; readonly name?: string; readonly removed: boolean }[];
 }
 
 export interface GroupDetailView {
@@ -515,6 +528,11 @@ export interface GroupDetailView {
   readonly canRedact?: boolean;
   /** This person may pin messages for everyone. */
   readonly canPin?: boolean;
+  /** The Beacon whose queue delivers the group (ADR-0332), `null` directly. Missing on older Core builds. */
+  readonly delivery?: string | null;
+  readonly canManageDelivery?: boolean;
+  /** Devices in the group. */
+  readonly devices?: number;
   /** This person may start a topic (ADR-0412). Missing on older Core builds. */
   readonly canCreateTopics?: boolean;
   /** This person may change what members may do, and remove people (ADR-0369). */

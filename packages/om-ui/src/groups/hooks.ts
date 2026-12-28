@@ -185,9 +185,11 @@ export interface GroupStates {
   readonly settingBlocked: ReadonlyMap<string, string>;
   /** An accepted invitation whose add is not done, by invitation id. */
   readonly admitBlocked: ReadonlyMap<string, string>;
+  /** Groups whose Beacon is not responding (ADR-0332), and whether their messages wait for Wi-Fi. */
+  readonly deliveryDown: ReadonlyMap<string, boolean>;
 }
 
-export const NO_STATES: GroupStates = { held: false, undeliverable: 0, settingBlocked: new Map(), admitBlocked: new Map() };
+export const NO_STATES: GroupStates = { held: false, undeliverable: 0, settingBlocked: new Map(), admitBlocked: new Map(), deliveryDown: new Map() };
 
 export function reduceGroupStates(prev: GroupStates, events: readonly GroupEvent[]): GroupStates {
   let next = prev;
@@ -198,6 +200,13 @@ export function reduceGroupStates(prev: GroupStates, events: readonly GroupEvent
       case "joined": case "member_added": case "message_received": next = { ...next, held: false }; break;
       case "undeliverable": next = { ...next, undeliverable: next.undeliverable + e.count }; break;
       case "room_setting_blocked": next = { ...next, settingBlocked: new Map(next.settingBlocked).set(e.conversationId, e.reason) }; break;
+      case "delivery_down": {
+        const down = new Map(next.deliveryDown);
+        if (e.down) down.set(e.conversationId, e.waiting);
+        else down.delete(e.conversationId);
+        next = { ...next, deliveryDown: down };
+        break;
+      }
       case "admit_blocked": next = { ...next, admitBlocked: new Map(next.admitBlocked).set(e.inviteId, e.reason) }; break;
       case "policy_changed": {
         const blocked = new Map(next.settingBlocked);

@@ -17,8 +17,7 @@ import {
   AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
   CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
-  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform,
-} from "@om/ui";
+  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
@@ -106,6 +105,8 @@ export interface DraftSync {
   /** Device-local scheduled send (ADR-0224). Without it no scheduling is offered. */
   readonly loadScheduled?: () => Promise<readonly ScheduledItem[]>;
   readonly saveScheduled?: (items: readonly ScheduledItem[]) => void;
+  readonly saveScheduledFiles?: (itemId: string, files: readonly Uint8Array[]) => Promise<boolean>;
+  readonly loadScheduledFiles?: (itemId: string, count: number) => Promise<readonly Uint8Array[] | null>;
   /** Chats muted on this device (ADR-0311): until when, in ms (`MUTE_ALWAYS` for until turned back on). Without them no mute is offered. */
   readonly loadMuted?: () => Promise<MutedUntil>;
   readonly saveMuted?: (conversationId: ConversationId, until: number | null) => void;
@@ -251,11 +252,25 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return () => { live = false; };
   }, [draftSync]);
   const keepScheduled = useCallback((next: readonly ScheduledItem[]): void => { setScheduledItems(next); draftSync?.saveScheduled?.(next); }, [draftSync]);
-  const sender = useScheduledSender({ services, items: draftSync?.saveScheduled === undefined ? [] : scheduled, onItems: keepScheduled });
+  const scheduledNow = useRef(scheduled);
+  scheduledNow.current = scheduled;
+  const sender = useScheduledSender({ services, items: draftSync?.saveScheduled === undefined ? [] : scheduled, onItems: keepScheduled, loadFiles: async (item) => (await draftSync?.loadScheduledFiles?.(item.id, item.files?.length ?? 0)) ?? null });
   const scheduleControl = useMemo<ScheduleControl | undefined>(() => draftSync?.saveScheduled === undefined ? undefined : ({
     copy: conversationCopy.schedule, items: scheduled, notices: sender.notices, now: Date.now, dismiss: sender.dismiss,
-    add: (conversationId, text, dueAt, extra) => { keepScheduled([...scheduled, { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) }]); },
-    cancel: (id) => { keepScheduled(scheduled.filter((x) => x.id !== id)); },
+    add: (conversationId, text, dueAt, extra, files) => {
+      const item: ScheduledItem = { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) };
+      if (files === undefined || files.length === 0) { keepScheduled([...scheduledNow.current, item]); return undefined; }
+      const save = draftSync.saveScheduledFiles;
+      if (save === undefined) return Promise.resolve(false);
+      // The bytes are kept first: an item is never queued without its files.
+      return save(item.id, files.map((f) => f.bytes)).then((kept) => { if (kept) keepScheduled([...scheduledNow.current, { ...item, files: files.map(heldFile) }]); return kept; });
+    },
+    take: async (item) => {
+      const files = item.files ?? [];
+      const bytes = await draftSync.loadScheduledFiles?.(item.id, files.length);
+      return bytes === null || bytes === undefined ? null : files.map((f, n): StagedItem => ({ ...f, id: `held-${item.id}-${String(n)}`, bytes: bytes[n] as Uint8Array }));
+    },
+    cancel: (id) => { keepScheduled(scheduledNow.current.filter((x) => x.id !== id)); },
   }), [draftSync, scheduled, sender.notices, sender.dismiss, keepScheduled]);
   // Drafts saved on an earlier visit (or before a lock) come back; anything typed since this screen opened wins.
   useEffect(() => {

@@ -161,7 +161,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         case "ask_to_rejoin": case "resolve_rejoin": return Promise.resolve(refuse("unsupported"));
         case "remove_recent_messages": case "approve_join": case "decline_join":
         case "link_create": case "link_end": case "link_help": case "link_join": case "link_cancel": return Promise.resolve(refuse("unsupported")); // ADR-0369: no screen yet
-        case "community_create": case "community_add": case "community_remove": case "community_rename": case "community_leave": case "community_join": case "community_quit": return Promise.resolve(refuse("unsupported")); // ADR-0415: the fake has no communities
+        case "community_create": case "community_add": case "community_remove": case "community_rename": case "community_remove_member": case "community_add_back": case "community_leave": case "community_join": case "community_quit": return Promise.resolve(refuse("unsupported")); // ADR-0415: the fake has no communities
         // ADR-0330, ADR-0331: larger Rooms are off here, as in every release.
         case "raise_limit": case "update_keys": return Promise.resolve(refuse("large_rooms_off"));
         case "join_call": case "leave_call": case "call_tick": case "describe_call": case "forward_call": return Promise.resolve(refuse("unsupported")); // group calls are engineering-only (ADR-0300)
@@ -305,6 +305,11 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
           if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
           g.messages[at] = { id: m.id, senderAccount: m.senderAccount, senderDevice: m.senderDevice, epoch: m.epoch, text: "", atMs: m.atMs, outgoing: m.outgoing, redacted: true };
           return Promise.resolve(done([{ kind: "message_changed", conversationId: g.id, id: m.id }]));
+        }
+        case "group_delivery": {
+          if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));
+          if (!g.canManage) return Promise.resolve(refuse("not_authorized"));
+          return Promise.resolve(done([]));
         }
         case "room_setting": {
           if (!g || !selfIn(g)) return Promise.resolve(refuse("not_a_member"));

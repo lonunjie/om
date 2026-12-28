@@ -129,6 +129,27 @@ describe("scheduled send", () => {
     expect((box as HTMLTextAreaElement).value).toBe("see you\nhappy birthday");
   });
 
+  it("seals a held message's files only when its time comes, and drops it with the files' names when they are gone (ADR-0423)", async () => {
+    const { services } = setup();
+    const sealed: string[] = [];
+    const sent: Readonly<Record<string, unknown>>[] = [];
+    const filing: ConversationServices = {
+      ...services,
+      registry: Object.assign(Object.create(services.registry) as typeof services.registry, { resolve: (r: { actionId: string; params: Readonly<Record<string, unknown>> }) => { sent.push({ actionId: r.actionId, ...r.params }); return { status: "refused" }; } }),
+      client: Object.assign(Object.create(services.client) as typeof services.client, { attachments: { prepare: (_: unknown, bytes: Uint8Array) => { sealed.push(String(bytes[0])); return Promise.resolve({ ok: true, blobId: `b${String(bytes[0])}` }); } } }),
+    };
+    const held = (id: string, name: string): ScheduledItem => ({ ...item(id, "", 9_900), files: [{ kind: "voice", name, mediaType: "audio/webm", size: 1, durationMs: 1000 }] });
+    function Queue() {
+      const [items, setItems] = useState<readonly ScheduledItem[]>([held("a", "note.webm"), held("b", "lost.webm")]);
+      const sender = useScheduledSender({ services: filing, items, onItems: setItems, now: () => 10_000, intervalMs: 20, loadFiles: (i) => Promise.resolve(i.id === "a" ? [new Uint8Array([7])] : null) });
+      return <p data-testid="left">{items.length}|{sender.notices.map((n) => `${n.kind}:${n.text}`).join(",")}</p>;
+    }
+    render(<Queue />);
+    await waitFor(() => { expect(screen.getByTestId("left").textContent).toBe("0|dropped:note.webm,dropped:lost.webm"); });
+    expect(sealed).toEqual(["7"]);
+    expect(sent).toEqual([{ actionId: "send-attachments", conversationId: CONV, text: "", attachments: [{ blobId: "b7", voiceNote: {} }] }]);
+  });
+
   it("lists nothing for another chat", () => {
     const control: ScheduleControl = { copy: testCopy.schedule, items: [item("x", "hi", 5)], notices: [], now: () => 0, add: () => undefined, cancel: () => undefined, dismiss: () => undefined };
     const { container } = render(<ScheduledList control={control} conversationId="other" onEdit={() => undefined} />);

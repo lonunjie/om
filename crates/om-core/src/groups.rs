@@ -34,6 +34,8 @@ pub const PRODUCT_LEAF_CAP: u64 = 256;
 /// The cap with larger Rooms turned on. Set by what one device can send without a Home that fans out: a change is sent
 /// once per other device, and the state is rewritten once per batch of those (ADR-0369 "Size" and its amendment).
 pub const PRODUCT_LEAF_CAP_LARGE: u64 = 512;
+/// A larger group delivered through a Beacon's queue (ADR-0332, ADR-0420).
+pub const PRODUCT_LEAF_CAP_QUEUE: u64 = 2000;
 const WIRE_MEMBER_CAP: usize = 512;
 
 pub const PRINCIPAL_ACCOUNT: u64 = 1;
@@ -68,8 +70,10 @@ pub mod op {
     pub const RESTRICTION_SET: u64 = 21;
     pub const RESTRICTION_LIFT: u64 = 22;
     pub const SLOW_MODE_SET: u64 = 23;
+    /// ADR-0420: deliver through a Beacon's group queue, or directly again.
+    pub const DELIVERY_SET: u64 = 24;
 
-    pub const NAMES: [&str; 23] = [
+    pub const NAMES: [&str; 24] = [
         "member.admit",
         "member.remove",
         "member.leave",
@@ -93,6 +97,7 @@ pub mod op {
         "restriction.set",
         "restriction.lift",
         "slow_mode.set",
+        "delivery.set",
     ];
 }
 
@@ -130,6 +135,7 @@ pub mod fake;
 /// The OpenMLS engine (ADR-0187, a proposed delegated draft, not accepted). Off unless `groups-openmls` is on.
 #[cfg(feature = "groups-openmls")]
 pub mod openmls;
+pub mod queue;
 
 type R<T> = Result<T, GroupError>;
 const BAD: GroupError = GroupError("malformed");
@@ -813,7 +819,8 @@ pub fn validate_state(s: &GroupState) -> R<()> {
     if s.governance.approval_threshold > s.governance.principals.len() as u64 {
         return err("governance_threshold_exceeds");
     }
-    moderation::validate(s)
+    moderation::validate(s)?;
+    queue::validate(s)
 }
 
 // ------------------------------------------------------------------ intent
@@ -883,7 +890,7 @@ impl Intent {
 pub fn validate_intent(i: &Intent) -> R<()> {
     let o = i.operation;
     let always = [2, 3, 5, 11, 16, 17, 19, 21];
-    let never = [1, 4, 6, 7, 10, 12, 18, 20, 22, 23];
+    let never = [1, 4, 6, 7, 10, 12, 18, 20, 22, 23, 24];
     // reducing flag: fixed for eleven operations, a claim the receiver recomputes for the other five (T-161)
     if (always.contains(&o) && !i.reducing) || (never.contains(&o) && i.reducing) {
         return err("reducing_flag_mismatch");
@@ -896,7 +903,7 @@ pub fn validate_intent(i: &Intent) -> R<()> {
         5 => &[4],
         11 => &[1, 3],
         12 => &[5],
-        6 | 7 | 10 | 13 | 14 | 15 | 23 => &[1],
+        6 | 7 | 10 | 13 | 14 | 15 | 23 | 24 => &[1],
         _ => return err("unknown_operation"),
     };
     if !allowed.contains(&kind) {
@@ -1706,6 +1713,12 @@ fn apply_with_device_evidence(
             }
             moderation::apply(parent, &mut next, o, args, actor)?;
         }
+        op::DELIVERY_SET => {
+            if !(capability && authorized_by_capability(parent, actor, name)) {
+                return err("not_authorized");
+            }
+            next.set_queue_home(queue::QueueHome::parse(args)?.as_ref());
+        }
         _ => return err("unsupported_operation"),
     }
     // A false claim would let an ordinary change outrank a removal (ADR-0173 rule 1), so it is refused.
@@ -1759,6 +1772,9 @@ pub struct GroupRec {
     /// be opened to know that none is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_end_s: Option<u64>,
+    /// The head names a group queue (ADR-0420): so that nothing has to be opened to know that none does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub queue: bool,
 }
 
 impl GroupRec {
@@ -1767,6 +1783,7 @@ impl GroupRec {
             head: crate::crypto::hex(&s.encode()),
             head_hash: crate::crypto::hex(&s.hash()),
             next_end_s: s.moderation().ends().into_iter().map(|e| e.2).min(),
+            queue: s.queue_home().is_some(),
         }
     }
 

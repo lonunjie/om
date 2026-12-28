@@ -374,7 +374,8 @@ impl crate::state::AppState {
                 | op::GOVERNANCE_SET
                 | op::DISAPPEARING_TIMER_SET
                 | op::INVITE_LINK_ISSUE
-                | op::INVITE_LINK_REVOKE,
+                | op::INVITE_LINK_REVOKE
+                | op::DELIVERY_SET,
                 CommitPlan::Update,
             ) => {}
             // A ban takes a member out in the same Commit; every other moderation change moves no leaf (ADR-0371).

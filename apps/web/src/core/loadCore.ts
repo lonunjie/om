@@ -6,7 +6,7 @@
 // fetched at first load: the base module starts the app, and the groups module is fetched, verified and cached the first time a person
 // uses groups (`prepareGroups`), after which the app restarts onto it (a Core instance cannot be swapped under open profiles: every context
 // they hold is bound to the instance, D67). A device that has used groups starts on the groups module from then on.
-import { createCoreRuntime, instantiateCore, type CoreRuntimeOptions, type Provider, type WasmCore, type WasmCoreClient } from "@om/core-wasm";
+import { createCoreRuntime, instantiateCore, type CoreRuntimeOptions, type Provider, type QueueHost, type WasmCore, type WasmCoreClient } from "@om/core-wasm";
 import type { DeviceVault, ProfileExecutionContext, ProfileId } from "@om/platform-api";
 import type { ExpressiveHost } from "@om/ui";
 import { createEncryptedKv } from "@om/web-platform";
@@ -76,7 +76,9 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
   /** ENGINEERING ENTRY ONLY (ADR-0299): the engineering module's bytes, already checked by that entry. No release entry passes it. */
   readonly engineeringModule?: () => Promise<ArrayBuffer>;
   /** With `engineeringModule`: the raw instance, for the scoped engines. */
-  readonly onInstance?: (core: Pick<WasmCore, "call">) => void }): Promise<WebCoreClient> {
+  readonly onInstance?: (core: Pick<WasmCore, "call">) => void;
+  /** Delivery of large groups through a Beacon's queue (ADR-0332). */
+  readonly queue?: QueueHost }): Promise<WebCoreClient> {
   let bytes: ArrayBuffer | undefined;
   let groups = false;
   // Stickers and reactions (ADR-0341): both release modules carry the engine; Core reports it absent in a module without it (the
@@ -116,7 +118,7 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     ...(expressiveMedia ? {
       lockPackCache: (id, work) => globalThis.navigator.locks.request(`om-pack-cache:${id}`, work),
     } : {}),
-    ...(groups ? { groupDriver: {} } : {}),
+    ...(groups ? { groupDriver: opts.queue === undefined ? {} : { queue: opts.queue } } : {}),
     ...(opts.directDriver === undefined ? {} : { directDriver: opts.directDriver }),
   });
   const history = PORTABILITY_ON && opts.engineeringModule === undefined ? releaseHistoryEngine(core) : undefined;

@@ -21,7 +21,8 @@ import type {
   EncryptedKv, GroupApi, GroupEvent, GroupId, GroupIntent, GroupSender, GroupStep, GroupTarget, GroupWire, HeldGroupInvitations, ProfileExecutionContext, ProfileId,
 } from "@om/platform-api";
 import type { DepositRevocation, Provider, QueueRetirement } from "./types";
-import { fromHex } from "./types";
+import { fromHex, toHex } from "./types";
+import { createQueueWorker, type QueueCore, type QueueHost } from "./group-queue";
 
 /** One sealed frame for one destination device: deposit `wrapper` (hex) at `entry`. */
 export interface SealedFrame {
@@ -32,7 +33,8 @@ export interface SealedFrame {
   readonly own?: boolean;
 }
 /** One frame Core owns until it is deposited. `to` and `wire` go back to `frameSend` unchanged. */
-export interface GroupOutItem { readonly id: number; readonly intentId: string | null; readonly to: GroupTarget; readonly wire: GroupWire }
+/** `queue`: the item is for the group's queue (ADR-0332), which the queue worker writes; `to` names the group. */
+export interface GroupOutItem { readonly id: number; readonly intentId: string | null; readonly to: GroupTarget | { readonly queue: string }; readonly wire: GroupWire }
 /** What Core says the host must watch for the device lane. */
 export interface GroupCarriageStatus {
   readonly mailboxes: readonly { readonly mailbox: string; readonly relayUri: string }[];
@@ -61,7 +63,7 @@ export interface LargePieceRef { readonly locations: readonly string[]; readonly
 export interface LargeFrameRef extends LargePieceRef { readonly pieces?: readonly LargePieceRef[] }
 
 /** The low-level Core calls the driver needs; `createCoreRuntime` implements them over the wasm module (each one durable before it resolves). */
-export interface GroupCore extends GroupApi {
+export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone">> {
   held(ctx: ProfileExecutionContext): HeldGroupInvitations;
   ackHeldOverflow(ctx: ProfileExecutionContext): Promise<void>;
   outbox(ctx: ProfileExecutionContext): readonly GroupOutItem[];
@@ -115,6 +117,8 @@ export interface GroupDriverOptions {
   readonly retryMs?: number;
   /** How often a pass asks Core for due key updates (ADR-0331; default one hour; the first pass of a profile always asks). */
   readonly keyUpdateMs?: number;
+  /** Delivery through a group queue (ADR-0332); without it no queue can be made, written or read. */
+  readonly queue?: QueueHost;
 }
 
 export interface GroupDriver extends GroupApi {
@@ -186,12 +190,16 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
 
   // ------------------------------------------------------------------------------------------ large frames (ADR-0317)
 
-  /** A 32-byte owner capability and a 16-byte request id for one BlobStore put, from the platform's CSPRNG (fails closed). */
-  function putIds(): { ownerCap: string; requestId: string } {
+  /** `n` bytes from the platform's CSPRNG (fails closed). */
+  function randomBytes(n: number): Uint8Array {
     const fill = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto?.getRandomValues?.bind(globalThis.crypto);
     if (fill === undefined) throw new Error("no secure random source");
-    const hex = (n: number): string => Array.from(fill(new Uint8Array(n)), (x) => x.toString(16).padStart(2, "0")).join("");
-    return { ownerCap: hex(32), requestId: hex(16) };
+    return fill(new Uint8Array(n));
+  }
+
+  /** A 32-byte owner capability and a 16-byte request id for one BlobStore put. */
+  function putIds(): { ownerCap: string; requestId: string } {
+    return { ownerCap: toHex(randomBytes(32)), requestId: toHex(randomBytes(16)) };
   }
 
   /**
@@ -271,7 +279,9 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     const blocked = new Set<string>();
     let down = 0;
     const tried = (to: GroupTarget): string => `${ctx.profileId} ${destKey(to)}`;
-    const items = [...core.outbox(ctx)].map((item) => ({ item, last: failing.get(tried(item.to)) ?? 0 })).sort((a, b) => a.last - b.last);
+    const items = core.outbox(ctx)
+      .flatMap((item) => ("queue" in item.to ? [] : [{ item: { ...item, to: item.to }, last: failing.get(tried(item.to)) ?? 0 }]))
+      .sort((a, b) => a.last - b.last);
     const done: number[] = [];
     const report = async (): Promise<void> => {
       if (done.length === 0) return;
@@ -441,6 +451,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     }
     note(await drainLane(ctx));
     note(await drainOutbox(ctx));
+    if (queueWorker && (await queueWorker.pass(ctx))) moved = true;
     // A deposit a relay refused for good ended its item: tell the client so it can say "could not deliver" (never silent).
     const lost = core.status(ctx).laneLost;
     if (dropped + lost > reported) { emit(ctx.profileId, [{ kind: "undeliverable", count: dropped + lost - reported }]); reported = dropped + lost; }
@@ -470,6 +481,35 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
 
   const kick = (ctx: ProfileExecutionContext): void => { if (!disposed) void flush(ctx); };
 
+  const { queueWork, queueDone, queueReceive, queueFallback } = core;
+  const queueWorker = opts.queue && queueWork && queueDone && queueReceive && queueFallback ? createQueueWorker({
+    core: { queueWork, queueDone, queueReceive, queueFallback, outboxDone: (c, ids) => core.outboxDone(c, ids) },
+    host: opts.queue,
+    step: async (ctx, s) => { if (s.ok) emit(ctx.profileId, (await settled(ctx, s)).events); },
+    emit,
+    kick,
+  }) : undefined;
+
+  /** ADR-0332: make a queue on the person's own Beacon and name it in the group, or go back to direct delivery. */
+  async function delivery(ctx: ProfileExecutionContext, conversationId: GroupId, on: boolean): Promise<GroupStep> {
+    const set = (url: string | null, queue: string | null, cap: string | null): Promise<GroupStep> =>
+      core.do(ctx, { kind: "room_setting", conversationId, setting: { delivery: { url, queue, cap } }, confirmed: true });
+    if (!on) return set(null, null, null);
+    if (!queueWorker || !opts.queue) return refused("unsupported");
+    const url = await opts.queue.ownBeacon();
+    if (url === null) return refused("no_beacon");
+    const client = await opts.queue.client(url);
+    const supported = await client.supported();
+    if (supported !== "yes") return refused(supported === "no" ? "beacon_too_old" : "unavailable");
+    const queue = randomBytes(32);
+    const cap = randomBytes(32);
+    const made = await client.create(queue, cap);
+    if (!made.ok) return refused(made.failure.name === "unauthorized" ? "no_beacon" : made.failure.name === "quota" ? "beacon_full" : "unavailable");
+    const step = await set(url, toHex(queue), toHex(cap));
+    if (!step.ok) await client.remove(queue, cap);
+    return step;
+  }
+
   async function run(ctx: ProfileExecutionContext, step: () => Promise<GroupStep>): Promise<GroupStep> {
     const s = await exclusive(async () => {
       let r = await step();
@@ -488,6 +528,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     do: async (ctx, intent: GroupIntent) => {
       if (!available()) return refused("groups_unavailable");
       return run(ctx, async () => {
+        if (intent.kind === "group_delivery") return delivery(ctx, intent.conversationId, intent.on);
         if (intent.kind === "join_call" && intent.callId !== undefined && !(await catchUp(ctx))) return refused("unavailable");
         return core.do(ctx, intent);
       });
@@ -530,6 +571,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       disposed = true;
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
+      queueWorker?.dispose();
       listeners.clear();
     },
   };

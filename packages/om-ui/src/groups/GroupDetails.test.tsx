@@ -177,4 +177,32 @@ describe("the group's page on a phone", () => {
     await go("People");
     expect(within(screen.getByRole("dialog")).getByText("Waiting for an admin")).toBeTruthy();
   });
+
+  it("offers a large group's admin delivery through their Beacon, after saying what it sees (ADR-0332)", async () => {
+    const { sheet, asked, view, gid } = await open(manager([owner, ana], { canManageDelivery: true, devices: 257, delivery: null }));
+    await go("More controls", "How messages are sent");
+    expect(within(sheet).getByText("Your Beacon sees how many devices and when they read.")).toBeTruthy();
+    expect(await axeViolations(view.container)).toEqual([]);
+    await userEvent.click(within(sheet).getByRole("button", { name: "Use your Beacon" }));
+    expect(asked).toEqual([{ kind: "group_delivery", conversationId: gid, on: true }]);
+  });
+
+  it("does not offer it to a small group", async () => {
+    const { sheet } = await open(manager([owner, ana], { canManageDelivery: true, devices: 256, delivery: null }));
+    await go("More controls");
+    expect(within(sheet).queryByRole("button", { name: /^How messages are sent/ })).toBeNull();
+  });
+
+  it("shows everyone which Beacon the group goes through, and lets only an admin turn it off", async () => {
+    const me = person("acct-me", null, { you: true, rights: [] });
+    const { sheet } = await open((d) => ({ ...d, people: [me, ana], canManageRoles: false, canManageProfile: false, canManageDelivery: false, devices: 3, delivery: "https://om.example.workers.dev" }));
+    await go("More controls", "How messages are sent");
+    expect(within(sheet).getByText("Through om.example.workers.dev.")).toBeTruthy();
+    expect(within(sheet).queryByRole("button", { name: "Send directly instead" })).toBeNull();
+    cleanup();
+    const admin = await open(manager([owner, ana], { canManageDelivery: true, devices: 3, delivery: "https://om.example.workers.dev" }));
+    await go("More controls", "How messages are sent");
+    await userEvent.click(within(admin.sheet).getByRole("button", { name: "Send directly instead" }));
+    expect(admin.asked).toEqual([{ kind: "group_delivery", conversationId: admin.gid, on: false }]);
+  });
 });

@@ -63,6 +63,14 @@ pub fn bundle(profile: u64) -> R<Bundle> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
+    /// Deliver the group through a Beacon's queue (ADR-0332, ADR-0420), or directly again (no `url`). `queue` is the
+    /// queue's name and `cap` its registration capability (hex), made when the queue was; the capability is kept on
+    /// this device and never in the group state.
+    Delivery {
+        url: Option<String>,
+        queue: Option<String>,
+        cap: Option<String>,
+    },
     /// Move every field to the bundle of this profile (one Commit per field that differs).
     Protection(u64),
     JoinRule(u64),
@@ -420,6 +428,7 @@ pub fn label(field: &str) -> &'static str {
         "person_unpaused" => "No longer paused",
         "person_limits" => "What a member may not do",
         "slow_mode" => "Slow mode",
+        "delivery" => "How messages are delivered",
         "in_charge_removed" => "No longer in charge",
         "join_rule" => "Do new people need an admin's OK?",
         "history_policy" => "Earlier messages for new people",
@@ -489,6 +498,14 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
     if b.security_profile != a.security_profile {
         let (f, t) = (profile(b.security_profile), profile(a.security_profile));
         ch("security_profile", f.0.into(), t.0.into(), t.1 < f.1);
+    }
+    // A queue lets its Beacon see how many devices are in the group and when they read (ADR-0332 rule 9).
+    let (qb, qa) = (before.queue_home(), after.queue_home());
+    if qb != qa {
+        let w = |x: &Option<super::queue::QueueHome>| {
+            x.as_ref().map_or("direct".to_string(), |h| h.url.clone())
+        };
+        ch("delivery", w(&qb), w(&qa), qa.is_some());
     }
     let (mb, ma) = (members_may_invite(before), members_may_invite(after));
     if mb != ma {
