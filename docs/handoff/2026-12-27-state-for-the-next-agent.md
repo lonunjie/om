@@ -132,7 +132,9 @@ release note saying older builds show no community.
 
 ## Next steps
 
-1. Look at the latest `browser-tests` and `verify` runs, on main and on `claude/project-thread-wmpoda` (the last runs
-   were started there around 12:30 to 13:00 Manila on 2026-12-28; `verify` had not finished on the omchat.app merge).
+1. Look at the latest `browser-tests` and `verify` runs. At 12:56 Manila on 2026-12-28, on the omchat.app merge with
+   these test fixes (runs on `claude/project-thread-wmpoda`): the web part of `verify` had passed, 15 of 20 browser groups
+   had passed, the recovery test among them, and the other 5 browser groups and the design and Core parts were still
+   running.
 2. The open rows of the checklist that need no decision and no real phone need a browser (typed text lost on the
    iPhone-size screen) or are cosmetic (accessible names an automated check flags).
