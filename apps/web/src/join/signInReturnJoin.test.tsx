@@ -25,7 +25,7 @@ vi.mock("../core/loadCore", () => ({
   prepareGroups: () => Promise.resolve({ ok: false }), rememberOpenNewGroup: () => undefined,
   startCore: () => {
     const h = createHarness({ env: {}, clock: () => 1000 });
-    return Promise.resolve(Object.assign(h, { openProfile: (id: ProfileId) => { h.seedProfile({ profileId: id, label: "Me", conversations: [] }); return Promise.resolve(h.contextFor(id)); }, closeProfile: () => undefined, dispose: () => undefined, flush: () => Promise.resolve(), expressive: { available: () => false } }));
+    return Promise.resolve(Object.assign(h, { openProfile: (id: ProfileId) => { h.seedProfile({ profileId: id, label: "Me", conversations: [] }); return Promise.resolve(h.contextFor(id)); }, closeProfile: () => undefined, dispose: () => undefined, written: () => Promise.resolve(), flush: () => Promise.resolve(), expressive: { available: () => false } }));
   },
 }));
 

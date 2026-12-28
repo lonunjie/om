@@ -35,6 +35,7 @@ import { presenceHost, pushQuieter, unavailableProvider, type ConfiguredProvider
 import { createPresenceFeed, type PresenceHost } from "./presence";
 import { createDraftStore, flushOnLeave, reloadKeepingDrafts, type DraftStore } from "./draftStore";
 import { browserPollPace } from "./pollPace";
+import { appStopping } from "./appStopped";
 import { createProfileRegistry, type ProfileRegistry } from "./registry";
 import { clearPendingSafetyCode, readPendingSafetyCode, savePendingSafetyCode } from "./safetyCode";
 import { Shell, type DraftSync } from "./Shell";
@@ -155,6 +156,8 @@ const newProfileId = (): ProfileId => asProfileId("p-" + Array.from(globalThis.c
 
 /** The last draft writes of the app that was here before: changing the Home restarts RealApp in the same page. */
 let draftsLeft: Promise<void> = Promise.resolve();
+/** The same for the step its Core was saving: the next Core reads the store only after it, or it would start from half of that step. */
+let coreLeft: Promise<void> = Promise.resolve();
 
 export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, directDriver, onCore, engineering, providerEnv, leaving }: RealAppProps) {
   const beacon = useMemo(() => presenceHost(provider), [provider]);
@@ -182,6 +185,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         // channel. One transport for the page; the engineering entry and the e2e build bring their own driver.
         const lanDirect = LOCAL_DELIVERY_ON && engineering === undefined && directDriver === undefined ? createLanDirectTransport() : undefined;
         const driver = directDriver ?? (lanDirect === undefined ? undefined : { transport: lanDirect, cache: createIndexedDbCiphertextCache(env.indexedDB), pickFile: pickAttachment() });
+        await coreLeft;
         rt = await startCore({
           vault, indexedDB: env.indexedDB, provider: provider ?? unavailableProvider, pollMs: pollMs ?? browserPollPace(), ...(driver === undefined ? {} : { directDriver: driver }),
           ...(engineering === undefined ? {} : { engineeringModule: engineering.module, onInstance: (core: Pick<WasmCore, "call">) => { instance = core; } }),
@@ -200,7 +204,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
         if (life.live) setBoot({ k: "failed" });
       }
     })();
-    return () => { life.live = false; unbusy?.(); if (kept !== undefined) draftsLeft = kept.flush(); rt?.dispose(); };
+    return () => { life.live = false; unbusy?.(); if (kept !== undefined) draftsLeft = kept.flush(); rt?.dispose(); if (rt !== undefined) coreLeft = rt.written(); appStopping(Promise.all([draftsLeft, coreLeft])); };
   }, [provider, pollMs, directDriver, onCore, engineering]);
 
   return (

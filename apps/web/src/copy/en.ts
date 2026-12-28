@@ -994,6 +994,8 @@ export interface AppStrings {
   readonly coreLoading: string;
   readonly toastDismiss: string;
   readonly coreFailed: { readonly heading: string; readonly body: string };
+  /** Another window or tab of this browser runs OM; pressing `here` moves it to this one. */
+  readonly otherWindow: { readonly heading: string; readonly here: string };
   readonly appName: string;
   readonly settingsHeading: string;
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
@@ -1647,6 +1649,7 @@ export const appStrings: AppStrings = {
     heading: "OM could not start",
     body: "Reload the page. Your data is safe.",
   },
+  otherWindow: { heading: "OM is open in another window", here: "Use OM here" },
   appName: "OM",
   settingsHeading: "Settings",
   settingsSearch: { label: "Search settings", none: (query) => `Nothing matches “${query}”.` },

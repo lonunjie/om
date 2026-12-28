@@ -34,7 +34,7 @@ vi.mock("./loadCore", () => ({
   startCore: () => {
     const h = createHarness({ env: {}, clock: () => 1000 });
     h.seedProfile({ profileId: ME, label: "Me", conversations: [] });
-    return Promise.resolve(Object.assign(h, { openProfile: () => Promise.resolve(h.contextFor(ME)), closeProfile: () => undefined, dispose: () => undefined, flush: () => Promise.resolve(), expressive: { available: () => false } }));
+    return Promise.resolve(Object.assign(h, { openProfile: () => Promise.resolve(h.contextFor(ME)), closeProfile: () => undefined, dispose: () => undefined, written: () => Promise.resolve(), flush: () => Promise.resolve(), expressive: { available: () => false } }));
   },
 }));
 vi.mock("@om/ui", async (original) => ({

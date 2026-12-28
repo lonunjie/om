@@ -1,6 +1,7 @@
 # 2026-12-28 PHT — Scheduled messages keep their topic and names (not released)
 
 - **A message scheduled in a group topic** goes to that topic ([ADR-0418](decisions/ADR-0418-a-scheduled-message-keeps-its-topic-and-mentions.md)); before, the choice was not offered there. The people named with @ are still named when it goes out; someone who has left is not.
+- **Two tabs:** OM open in two tabs, or in a tab and the installed app, could lose messages: one shown as sent never arrived, one received was gone after a reload. Only one window runs OM now; opening or returning to another moves it there, and "Use OM here" does it by hand.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2026-12-28 PHT — A community list, the new title and warmer waits (not released)

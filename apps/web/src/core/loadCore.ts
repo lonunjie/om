@@ -68,6 +68,8 @@ export type WebCoreClient = WasmCoreClient & {
   readonly sameWifiCore?: Pick<WasmCore, "call">;
   /** How many requests Core still has to get through to a Beacon for this identity: none left means that every notice was handed over. */
   readonly unsent: (ctx: ProfileExecutionContext) => number;
+  /** Resolves when the step being saved now, if any, is on disk. After `dispose` nothing new is saved, so the store may then be read by whoever comes next. */
+  readonly written: () => Promise<void>;
 };
 
 export async function startCore(opts: { readonly vault: DeviceVault; readonly indexedDB: IDBFactory; readonly provider: Provider; readonly pollMs: number | (() => number); /** Direct file transfer: the open same-Wi-Fi channel in release builds (ADR-0343), or the e2e and engineering builds' own. */ readonly directDriver?: CoreRuntimeOptions["directDriver"];
@@ -120,7 +122,9 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
   const history = PORTABILITY_ON && opts.engineeringModule === undefined ? releaseHistoryEngine(core) : undefined;
   const sameWifiCore = LOCAL_DELIVERY_ON && opts.engineeringModule === undefined && carriesSameWifi(core) ? core : undefined;
   const unsent = (ctx: ProfileExecutionContext): number => (core.call({ cmd: "net_ops", ctx }) as readonly unknown[]).length;
-  const extras = { unsent, ...(history === undefined ? {} : { history }), ...(sameWifiCore === undefined ? {} : { sameWifiCore }) };
+  // Steps run one at a time, so an empty one ends after the one being saved. It touches neither Core nor the profile it is given.
+  const written = (): Promise<void> => runtime.runEngineStep({} as ProfileExecutionContext, () => null).then(() => undefined, () => undefined);
+  const extras = { unsent, written, ...(history === undefined ? {} : { history }), ...(sameWifiCore === undefined ? {} : { sameWifiCore }) };
   if (!runtime.expressive.available()) return Object.assign(runtime, extras);
   // The existing bridge exposes a local plan query. Keep the plan inside the host and
   // do not perform its provider call here. The visible Open control uses CoreClient.decode.

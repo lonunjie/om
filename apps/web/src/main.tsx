@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConfiguredApp } from "./core/ConfiguredApp";
+import { OneWindow, browserWindowTurn } from "./core/OneWindow";
 import { watchInviteAddress } from "./invite/pendingInvite";
 import { watchGroupLinkAddress } from "./invite/pendingGroupLink";
 import { watchChannelAddress } from "./channels/pendingChannel";
@@ -52,9 +53,10 @@ if (import.meta.env.DEV || import.meta.env.VITE_OM_DEV_HARNESS === "1") {
   setFileSaver(hostFileSaver());
   const back = appReturnUrl(window.location.href, hostBridge() !== undefined);
   void registerServiceWorker({ onUpdateReady: (apply) => { applyWhenIdle(apply); } });
+  const turn = back === undefined ? browserWindowTurn() : undefined;
   createRoot(root).render(
     <StrictMode>
-      {back !== undefined ? <AppReturnScreen href={back} /> : <ConfiguredApp banner={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? <div className="om-dev-banner" role="note">E2E LOCAL RELAY, NOT PRODUCTION (OM-E2E-LOOPBACK-RELAY-NOT-FOR-PRODUCTION).</div> : undefined} pollMs={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? 400 : undefined} />}
+      {turn === undefined ? <AppReturnScreen href={back ?? ""} /> : <OneWindow turn={turn}><ConfiguredApp banner={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? <div className="om-dev-banner" role="note">E2E LOCAL RELAY, NOT PRODUCTION (OM-E2E-LOOPBACK-RELAY-NOT-FOR-PRODUCTION).</div> : undefined} pollMs={import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1" ? 400 : undefined} /></OneWindow>}
     </StrictMode>,
   );
 }

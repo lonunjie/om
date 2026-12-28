@@ -84,4 +84,10 @@ test("a chat has an address that never reaches the host, and Back leaves it for 
   // (the key in this browser opens by itself; on a phone the chat fills the screen, so there is no Settings button to wait for)
   await expect(tab.getByRole("textbox", { name: /message/i })).toBeVisible({ timeout: 60_000 });
   await expect(tab.getByRole("log").getByText("hello bob")).toBeVisible();
+  // Only one window of a browser runs OM: the first one says so, and takes it back on a press.
+  const elsewhere = { name: "OM is open in another window" };
+  await expect(bob.getByRole("heading", elsewhere)).toBeVisible();
+  await bob.getByRole("button", { name: "Use OM here" }).click();
+  await expect(bob.getByRole("log").getByText("hello bob")).toBeVisible({ timeout: 60_000 });
+  await expect(tab.getByRole("heading", elsewhere)).toBeVisible();
 });
