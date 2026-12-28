@@ -310,6 +310,43 @@ def emit_route_refresh_vectors():
         g.emit_negative("ConversationEvent", "group-route-refresh-" + name, error, g.raw(g.mset(refresh, 11, invalid)), "invalid")
 
 
+def emit_community_vectors():
+    # ADR-0415: a group's own say about its community (kind 22), and the request to join or leave one (object 75)
+    link = g.M([0, g.B(det("space-id", 32))], [1, "Neighbours"], [2, g.B(v4.ACC_A)], [3, g.B(v4.DEV[0])], [4, True])
+    said = g.event("space-link", 22, link, k10=["om.space.link.v1"])
+    g.emit_positive("ConversationEvent", "group-space-link", said, None, False)
+    g.emit_positive("ConversationEvent", "group-space-link-ended", g.mset(said, 11, g.mset(link, 4, False)), None, False)
+
+    cases = [("missing-" + field, "missing_field", g.mdel(link, key))
+             for key, field in enumerate(("space-id", "name", "maker", "host", "linked"))]
+    cases += [
+        ("short-space-id", "value_range", g.mset(link, 0, g.B(bytes(31)))),
+        ("empty-name", "value_range", g.mset(link, 1, "")),
+        ("name-257-bytes", "value_range", g.mset(link, 1, "n" * 257)),
+        ("short-maker", "value_range", g.mset(link, 2, g.B(bytes(31)))),
+        ("short-host", "value_range", g.mset(link, 3, g.B(bytes(15)))),
+        ("linked-is-a-number", "wrong_type", g.mset(link, 4, 1)),
+        ("unknown-key-5", "unknown_field", g.mset(link, 5, 1)),
+    ]
+    for name, error, invalid in cases:
+        g.emit_negative("ConversationEvent", "group-space-link-" + name, error, g.raw(g.mset(said, 11, invalid)), "invalid")
+
+    ask = g.top("SpaceMemberRequest", [2, g.B(det("space-id", 32))], [3, g.B(v4.CONV)], [4, g.B(v4.ACC_B)], [5, g.B(v4.DEV[0])], [6, False])
+    g.emit_positive("SpaceMemberRequest", "join", ask, ["device"], True)
+    g.emit_positive("SpaceMemberRequest", "leave", g.mset(ask, 6, True), ["device"], False)
+
+    cases = [("missing-" + field, "missing_field", g.mdel(ask, key))
+             for key, field in ((2, "space-id"), (3, "conversation"), (4, "account"), (5, "to-device"), (6, "leave"))]
+    cases += [
+        ("short-space-id", "value_range", g.mset(ask, 2, g.B(bytes(31)))),
+        ("short-to-device", "value_range", g.mset(ask, 5, g.B(bytes(15)))),
+        ("leave-is-a-number", "wrong_type", g.mset(ask, 6, 0)),
+        ("unknown-key-7", "unknown_field", g.mset(ask, 7, 1)),
+    ]
+    for name, error, invalid in cases:
+        g.emit_negative("SpaceMemberRequest", name, error, g.wrap_top("SpaceMemberRequest", invalid), "invalid")
+
+
 def gen():
     g.VECTORS.clear()
     for p in POSITIVES:
@@ -475,6 +512,7 @@ def gen():
     negev("kind-19-is-not-assigned", "value_range", mset(dec, 8, 19))
     emit_rejoin_vectors()
     emit_route_refresh_vectors()
+    emit_community_vectors()
 
     vs = g.VECTORS
     # semantic fixtures: wire-valid, listed so both codecs prove the bytes parse; the rule is not a codec rule
