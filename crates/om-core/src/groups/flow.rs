@@ -5693,6 +5693,10 @@ impl AppState {
         }
         self.groups
             .insert(h(&st.conversation_id), super::GroupRec::of(&st));
+        // Someone who comes back is told the topics and the community as they are now, as every newcomer is. What was held
+        // from before would stay in the way: a topic told again changes nothing on a device that has it (ADR-0412).
+        self.group_topic_log.remove(&h(&st.conversation_id));
+        self.group_community.remove(&h(&st.conversation_id));
         self.group_bind_mls_id(&st.conversation_id, &gid)?;
         for b in &bound {
             self.group_register(&st.conversation_id, &b.device, &b.account, &b.pk);

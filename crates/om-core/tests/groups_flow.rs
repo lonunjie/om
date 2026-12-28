@@ -1317,18 +1317,24 @@ fn adding_c_after(
         with_rel(&mut devs[1], 3, RelState::Active);
         with_rel(&mut devs[2], 3, RelState::Active);
     }
+    let add_events = let_c_in(&mut devs, &conv, rc);
+    (devs, conv, add_events)
+}
+
+/// A invites C over `rc`, C says yes, and A's Commit lets C in; returns what the prepared Add told the others.
+fn let_c_in(devs: &mut Vec<Dev>, conv: &[u8], rc: String) -> Vec<(usize, GroupEvent)> {
     let d = &mut devs[0];
     let rep = d
         .app
         .group_do(
             ctx!(d),
             GroupIntent::Invite {
-                conversation_id: conv.clone(),
+                conversation_id: conv.to_vec(),
                 relationship_id: rc,
             },
         )
         .unwrap();
-    let ev = pump(&mut devs, 0, rep);
+    let ev = pump(devs, 0, rep);
     let inv_c = ev
         .iter()
         .find_map(|(i, e)| match e {
@@ -1348,13 +1354,15 @@ fn adding_c_after(
         )
         .unwrap();
     // the prepared Add reaches the roster devices here
-    let add_events = pump(&mut devs, 3, rep);
+    let add_events = pump(devs, 3, rep);
     let id = devs[0]
         .app
         .group_invites
         .values()
         .filter(|i| {
-            i.dir == InviteDir::Outgoing && i.peer_account == om_core::crypto::hex(&[3; 32])
+            i.dir == InviteDir::Outgoing
+                && i.state != InviteState::Done
+                && i.peer_account == om_core::crypto::hex(&[3; 32])
         })
         .find_map(|i| i.intent_id.clone())
         .unwrap();
@@ -1371,8 +1379,8 @@ fn adding_c_after(
         .app
         .group_do(ctx!(d), GroupIntent::CommitAccepted { intent_id: id })
         .unwrap();
-    pump(&mut devs, 0, rep);
-    (devs, conv, add_events)
+    pump(devs, 0, rep);
+    add_events
 }
 
 #[test]
@@ -3613,6 +3621,64 @@ fn messages_in_a_topic_leave_room_for_changing_topics() {
             assert_eq!(m[0].topic.as_ref(), Some(&ids[0]));
         }
     }
+}
+
+#[test]
+fn someone_let_in_again_has_the_topics_as_they_are_now() {
+    let (mut devs, conv) = room();
+    let topic = |devs: &mut [Dev], title: &str| {
+        go(
+            devs,
+            0,
+            GroupIntent::CreateTopic {
+                conversation_id: conv.clone(),
+                title: title.into(),
+            },
+        );
+        topics(&devs[0], &conv).last().unwrap().id.clone()
+    };
+    let status = |devs: &mut [Dev], topic_id: &str, status: u8| {
+        go(
+            devs,
+            0,
+            GroupIntent::SetTopicStatus {
+                conversation_id: conv.clone(),
+                topic_id: topic_id.into(),
+                status,
+            },
+        );
+    };
+    let plans = topic(&mut devs, "Plans");
+    let trips = topic(&mut devs, "Trips");
+    status(&mut devs, &trips, 3);
+    let out = GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account: vec![3; 32],
+    };
+    run(&mut devs, 0, out).unwrap();
+    assert!(devs[3].app.groups.is_empty());
+    // while C is out, one topic gets another name and the archived one is opened again
+    go(
+        &mut devs,
+        0,
+        GroupIntent::RenameTopic {
+            conversation_id: conv.clone(),
+            topic_id: plans.clone(),
+            title: "Summer plans".into(),
+        },
+    );
+    status(&mut devs, &trips, 1);
+    let rc = with_rel(&mut devs[0], 3, RelState::Active);
+    let_c_in(&mut devs, &conv, rc);
+    let held = |d: &Dev| -> std::collections::BTreeMap<String, (String, u8)> {
+        topics(d, &conv)
+            .into_iter()
+            .map(|t| (t.id, (t.title, t.status)))
+            .collect()
+    };
+    assert_eq!(held(&devs[0]).len(), 2);
+    assert_eq!(held(&devs[0])[&plans].0, "Summer plans");
+    assert_eq!(held(&devs[3]), held(&devs[0]));
 }
 
 #[test]
