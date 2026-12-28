@@ -432,6 +432,9 @@ pub struct Social {
     /// mention set disagreed with its text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<MentionRec>,
+    /// The list items of the text as it now reads (ADR-0150), checked against the words that carry them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lists: Vec<crate::lists::ListLine>,
 }
 
 /// One mention inside a message text: the half-open character range `[start, end)` and the mentioned account (hex).

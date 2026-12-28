@@ -24,8 +24,8 @@ describe("mention helpers", () => {
   });
   it("builds a rich text with a mention node per range and marks the one naming us", () => {
     const doc = textWithMentions("hi @Bo!", [{ start: 3, end: 6, account: "b".repeat(64), me: true }]);
-    expect(doc.blocks[0]?.children).toEqual([{ type: "text", text: "hi " }, { type: "mention", label: "Bo", personId: "b".repeat(64), me: true }, { type: "text", text: "!" }]);
-    expect(textWithMentions("plain", [{ start: 9, end: 12 }]).blocks[0]?.children).toEqual([{ type: "text", text: "plain" }]);
+    expect(doc.blocks[0]).toHaveProperty("children", [{ type: "text", text: "hi " }, { type: "mention", label: "Bo", personId: "b".repeat(64), me: true }, { type: "text", text: "!" }]);
+    expect(textWithMentions("plain", [{ start: 9, end: 12 }]).blocks[0]).toHaveProperty("children", [{ type: "text", text: "plain" }]);
   });
 });
 

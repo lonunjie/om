@@ -2452,14 +2452,21 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .iter()
             .map(|a| blobs::rec_ref(a).map(|r| r.to_v()))
             .collect();
-        let ext23 = ext.as_ref().and_then(present::extensions_value);
+        let mention_ranges: Vec<_> = mentions.iter().map(|m| (m.start, m.end)).collect();
+        let ext23 = crate::lists::annotate(
+            ext.as_ref().and_then(present::extensions_value),
+            text.unwrap_or_default(),
+            &mention_ranges,
+        );
         // A disappearing chat (ADR-0318): `expiry` is fixed now, at send time, and never extended by a later send.
         let expiry_s = (timer > 0).then(|| self.now_s().saturating_add(timer));
         // A status (ADR-0405) ends at its own time. It keeps the chat's timer on the wire, so an app that does not
         // know it does not change that timer, and adds `expires_after` for that app to delete it by.
         let status_until = ext.as_ref().and_then(|x| x.status_until_s);
+        let mut lists = vec![];
         let payload = refs.map(|refs| {
             let body = events::message_create_body_mentions(text, refs, reply_id, mentions);
+            lists = crate::lists::read(body.opt(0), ext23.as_ref());
             events::Header {
                 event_id: mid,
                 conversation_id: canon,
@@ -2547,6 +2554,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         account: hex(&m.account),
                     })
                     .collect(),
+                lists,
                 ..Social::default()
             },
         });
@@ -5956,6 +5964,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         },
                         reply_to: parts.reply_to,
                         mentions: parts.mentions,
+                        lists: parts.lists,
                         inline_assets: parts.inline_assets,
                         ..Social::default()
                     },

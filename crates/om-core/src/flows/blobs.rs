@@ -42,6 +42,8 @@ pub(super) struct CreateParts {
     pub reply_to: Option<Hex>,
     /// Mentions of the text (ADR-0199), empty when none or when the set disagreed with the text.
     pub mentions: Vec<crate::state::MentionRec>,
+    /// The list items of the text (ADR-0150), empty when none or when the annotation did not match the words.
+    pub lists: Vec<crate::lists::ListLine>,
 }
 
 /// Read the content, attachment references and extensions of a `message.create`. `None` refuses the event: a content
@@ -68,6 +70,7 @@ pub(super) fn read_create(ev: &events::Event) -> Option<CreateParts> {
             .and_then(|r| r.b().ok())
             .filter(|b| b.len() == 16 && *b != ev.event_id)
             .map(hex),
+        lists: crate::lists::read(ev.body.opt(0), ev.extensions.as_ref()),
         mentions: events::mention_spans(&ev.body)
             .into_iter()
             .map(|m| crate::state::MentionRec {

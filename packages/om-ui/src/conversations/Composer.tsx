@@ -1,4 +1,4 @@
-import { formatShortcut } from "./markup";
+import { continueList, formatShortcut, withoutEmptyItem } from "./markup";
 import { ScheduleForm, withTaken, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
@@ -221,17 +221,18 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
         resolved = sealed;
       }
       // Mentions go with a text-only message (a caption stays plain): the ranges are read from the exact text being sent.
-      const ranges = resolved.length === 0 ? mentions.ranges(text) : [];
+      const words = withoutEmptyItem(text);
+      const ranges = resolved.length === 0 ? mentions.ranges(words) : [];
       // The card goes only with a text-only message.
-      const card = resolved.length === 0 ? link.cardFor(text) : null;
-      const key = `${once ? "once" : ""}${card === null ? "" : `${card.url}\u0001${card.title}`}\u0000${text}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
+      const card = resolved.length === 0 ? link.cardFor(words) : null;
+      const key = `${once ? "once" : ""}${card === null ? "" : `${card.url}\u0001${card.title}`}\u0000${words}\u0000${resolved.map((i) => i.blobId ?? i.id).join(",")}\u0000${replyTo?.messageId ?? ""}\u0000${ranges.map((r) => `${String(r.start)}-${String(r.end)}-${r.account}`).join(",")}`;
       let intent = inflight.current?.key === key ? inflight.current.intent : null;
       if (intent === null) {
         const r = resolved.length === 0
-          ? resolveIntent(services, "send-message", { conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}), ...(card === null ? {} : { linkPreview: card }) })
+          ? resolveIntent(services, "send-message", { conversationId, text: words, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}), ...(card === null ? {} : { linkPreview: card }) })
           : once ? resolveIntent(services, "send-view-once", { conversationId, blobId: resolved[0]?.blobId ?? "" })
           : resolveIntent(services, direct ? "send-attachments-direct" : "send-attachments", {
-            conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
+            conversationId, text: words, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
             attachments: resolved.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
           });
         if (r.status !== "intent") { setNotice(copy.composer.sendFailed); return; }
@@ -276,6 +277,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     if (e.key === "Escape" && replyTo && onCancelReply) { e.preventDefault(); onCancelReply(); return; }
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }
+    else continueList(e, onDraftChange);
   };
 
   // Voice takes Send's place while there is nothing to send; with words or a file waiting it moves behind "+".

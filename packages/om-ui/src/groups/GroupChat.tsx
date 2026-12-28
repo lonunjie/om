@@ -29,7 +29,7 @@ import { MAX_STAGED, RecordingBar, StagedTray, unsealed, useStaging, withQuality
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ScheduleForm, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
-import { formatShortcut } from "../conversations/markup";
+import { continueList, formatShortcut, withoutEmptyItem } from "../conversations/markup";
 import { leftAfter } from "../conversations/Composer";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
@@ -371,7 +371,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                         : editing?.id === m.id
                         ? <EditForm copy={c.change} text={editing.text} onChange={(next) => { setEditing({ id: m.id, text: next }); }} onSave={() => { if (editing.text === m.text) setEditing(null); else act("group-edit-message", { messageId: m.id, text: editing.text }, c.change.editFailed, () => { closeFor(m.id); }); }} onCancel={() => { setEditing(null); }} />
                         : m.poll !== undefined ? <PollCard question={m.text} poll={m.poll} copy={copy.poll} busy={false} onVote={(optionIds) => { act("group-vote-poll", { pollId: m.id, optionIds }, copy.poll.failed); }} onClose={() => { act("group-close-poll", { pollId: m.id }, copy.poll.failed); }} />
-                        : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, mentionsShown(m))} copy={copy.richText} /></div>}
+                        : m.text === "" ? null : <div className="om-group-text"><RichText doc={textWithMentions(m.text, mentionsShown(m), undefined, m.lists)} copy={copy.richText} /></div>}
                       {(attachmentMessageId === undefined || m.attachments === undefined) && m.presentation === undefined && m.viewOnce === undefined || attachmentCopy === undefined ? null : (
                         <MessageAttachments services={services} conversationId={asConversationId(groupId)} item={{ messageId: attachmentMessageId ?? asMessageId(m.id), ...(m.attachments === undefined ? {} : { attachments: m.attachments }), ...(m.presentation === undefined ? {} : { presentation: m.presentation }), ...(m.viewOnce === undefined ? {} : { viewOnce: m.viewOnce }) }} copy={attachmentCopy}
                           onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}
@@ -623,7 +623,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       if (sealed === null || key === undefined) return;
       const r = once ? resolveIntent(services, "send-view-once", { conversationId, blobId: key.blobId ?? "" }) : resolveIntent(services, "send-attachments", {
         ...inTopic,
-        conversationId, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}),
+        conversationId, text: withoutEmptyItem(text), ...(replyTo ? { replyTo: replyTo.messageId } : {}),
         attachments: sealed.map((i) => ({ blobId: i.blobId ?? "", ...(i.kind === "voice" ? { voiceNote: {} } : i.kind === "video_note" ? { videoNote: true } : {}) })),
       });
       if (r.status !== "intent") { setNotice(c.sendFailed); return; }
@@ -665,20 +665,21 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     refocus.current = input.current?.form?.contains(document.activeElement) === true;
     setBusy(true);
     setNotice(null);
-    const ranges = mentions.ranges(text);
-    const card = link.cardFor(text);
+    const words = withoutEmptyItem(text);
+    const ranges = mentions.ranges(words);
+    const card = link.cardFor(words);
     let refused: string | null = null;
     if (card !== null) {
-      const ok = await sendCard({ conversationId: groupId, text, linkPreview: card, ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
+      const ok = await sendCard({ conversationId: groupId, text: words, linkPreview: card, ...inTopic, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) });
       if (!ok) refused = "invalid";
     } else {
       const r = topic !== null
-        ? await runGroupAction(services, "group-send-in-topic", { conversationId: groupId, topicId: topic.id, text, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) })
+        ? await runGroupAction(services, "group-send-in-topic", { conversationId: groupId, topicId: topic.id, text: words, ...(replyTo ? { replyTo: replyTo.messageId } : {}), ...(ranges.length > 0 ? { mentions: ranges } : {}) })
         : ranges.length > 0
-        ? await runGroupAction(services, "group-send-mentions", { conversationId: groupId, text, mentions: ranges, ...(replyTo ? { replyTo: replyTo.messageId } : {}) })
+        ? await runGroupAction(services, "group-send-mentions", { conversationId: groupId, text: words, mentions: ranges, ...(replyTo ? { replyTo: replyTo.messageId } : {}) })
         : replyTo
-          ? await runGroupAction(services, "group-send-reply", { conversationId: groupId, text, replyTo: replyTo.messageId })
-          : await runGroupAction(services, "group-send-text", { conversationId: groupId, text });
+          ? await runGroupAction(services, "group-send-reply", { conversationId: groupId, text: words, replyTo: replyTo.messageId })
+          : await runGroupAction(services, "group-send-text", { conversationId: groupId, text: words });
       if (!r.ok) refused = r.refused;
     }
     setBusy(false);
@@ -696,6 +697,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     if (e.key === "Escape" && replyTo && onCancelReply) { e.preventDefault(); onCancelReply(); return; }
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && enterSends())) { e.preventDefault(); void submit(); }
+    else continueList(e, (next) => { onDraftChange(next); });
   };
   const [stickersOpen, setStickersOpen] = useState(false);
   const [scheduling, setScheduling] = useState(false);

@@ -106,11 +106,14 @@ export function everyoneRanges(text: string, taken: readonly { readonly start: n
 /** A mention as Core reports it: a code-point range of the text, the person, and whether it names us. */
 export interface ShownMention { readonly start: number; readonly end: number; readonly account?: string; readonly accountId?: string; readonly me?: boolean }
 
+/** Lines of a message shown as one list item, as Core reports them (`om.rich-list.v1`, ADR-0150). */
+export interface ShownListLine { readonly line: number; readonly lines: number; readonly depth: number; readonly ordinal?: number }
+
 /**
  * The text as RichTextV1 view nodes: a mention node over each range (ranges that do not fit the text are ignored), and the
  * typed markers read as bold, italic and struck (ADR-0413).
  */
-export function textWithMentions(text: string, mentions: readonly ShownMention[], youAccount?: string): { readonly version: 1; readonly blocks: readonly { readonly type: "paragraph"; readonly children: readonly unknown[] }[] } {
+function inlinesOf(text: string, mentions: readonly ShownMention[], youAccount?: string): unknown[] {
   const length = Array.from(text).length;
   const fits: ShownMention[] = [];
   for (const m of [...mentions].sort((a, b) => a.start - b.start)) {
@@ -137,6 +140,64 @@ export function textWithMentions(text: string, mentions: readonly ShownMention[]
     at = end;
   }
   words(at, cps.length);
-  if (kids.length === 0) kids.push({ type: "text", text: "" });
-  return { version: 1, blocks: [{ type: "paragraph", children: kids }] };
+  return kids;
+}
+
+export type ShownBlock =
+  | { readonly type: "paragraph"; readonly children: readonly unknown[] }
+  | { readonly type: "list"; readonly ordered: boolean; readonly values: number[]; readonly items: unknown[][] };
+
+/**
+ * The text as RichTextV1 view nodes: a mention node over each range (ranges that do not fit the text are ignored), the
+ * typed markers read as bold, italic and struck (ADR-0413), and the lines `lists` names shown as a list, without the
+ * typed marker.
+ */
+export function textWithMentions(text: string, mentions: readonly ShownMention[], youAccount?: string, lists: readonly ShownListLine[] = []): { readonly version: 1; readonly blocks: readonly ShownBlock[] } {
+  const paragraph = (words: string, named: readonly ShownMention[]): ShownBlock => {
+    const children = inlinesOf(words, named, youAccount);
+    if (children.length === 0) children.push({ type: "text", text: "" });
+    return { type: "paragraph", children };
+  };
+  if (lists.length === 0) return { version: 1, blocks: [paragraph(text, mentions)] };
+  const lines = text.split("\n");
+  const starts: number[] = [];
+  let count = 0;
+  for (const l of lines) { starts.push(count); count += Array.from(l).length + 1; }
+  /** The mentions wholly inside `words`, which begins at character `from` of the text, counted from there. */
+  const within = (words: string, from: number): ShownMention[] => {
+    const to = from + Array.from(words).length;
+    return mentions.filter((m) => m.start >= from && m.end <= to).map((m) => ({ ...m, start: m.start - from, end: m.end - from }));
+  };
+  const blocks: ShownBlock[] = [];
+  const open: { readonly depth: number; readonly list: Extract<ShownBlock, { type: "list" }> }[] = [];
+  let shown = 0;
+  const upTo = (line: number): void => {
+    if (line <= shown) return;
+    const words = lines.slice(shown, line).join("\n");
+    blocks.push(paragraph(words === "" ? " " : words, within(words, starts[shown] ?? 0)));
+    open.length = 0;
+    shown = line;
+  };
+  for (const item of lists) {
+    const ordered = item.ordinal !== undefined;
+    const marker = `${"  ".repeat(item.depth)}${item.ordinal === undefined ? "- " : `${String(item.ordinal)}. `}`;
+    if (item.line < shown || item.line + item.lines > lines.length || lines[item.line]?.startsWith(marker) !== true) continue;
+    upTo(item.line);
+    const words = lines.slice(item.line, item.line + item.lines).join("\n").slice(marker.length);
+    while ((open.at(-1)?.depth ?? -1) > item.depth) open.pop();
+    if (open.at(-1)?.depth === item.depth && open.at(-1)?.list.ordered !== ordered) open.pop();
+    let top = open.at(-1);
+    if (top === undefined || top.depth < item.depth) {
+      const list: Extract<ShownBlock, { type: "list" }> = { type: "list", ordered, values: [], items: [] };
+      if (top === undefined) blocks.push(list);
+      else top.list.items.at(-1)?.push(list);
+      top = { depth: item.depth, list };
+      open.push(top);
+    }
+    top.list.items.push(inlinesOf(words, within(words, (starts[item.line] ?? 0) + marker.length), youAccount));
+    if (item.ordinal !== undefined) top.list.values.push(item.ordinal);
+    shown = item.line + item.lines;
+  }
+  upTo(lines.length);
+  return { version: 1, blocks };
 }
