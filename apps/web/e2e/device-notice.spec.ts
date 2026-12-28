@@ -41,7 +41,7 @@ test("a device that cannot be told yet shows Not told yet, with Try now, and the
   await first.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(first, { stopAt: "invite", name: "Maya" });
   await first.getByRole("button", { name: "Settings" }).click();
-  await first.getByRole("button", { name: "Devices" }).filter({ hasText: "The phones" }).click();
+  await first.getByRole("button", { name: "Devices" }).filter({ hasText: "Phones and computers" }).click();
 
   // The first link: there is no other device to tell.
   const second = await joinAndApprove(browser, first, await showLink(first));

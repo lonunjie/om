@@ -87,7 +87,7 @@ for (const size of SIZES) {
       await openChat(page, /Tomas Reid/);
       const ask = page.getByRole("region", { name: "The wait is over. Is this really Tomas Reid?" });
       await expect(ask).toBeVisible();
-      await expect(ask).toContainText("Say yes only if you checked with Tomas Reid another way.");
+      await expect(ask).toContainText("Say yes only if you checked with Tomas Reid another way");
       await expect(ask).toContainText("their safety code will change");
       await expect(ask.getByRole("button", { name: "This isn't them" })).toBeVisible();
       await noViolations(page);

@@ -25,7 +25,7 @@ async function offerLink(page: Page, o: { readonly byAddress?: boolean } = {}): 
     await page.goto("/settings/devices"); // from inside a chat on a phone-sized screen there is no Settings button
   } else {
     await page.getByRole("button", { name: "Settings" }).click();
-    await page.getByRole("button", { name: "Devices" }).filter({ hasText: "The phones" }).click();
+    await page.getByRole("button", { name: "Devices" }).filter({ hasText: "Phones and computers" }).click();
   }
   await page.getByRole("button", { name: "Add a device" }).click();
   await page.getByRole("button", { name: "Show the code and link" }).click();
