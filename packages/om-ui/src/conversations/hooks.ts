@@ -1,3 +1,4 @@
+import { plainOf } from "./markup";
 import { useEffect, useMemo, useState } from "react";
 import type { ConversationId, ConversationSummary, ConversationView, OperationId, OutcomeClass } from "@om/platform-api";
 import { deliveryOf, type DeliveryDisplay } from "./delivery";
@@ -74,7 +75,7 @@ const digestOf = (view: ConversationView): ConversationDigest => {
   const answered = view.timeline.slice(0, Math.max(mine, 0)).filter((i) => i.direction === "incoming").map((i) => i.sentAt);
   return {
     ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),
-    lastText: last === undefined ? null : last.text.replace(/\s+/g, " ").trim(),
+    lastText: last === undefined ? null : plainOf(last.text).replace(/\s+/g, " ").trim(),
     lastFromMe: last?.direction === "outgoing",
     lastDelivery: last?.direction === "outgoing" ? deliveryOf(last.delivery) : null,
     lastSentAt: last?.sentAt ?? null,

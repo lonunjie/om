@@ -107,7 +107,7 @@ export const testCopy: ConversationCopy = {
     linkPreview: { card: (host) => `Link preview from ${host}`, offer: "Add link preview", titleLabel: "Preview title", remove: "Remove preview", setting: { heading: "Link previews", label: "Offer a preview for links I send", hint: "OM never opens the link to make one. A preview uses only the page title your browser copied with the link, or one you type, and travels sealed in your message. Chats with disappearing messages send none." } },
     location: { heading: "Share your location?", asking: "Finding where you are", confirm: "This sends where you are right now, once.", send: "Send location", cancel: "Cancel", denied: "Location blocked", unavailable: "Location unavailable", card: "Location", openInMaps: "Open in maps", accuracy: (m) => `About ${String(m)} m`, point: (a, o) => `${a}, ${o}` },
   },
-  richText: { opensExternally: "(opens external site)", unsupported: "[unsupported content]", truncated: "[content truncated]", attachment: "[attachment]", unsafeLink: "[link disabled]", mentionsYou: "(mentions you)" },
+  richText: { opensExternally: "(opens external site)", unsupported: "[unsupported content]", truncated: "[content truncated]", attachment: "[attachment]", unsafeLink: "[link disabled]", showHidden: "Hidden text, show it", mentionsYou: "(mentions you)" },
   status: {
     title: "Status", about: "Gone after a day", unseen: (n) => `${String(n)} new`, back: "Back", add: "New status", words: "Your status", placeholder: "What is happening?", who: "Who can see it",
     all: "Everyone here", post: "Post", cancel: "Cancel", privacy: "Only the people you pick get it.", noPeople: "No people yet.", failed: (first, others) => `Not sent to ${first} +${String(others)}`, yours: "Yours",

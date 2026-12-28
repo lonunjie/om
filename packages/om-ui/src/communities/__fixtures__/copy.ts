@@ -168,6 +168,7 @@ export const communitiesTestCopy: CommunitiesCopy = {
       unsupported: "Unsupported content",
       attachment: "Attachment",
       unsafeLink: "Link unavailable",
+      showHidden: "Show hidden text",
       opensExternally: "Opens in a new tab",
     },
   },

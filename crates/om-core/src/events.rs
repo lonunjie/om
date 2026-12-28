@@ -92,16 +92,17 @@ pub(crate) fn message_text(rt: &V) -> Option<String> {
 fn plain_text_with_emoji(rt: &V, emoji: bool) -> Option<String> {
     let t = read_tree(rt, emoji)?;
     Some(
-        match crate::markup::write(&t.text, &t.styles, &t.mentions) {
+        match crate::markup::write_back(&t.text, &t.blocks, &t.styles, &t.mentions) {
             Some(w) => w.text,
             None => t.text,
         },
     )
 }
 
-/// What a RichTextV1 value says: its words, the marks on them and where its mentions are.
+/// What a RichTextV1 value says: its words, its blocks, the marks on the words and where its mentions are.
 struct Tree {
     text: String,
+    blocks: Vec<crate::markup::Block>,
     styles: Vec<crate::markup::Style>,
     mentions: Vec<(usize, usize)>,
 }
@@ -164,6 +165,7 @@ fn read_tree(rt: &V, emoji: bool) -> Option<Tree> {
     }
     let mut out = Tree {
         text: String::new(),
+        blocks: vec![],
         styles: vec![],
         mentions: vec![],
     };
@@ -173,15 +175,30 @@ fn read_tree(rt: &V, emoji: bool) -> Option<Tree> {
             out.text.push('\n');
             n += 1;
         }
-        match b.get(0).ok()?.u().ok()? {
-            1 | 2 => inlines(b.get(1).ok()?, &mut out, &mut n, 0, emoji)?,
+        let start = n;
+        let kind = match b.get(0).ok()?.u().ok()? {
+            k @ (1 | 2) => {
+                inlines(b.get(1).ok()?, &mut out, &mut n, 0, emoji)?;
+                if k == 1 {
+                    crate::markup::Kind::Paragraph
+                } else {
+                    crate::markup::Kind::Quote
+                }
+            }
             3 => {
                 let t = b.get(2).ok()?.t().ok()?;
                 out.text.push_str(t);
                 n += t.chars().count();
+                let lang = b.opt(3).and_then(|l| l.t().ok()).map(str::to_string);
+                crate::markup::Kind::Code(lang)
             }
             _ => return None,
-        }
+        };
+        out.blocks.push(crate::markup::Block {
+            kind,
+            start,
+            end: n,
+        });
     }
     Some(out)
 }
@@ -353,8 +370,8 @@ pub fn mention_spans_valid(text: &str, spans: &[MentionSpan]) -> bool {
         })
 }
 
-/// RichTextV1 for a message as typed: `*bold*`, `_italic_` and `~struck~` become marks on the text runs (ADR-0413), and
-/// each span gets a mention inline whose label is the text it covers, so an older client shows the same words (ADR-0150).
+/// RichTextV1 for a message as typed: the markers become marks on the text runs (ADR-0413, ADR-0430), `> ` lines a
+/// quote block and fenced lines a code block, and each span gets a mention inline whose label is the text it covers, so an older client shows the same words (ADR-0150).
 /// `spans` are over `text` as typed. `None` when they are not [`mention_spans_valid`].
 pub fn rich_text_with_mentions(text: &str, spans: &[MentionSpan]) -> Option<V> {
     if !mention_spans_valid(text, spans) {
@@ -418,11 +435,30 @@ pub fn rich_text_with_mentions(text: &str, spans: &[MentionSpan]) -> Option<V> {
         }
         V::M(vec![(0, V::U(1)), (1, V::A(inlines))])
     };
-    // A typed list has a paragraph per item (ADR-0150); any other text is one paragraph.
-    let blocks = match crate::lists::blocks(text, &keep) {
-        Some(blocks) => blocks.iter().map(|x| inlines_of(x.start, x.end)).collect(),
-        None => vec![inlines_of(0, text.chars().count())],
-    };
+    // A typed list has a paragraph per item (ADR-0150); quotes and code are blocks of their own.
+    let blocks = crate::lists::blocks(text, &keep)
+        .iter()
+        .map(|x| match &x.kind {
+            crate::markup::Kind::Paragraph => inlines_of(x.start, x.end),
+            crate::markup::Kind::Quote => {
+                let mut quote = inlines_of(x.start, x.end);
+                if let V::M(m) = &mut quote {
+                    m[0] = (0, V::U(2));
+                }
+                quote
+            }
+            crate::markup::Kind::Code(lang) => {
+                let code = chars[parsed.shift(x.start)..parsed.shift(x.end)]
+                    .iter()
+                    .collect();
+                let mut m = vec![(0, V::U(3)), (2, V::T(code))];
+                if let Some(lang) = lang {
+                    m.push((3, V::T(lang.clone())));
+                }
+                V::M(m)
+            }
+        })
+        .collect();
     Some(V::M(vec![(0, V::U(1)), (1, V::A(blocks))]))
 }
 
@@ -540,7 +576,7 @@ pub fn mention_spans(body: &V) -> Vec<MentionSpan> {
     }
     // As the text is shown: marks written back as markers move the positions (ADR-0413).
     if let Some(t) = body.opt(0).and_then(|rt| read_tree(rt, true))
-        && let Some(written) = crate::markup::write(&t.text, &t.styles, &t.mentions)
+        && let Some(written) = crate::markup::write_back(&t.text, &t.blocks, &t.styles, &t.mentions)
     {
         for s in &mut out {
             (s.start, s.end) = written.place(s.start, s.end);
@@ -1153,6 +1189,50 @@ mod tests {
         };
         let carried = Hlc::next(full, 100);
         assert!(full < carried && carried < Hlc::next(carried, 100));
+    }
+
+    #[test]
+    fn quotes_code_and_lists_travel_as_w0_blocks_and_read_back_as_typed() {
+        let typed = "> hi @Bob\n- ||one||\n```sh\nrm *x*\n```\n- two `a*b`";
+        let span = MentionSpan {
+            start: 5,
+            end: 9,
+            account: [7; 32],
+        };
+        let body =
+            message_create_body_mentions(Some(typed), vec![], None, std::slice::from_ref(&span));
+        let rich = body.get(0).unwrap();
+        assert_eq!(message_text(rich).unwrap(), typed);
+        assert_eq!(mention_spans(&body), [span]);
+        let blocks = rich.get(1).unwrap().a().unwrap();
+        let kinds: Vec<u64> = blocks
+            .iter()
+            .map(|b| b.get(0).unwrap().u().unwrap())
+            .collect();
+        assert_eq!(kinds, [2, 1, 3, 1]);
+        assert_eq!(blocks[2].get(2).unwrap().t().unwrap(), "rm *x*");
+        assert_eq!(blocks[2].get(3).unwrap().t().unwrap(), "sh");
+        let list = crate::lists::annotate(None, typed, &[(5, 9)]);
+        let lines: Vec<u32> = crate::lists::read(Some(rich), list.as_ref())
+            .iter()
+            .map(|l| l.line)
+            .collect();
+        assert_eq!(lines, [1, 5]);
+        let h = Header {
+            event_id: [1; 16],
+            conversation_id: [2; 32],
+            author_account: [3; 32],
+            author_device: [4; 16],
+            clock: Hlc {
+                physical_ms: 1_790_000_000_000,
+                logical: 7,
+            },
+            kind: K_CREATE,
+            body,
+        };
+        om_codec::Registry::load()
+            .check("ConversationEvent", &h.encode_with(list), false)
+            .expect("W0-valid ConversationEvent");
     }
 
     #[test]

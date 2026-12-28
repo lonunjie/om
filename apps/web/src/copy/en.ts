@@ -505,6 +505,7 @@ export const conversationCopy: ConversationCopy = {
     truncated: "[message shortened]",
     attachment: "[attachment]",
     unsafeLink: "[link turned off]",
+    showHidden: "Show hidden text",
     mentionsYou: "(mentions you)",
   },
   status: statusEn,

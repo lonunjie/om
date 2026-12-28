@@ -42,7 +42,7 @@ const NO_ITEMS: readonly ConversationTimelineItem[] = [];
 import { SecurityNotices } from "./notices";
 import type { RecoveryContactCopy } from "../recovery/copy";
 import { RichText, plainTextToRichText } from "./richtext";
-import { parseMarkup } from "./markup";
+import { isFormatted, plainOf } from "./markup";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 import "./conversations.css";
 
@@ -256,7 +256,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     });
   };
   const reply = (item: ConversationTimelineItem): void => {
-    onReply?.({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
+    onReply?.({ messageId: item.messageId, preview: Array.from(plainOf(item.text)).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
   };
   const copyText = (text: string): void => {
     setForwardSaid(null);
@@ -369,7 +369,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     ) : item.presentation?.contactCard !== undefined || item.presentation?.liveLocation !== undefined ? null /* the card below says it; the line is for apps without cards (ADR-0401, ADR-0405) */
                     // Words are never empty on their own: this is a file, photo or voice message whose history came here without it.
                     : item.text === "" && (item.attachments?.length ?? 0) === 0 && item.presentation === undefined && item.viewOnce === undefined ? <p className="om-conv-view__original">{copy.view.notHere}</p>
-                    : <RichText doc={richTextFor?.(item) ?? ((item.mentions === undefined || item.mentions.length === 0) && item.lists === undefined && parseMarkup(item.text).styles.length === 0 ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions ?? [], undefined, item.lists))} copy={copy.richText}
+                    : <RichText doc={richTextFor?.(item) ?? ((item.mentions === undefined || item.mentions.length === 0) && item.lists === undefined && !isFormatted(item.text) ? plainTextToRichText(item.text) : textWithMentions(item.text, item.mentions ?? [], undefined, item.lists))} copy={copy.richText}
                       emoji={expressive === undefined ? undefined : (index, fallback, interactive) => <ExpressiveAsset interactive={interactive} key={`${item.text}:${String(index)}`} services={services} surface={expressive} messageId={item.messageId} source={{ kind: "inline", index }} size="inline" fallback={<bdi>{fallback}</bdi>} />}
                     />}
                     <MessageAttachments services={services} item={item} outgoing={item.direction === "outgoing"} conversationId={conversationId} cardCopy={copy.contactCard} copy={copy.attachments} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }}

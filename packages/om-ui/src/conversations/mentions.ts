@@ -5,7 +5,7 @@
  * the words simply drops that mention and a range can never point at the wrong words. Offsets are in code points, as Core counts them.
  */
 
-import { parseMarkup } from "./markup";
+import { parseMarkup, type Parsed, type Style } from "./markup";
 
 export interface MentionCandidate { readonly id: string; readonly name: string; /** A short line after the name, for a choice that is not one person. */ readonly note?: string }
 export interface MentionPick { readonly account: string; readonly label: string }
@@ -110,55 +110,79 @@ export interface ShownMention { readonly start: number; readonly end: number; re
 export interface ShownListLine { readonly line: number; readonly lines: number; readonly depth: number; readonly ordinal?: number }
 
 /**
- * The text as RichTextV1 view nodes: a mention node over each range (ranges that do not fit the text are ignored), and the
- * typed markers read as bold, italic and struck (ADR-0413).
+ * The text as RichTextV1 view blocks: paragraphs, quotes and code blocks, a mention node over each range (ranges that do
+ * not fit the text are ignored) and the typed markers read as formatting (ADR-0413, ADR-0430).
  */
-function inlinesOf(text: string, mentions: readonly ShownMention[], youAccount?: string): unknown[] {
+function blocksOf(text: string, mentions: readonly ShownMention[], youAccount?: string, item = false): ShownBlock[] {
   const length = Array.from(text).length;
   const fits: ShownMention[] = [];
   for (const m of [...mentions].sort((a, b) => a.start - b.start)) {
     if (m.start >= (fits.at(-1)?.end ?? 0) && m.end > m.start && m.end <= length) fits.push(m);
   }
-  const parsed = parseMarkup(text, fits.map((m) => [m.start, m.end]));
+  const keep = fits.map((m): [number, number] => [m.start, m.end]);
+  const parsed = parseMarkup(text, keep, item);
   const cps = Array.from(parsed.plain);
-  /** `node` inside every mark that covers all of `a..b`. */
+  const named = fits.map((m) => ({ ...m, start: parsed.shift(m.start), end: parsed.shift(m.end) }));
+  return parsed.blocks.map((b): ShownBlock => {
+    if (b.kind === "code") return { type: "code_block", text: cps.slice(b.start, b.end).join("") };
+    const children = inlinesOf(parsed, cps, b.start, b.end, named.filter((m) => m.start >= b.start && m.end <= b.end), youAccount);
+    if (children.length === 0) children.push({ type: "text", text: "" });
+    return { type: b.kind, children };
+  });
+}
+
+/** The inlines of `from..to` of the plain text; `mentions` are positions of the plain text. */
+function inlinesOf(parsed: Parsed, cps: readonly string[], from: number, to: number, mentions: readonly ShownMention[], youAccount?: string): unknown[] {
+  const inside = parsed.styles.filter((s) => s.start >= from && s.end <= to);
+  const spoilers = inside.filter((s) => s.mark === "spoiler").sort((a, b) => a.start - b.start);
+  /** `node` inside every mark that covers all of `a..b`; a spoiler is one node around all it hides, made below. */
   const marked = (node: unknown, a: number, b: number): unknown =>
-    parsed.styles.filter((s) => s.start <= a && s.end >= b).reduce((inner, s) => ({ type: s.mark, children: [inner] }), node);
-  const kids: unknown[] = [];
+    inside.filter((s) => s.mark !== "spoiler" && s.mark !== "code" && s.start <= a && s.end >= b).reduce((inner, s) => ({ type: s.mark, children: [inner] }), node);
+  const pieces: { readonly at: number; readonly node: unknown }[] = [];
   const words = (a: number, b: number): void => {
-    const cuts = [...new Set([a, b, ...parsed.styles.flatMap((s) => [s.start, s.end]).filter((c) => c > a && c < b)])].sort((x, y) => x - y);
-    for (let i = 0; i + 1 < cuts.length; i += 1) kids.push(marked({ type: "text", text: cps.slice(cuts[i], cuts[i + 1]).join("") }, cuts[i] as number, cuts[i + 1] as number));
+    const cuts = [...new Set([a, b, ...inside.flatMap((s) => [s.start, s.end]).filter((c) => c > a && c < b)])].sort((x, y) => x - y);
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      const start = cuts[i] as number;
+      const end = cuts[i + 1] as number;
+      const code = inside.some((s) => s.mark === "code" && s.start <= start && s.end >= end);
+      pieces.push({ at: start, node: marked({ type: code ? "code" : "text", text: cps.slice(start, end).join("") }, start, end) });
+    }
   };
-  let at = 0;
-  for (const m of fits) {
-    const start = parsed.shift(m.start);
-    const end = parsed.shift(m.end);
-    words(at, start);
-    const label = cps.slice(start, end).join("");
+  let at = from;
+  for (const m of mentions) {
+    words(at, m.start);
+    const label = cps.slice(m.start, m.end).join("");
     const acct = m.account ?? m.accountId;
-    kids.push(marked({ type: "mention", label: label.startsWith("@") ? label.slice(1) : label, ...(acct === undefined ? {} : { personId: acct }), ...(m.me === true || (youAccount !== undefined && acct === youAccount) ? { me: true } : {}) }, start, end));
-    at = end;
+    pieces.push({ at: m.start, node: marked({ type: "mention", label: label.startsWith("@") ? label.slice(1) : label, ...(acct === undefined ? {} : { personId: acct }), ...(m.me === true || (youAccount !== undefined && acct === youAccount) ? { me: true } : {}) }, m.start, m.end) });
+    at = m.end;
   }
-  words(at, cps.length);
-  return kids;
+  words(at, to);
+  const out: unknown[] = [];
+  let hidden: { readonly end: number; readonly children: unknown[] } | null = null;
+  for (const piece of pieces) {
+    if (hidden !== null && piece.at >= hidden.end) hidden = null;
+    const spoiler: Style | undefined = hidden === null ? spoilers.find((s) => s.start <= piece.at && piece.at < s.end) : undefined;
+    if (spoiler !== undefined) {
+      hidden = { end: spoiler.end, children: [] };
+      out.push({ type: "spoiler", children: hidden.children });
+    }
+    (hidden === null ? out : hidden.children).push(piece.node);
+  }
+  return out;
 }
 
 export type ShownBlock =
-  | { readonly type: "paragraph"; readonly children: readonly unknown[] }
+  | { readonly type: "paragraph" | "quote"; readonly children: readonly unknown[] }
+  | { readonly type: "code_block"; readonly text: string }
   | { readonly type: "list"; readonly ordered: boolean; readonly values: number[]; readonly items: unknown[][] };
 
 /**
  * The text as RichTextV1 view nodes: a mention node over each range (ranges that do not fit the text are ignored), the
- * typed markers read as bold, italic and struck (ADR-0413), and the lines `lists` names shown as a list, without the
- * typed marker.
+ * typed markers read as formatting (ADR-0413, ADR-0430), and the lines `lists` names shown as a list, without the typed
+ * marker.
  */
 export function textWithMentions(text: string, mentions: readonly ShownMention[], youAccount?: string, lists: readonly ShownListLine[] = []): { readonly version: 1; readonly blocks: readonly ShownBlock[] } {
-  const paragraph = (words: string, named: readonly ShownMention[]): ShownBlock => {
-    const children = inlinesOf(words, named, youAccount);
-    if (children.length === 0) children.push({ type: "text", text: "" });
-    return { type: "paragraph", children };
-  };
-  if (lists.length === 0) return { version: 1, blocks: [paragraph(text, mentions)] };
+  if (lists.length === 0) return { version: 1, blocks: blocksOf(text, mentions, youAccount) };
   const lines = text.split("\n");
   const starts: number[] = [];
   let count = 0;
@@ -174,7 +198,7 @@ export function textWithMentions(text: string, mentions: readonly ShownMention[]
   const upTo = (line: number): void => {
     if (line <= shown) return;
     const words = lines.slice(shown, line).join("\n");
-    blocks.push(paragraph(words === "" ? " " : words, within(words, starts[shown] ?? 0)));
+    blocks.push(...blocksOf(words === "" ? " " : words, within(words, starts[shown] ?? 0), youAccount));
     open.length = 0;
     shown = line;
   };
@@ -194,7 +218,8 @@ export function textWithMentions(text: string, mentions: readonly ShownMention[]
       top = { depth: item.depth, list };
       open.push(top);
     }
-    top.list.items.push(inlinesOf(words, within(words, (starts[item.line] ?? 0) + marker.length), youAccount));
+    // An item is a paragraph of its own, whatever its words look like.
+    top.list.items.push(blocksOf(words, within(words, (starts[item.line] ?? 0) + marker.length), youAccount, true).flatMap((b) => (b.type === "paragraph" ? b.children : [b])));
     if (item.ordinal !== undefined) top.list.values.push(item.ordinal);
     shown = item.line + item.lines;
   }

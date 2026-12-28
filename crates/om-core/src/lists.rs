@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::crypto::cbor::V;
+use crate::markup::Kind;
 
 pub const EXT_LIST: &str = "om.rich-list.v1";
 const MAX_ITEMS: usize = 256;
@@ -32,9 +33,11 @@ pub(crate) struct Item {
     pub ordinal: Option<u16>,
 }
 
-/// A paragraph block of a message with a list: the characters of the typed text it holds (no closing line break).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A block of a typed message: its kind, the characters of the typed text it holds (no closing line break) and, for a
+/// paragraph that is a list item, which one.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Block {
+    pub kind: Kind,
     pub start: usize,
     pub end: usize,
     pub item: Option<Item>,
@@ -79,46 +82,59 @@ fn item_of(line: &[char]) -> Option<(Item, usize)> {
         ))
 }
 
-/// The paragraph blocks of a typed text that holds a list; `None` when it holds none, or a mention (`spans`, in
-/// characters) would be cut apart: the text then goes out as one paragraph, as before.
-pub(crate) fn blocks(text: &str, spans: &[(usize, usize)]) -> Option<Vec<Block>> {
+/// The blocks of a typed text: quotes and code as they are, and a paragraph per list item among the rest. When a mention
+/// (`spans`, in characters) would be cut apart, no list is read.
+pub(crate) fn blocks(text: &str, spans: &[(usize, usize)]) -> Vec<Block> {
     let chars: Vec<char> = text.chars().collect();
+    let segments = crate::markup::segments(&chars, spans);
+    let whole = |s: &crate::markup::Block| Block {
+        kind: s.kind.clone(),
+        start: s.start,
+        end: s.end,
+        item: None,
+    };
     let mut out: Vec<Block> = vec![];
-    let mut start = 0;
     let mut items = 0;
-    for line in chars.split(|&c| c == '\n') {
-        let end = start + line.len();
-        // One level deeper than the item right above at most; the first item of a list is at the top.
-        let deepest = out
-            .last()
-            .and_then(|b| b.item)
-            .map_or(0, |above| above.depth.saturating_add(1));
-        let found = item_of(line)
-            .filter(|(item, _)| item.depth <= deepest && items < MAX_ITEMS)
-            .filter(|(_, width)| !spans.iter().any(|&(a, _)| a >= start && a < start + width));
-        match found {
-            Some((item, _)) => {
-                items += 1;
-                out.push(Block {
-                    start,
-                    end,
-                    item: Some(item),
-                });
-            }
-            None => match out.last_mut() {
-                // Plain lines stay together in one paragraph.
-                Some(last) if last.item.is_none() => last.end = end,
-                _ => out.push(Block {
-                    start,
-                    end,
-                    item: None,
-                }),
-            },
+    for segment in &segments {
+        if segment.kind != Kind::Paragraph {
+            out.push(whole(segment));
+            continue;
         }
-        start = end + 1;
+        let mut start = segment.start;
+        // Whether the block before is a paragraph of this segment, which plain lines can join.
+        let mut joins = false;
+        for line in chars[segment.start..segment.end].split(|&c| c == '\n') {
+            let end = start + line.len();
+            // One level deeper than the item right above at most; the first item of a list is at the top.
+            let deepest = out
+                .last()
+                .and_then(|b| b.item)
+                .map_or(0, |above| above.depth.saturating_add(1));
+            let found = item_of(line)
+                .filter(|(item, _)| item.depth <= deepest && items < MAX_ITEMS)
+                .filter(|(_, width)| !spans.iter().any(|&(a, _)| a >= start && a < start + width));
+            let item = found.map(|(item, _)| item);
+            items += usize::from(item.is_some());
+            match out.last_mut() {
+                // Plain lines stay together in one paragraph.
+                Some(last) if joins && item.is_none() && last.item.is_none() => last.end = end,
+                _ => out.push(Block {
+                    kind: Kind::Paragraph,
+                    start,
+                    end,
+                    item,
+                }),
+            }
+            joins = true;
+            start = end + 1;
+        }
     }
     let cut = |&(a, b): &(usize, usize)| !out.iter().any(|x| a >= x.start && b <= x.end);
-    (items > 0 && !spans.iter().any(cut)).then_some(out)
+    if spans.iter().any(cut) {
+        segments.iter().map(whole).collect()
+    } else {
+        out
+    }
 }
 
 /// The extension value annotating the items of `blocks`.
@@ -144,9 +160,10 @@ fn value(blocks: &[Block]) -> V {
 
 /// `extensions` (the key-23 map of a create or an edit) with the list of `text` added, when it has one.
 pub(crate) fn annotate(extensions: Option<V>, text: &str, spans: &[(usize, usize)]) -> Option<V> {
-    let Some(blocks) = blocks(text, spans) else {
+    let blocks = blocks(text, spans);
+    if blocks.iter().all(|b| b.item.is_none()) {
         return extensions;
-    };
+    }
     let entry = V::M(vec![(0, V::Bool(false)), (1, value(&blocks))]);
     let mut m = match extensions {
         Some(V::TM(m)) => m,

@@ -28,6 +28,29 @@ describe("typed formatting", () => {
     expect(container.textContent).toBe("hi @Bob now");
   });
 
+  it("reads underline, spoiler, code, quotes and code blocks", () => {
+    const p = parseMarkup("__u__ ||s *b*|| `a*b* _c_`");
+    expect(p.plain).toBe("u s b a*b* _c_");
+    expect(p.styles.map((s) => [s.start, s.end, s.mark])).toEqual(expect.arrayContaining([[0, 1, "underline"], [2, 5, "spoiler"], [4, 5, "strong"], [6, 14, "code"]]));
+    const q = parseMarkup("hi\n> one *two*\n> three\n```rust\nlet a = *b*;\n\n```\nbye");
+    expect(q.plain).toBe("hi\none two\nthree\nlet a = *b*;\n\nbye");
+    expect(q.blocks.map((b) => b.kind)).toEqual(["paragraph", "quote", "code", "paragraph"]);
+    for (const plain of ["a || b", "x||y||", "___three___", "> ", "```", "```\nnot closed", "```\n\n```"]) expect(parseMarkup(plain).plain).toBe(plain);
+    expect(plainOf("it ||was *him*|| all along")).toBe("it \u2022\u2022\u2022 all along");
+  });
+
+  it("keeps hidden words covered until asked, and shows quotes and code", () => {
+    const { container } = render(<RichText doc={textWithMentions("> q\nit was ||the *butler*||\n```\n*x* https://example.org\n```", [])} copy={testCopy.richText} />);
+    expect(container.querySelector("blockquote")?.textContent).toBe("q");
+    expect(container.querySelector("pre code")?.textContent).toBe("*x* https://example.org");
+    expect(container.querySelector("pre a")).toBeNull();
+    const hidden = screen.getByRole("button", { name: testCopy.richText.showHidden });
+    expect(hidden.querySelector("[aria-hidden=true]")?.textContent).toBe("the butler");
+    fireEvent.click(hidden);
+    expect(screen.queryByRole("button", { name: testCopy.richText.showHidden })).toBeNull();
+    expect(container.querySelector(".om-richtext__spoiler strong")?.textContent).toBe("butler");
+  });
+
   it("puts the markers around the selected words from the keyboard", () => {
     expect(wrapSelection("say it now", 4, 7, "*")).toEqual({ text: "say *it* now", from: 5, to: 7 });
     expect(wrapSelection("say it", 3, 3, "_")).toBeNull();
@@ -43,5 +66,8 @@ describe("typed formatting", () => {
     box.setSelectionRange(0, 4);
     fireEvent.keyDown(box, { key: "i", metaKey: true });
     expect(box.value).toBe("_very_ *good*");
+    box.setSelectionRange(1, 5);
+    fireEvent.keyDown(box, { key: "p", ctrlKey: true, shiftKey: true });
+    expect(box.value).toBe("_||very||_ *good*");
   });
 });

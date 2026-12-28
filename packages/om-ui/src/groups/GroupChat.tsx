@@ -30,7 +30,7 @@ import { attachmentInputs, MAX_STAGED, RecordingBar, StagedTray, unsealed, useSt
 import type { AttachmentCopy, ConversationCopy } from "../conversations/copy";
 import { ScheduleForm, takeHeld, withTaken, ScheduledList, type ScheduleControl } from "../conversations/Schedule";
 import { ForwardPicker, forwardable } from "../conversations/Forward";
-import { continueList, formatShortcut, withoutEmptyItem } from "../conversations/markup";
+import { continueList, formatShortcut, plainOf, withoutEmptyItem } from "../conversations/markup";
 import { leftAfter } from "../conversations/Composer";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
@@ -275,7 +275,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     setTimeout(() => { setMarked((m) => (m === target ? null : m)); }, 2400);
   };
   const reply = (m: GroupMessageView): void => {
-    onReply?.({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who: senderLabel(m.senderAccount) });
+    onReply?.({ messageId: asMessageId(m.id), preview: Array.from(plainOf(m.text)).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who: senderLabel(m.senderAccount) });
   };
   const copyText = (text: string): void => {
     const fail = (): void => { setFailed(c.messageActions.copyFailed); };
@@ -408,7 +408,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               const original = m.replyTo === undefined ? undefined : messages.find((x) => x.id === m.replyTo);
               const quoted: ReplyView | undefined = m.replyTo === undefined ? undefined
                 : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
-                : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(original.text).slice(0, 140).join("") };
+                : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(plainOf(original.text)).slice(0, 140).join("") };
               const can = offered(m);
               const inTouch = selected === null && touch && editing?.id !== m.id;
               const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
@@ -787,7 +787,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     const n = names.nameOf(m.senderAccount);
     const same = names.sameName(m.senderAccount);
     const who = n === null ? copy.members.someone(names.unnamedNumber(m.senderAccount)) : same === null ? n : copy.sameName.of(n, same.index, same.of);
-    onRestoreReply?.({ messageId: asMessageId(m.id), preview: Array.from(m.text).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who });
+    onRestoreReply?.({ messageId: asMessageId(m.id), preview: Array.from(plainOf(m.text)).slice(0, 140).join(""), hasAttachment: (m.attachments?.length ?? 0) > 0, outgoing: names.isYou(m.senderAccount), who });
   };
   const more: readonly ComposerMoreItem[] = [
     ...(whole ? [{ label: copy.poll.create, icon: "check" as const, disabled: busy, onSelect: () => { setPollProblem(null); setPollOpen(true); } }] : []),

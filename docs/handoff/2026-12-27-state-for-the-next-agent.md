@@ -208,3 +208,9 @@ communities included. Left as they were: the landing page's "why" and "names" te
 `en.ts` needs `ux_accessibility_personalization` read in full (the gate does
 not treat it as a copy file), which the late records in [`machine/architecture_map.json`](../../machine/architecture_map.json) cover for these commits.
 
+
+## Message formatting (2026-12-28, night)
+
+Done, on main, not released: underline, spoiler, inline code, quotes and code blocks typed with markers
+([ADR-0430](../../decisions/ADR-0430-underline-spoiler-code-and-quotes-as-typed.md)). Any release note must say version
+0.4.2 and earlier show hidden words openly. Tried in unit and browser tests, not on real phones.

@@ -1,3 +1,4 @@
+import { plainOf } from "../conversations/markup";
 import { findSameNames, type Collisions, type SameName } from "./sameName";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GroupApi, GroupDetailView, GroupEvent, GroupId, GroupInviteView, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupSummaryView, HeldGroupInvitations, ProfileId } from "@om/platform-api";
@@ -157,7 +158,7 @@ export function digestOfGroup(messages: readonly GroupMessageView[]): Conversati
   const answered = messages.slice(0, Math.max(mine, 0)).filter((m) => !m.outgoing).map((m) => m.atMs);
   return {
     ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),
-    lastText: last === undefined ? null : last.text.replace(/\s+/g, " ").trim(),
+    lastText: last === undefined ? null : plainOf(last.text).replace(/\s+/g, " ").trim(),
     lastFromMe: last?.outgoing === true,
     lastDelivery: null,
     lastSentAt: last?.atMs ?? null,

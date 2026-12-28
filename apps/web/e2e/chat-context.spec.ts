@@ -102,6 +102,19 @@ test("bold and italic are typed with markers and shown as formatting on both sid
     await expect(log.getByText("*see you*")).toHaveCount(0);
   }
 
+  // Underline, spoiler, code, a quote and a code block (ADR-0430). The hidden word shows only when asked.
+  await box.fill("> said before\n__really__ ||butler||\n```\nrm -r *old*\n```");
+  await alice.getByRole("button", { name: /send/i }).click();
+  for (const p of [alice, bob]) {
+    const log = p.getByRole("log");
+    await expect(log.locator("blockquote", { hasText: "said before" })).toBeVisible({ timeout: 60_000 });
+    await expect(log.locator("u", { hasText: "really" })).toBeVisible();
+    await expect(log.locator("pre code")).toHaveText("rm -r *old*");
+    await expect(log.getByText("butler")).toBeHidden();
+  }
+  await bob.getByRole("log").getByRole("button", { name: "Show hidden text" }).click();
+  await expect(bob.getByRole("log").getByText("butler")).toBeVisible();
+
   // Several at once, from chat info: deleted from Alice's device alone.
   await alice.getByRole("button", { name: "About Bob" }).click();
   await alice.getByRole("button", { name: "Select messages" }).click();

@@ -493,6 +493,8 @@ export interface ConversationCopy {
     readonly truncated: string;
     readonly attachment: string;
     readonly unsafeLink: string;
+    /** The name of the control that uncovers hidden words. */
+    readonly showHidden: string;
     /** Read after a mention that names the reader. */
     readonly mentionsYou: string;
   };

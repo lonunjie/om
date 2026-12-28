@@ -5662,7 +5662,11 @@ fn reply_view(m: &Msg, all: &[Msg]) -> Option<ReplyView> {
                 message_id: id,
                 available: true,
                 outgoing: o.outgoing,
-                preview: o.text.chars().take(REPLY_PREVIEW_CHARS).collect(),
+                // Without markers or hidden words: cutting the typed text could cut a marker off and show them.
+                preview: crate::markup::preview(&o.text)
+                    .chars()
+                    .take(REPLY_PREVIEW_CHARS)
+                    .collect(),
                 has_attachment: !o.attachments.is_empty(),
             },
             None => ReplyView {

@@ -1,4 +1,4 @@
-import { continueList, formatShortcut, withoutEmptyItem } from "./markup";
+import { continueList, formatShortcut, plainOf, withoutEmptyItem } from "./markup";
 import { ScheduleForm, takeHeld, withTaken, ScheduledList } from "./Schedule";
 import type { ScheduleControl } from "./Schedule";
 import { useMentions } from "./MentionPicker";
@@ -291,7 +291,7 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
     if (id === undefined || onRestoreReply === undefined) return;
     services.client.query({ kind: "GetConversationView", ctx: services.ctx, conversationId }).then((view) => {
       const item = view.timeline.find((x) => x.messageId === id);
-      if (item !== undefined) onRestoreReply({ messageId: item.messageId, preview: Array.from(item.text).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
+      if (item !== undefined) onRestoreReply({ messageId: item.messageId, preview: Array.from(plainOf(item.text)).slice(0, 140).join(""), hasAttachment: (item.attachments?.length ?? 0) > 0, outgoing: item.direction === "outgoing" });
     }, () => undefined);
   };
   const more: readonly ComposerMoreItem[] = [

@@ -1,3 +1,4 @@
+import { plainOf } from "./markup";
 import { useState } from "react";
 import type { ClipboardEvent } from "react";
 import { Button } from "../shell/primitives/Button";
@@ -13,7 +14,7 @@ import { carries, cleanTitle, hostOf, linksIn, previewFromPaste, type DraftPrevi
 export function useLinkDraft(enabled: boolean, draft: string) {
   const [preview, setPreview] = useState<DraftPreview | null>(null);
   const shown = enabled && preview !== null && carries(draft, preview.url) ? preview : null;
-  const firstLink = enabled && shown === null ? (linksIn(draft)[0] ?? null) : null;
+  const firstLink = enabled && shown === null ? (linksIn(draft).find((url) => linksIn(plainOf(draft)).includes(url)) ?? null) : null;
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
     if (!enabled || shown !== null) return;
     const offered = previewFromPaste(e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
