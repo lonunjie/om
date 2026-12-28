@@ -59,3 +59,40 @@ test("an admin starts a topic, a member writes in it, and someone who joins late
   expectSealedOnly(bob, [/hello bob|bring the tent|and a stove|Packing list/]);
   expectSealedOnly(carol, [/hello bob|bring the tent|and a stove|Packing list/]);
 });
+
+test("a message scheduled inside a topic keeps the topic and the person it names", async ({ browser }) => {
+  const alice = await startPerson(browser, "Alice");
+  everyone.push(alice);
+  const bob = await joinByLink(browser, "Bob", await firstLink(alice), alice);
+  everyone.push(bob);
+  await readyGroups(bob);
+  await createGroup(alice, "Trip", ["Bob"]);
+  await joinGroup(bob, "Trip", "Alice");
+  await openGroup(alice, "Trip");
+  await alice.page.getByRole("button", { name: /^People in Trip/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: "New topic" }).click();
+  await alice.page.getByRole("dialog").getByRole("textbox", { name: "Topic name" }).fill("Packing list");
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Create topic" }).click();
+  await expect(topics(alice).getByRole("button", { name: "Packing list", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await openGroup(bob, "Trip");
+
+  const box = alice.page.getByRole("textbox", { name: "Message the group" });
+  await box.pressSequentially("@Bo");
+  await expect(alice.page.getByRole("option", { name: /Bob/ })).toBeVisible();
+  await box.press("Enter");
+  await box.pressSequentially("tent");
+  await alice.page.getByRole("button", { name: "More", exact: true }).click();
+  await alice.page.getByRole("button", { name: "Schedule for later" }).click();
+  const form = alice.page.getByRole("form", { name: "Schedule this message" });
+  // The form is minute-granular and refuses a time under 30 s away: the first whole minute at least 40 s ahead.
+  const at = new Date(Math.ceil((Date.now() + 40_000) / 60_000) * 60_000);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  await form.getByLabel("Send at").fill(`${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`);
+  await form.getByRole("button", { name: "Schedule" }).click();
+  await expect(alice.page.getByRole("region", { name: "Scheduled messages" })).toContainText("Packing list");
+
+  await topics(bob).getByRole("button", { name: "Packing list", exact: true }).click({ timeout: 60_000 });
+  await expect(roomLog(bob).getByText("tent")).toBeVisible({ timeout: 150_000 });
+  await expect(roomLog(bob).locator(".om-richtext__mention", { hasText: "@Bob" })).toBeVisible();
+  await expect(alice.page.getByRole("region", { name: "Scheduled messages" })).toHaveCount(0, { timeout: 30_000 });
+});
