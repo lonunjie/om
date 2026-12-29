@@ -1974,6 +1974,9 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     if m.redacted {
         v["redacted"] = json!(true);
     }
+    if m.moderated_here {
+        v["moderatedHere"] = json!(true);
+    }
     if let Some(p) = m.pin.as_ref().filter(|p| p.present && !m.deleted) {
         v["pinnedAt"] = json!(p.clock_ms);
     }
