@@ -104,6 +104,10 @@ jobs:
     if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      # The runner's disk filled up with full debug info and incremental files (2026-12-29).
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,8 +125,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: verify-core-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
-          restore-keys: verify-core-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+          key: verify-core-v2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: verify-core-v2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
       - name: Rust Core
         run: |
           set -eu
