@@ -33,7 +33,7 @@ async function setUp(page: Page, relay = LOCKED_RELAY, secret = E2E_ADMISSION_SE
   await walkSetup(page, { stopAt: "invite" });
 }
 
-async function follower(browser: Browser, relay?: string, secret?: Buffer): Promise<Page> {
+async function follower(browser: Browser, relay = LOCKED_RELAY, secret = E2E_ADMISSION_SECRET): Promise<Page> {
   const page = await (await browser.newContext({ baseURL: SETUP_APP, serviceWorkers: "block" })).newPage();
   await setUp(page, relay, secret);
   return page;
