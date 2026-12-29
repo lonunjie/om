@@ -94,7 +94,7 @@ test("an admin makes a community of two groups and a member of one joins to see 
   // Alice takes Bob out of the community and, ticked, out of her group in it (ADR-0441).
   await openGroup(alice, "Trip");
   const removing = await communityPage(alice, "Trip");
-  await removing.getByRole("button", { name: /^Remove .+ from the community$/ }).click();
+  await removing.getByRole("button", { name: "Remove Bob from the community" }).click();
   await removing.getByRole("checkbox", { name: "Also remove them from Trip" }).check();
   await removing.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(removing.getByText("Removed", { exact: true })).toBeVisible({ timeout: 60_000 });
