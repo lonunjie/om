@@ -7,12 +7,11 @@ onto Google Play. Store listings are optional: the web app stays the main client
 ([ADR-0178](../decisions/ADR-0178-pwa-canonical-store-independent-distribution.md)). Google's rules were read on 2026-12-28 and
 change often, so trust Play Console over this page when they differ.
 
-## What a first build can carry
+## What a build can carry
 
-The app holds one **signed web release**. **Wait for the next web release** for the first upload. The current one, **0.4.1**,
-still knows the app by its old package name, so a sign-in started in the app would not come back into it (the script warns
-about this). The next release also brings the work merged after 0.4.1, such as group topics, forwarding and "delete for me".
-The Android host itself is built from the checkout you run the command in.
+The app holds one **signed web release**. Use **0.4.2 or later**: 0.4.1 still knows the app by its old package name, so a sign-in
+started in the app would not come back into it (the script warns about this). The Android host itself is built from the checkout
+you run the command in.
 
 The script refuses a web release whose signing delegation has ended.
 
@@ -60,30 +59,25 @@ Keep the file and its password in your personal vault. Google holds the key that
 ([Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756), automatic for new apps). Your upload key
 only proves a file comes from you, and can be reset if lost.
 
-### 4. Upload the first build by hand
-
-The API cannot do the first upload: it only works on an app that already has one
-([Google](https://developers.google.com/android-publisher/edits)). On the build computer:
-
-```sh
-deploy/android-release.sh <version> --keystore <vault>/om-upload.jks --sign-only
-```
-
-Then in Play Console: **Test and release > Testing > Internal testing > Create new release**, upload the `.aab` the command names,
-and roll it out. Under **Testers**, make an email list with your own address (up to 100), open the opt-in link on your phone and
-install. The link can take a few hours to work the first time
-([internal testing](https://support.google.com/googleplay/android-developer/answer/9845334)). Internal testing needs no finished
-store listing and no data safety form. Google says every app must give a privacy policy link in Play Console
-([rule](https://support.google.com/googleplay/android-developer/answer/10144311)); if Console asks for it here, approve the draft
-in step 7 first.
-
-### 5. Let the script upload
+### 4. Let the script upload
 
 1. In [Google Cloud](https://console.cloud.google.com/), make a project, enable the **Google Play Android Developer API**, create a
    service account and download one JSON key for it ([getting started](https://developers.google.com/android-publisher/getting_started)).
 2. In Play Console, **Users and permissions > Invite user**: give the service account's email address, app access to OM only, with
    **View app information (read-only)** and **Release apps to testing tracks**. Leave production out until you want it.
 3. Save the JSON key beside the upload key and `chmod 600` it. It can release OM, so treat it like the upload key.
+
+The first build can go up this way too: once the app exists (step 2), the API accepted its first bundle on the internal track
+(tried 2026-12-29, version 0.4.2).
+
+### 5. Add yourself as a tester
+
+In Play Console: **Test and release > Testing > Internal testing > Testers**, make an email list with your own address (up to
+100), open the opt-in link on your phone and install. The link can take a few hours to work the first time
+([internal testing](https://support.google.com/googleplay/android-developer/answer/9845334)). The API can only set Google Groups
+as testers, not email addresses. Internal testing needs no finished store listing and no data safety form. Google says every app
+must give a privacy policy link in Play Console ([rule](https://support.google.com/googleplay/android-developer/answer/10144311));
+if Console asks for it here, approve the draft in step 7 first.
 
 ### 6. Links that open the app
 
