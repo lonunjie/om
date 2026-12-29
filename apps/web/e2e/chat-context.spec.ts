@@ -41,7 +41,9 @@ test("a reaction reaches the other person, counts both people, and either can re
 
   // Bob reacts to Alice's "hello bob" from the picker.
   await pressMessageAction(bob.getByRole("button", { name: "React: hello bob" }));
-  await expect(bob.getByRole("group", { name: "Choose a reaction" }).getByRole("button")).toHaveCount(6);
+  // The six common ones; a phone's message menu also offers "More emoji" (ADR-UIUX-0025).
+  const touch = await bob.evaluate(() => matchMedia("(hover: none)").matches);
+  await expect(bob.getByRole("group", { name: "Choose a reaction" }).getByRole("button")).toHaveCount(touch ? 7 : 6);
   await bob.getByRole("button", { name: `React with ${thumbs}` }).click();
   await expect(bob.getByRole("button", { name: `${thumbs} 1, including you. Remove your reaction` })).toBeVisible({ timeout: 30_000 });
   // Alice sees it on her own message, as someone else's.
