@@ -7,7 +7,7 @@ afterEach(() => { globalThis.localStorage.clear(); });
 describe("display preference", () => {
   it("starts at the defaults, keeps a valid choice, and stores the defaults as nothing", () => {
     expect(readDisplay()).toEqual(DEFAULT_DISPLAY);
-    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced", wallpaper: "dots", tabs: ["files", "calls"] } as const;
+    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced", feel: "playful", wallpaper: "dots", tabs: ["files", "calls"] } as const;
     writeDisplay(chosen);
     expect(readDisplay()).toEqual(chosen);
     writeDisplay(DEFAULT_DISPLAY);

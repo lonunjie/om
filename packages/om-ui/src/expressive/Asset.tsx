@@ -5,6 +5,7 @@ import type { DecodedExpressive, ExpressiveFrame, ExpressiveSource, MessageId } 
 import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
 import { useReducedMotion } from "../shell/theme/useReducedMotion";
+import { useTheme } from "../shell/theme/ThemeProvider";
 import type { ExpressiveDescription, ExpressiveSurface } from "./host";
 import "./expressive.css";
 
@@ -56,6 +57,7 @@ function AssetFrame({ api, ctx, surface, messageId, source, size, description, i
 }) {
   const { decoder, copy } = surface;
   const calm = useReducedMotion();
+  const focus = useTheme().feel === "focus"; // Focus: nothing moves until its Play is pressed
   const region = useRef<HTMLSpanElement>(null);
   const [requested, setRequested] = useState(description.local === true ? 1 : 0);
   const [result, setResult] = useState<DecodedExpressive | null>(null);
@@ -93,7 +95,7 @@ function AssetFrame({ api, ctx, surface, messageId, source, size, description, i
     setRequested((n) => n + 1);
   };
   return <span ref={region} tabIndex={controls ? -1 : undefined} className="om-expressive-asset" data-size={size}>
-    {result?.state === "decoded" ? <Canvas key={requested} decoded={result} manual={calm || !controls} controls={controls} copy={copy}
+    {result?.state === "decoded" ? <Canvas key={requested} decoded={result} manual={calm || focus || !controls} controls={controls} copy={copy}
       onFailure={() => { setResult(null); setFailed(true); }} /> : <bdi>{result?.altText ?? description.altText}</bdi>}
     {controls && loading ? <span role="status">{copy.loading}</span> : null}
     {controls && (failed || !description.canOpen || decoder === undefined) ? <span role="status">{copy.unavailable}</span> : null}

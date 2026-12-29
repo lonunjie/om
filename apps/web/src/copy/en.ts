@@ -1849,6 +1849,7 @@ export const appStrings: AppStrings = {
     "appearance.textSize": "text size font bigger larger",
     "appearance.density": "spacing density compact comfortable",
     "appearance.motion": "motion animation reduce",
+    "appearance.feel": "feel focus balanced playful lively calm quiet effects animation stickers",
     "appearance.wallpaper": "wallpaper chat background colour color pattern",
     "appearance.tabs": "tabs bottom bar calls people contacts files media navigation reorder",
     "beacon.service": "beacon message delivery service address relay setup",
@@ -1899,6 +1900,7 @@ export const appStrings: AppStrings = {
     "appearance.textSize": "Text size",
     "appearance.density": "Spacing",
     "appearance.motion": "Motion",
+    "appearance.feel": "Feel",
     "appearance.wallpaper": "Chat wallpaper",
     "appearance.tabs": "Tabs",
     "beacon.service": "Your Beacon",
@@ -3346,6 +3348,7 @@ export const displayCopy = {
   textSize: { heading: "Text size", hint: "Also widens spacing", default: "Standard", large: "Large", larger: "Larger", largest: "Largest" },
   density: { heading: "Spacing", hint: "Compact fits more", comfortable: "Comfortable", compact: "Compact" },
   motion: { heading: "Motion", system: "Match this device", reduced: "Less motion" },
+  feel: { heading: "Feel", hint: "Focus is quieter, Playful is bouncier", focus: "Focus", balanced: "Balanced", playful: "Playful" },
   wallpaper: { heading: "Chat wallpaper", none: "None", blue: "Plain blue", grey: "Plain grey", dots: "Dots", stripes: "Stripes" },
   tabs: { heading: "Tabs", hint: "Chats is always first", calls: "Calls", people: "People", files: "Files", earlier: (tab: string) => `Move ${tab} earlier`, later: (tab: string) => `Move ${tab} later` },
 } as const;

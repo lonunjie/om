@@ -215,7 +215,7 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
   }, [provider, pollMs, directDriver, onCore, engineering, providerEnv]);
 
   return (
-    <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion} wallpaper={display.wallpaper}>
+    <ThemeProvider appearance={display.appearance} textSize={display.textSize} density={display.density} motion={display.motion} wallpaper={display.wallpaper} feel={display.feel}>
       <DisplayContext.Provider value={displayServices}>
       <ToastProvider dismissLabel={t.toastDismiss}>
       <div className="om-app">
@@ -238,11 +238,11 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
 
 /** The wait while Core loads: the OM mark breathing, and a slow rotation of playful lines from the theme. */
 function Starting() {
-  const { theme } = useTheme();
+  const { theme, feel } = useTheme();
   const playful = loadingLines[theme.loader ?? "calm"];
   const lines = useMemo(() => mixLines(playful, ownershipLines, 3), [playful]); // about one in three says why OM is good
   const [start] = useState(() => Math.floor(Math.random() * lines.length));
-  return <Loader label={t.coreLoading} lines={lines} start={start} />;
+  return <Loader label={t.coreLoading} lines={feel === "focus" ? [] : lines} start={start} />;
 }
 
 function Notice({ heading, body }: { readonly heading: string; readonly body: string }) {
@@ -597,7 +597,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const [started, setStarted] = useState(!first || wantsExisting() || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
   const [homeScreenFirst, setHomeScreenFirst] = useState<"ios" | "android" | null>(() => (!started && first && token === null && groupLink === null && !homeScreenFirstSkipped() ? (isIosBrowserTab() ? "ios" : isAndroidBrowserTab() ? "android" : null) : null)); // never in the middle of a setup
-  const { theme } = useTheme();
+  const { theme, feel } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
   const pass = getPendingInviteExtras().pass;
@@ -609,7 +609,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // "Use my existing OM" (ADR-0377 decision 4): asked before anything is made, or after the new account was closed for it.
   const [useExisting, setUseExisting] = useState(() => first && wantsExisting());
   const playfulLines = loadingLines[theme.loader ?? "calm"];
-  const waitingLines = useMemo(() => mixLines(ownershipLines, playfulLines, 3), [playfulLines]); // setup takes up to a minute: mostly why OM is good, a few playful ones
+  const waitingLines = useMemo(() => (feel === "focus" ? [] : mixLines(ownershipLines, playfulLines, 3)), [playfulLines, feel]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
   if (joinMode && !useExisting) {
     return (

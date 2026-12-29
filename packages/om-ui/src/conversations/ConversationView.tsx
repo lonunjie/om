@@ -29,6 +29,7 @@ import { MessageAttachments } from "./Attachments";
 import { DeliveryIndicator, RETRYABLE_REASONS, deliveryOf, isSettled } from "./delivery";
 import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
+import { isFresh } from "./fresh";
 import { ForwardPicker, forwardable } from "./Forward";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
@@ -361,7 +362,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               return (
                 <Fragment key={item.messageId}>
                 {callsBetween(prev?.sentAt, item.sentAt)}
-                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-fresh={outgoing && isFresh(item.sentAt) ? "true" : undefined} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
                   {firstUnread === item.messageId ? <UnreadLine label={copy.view.unread} /> : null}
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
