@@ -135,11 +135,16 @@ const settingsButton = (page: Page) => page.getByRole("button", { name: /(^|, )S
  */
 export async function pressMessageAction(button: Locator): Promise<void> {
   const page = button.page();
-  if (!(await page.evaluate(() => matchMedia("(hover: none)").matches))) { await button.click(); return; }
+  const row = button.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' om-conv-view__row ')][1]");
+  if (!(await page.evaluate(() => matchMedia("(hover: none)").matches))) {
+    // Point at the message first: in a narrow window its buttons only take the pointer once it is pointed at.
+    await row.locator(".om-conv-view__bubble").hover();
+    await button.click();
+    return;
+  }
   const action = (await button.getAttribute("aria-label"))?.split(":")[0] ?? "";
   // A tap while typing only puts the keyboard away, so put it away first.
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
-  const row = button.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' om-conv-view__row ')][1]");
   await row.locator(".om-conv-view__bubble").tap({ position: { x: 12, y: 6 } });
   if (action !== "React") await page.getByRole("dialog", { name: "Message options" }).getByRole("button", { name: action, exact: true }).click();
 }
