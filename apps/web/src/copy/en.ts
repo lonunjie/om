@@ -2665,7 +2665,7 @@ export const notifyTypesCopy = {
 export const protectionCopy: ProtectionCopy = {
   heading: "Protection",
   intro: "All levels use the same strong encryption",
-  scope: "For now it changes whether OM asks before a contact's recovery finishes, and how your contacts are saved for yours.",
+  scope: "For now it only changes whether OM asks before a contact's recovery finishes, and how your contacts are saved for yours.",
   loading: "Loading protection",
   loadFailed: "Protection could not be loaded. Try again in a moment.",
   levelsLabel: "Protection levels",
