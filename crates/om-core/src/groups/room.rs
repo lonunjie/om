@@ -63,6 +63,17 @@ pub fn bundle(profile: u64) -> R<Bundle> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
+    /// The group's photo (ADR-0436): a small picture as for a profile photo (`media_type` and hex `data`), or neither
+    /// to remove it. It becomes [`Setting::AvatarRef`].
+    Photo {
+        #[serde(default)]
+        media_type: Option<String>,
+        #[serde(default)]
+        data: Option<String>,
+    },
+    /// What a chosen photo becomes while its Commit waits: the reference the group's state will name. Core's own; a
+    /// client that sends it is refused.
+    AvatarRef(Option<String>),
     /// Deliver the group through a Beacon's queue (ADR-0332, ADR-0420), or directly again (no `url`). `queue` is the
     /// queue's name and `cap` its registration capability (hex), made when the queue was; the capability is kept on
     /// this device and never in the group state.
@@ -544,6 +555,9 @@ pub fn diff(before: &GroupState, after: &GroupState) -> Vec<Change> {
             text(&pa.description),
             false,
         );
+    }
+    if pb.avatar_ref != pa.avatar_ref {
+        ch("photo", String::new(), String::new(), false);
     }
     // Admins: one change per person who stayed a member; `to` is the account, which the client names.
     let (was, is) = (admins(before), admins(after));

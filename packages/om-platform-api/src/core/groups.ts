@@ -179,6 +179,8 @@ export type GroupRoomSetting =
   | { readonly members_may_send: boolean }
   /** Rename the group and describe it; an empty description removes it. */
   | { readonly profile: { readonly name: string; readonly description: string } }
+  /** The group's photo, prepared on the device as a profile photo is (hex `data`); both `null` removes it (ADR-0436). */
+  | { readonly photo: { readonly media_type: string | null; readonly data: string | null } }
   /** Give the member `account` (hex) the admin role, or take it away. */
   | { readonly admin: { readonly account: string; readonly admin: boolean } }
   /** Put the member `account` (hex) in charge beside whoever is (ADR-0367): what the last person in charge does before leaving. */
@@ -431,6 +433,8 @@ export interface GroupSummaryView {
   readonly members: number;
   readonly invited: number;
   readonly epoch: number;
+  /** Present while this device holds the group's photo, and changes with it (ADR-0436). */
+  readonly photoTag?: string;
 }
 export interface GroupMemberView {
   readonly account: string;

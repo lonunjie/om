@@ -4189,3 +4189,104 @@ fn starts_a_call(ps: &mut [P], from: usize, conv: &[u8], online: &[usize]) {
     }
     talk_it_out(ps, online);
 }
+
+fn picture(fill: u8, len: usize) -> Vec<u8> {
+    let mut b = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
+    b.resize(len, fill);
+    b
+}
+
+fn set_photo(conv: &[u8], bytes: Option<&[u8]>) -> GroupIntent {
+    GroupIntent::RoomSetting {
+        conversation_id: conv.to_vec(),
+        setting: Setting::Photo {
+            media_type: bytes.map(|_| "image/webp".into()),
+            data: bytes.map(hex),
+        },
+        confirmed: false,
+    }
+}
+
+/// The photo this device shows for the group, as the app asks for it, and the tag its summary carries.
+fn group_photo(p: &P, conv: &[u8]) -> (Option<String>, Option<String>) {
+    let url: Option<String> = p.rt.query(Query::GetPhoto {
+        ctx: p.ctx.clone(),
+        conversation_id: Some(hex(conv)),
+    });
+    (url, p.detail(conv).summary.photo_tag)
+}
+
+/// ADR-0436: an admin's photo reaches every member inside the group, someone let in later gets it from who let them in,
+/// a member may not set one, a new one replaces it and removing it leaves initials everywhere.
+#[test]
+fn a_group_photo_reaches_members_and_newcomers_and_only_who_may_sets_it() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1], room::RECOMMENDED);
+    let first = picture(1, 32 * 1024);
+    assert_eq!(
+        ps[1].dob(set_photo(&conv, Some(&first))).unwrap_err().0,
+        "not_authorized"
+    );
+    assert_eq!(
+        ps[0]
+            .dob(set_photo(&conv, Some(&picture(1, 32 * 1024 + 1))))
+            .unwrap_err()
+            .0,
+        "bad_photo"
+    );
+    let forged = GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::AvatarRef(Some("anything".into())),
+        confirmed: false,
+    };
+    assert_eq!(ps[0].dob(forged).unwrap_err().0, "bad_photo");
+    assert_eq!(group_photo(&ps[0], &conv), (None, None));
+
+    ps[0].dob(set_photo(&conv, Some(&first))).unwrap();
+    drain(&mut ps, 0);
+    let shown = group_photo(&ps[0], &conv);
+    assert!(
+        shown
+            .0
+            .as_deref()
+            .unwrap()
+            .starts_with("data:image/webp;base64,UklGR")
+    );
+    assert!(shown.1.is_some());
+    assert_eq!(group_photo(&ps[1], &conv), shown);
+    assert!(
+        ps[1]
+            .notices(&conv)
+            .iter()
+            .any(|n| n.changes.iter().any(|c| c.field == "photo"))
+    );
+    // a rename keeps the photo
+    let rename = GroupIntent::RoomSetting {
+        conversation_id: conv.clone(),
+        setting: Setting::Profile {
+            name: "Readers".into(),
+            description: String::new(),
+        },
+        confirmed: false,
+    };
+    ps[0].dob(rename).unwrap();
+    drain(&mut ps, 0);
+    assert_eq!(group_photo(&ps[1], &conv), shown);
+
+    invite_and_add(&mut ps, &conv, 2);
+    assert_eq!(group_photo(&ps[2], &conv), shown, "the newcomer");
+
+    let second = picture(2, 500);
+    ps[0].dob(set_photo(&conv, Some(&second))).unwrap();
+    drain(&mut ps, 0);
+    let next = group_photo(&ps[0], &conv);
+    assert_ne!(next, shown);
+    for i in [1usize, 2] {
+        assert_eq!(group_photo(&ps[i], &conv), next, "member {i}");
+    }
+    ps[0].dob(set_photo(&conv, None)).unwrap();
+    drain(&mut ps, 0);
+    for i in [0usize, 1, 2] {
+        assert_eq!(group_photo(&ps[i], &conv), (None, None), "member {i}");
+    }
+}

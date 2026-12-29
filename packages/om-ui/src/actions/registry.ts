@@ -160,6 +160,14 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
       return q !== null && typeof q === "object" && Object.keys(q).length === 2 && typeof q.name === "string" && q.name.trim() !== "" && q.name.length <= 64 && typeof q.description === "string" && q.description.length <= 500
         ? { profile: { name: q.name.trim(), description: q.description.trim() } } : null;
     }
+    case "photo": {
+      const q = x as { readonly media_type?: unknown; readonly data?: unknown } | null;
+      if (q === null || typeof q !== "object" || Object.keys(q).length !== 2) return null;
+      if (q.media_type === null && q.data === null) return { photo: { media_type: null, data: null } };
+      // Core checks the picture itself; this only bounds what a screen may hand it (32 KiB as hex).
+      return typeof q.media_type === "string" && typeof q.data === "string" && /^image\/(webp|jpeg|png)$/.test(q.media_type) && q.data.length <= 65536 && /^([0-9a-f]{2})+$/.test(q.data)
+        ? { photo: { media_type: q.media_type, data: q.data } } : null;
+    }
     case "admin": {
       const a = x as { readonly account?: unknown; readonly admin?: unknown } | null;
       return a !== null && typeof a === "object" && Object.keys(a).length === 2 && typeof a.account === "string" && a.account !== "" && typeof a.admin === "boolean" ? { admin: { account: a.account, admin: a.admin } } : null;

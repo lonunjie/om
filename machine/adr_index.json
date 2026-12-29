@@ -4920,6 +4920,15 @@
       "path": "decisions/ADR-0435-introduced-by-on-a-shared-contact.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0436",
+      "title": "Group photo, sent inside the group",
+      "status": "Accepted. The operator chose it (Majal, 2026-12-29, \"Yes, the first way\") from \"sent inside the group: shrunk",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0436-group-photo-sent-inside-the-group.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

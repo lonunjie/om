@@ -1057,6 +1057,9 @@ pub struct GroupSummary {
     pub members: usize,
     pub invited: usize,
     pub epoch: u64,
+    /// Present while this device holds the group's photo; changes with it (ADR-0436).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo_tag: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1648,6 +1651,7 @@ pub use community::{
 };
 /// A person's other device joins their groups (ADR-0380). After `env!`, which it uses.
 mod own_devices;
+mod photo;
 /// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
 mod readd;
 pub use own_devices::{OWN_DEVICES, OwnDeviceState, OwnDeviceView, OwnDeviceWait, OwnDevices};
@@ -2929,6 +2933,7 @@ impl AppState {
         self.group_scope_members.remove(&key);
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
+        self.group_photos.remove(&key);
         self.group_past.remove(&key);
         self.group_history_forget(&key);
         let own: Vec<String> = (self.group_invites.values())
@@ -3143,6 +3148,10 @@ impl AppState {
         if before.profile.name != after.profile.name {
             self.community_group_renamed(ctx, &conv, rep);
         }
+        if before.profile.avatar_ref != after.profile.avatar_ref {
+            let all: Vec<String> = self.group_dir(&conv).into_keys().collect();
+            self.group_photo_send(ctx, &conv, &all, rep);
+        }
         let welcome = e.candidate.as_ref().and_then(|c| c.welcome.clone());
         self.group_scope_accepted(intent_id, welcome.as_deref(), &after, rep)?;
         // An accepted Add releases the Welcome over the 1:1 (the head state and the directory travel with it).
@@ -3184,6 +3193,9 @@ impl AppState {
                     directory,
                 }),
             });
+            // Whoever let them in passes the group's photo on (ADR-0436).
+            let new: Vec<String> = inv.releases.iter().map(|r| r.device.clone()).collect();
+            self.group_photo_send(ctx, &conv, &new, rep);
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
             self.group_forget_removed_device(
@@ -3328,6 +3340,12 @@ impl AppState {
             Setting::MembersMaySend(x) => (room::members_may_send(g) != *x)
                 .then(|| sending(*x))
                 .transpose()?,
+            Setting::Photo { .. } => return err("bad_photo"),
+            Setting::AvatarRef(avatar_ref) => {
+                let mut profile = g.profile.clone();
+                profile.avatar_ref = avatar_ref.clone();
+                (profile != g.profile).then(|| (op::PROFILE_SET, m(vec![(0, profile.value())])))
+            }
             Setting::Profile { name, description } => {
                 let mut profile = g.profile.clone();
                 profile.name = name.clone();
@@ -3674,6 +3692,36 @@ impl AppState {
         confirmed: bool,
         rep: &mut GroupReply,
     ) -> R<()> {
+        // A photo is named by its hash in the group's state; the picture itself is kept here and sent once the change
+        // is made (ADR-0436). Only this conversion makes the internal form.
+        let mut picture = None;
+        let setting = match setting {
+            Setting::Photo {
+                media_type: Some(media_type),
+                data: Some(data),
+            } => {
+                let bytes = un(&data)?;
+                if !crate::flows::photo::valid_photo(&media_type, &bytes) {
+                    return err("bad_photo");
+                }
+                let reference = photo::photo_ref(&bytes);
+                picture = Some((
+                    reference.clone(),
+                    crate::state::ProfilePhoto {
+                        seq: 1,
+                        media_type: Some(media_type),
+                        data: Some(h(&bytes)),
+                    },
+                ));
+                Setting::AvatarRef(Some(reference))
+            }
+            Setting::Photo {
+                media_type: None,
+                data: None,
+            } => Setting::AvatarRef(None),
+            Setting::Photo { .. } | Setting::AvatarRef(_) => return err("bad_photo"),
+            other => other,
+        };
         // This device offers the same timers as a 1:1 chat (ADR-0318 rule 1); the wire takes any value another client sets.
         if let Setting::DisappearingTimer(Some(t)) = setting
             && !crate::flows::DISAPPEAR_TIMERS_S.contains(&t)
@@ -3793,10 +3841,15 @@ impl AppState {
                 },
             );
         }
-        self.group_room_queue
-            .entry(h(conv))
-            .or_default()
-            .push(setting);
+        if let Some((reference, photo)) = picture {
+            self.group_photo_hold(conv, reference, photo);
+        }
+        let queue = self.group_room_queue.entry(h(conv)).or_default();
+        // The newest photo wins: an earlier one not yet committed is not sent after it.
+        if matches!(setting, Setting::AvatarRef(_)) {
+            queue.retain(|s| !matches!(s, Setting::AvatarRef(_)));
+        }
+        queue.push(setting);
         self.group_room_advance(ctx, conv, rep)
     }
 
@@ -6420,6 +6473,10 @@ impl AppState {
                 .on_group_notice(conv, &rec.account, &d.sender, &pk, &d.plaintext);
             return Ok(());
         }
+        if photo::is_group_photo(&d.plaintext) {
+            self.group_photo_in(conv, &d.plaintext, rep);
+            return Ok(());
+        }
         let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));
         let typed = d.plaintext.first() != Some(&b'{');
         if !typed && !caps.contains(CAP_POST) {
@@ -6611,6 +6668,7 @@ impl AppState {
             members: g.membership.len(),
             invited: invited(&h(&g.conversation_id)).len(),
             epoch: g.mls_epoch_ref,
+            photo_tag: self.group_photo_tag(&g.conversation_id),
         };
         match q {
             GroupQuery::Rejoin => Ok(GroupView::Rejoin(self.group_rejoin_view(&un(&me)?, &[], 0))),

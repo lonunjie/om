@@ -110,3 +110,4 @@
 .om-group-earlier { margin: var(--om-space-2) var(--om-space-3); padding: var(--om-space-2) var(--om-space-3); border-inline-start: 3px solid var(--om-color-border); }
 .om-group-earlier summary { cursor: pointer; font-weight: 600; min-block-size: 44px; display: list-item; }
 .om-group-earlier ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--om-space-2); }
+.om-group-photo { display: flex; justify-content: center; }

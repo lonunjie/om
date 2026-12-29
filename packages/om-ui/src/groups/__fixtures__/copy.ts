@@ -93,7 +93,7 @@ export const groupsTestCopy: GroupsCopy = {
     blockedHeading: "Blocked from this group", unblock: "Unblock", unblockLabel: (n) => `Unblock ${n}`,
     slowTitle: "Slow mode", slowOff: "Off.", slowOn: (s) => `People wait ${String(s)} seconds between messages`, slowLabel: "Wait between messages", off: "Off", slowLeft: (s) => `You can send again in ${String(s)} s`,
   },
-  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved" },
+  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved", photo: { add: "Add a group photo", change: "Change group photo", remove: "Remove photo", notAPicture: "Not a picture", heicUnsupported: "HEIC does not open here", tooLarge: "Too big" } },
   community: {
     title: "Community", intro: "Keep related groups together. People who join it see each group's name",
     list: "Communities", listNone: "You are not in a community",
@@ -184,7 +184,7 @@ export const groupsTestCopy: GroupsCopy = {
     label: "Group setting changed",
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
-    field: { name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
+    field: { name: "the group name", photo: "the group photo", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
     value: (f, c) => (f === "name" ? c : f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
     memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`, memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"}`, adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do`,
     person: {
