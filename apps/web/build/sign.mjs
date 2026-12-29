@@ -66,7 +66,7 @@ export const pemFromSecretText = (text, fieldName = ONLINE_KEY_FIELD) => {
 /** Reads the online key `keyId` from the agents' vault (its own item and dated hidden field), in memory only. */
 export const pemFromVault = (keyId = RELEASE_KEY_ID) => {
   const bw = join(homedir(), "dig/bin/bw-agent");
-  const r = spawnSync(bw, ["--profile", "lonunjie-agents", "get", "item", onlineKeyItemName(keyId)], { encoding: "utf8" });
+  const r = spawnSync(bw, ["--profile", "om", "get", "item", onlineKeyItemName(keyId)], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`vault read failed (exit ${r.status})`); // never echo stdout/stderr: may carry secrets
   return pemFromSecretText(r.stdout, onlineKeyField(keyId));
 };
