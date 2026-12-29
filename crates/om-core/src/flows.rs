@@ -297,6 +297,9 @@ fn hb(s: &str) -> Result<Vec<u8>, CoreError> {
     unhex(s).map_err(|_| CoreError::CorruptState("bad hex"))
 }
 
+/// What a contact is called when they gave no name of their own.
+pub(crate) const UNNAMED_CONTACT: &str = "New contact";
+
 /// Display names come from a peer: bounded, no control characters.
 pub fn sanitize_label(s: &str) -> String {
     s.chars()
@@ -1195,7 +1198,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         draft.thread_root_id.as_deref(),
                     ),
                     "SendAttachments",
-                    false,
+                    None,
                 );
             }
             IntentBody::SendViewOnce {
@@ -1209,7 +1212,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     attachments,
                     (None, None, None),
                     "SendViewOnce",
-                    false,
+                    None,
                 );
             }
             IntentBody::ConsumeViewOnce {
@@ -2562,6 +2565,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             text.unwrap_or_default(),
             &mention_ranges,
         );
+        // Every message says it while the person asks not to be named in forwards (ADR-0442).
+        let ext23 = if self.st.app.asks_unnamed() {
+            present::ask_unnamed(ext23)
+        } else {
+            ext23
+        };
         // A disappearing chat (ADR-0318): `expiry` is fixed now, at send time, and never extended by a later send.
         let expiry_s = (timer > 0).then(|| self.now_s().saturating_add(timer));
         // A status (ADR-0405) ends at its own time. It keeps the chat's timer on the wire, so an app that does not
@@ -4554,7 +4563,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 id: conv.clone(),
                 person_id: person,
                 display_name: if label.is_empty() {
-                    "New contact".into()
+                    UNNAMED_CONTACT.into()
                 } else {
                     label
                 },
@@ -5008,7 +5017,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 invite_operation_id: invite_op.to_string(),
                 person_id,
                 display_name: if label.is_empty() {
-                    "New contact".into()
+                    UNNAMED_CONTACT.into()
                 } else {
                     label
                 },
