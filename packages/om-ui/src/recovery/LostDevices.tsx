@@ -5,7 +5,8 @@ import { FocusHeading } from "../devices/FocusHeading";
 import { OperationStatus, useLiveQuery, useOperation, type SettingsServices } from "../devices/operation";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
-import type { LostDevicesCopy, ReconnectCopy } from "./lostCopy";
+import { ContactCodeForm } from "./ContactCode";
+import type { ContactCodeCopy, LostDevicesCopy, ReconnectCopy } from "./lostCopy";
 import "../devices/devices.css";
 
 export interface LostDevicesProps {
@@ -47,13 +48,15 @@ export function LostDevices({ services, copy, scanKey, scanLink, onRecovered, on
 function Entry({ services, copy, scanKey, onCancel }: { readonly services: SettingsServices; readonly copy: LostDevicesCopy; readonly scanKey?: () => Promise<string | null>; readonly onCancel: () => void }) {
   const [key, setKey] = useState("");
   const [place, setPlace] = useState("");
+  const [second, setSecond] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const op = useOperation(services);
   const begin = (text: string): void => {
     if (text.trim() === "") { setNote(copy.stage.not_found); return; }
     setNote(null);
-    void op.run("begin-recovery", { recoveryKey: text, ...(place.trim() === "" ? {} : { place }) });
+    void op.run("begin-recovery", { recoveryKey: text, ...(place.trim() === "" ? {} : { place }), ...(second.trim() === "" ? {} : { relationshipCode: second }) });
   };
+  const mismatched = second.trim() !== "" && op.state.phase === "observing" && op.state.outcome?.kind === "Rejected" && op.state.outcome.reason === "invalid";
   const scan = async (): Promise<void> => {
     if (!scanKey) return;
     const payload = await scanKey();
@@ -80,14 +83,35 @@ function Entry({ services, copy, scanKey, onCancel }: { readonly services: Setti
           <input type="text" className="om-settings__input" value={place} aria-describedby="om-lost-place-hint" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => { setPlace(e.target.value); }} />
         </label>
         <Text as="p" size="sm" tone="secondary" id="om-lost-place-hint">{copy.placeHint}</Text>
+        <label className="om-settings__field">
+          <span>{copy.contacts.label}</span>
+          <textarea
+            className="om-settings__input" rows={3} value={second} aria-describedby="om-lost-second-hint" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+            onChange={(e) => { setSecond(e.target.value); }}
+          />
+        </label>
+        <Text as="p" size="sm" tone="secondary" id="om-lost-second-hint">{copy.contacts.entryHint}</Text>
         <div className="om-settings__actions">
           <Button type="submit" variant={scanKey ? "secondary" : "primary"} disabled={op.locked}>{copy.find}</Button>
           <Button variant="quiet" onClick={onCancel}>{copy.cancel}</Button>
         </div>
       </form>
       {note === null ? null : <p role="alert">{note}</p>}
-      <OperationStatus state={op.state} copy={copy.outcome} done="" />
+      {mismatched ? <p role="alert">{copy.contacts.mismatch}</p> : <OperationStatus state={op.state} copy={copy.outcome} done="" />}
     </section>
+  );
+}
+
+/** Where the sealed contact list stands while recovering (ADR-0442). Nothing to say for a one-code record. */
+function SealedContacts({ services, copy, view }: { readonly services: SettingsServices; readonly copy: LostDevicesCopy; readonly view: RecoveringView }) {
+  const list = view.contactList;
+  if (list === undefined) return null;
+  if (list === "open") return <Text as="p" role="status" data-contacts={list}>{copy.contacts.open}</Text>;
+  return (
+    <div data-contacts={list}>
+      <Text as="p">{list === "locked" ? copy.contacts.locked : copy.contacts.unreadable}</Text>
+      <ContactCodeForm services={services} copy={copy.contacts} outcome={copy.outcome} />
+    </div>
   );
 }
 
@@ -118,6 +142,7 @@ function Restricted({ services, copy, view, scanLink, onCancel }: { readonly ser
         <FocusHeading id="om-lost-h">{copy.foundHeading}</FocusHeading>
         <Text as="p">{copy.foundBody}</Text>
         <Text as="p" size="sm" tone="secondary" data-evidence={view.evidence ?? "unpinned"}>{copy.evidence[view.evidence === "pinned" ? "pinned" : "other"]}</Text>
+        <SealedContacts services={services} copy={copy} view={view} />
         <div className="om-settings__actions">
           <Button variant="primary" disabled={op.locked} onClick={() => { void op.run("request-recovery", {}); }}>{copy.ask}</Button>
           <Button variant="quiet" disabled={op.locked} onClick={() => { void op.run("cancel-recovery", {}); }}>{copy.cancel}</Button>
@@ -152,6 +177,7 @@ function Restricted({ services, copy, view, scanLink, onCancel }: { readonly ser
       <Text as="p">{copy.waitingBody}</Text>
       <Text as="p" role="status" data-remaining={String(view.remainingMs ?? "")}>{copy.remaining(view.remainingMs ?? 0)}</Text>
       {view.vetoCheckIncomplete ? <Text as="p" role="status">{copy.vetoCheckIncomplete}</Text> : null}
+      <SealedContacts services={services} copy={copy} view={view} />
       <div className="om-settings__actions">
         <Button variant="secondary" disabled={op.locked} onClick={() => { void op.run("check-recovery-again", {}); }}>{copy.checkAgain}</Button>
         <Button variant="quiet" disabled={op.locked} onClick={() => { void op.run("resend-recovery-request", {}); }}>{copy.sendAgain}</Button>
@@ -217,7 +243,9 @@ function Approval({ services, copy, view, scanLink }: { readonly services: Setti
 }
 
 /** The owner decides whom to re-introduce. Readiness comes from Core's established session. */
-export function ReconnectContacts({ services, copy, contacts, inviteLink, copyText, onOpen }: {
+export function ReconnectContacts({ services, copy, contacts, inviteLink, copyText, onOpen, locked }: {
+  /** A recovery finished with the contacts still sealed: the place to type the second code (ADR-0442). */
+  readonly locked?: ContactCodeCopy & { readonly locked: string };
   readonly services: SettingsServices;
   readonly copy: ReconnectCopy;
   readonly contacts: readonly ReconnectContactView[];
@@ -225,10 +253,16 @@ export function ReconnectContacts({ services, copy, contacts, inviteLink, copyTe
   readonly copyText: (text: string) => Promise<boolean>;
   readonly onOpen: (id: ConversationId) => void;
 }) {
-  if (contacts.length === 0) return null;
+  if (contacts.length === 0 && locked === undefined) return null;
   return (
     <section className="om-settings__step" aria-labelledby="om-reconnect-h">
       <Text as="h2" id="om-reconnect-h" weight="bold">{copy.heading}</Text>
+      {locked === undefined ? null : (
+        <>
+          <Text as="p">{locked.locked}</Text>
+          <ContactCodeForm services={services} copy={locked} outcome={copy.outcome} />
+        </>
+      )}
       {contacts.map((contact) => (
         <ReconnectContact key={contact.accountId} contact={contact} services={services} copy={copy} inviteLink={inviteLink} copyText={copyText} onOpen={onOpen} />
       ))}

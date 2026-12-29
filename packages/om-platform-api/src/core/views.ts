@@ -289,6 +289,10 @@ export interface RecoveryKeyView {
   readonly groups: readonly string[];
   /** The key sheet text (ADR-0200: the key with its place) when this account has a recovery place; absent when the key is shown alone. */
   readonly sheet?: string;
+  /** The second written code, "Relationship code (contacts only)" (ADR-0442): made under Maximum Privacy. */
+  readonly relationshipSheet?: string;
+  /** The first code is confirmed; the second is what is left. */
+  readonly safetyConfirmed?: boolean;
 }
 export interface InviteView { readonly operationId: OperationId; readonly link: string; readonly expiresAt: number }
 

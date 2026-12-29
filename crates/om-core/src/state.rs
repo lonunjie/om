@@ -85,6 +85,9 @@ pub struct PendingRecovery {
     pub pool_slot: Option<crate::flows::pool::SlotRec>,
     /// The type-38 bytes of the kit for the new root, when the account has a recovery place.
     pub kit: Option<SecretHex>,
+    /// The new safety code comes with a second code (ADR-0442); its key is in `kit`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub relationship_code: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +99,45 @@ pub struct RecoveryKeyRec {
     /// otherwise. Shown once, dropped with the key when it is confirmed saved.
     #[serde(default)]
     pub sheet: Option<SecretHex>,
+    /// The second written code of the same pair (ADR-0230), when one was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_sheet: Option<SecretHex>,
+    /// The safety code is confirmed saved; a pair is in force only after both are (ADR-0442).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub safety_confirmed: bool,
+}
+
+/// A sealed contact list as it was read from a store: what a second code may open, and what its use depends on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SealedListRec {
+    /// The `recovery_scope_id` of the store it was read from (bound into the layer's associated data).
+    pub scope: Hex,
+    pub record_generation: u64,
+    /// The account head its record named.
+    pub head_hash: Hex,
+    pub layer: SecretHex,
+}
+
+/// Contacts of a recovered account that are still sealed, kept until the second code is typed (ADR-0442).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockedContacts {
+    /// The safety-code sheet that was entered: a second code must belong to it.
+    pub sheet: SheetBindingRec,
+    pub lists: Vec<SealedListRec>,
+    /// The recovery notice for contacts, sent once their routes can be read.
+    pub notice: Option<Hex>,
+    /// The hash of the recovery successor the contacts are offered.
+    pub successor: Hex,
+}
+
+/// What a second code must share with the safety-code sheet it belongs to (ADR-0230 section 2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetBindingRec {
+    pub place: JoinPlace,
+    pub checkpoint: CheckpointRec,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1438,6 +1480,10 @@ pub struct RecoveryWriter {
     /// Since when refreshes of the saved record of the current head are found too large. That record still stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_too_large_ms: Option<u64>,
+    /// The last record sealed here could not carry the states back to the saved checkpoint (ADR-0442): the saved
+    /// code no longer works alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anchor_dropped: bool,
 }
 
 /// A retired record's provider-scoped deletion, held until the replacement is acknowledged.
@@ -1606,6 +1652,12 @@ pub struct AppState {
     /// The device-private `RecoveryKit` (hex of its type-38 bytes). Never in a backup, never sent to a Home.
     #[serde(default)]
     pub recovery_kit: Option<SecretHex>,
+    /// The current safety code has a second code (ADR-0442): contacts are never written without the second layer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub relationship_code: bool,
+    /// Sealed contacts of a recovery that finished without the second code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked_contacts: Option<LockedContacts>,
     #[serde(default)]
     pub recovery_writer: RecoveryWriter,
     /// The public RecoveryPolicy body (hex) whose hash the genesis commits to (ACS key 10). Absent on a profile made
@@ -1960,6 +2012,15 @@ pub struct RecoveryJoinRec {
     /// the recovery material. Its custody is its only provenance; nothing a Home or the record says replaces it.
     #[serde(default)]
     pub checkpoint: Option<CheckpointRec>,
+    /// The place the entered sheet itself named (a redirect changes `place`, never this).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_place: Option<JoinPlace>,
+    /// The key of the second code, when the person typed one that belongs to this sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_key: Option<SecretHex>,
+    /// The sealed contact lists read for the parent head, oldest first (at most four).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sealed_lists: Vec<SealedListRec>,
     /// What the record's evidence amounts to against the checkpoint (ADR-0202 section 1). Advisory data alone is never
     /// enough to adopt anything.
     #[serde(default)]

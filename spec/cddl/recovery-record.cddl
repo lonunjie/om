@@ -16,7 +16,7 @@
 ; rules and every route and capability it carries is revalidated before use.
 ;
 ; CDDL cannot express: deterministic encoding, the byte bounds below, padding to a bucket, or the cross-field rules of
-; ADR-0199 section 4 (head and key 4 agree; the tail links by previous_state_hash; the credential set is exactly the one the
+; ADR-0199 section 4 (head and key 4 agree; the segment and tail link by previous_state_hash; the credential set is exactly the one the
 ; carried states reference; the policy hashes to the head's recovery_policy_commitment; exactly one of keys 7 and 8).
 ; Those are semantic fixtures for the builder's vectors.
 
@@ -49,8 +49,10 @@ recovery-acs-head-ref = { 0: uint, 1: digest }          ; generation, state_hash
 recovery-acs-evidence = {
   0: bstr .cbor signed-AccountControlState, ; head, the state last_known_acs_head names
   1: [0*8 bstr .cbor signed-AccountControlState], ; tail: the (up to 8) states before the head, oldest first
-  2: [0*320 bstr .cbor DeviceCredential],   ; credential bodies the head and the tail reference, no duplicates, no extras
+  2: [0*320 bstr .cbor DeviceCredential],   ; credential bodies the carried states reference, no duplicates, no extras
   3: bstr .cbor RecoveryPolicy,             ; the RecoveryPolicy body the head's recovery_policy_commitment names
+  ? 4: [0*56 bstr .cbor signed-AccountControlState], ; anchor_segment (ADR-0230, ADR-0442): the states before the tail
+                                            ; back to the saved checkpoint, oldest first; it links to the oldest tail state
 }
 
 ; Provider recovery (RECOVERY_AND_BACKUP_POLICY.md 10.1): where the account's own Homes are and what is needed to use them again.
@@ -103,7 +105,8 @@ RecoveryKit = {
   6: bstr .size 32,                         ; write_cap (OM-RECOVERY-RECORD-WRITE-CAP-v1)
   7: bstr .size 32,                         ; record_key (OM-RECOVERY-RECORD-KEY-v1)
   8: bstr .size 32,                         ; inbox_cap, random, not derived from RecoveryRoot (ADR-0201 section 3)
-  ? 9: bstr .size 32,                       ; relationship snapshot key (OM-RECOVERY-RELATIONSHIP-SNAPSHOT-KEY-v1) where one is in use
+  ? 9: bstr .size 32,                       ; RelationshipRecoveryKey of the second written code (independent, ADR-0225 4.2, ADR-0442);
+                                            ; absent otherwise. Never the root-derived OM-RECOVERY-RELATIONSHIP-SNAPSHOT-KEY-v1
   10: uint,                                 ; recovery_epoch the kit was made for
   ? 23: extensions,
 }

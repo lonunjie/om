@@ -62,6 +62,7 @@ mod recovery_inbox;
 mod recovery_owner;
 mod recovery_peer;
 mod recovery_rotate;
+mod recovery_second_code;
 mod recovery_watch;
 mod recovery_writer;
 mod reset;
@@ -999,6 +1000,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     | IntentBody::RevokeDevice { .. }
                     | IntentBody::ReplaceRecoveryKey
                     | IntentBody::ConfirmRecoveryKeyStored { .. }
+                    | IntentBody::ConfirmRelationshipCodeStored { .. }
                     | IntentBody::OfferRecoveryApproval
                     | IntentBody::ConfirmRecovery { .. }
                     | IntentBody::OfferControllerChange { .. }
@@ -1032,7 +1034,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         if &k.key_operation_id == key_operation_id
                             && self.st.app.pending_recovery.is_some() =>
                     {
-                        self.commit_recovery_replacement(key_operation_id)
+                        // With a second code, the pair is in force only once both are confirmed.
+                        if k.relationship_sheet.is_some() {
+                            if let Some(k) = self.st.app.recovery_key.as_mut() {
+                                k.safety_confirmed = true;
+                            }
+                            OutcomeClass::Committed
+                        } else {
+                            self.commit_recovery_replacement(key_operation_id)
+                        }
                     }
                     Some(k) if &k.key_operation_id == key_operation_id => {
                         self.st.app.recovery_key = None;
@@ -1374,11 +1384,31 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 link,
                 admission_hash,
             } => self.request_device_link(op, link, admission_hash.as_deref()),
+            IntentBody::ConfirmRelationshipCodeStored { key_operation_id } => {
+                match &self.st.app.recovery_key {
+                    Some(k)
+                        if &k.key_operation_id == key_operation_id
+                            && k.safety_confirmed
+                            && k.relationship_sheet.is_some() =>
+                    {
+                        self.commit_recovery_replacement(key_operation_id)
+                    }
+                    _ => rejected(RejectReason::NotFound),
+                }
+            }
+            IntentBody::AddRelationshipCode { code } => self.add_relationship_code(code),
             IntentBody::BeginRecovery {
+                relationship_code,
                 recovery_key,
                 home,
                 place,
-            } => self.begin_recovery(op, recovery_key, home, place.as_deref()),
+            } => self.begin_recovery(
+                op,
+                recovery_key,
+                home,
+                place.as_deref(),
+                relationship_code.as_deref(),
+            ),
             IntentBody::RequestRecovery => self.request_recovery(),
             IntentBody::ReconnectContact { account_id } => self.reconnect_contact(op, account_id),
             IntentBody::OfferRecoveryApproval => self.offer_recovery_approval(op),
@@ -1717,7 +1747,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     p.port,
                     policy.epoch(),
                     arr32(self.rng),
-                    true,
+                    None,
                 );
                 (sheet, Some(SecretHex::from(hex(&kit.to_bytes()))))
             }
@@ -1728,6 +1758,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             key_operation_id: op.clone(),
             groups,
             sheet: sheet.map(SecretHex::from),
+            relationship_sheet: None,
+            safety_confirmed: false,
         });
         self.enqueue(call, Purpose::PublishKeys);
         OutcomeClass::Committed

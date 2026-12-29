@@ -185,7 +185,11 @@ export interface ConfirmPeerRecovery extends IntentBase { readonly kind: "Confir
  * no scope and so only keeps the entry. Core keeps the key and the place in the restricted recovery state and asks the Home for the
  * account's record; it grants no authority and sends nothing else.
  */
-export interface BeginRecovery extends IntentBase { readonly kind: "BeginRecovery"; readonly recoveryKey: string; readonly home?: string; readonly place?: string }
+export interface BeginRecovery extends IntentBase { readonly kind: "BeginRecovery"; readonly recoveryKey: string; readonly home?: string; readonly place?: string; readonly relationshipCode?: string }
+/** The second written code of the same pair is saved too (ADR-0442): only then is the pair in force. */
+export interface ConfirmRelationshipCodeStored extends IntentBase { readonly kind: "ConfirmRelationshipCodeStored"; readonly keyOperationId: OperationId }
+/** Type the Relationship code of the entered safety code, during a recovery or while restored contacts are still sealed (ADR-0442). */
+export interface AddRelationshipCode extends IntentBase { readonly kind: "AddRelationshipCode"; readonly code: string }
 
 /** On a recovering device whose record was found: ask for the account back (ADR-0202). Explicit user action only; it grants nothing until the device's own interval, the checks and the owner's own checkpoint all hold. */
 export interface RequestRecovery extends IntentBase { readonly kind: "RequestRecovery" }
@@ -249,7 +253,7 @@ export type CoreIntent =
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | SetSynced | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | SetInviteAutoAccept | ReconnectContact | AcceptInvitation
   | PublishAddress | FindAddress | RequestContactByAddress
-  | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | SetProfilePhoto | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CloseIdentity | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey | RetryRecoveryRecord;
+  | OfferDeviceLink | RequestDeviceLink | ApproveDeviceLink | RejectDeviceLink | RetryDeviceNotice | SetStrictDeviceNotice | SetContactNickname | SetProfilePhoto | RevokeDevice | StartRecovery | VetoRecovery | ConfirmRecovery | DeclinePeerRecovery | ConfirmPeerRecovery | BeginRecovery | RequestRecovery | CancelRecovery | ForgetRecoveryAttempt | CloseIdentity | CheckRecoveryAgain | ResendRecoveryRequest | OfferRecoveryApproval | JoinRecoveryApproval | ReplaceRecoveryKey | RetryRecoveryRecord | ConfirmRelationshipCodeStored | AddRelationshipCode;
 
 export type CoreIntentKind = CoreIntent["kind"];
 
@@ -260,7 +264,7 @@ export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "SetSynced", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "SetInviteAutoAccept", "ReconnectContact", "AcceptInvitation",
   "PublishAddress", "FindAddress", "RequestContactByAddress",
-  "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "SetProfilePhoto", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CloseIdentity", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey", "RetryRecoveryRecord",
+  "OfferDeviceLink", "RequestDeviceLink", "ApproveDeviceLink", "RejectDeviceLink", "RetryDeviceNotice", "SetStrictDeviceNotice", "SetContactNickname", "SetProfilePhoto", "RevokeDevice", "StartRecovery", "VetoRecovery", "ConfirmRecovery", "DeclinePeerRecovery", "ConfirmPeerRecovery", "BeginRecovery", "RequestRecovery", "CancelRecovery", "ForgetRecoveryAttempt", "CloseIdentity", "CheckRecoveryAgain", "ResendRecoveryRequest", "OfferRecoveryApproval", "JoinRecoveryApproval", "ReplaceRecoveryKey", "RetryRecoveryRecord", "ConfirmRelationshipCodeStored", "AddRelationshipCode",
 ];
 
 /** Intents that require an explicit confirmation token; learned/ranked suggestions can never supply one (UI-11). */

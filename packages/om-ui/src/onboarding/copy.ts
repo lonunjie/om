@@ -106,6 +106,14 @@ export interface OnboardingCopy {
     readonly copyFailed: string;
     readonly toVerify: string;
     readonly verifyHeading: string;
+    /** The second written code (ADR-0442), made under Maximum Privacy. */
+    readonly second: {
+      readonly step: (n: number) => string;
+      readonly heading: string;
+      readonly body: string;
+      readonly shownAnnouncement: string;
+      readonly keyLabel: string;
+    };
     readonly verifyBody: string;
     readonly verifyField: (n: number) => string;
     readonly showAgain: string;

@@ -947,6 +947,7 @@ fn begin_recovery_keeps_the_checked_key_in_a_restricted_state_with_no_authority(
             &ctx,
             op,
             IntentBody::BeginRecovery {
+                relationship_code: None,
                 recovery_key: k.into(),
                 home: home.into(),
                 place: None,
@@ -1000,6 +1001,7 @@ fn begin_recovery_keeps_the_checked_key_in_a_restricted_state_with_no_authority(
             retry_from_verified_head: false,
             remaining_ms: None,
             approval: None,
+            contact_list: None,
         })
     );
     assert_eq!(st.policy, RecoveryPolicyState::Pending);

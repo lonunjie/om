@@ -54,7 +54,8 @@ export const testCopy: OnboardingCopy = {
     heading: "Your recovery key", body: "Write this key down. It is shown once.", shownAnnouncement: "Recovery key shown on screen.", keyLabel: "Recovery key",
     group: (n, t) => `Group ${String(n)} of ${String(t)}:`, loading: "Loading key", unavailable: "The key is no longer available.",
     copy: "Copy key", copied: "Copied", copiedOpen: "Copied. Other apps can read your clipboard.", copyUnavailable: "Copy is not available here; write the key down.", copyFailed: "Copy failed",
-    toVerify: "Check my copy", verifyHeading: "Check your recovery key", verifyBody: "Type the requested groups.", verifyField: (n) => `Group ${String(n)}`,
+    toVerify: "Check my copy", verifyHeading: "Check your recovery key",
+    second: { step: (n) => `Code ${String(n)} of 2`, heading: "Relationship code (contacts only)", body: "Brings your contacts back.", shownAnnouncement: "Your Relationship code is now on screen.", keyLabel: "Relationship code" }, verifyBody: "Type the requested groups.", verifyField: (n) => `Group ${String(n)}`,
     showAgain: "Show key again", saved: "I saved it", confirming: "Confirming", confirmFailed: "Could not confirm.",
   },
   invite: {

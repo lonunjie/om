@@ -19,7 +19,11 @@ export interface RecoveryKeyStepProps {
   readonly onConfirmed: () => void;
 }
 
-type Load = { readonly k: "loading" } | { readonly k: "unavailable" } | { readonly k: "ready"; readonly groups: readonly string[] };
+type Load =
+  | { readonly k: "loading" }
+  | { readonly k: "unavailable" }
+  /** `second`: the groups of the Relationship code, when this is a pair; `onSecond`: the first is already confirmed. */
+  | { readonly k: "ready"; readonly groups: readonly string[]; readonly second: readonly string[] | null; readonly onSecond: boolean };
 type Phase = "show" | "verify" | "confirming";
 type CopyState = "idle" | "copied" | "copiedOpen" | "failed";
 
@@ -50,13 +54,20 @@ export function RecoveryKeyStep({ services, platform, keyOperationId, copy, onCo
   useEffect(() => {
     let alive = true;
     services.client.query({ kind: "GetRecoveryKey", ctx: services.ctx, keyOperationId }).then(
-      (v) => { if (alive) setLoad(v ? { k: "ready", groups: sheetGroups(v.sheet) ?? v.groups } : { k: "unavailable" }); },
+      (v) => {
+        if (!alive) return;
+        const second = sheetGroups(v?.relationshipSheet);
+        setLoad(v ? { k: "ready", groups: sheetGroups(v.sheet) ?? v.groups, second, onSecond: second !== null && v.safetyConfirmed === true } : { k: "unavailable" });
+      },
       () => { if (alive) setLoad({ k: "unavailable" }); },
     );
     return () => { alive = false; };
   }, [services.client, services.ctx, keyOperationId]);
 
-  const groups = load.k === "ready" ? load.groups : null;
+  // With a second code there are two written codes, each shown and checked on its own (ADR-0442).
+  const pair = load.k === "ready" && load.second !== null;
+  const onSecond = load.k === "ready" && load.onSecond;
+  const groups = load.k !== "ready" ? null : load.onSecond ? load.second : load.groups;
   const indices = useMemo(() => (groups ? pickVerifyIndices(groups.length) : []), [groups]);
 
   // Copy goes through the Action Registry. Where the platform can mark the item sensitive it always does; where it cannot
@@ -85,14 +96,21 @@ export function RecoveryKeyStep({ services, platform, keyOperationId, copy, onCo
     setPhase("confirming");
     setError(false);
     try {
-      const r = resolveIntent(services, "confirm-recovery-key-stored", { keyOperationId });
+      const r = resolveIntent(services, onSecond ? "confirm-relationship-code-stored" : "confirm-recovery-key-stored", { keyOperationId });
       if (r.status !== "intent") throw new Error("blocked");
       const handle = await services.client.dispatch(r.intent);
       const outcome = await firstOutcome(services, handle.operationId);
       if (!mounted.current) return;
       if (outcome.kind !== "Committed") throw new Error("not committed");
-      setLoad({ k: "unavailable" });
       setTyped([]);
+      if (load.k === "ready" && load.second !== null && !load.onSecond) {
+        // On to the second code; nothing is in force until it is confirmed too.
+        setLoad({ ...load, onSecond: true });
+        setCopyState("idle");
+        setPhase("show");
+        return;
+      }
+      setLoad({ k: "unavailable" });
       onConfirmed();
     } catch {
       if (mounted.current) { setPhase("verify"); setError(true); }
@@ -102,14 +120,15 @@ export function RecoveryKeyStep({ services, platform, keyOperationId, copy, onCo
   const total = groups?.length ?? 0;
   return (
     <section className="om-onb__step" aria-labelledby="om-onb-recovery-h">
-      <StepHeading key={phase === "show" ? "show" : "verify"} id="om-onb-recovery-h">{phase === "show" ? copy.heading : copy.verifyHeading}</StepHeading>
-      <LiveRegion>{phase === "show" && groups ? copy.shownAnnouncement : ""}</LiveRegion>
+      <StepHeading key={`${onSecond ? "second-" : ""}${phase === "show" ? "show" : "verify"}`} id="om-onb-recovery-h">{phase !== "show" ? copy.verifyHeading : onSecond ? copy.second.heading : copy.heading}</StepHeading>
+      {pair ? <Text as="p" size="sm" tone="secondary">{copy.second.step(onSecond ? 2 : 1)}</Text> : null}
+      <LiveRegion>{phase === "show" && groups ? (onSecond ? copy.second.shownAnnouncement : copy.shownAnnouncement) : ""}</LiveRegion>
       {load.k === "loading" ? <Text as="p">{copy.loading}</Text> : null}
       {load.k === "unavailable" && phase !== "confirming" ? <p role="alert">{copy.unavailable}</p> : null}
       {groups && phase === "show" ? (
         <>
-          <Text as="p">{copy.body}</Text>
-          <ol className="om-onb__key" aria-label={copy.keyLabel} data-sensitive="true" translate="no">
+          <Text as="p">{onSecond ? copy.second.body : copy.body}</Text>
+          <ol className="om-onb__key" aria-label={onSecond ? copy.second.keyLabel : copy.keyLabel} data-sensitive="true" translate="no">
             {groups.map((g, i) => <li key={String(i)}><VisuallyHidden>{copy.group(i + 1, total)} </VisuallyHidden>{g}</li>)}
           </ol>
           {canCopy ? (

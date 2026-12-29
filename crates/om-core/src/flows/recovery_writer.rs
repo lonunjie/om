@@ -45,7 +45,9 @@ impl AppState {
             .and_then(|signed| ceremony::chain_head(&signed))
         {
             let anchor_generation = w.sheet_anchor.as_ref().map_or(1, |cp| cp.generation);
-            if head.generation.saturating_sub(anchor_generation) >= rr::MAX_STATES as u64 {
+            if head.generation.saturating_sub(anchor_generation) >= rr::MAX_CHAIN as u64
+                || w.anchor_dropped
+            {
                 return RecoveryRecordStatus::NeedsNewKey;
             }
         }
@@ -108,29 +110,61 @@ enum SealError {
 }
 
 /// Encode the record in its size bucket. Over the largest one, contacts are left out, the least recently active first
-/// (`least_active_first`), and the snapshot says so (`truncated`).
+/// (`least_active_first`), and the snapshot says so (`truncated`). Evidence comes before contacts (ADR-0199 section 3):
+/// only when the states back to the saved checkpoint do not fit even without them is the segment left out.
+/// `place` puts a snapshot into the record: in the clear, or under the second code.
 fn fit_record(
     record: &mut RecoveryRecord,
+    snapshot: RelationshipSnapshot,
     least_active_first: impl FnOnce() -> Vec<[u8; 32]>,
+    mut place: impl FnMut(&RelationshipSnapshot) -> Relationships,
 ) -> Result<Vec<u8>, SealError> {
+    record.relationships = place(&snapshot);
     if let Ok(padded) = record.to_padded_bytes() {
         return Ok(padded);
     }
-    for id in least_active_first() {
-        let Relationships::Plain(s) = &mut record.relationships else {
-            break;
-        };
-        let before = s.entries.len();
-        s.entries.retain(|e| e.conversation_id != id);
-        if s.entries.len() == before {
-            continue;
-        }
-        s.truncated = true;
+    let order = least_active_first();
+    loop {
+        let mut kept = snapshot.clone();
+        record.relationships = place(&kept);
         if let Ok(padded) = record.to_padded_bytes() {
             return Ok(padded);
         }
+        for id in &order {
+            let before = kept.entries.len();
+            kept.entries.retain(|e| e.conversation_id != *id);
+            if kept.entries.len() == before {
+                continue;
+            }
+            kept.truncated = true;
+            record.relationships = place(&kept);
+            if let Ok(padded) = record.to_padded_bytes() {
+                return Ok(padded);
+            }
+        }
+        if record.evidence.anchor_segment.is_empty() {
+            return Err(SealError::TooLarge);
+        }
+        record.evidence.anchor_segment.clear();
+        record.verify().map_err(|_| SealError::Invalid)?;
     }
-    Err(SealError::TooLarge)
+}
+
+/// The states the record carries before its tail (ADR-0442): from the saved checkpoint when this device knows it, else
+/// the newest ones that fit, so that the whole carried chain stays within [`rr::MAX_CHAIN`]. `true`: the checkpoint is
+/// too far back to be carried.
+fn segment_range(
+    chain: &[Vec<u8>],
+    anchor: Option<&CheckpointRec>,
+) -> (std::ops::Range<usize>, bool) {
+    let n = chain.len();
+    let tail_start = n.saturating_sub(rr::MAX_STATES);
+    let newest = n.saturating_sub(rr::MAX_CHAIN).min(tail_start);
+    match anchor.and_then(|pin| super::recovery_owner::checkpoint_index(chain, pin)) {
+        Some(at) if n - at > rr::MAX_CHAIN => (tail_start..tail_start, true),
+        Some(at) => (at.min(tail_start)..tail_start, false),
+        None => (newest..tail_start, false),
+    }
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
@@ -143,7 +177,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// it keeps the most recently active ones. The order of the entries never follows activity, so a message alone does
     /// not make the snapshot a changed one.
     pub(crate) fn recovery_snapshot(&self) -> RelationshipSnapshot {
-        if self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum) {
+        // Under a second code the list travels sealed, whatever the level; without its key it is not written at all.
+        // Under one code it travels in the clear, so Maximum Privacy leaves it out (ADR-0442).
+        let left_out = if self.st.app.relationship_code {
+            self.recovery_kit_value()
+                .is_none_or(|kit| kit.snapshot_key.is_none())
+        } else {
+            self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum)
+        };
+        if left_out {
             return RelationshipSnapshot::default();
         }
         let mut entries = vec![];
@@ -263,28 +305,45 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             rr::record_generation(head.generation, refresh).map_err(|_| SealError::Invalid)?;
         let n = chain.len();
         let tail: Vec<Vec<u8>> = chain[n.saturating_sub(rr::MAX_STATES)..n - 1].to_vec();
-        let mut referenced = BTreeSet::new();
-        for s in tail.iter().chain(chain.last()) {
-            let a = rr::signed_body(s)
-                .and_then(|body| Acs::from_body(&body))
-                .map_err(|_| SealError::Invalid)?;
-            referenced.extend(a.credentials.iter().map(|(_, h)| *h));
-        }
-        let mut seen = BTreeSet::new();
-        let credentials: Vec<Vec<u8>> = creds
-            .iter()
-            .filter(|b| {
-                Credential::from_body(b)
-                    .map(|c| referenced.contains(&c.hash()) && seen.insert(c.hash()))
-                    .unwrap_or(false)
-            })
-            .cloned()
-            .collect();
-        if credentials.len() > rr::MAX_CREDENTIALS
-            || credentials.iter().map(Vec::len).sum::<usize>() > rr::MAX_CREDENTIAL_BYTES_TOTAL
-        {
-            return Err(SealError::TooLarge);
-        }
+        let (range, mut dropped) =
+            segment_range(chain, self.st.app.recovery_writer.sheet_anchor.as_ref());
+        let mut segment = chain[range].to_vec();
+        let credentials_for = |states: &[Vec<u8>]| -> Result<Vec<Vec<u8>>, SealError> {
+            let mut referenced = BTreeSet::new();
+            for s in states {
+                let a = rr::signed_body(s)
+                    .and_then(|body| Acs::from_body(&body))
+                    .map_err(|_| SealError::Invalid)?;
+                referenced.extend(a.credentials.iter().map(|(_, h)| *h));
+            }
+            let mut seen = BTreeSet::new();
+            let credentials: Vec<Vec<u8>> = creds
+                .iter()
+                .filter(|b| {
+                    Credential::from_body(b)
+                        .map(|c| referenced.contains(&c.hash()) && seen.insert(c.hash()))
+                        .unwrap_or(false)
+                })
+                .cloned()
+                .collect();
+            if credentials.len() > rr::MAX_CREDENTIALS
+                || credentials.iter().map(Vec::len).sum::<usize>() > rr::MAX_CREDENTIAL_BYTES_TOTAL
+            {
+                return Err(SealError::TooLarge);
+            }
+            Ok(credentials)
+        };
+        let newest: Vec<Vec<u8>> = tail.iter().chain(chain.last()).cloned().collect();
+        let mut carried = segment.clone();
+        carried.extend(newest.iter().cloned());
+        let credentials = match credentials_for(&carried) {
+            Err(SealError::TooLarge) if !segment.is_empty() => {
+                segment.clear();
+                dropped = true;
+                credentials_for(&newest)?
+            }
+            other => other?,
+        };
         let policy = self
             .st
             .app
@@ -307,17 +366,92 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 tail,
                 credentials,
                 policy,
+                anchor_segment: segment,
             },
             providers: vec![ProviderHome::new(&kit.host, kit.port, Some(kit.scope))],
-            relationships: Relationships::Plain(snapshot),
+            relationships: Relationships::Plain(RelationshipSnapshot::default()),
             extensions: None,
         };
         record.verify().map_err(|_| SealError::Invalid)?;
-        let padded = fit_record(&mut record, || self.least_active_first())?;
+        let key = self
+            .st
+            .app
+            .relationship_code
+            .then_some(kit.snapshot_key)
+            .flatten();
+        let mut inner = [0u8; 12];
+        self.rng.fill_bytes(&mut inner);
+        let had_segment = !record.evidence.anchor_segment.is_empty();
+        // One nonce serves every trial: only the plaintext that is finally chosen is ever sent.
+        let padded = fit_record(
+            &mut record,
+            snapshot,
+            || self.least_active_first(),
+            |s| match &key {
+                Some(key) => Relationships::Sealed(rr::seal_snapshot_layer(
+                    key, &kit.scope, generation, inner, s,
+                )),
+                None => Relationships::Plain(s.clone()),
+            },
+        )?;
+        dropped |= had_segment && record.evidence.anchor_segment.is_empty();
+        // A checkpoint inside the tail needs no segment.
+        let anchored = self
+            .st
+            .app
+            .recovery_writer
+            .sheet_anchor
+            .as_ref()
+            .is_none_or(|pin| {
+                super::recovery_owner::checkpoint_index(&record.evidence.carried_chain(), pin)
+                    .is_some()
+            });
+        self.st.app.recovery_writer.anchor_dropped = dropped && !anchored;
         let mut nonce = [0u8; 12];
         self.rng.fill_bytes(&mut nonce);
         rr::seal_envelope(&RecordKeys::from_kit(kit), &kit.scope, nonce, &padded)
             .map_err(|_| SealError::Invalid)
+    }
+
+    /// A record another controller wrote counts as current only when it is as good as the one this device would write:
+    /// it carries the saved checkpoint where that is still reachable, and no contact list outside the second layer
+    /// (ADR-0442).
+    fn record_covers(&self, remote: &RecoveryRecord) -> bool {
+        let sealed_ok = !self.st.app.relationship_code
+            || self
+                .recovery_kit_value()
+                .is_none_or(|kit| kit.snapshot_key.is_none())
+            || matches!(remote.relationships, Relationships::Sealed(_));
+        let anchor_ok = self
+            .st
+            .app
+            .recovery_writer
+            .sheet_anchor
+            .as_ref()
+            .is_none_or(|pin| {
+                remote.head.generation.saturating_sub(pin.generation) >= rr::MAX_CHAIN as u64
+                    || super::recovery_owner::checkpoint_index(
+                        &remote.evidence.carried_chain(),
+                        pin,
+                    )
+                    .is_some()
+            });
+        sealed_ok && anchor_ok
+    }
+
+    /// A record that does not cover what this device would write is replaced: its `ETag` is the next
+    /// compare-and-swap, and it is not counted as an acknowledged one.
+    fn supersede_weak_record(&mut self, remote: &RecoveryRecord, tag: Option<String>) {
+        let w = &mut self.st.app.recovery_writer;
+        w.staged = None;
+        w.acked_generation = remote.generation;
+        w.acked_etag = tag;
+        w.acked_head_hash = None;
+        w.record_conflict = false;
+        w.evidence_missing = true;
+        if w.head_hash.as_deref() == Some(hex(&remote.head.state_hash).as_str()) {
+            w.refresh = w.refresh.max(rr::generation_refresh(remote.generation));
+        }
     }
 
     fn stage_recovery_put(&mut self, kit: &RecoveryKit, generation: u64, envelope: Vec<u8>) {
@@ -468,8 +602,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let snapshot = self.recovery_snapshot();
         let content = hex(&crypto::sha256(&[&snapshot.to_bytes()]));
         let w = &self.st.app.recovery_writer;
+        // Only a clear list waiting to go out is withdrawn at once; a sealed one would show contact changes in the
+        // write times.
         let replace_staged_snapshot = self.st.app.privacy_level
             == Some(crate::api::PrivacyPolicyLevel::Maximum)
+            && !self.st.app.relationship_code
             && w.staged.is_some()
             && w.last_content.as_ref() != Some(&content);
         if replace_staged_snapshot {
@@ -730,6 +867,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         // A write of ours for an older head is overtaken.
         self.discard_recovery_puts();
+        if remote.head.generation >= ours.generation && !self.record_covers(&remote) {
+            self.supersede_weak_record(&remote, Some(tag));
+            return;
+        }
         let now = self.now_ms;
         let w = &mut self.st.app.recovery_writer;
         w.acked_generation = remote.generation;
@@ -843,7 +984,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 self.st.app.recovery_writer.record_conflict = true;
                 return;
             };
-            etag = Some(tag);
+            etag = Some(tag.clone());
+            if remote.generation >= generation && !self.record_covers(&remote) {
+                self.supersede_weak_record(&remote, Some(tag));
+                return;
+            }
             if remote.generation >= generation {
                 let w = &mut self.st.app.recovery_writer;
                 w.staged = None;
@@ -891,26 +1036,29 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         {
             return false;
         }
-        let Some(first) = verified.states.first() else {
+        // The record may reach further back than the chain held here: join at the first carried state whose
+        // predecessor (or itself, for a genesis) is held. The record's own links vouch for what precedes it.
+        let joined =
+            verified
+                .states
+                .iter()
+                .enumerate()
+                .find_map(|(at, state)| match state.previous {
+                    Some(parent) => chain
+                        .iter()
+                        .position(|signed| {
+                            ceremony::chain_head(signed).is_some_and(|s| s.hash() == parent)
+                        })
+                        .map(|index| (at, index + 1)),
+                    // A supplied genesis must match the genesis independently held here.
+                    None => chain
+                        .first()
+                        .and_then(|signed| ceremony::chain_head(signed))
+                        .is_some_and(|genesis| genesis.hash() == state.hash())
+                        .then_some((at, 0)),
+                });
+        let Some((from, prefix)) = joined else {
             return false;
-        };
-        let prefix = if let Some(parent) = first.previous {
-            let Some(index) = chain.iter().position(|signed| {
-                ceremony::chain_head(signed).is_some_and(|state| state.hash() == parent)
-            }) else {
-                return false;
-            };
-            index + 1
-        } else {
-            // A supplied genesis must match the genesis independently held here.
-            if !chain
-                .first()
-                .and_then(|signed| ceremony::chain_head(signed))
-                .is_some_and(|genesis| genesis.hash() == first.hash())
-            {
-                return false;
-            }
-            0
         };
         if remote.head.generation < ours.generation
             && !chain.iter().any(|signed| {
@@ -921,8 +1069,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return false;
         }
         chain.truncate(prefix);
-        chain.extend(remote.evidence.tail.iter().cloned());
-        chain.push(remote.evidence.head.clone());
+        chain.extend(remote.evidence.carried().skip(from).cloned());
         if remote.head.generation >= ours.generation
             && !chain.iter().any(|signed| {
                 ceremony::chain_head(signed).is_some_and(|state| state.hash() == ours.state_hash)
@@ -959,6 +1106,7 @@ mod tests {
                 tail: vec![],
                 credentials: vec![],
                 policy: vec![],
+                anchor_segment: vec![],
             },
             providers: vec![ProviderHome::new("home.example", None, Some([7; 32]))],
             relationships: Relationships::Plain(RelationshipSnapshot {
@@ -979,6 +1127,17 @@ mod tests {
         }
     }
 
+    /// [`fit_record`] with the contacts in the clear.
+    fn fit(
+        r: &mut RecoveryRecord,
+        order: impl FnOnce() -> Vec<[u8; 32]>,
+    ) -> Result<Vec<u8>, SealError> {
+        let Relationships::Plain(snapshot) = r.relationships.clone() else {
+            panic!("plain");
+        };
+        fit_record(r, snapshot, order, |s| Relationships::Plain(s.clone()))
+    }
+
     fn kept(r: &RecoveryRecord) -> (Vec<u8>, bool) {
         let Relationships::Plain(s) = &r.relationships else {
             panic!("plain");
@@ -994,22 +1153,81 @@ mod tests {
         // Six contacts of 240 kB: four fit. The least active are 4 and 1; 9 is not in the snapshot.
         let mut r = record(6, 240_000, 100);
         let order = [9, 4, 1, 0, 5, 3, 2].map(|n| [n; 32]).to_vec();
-        assert!(fit_record(&mut r, || order).is_ok());
+        assert!(fit(&mut r, || order).is_ok());
         assert_eq!(kept(&r), (vec![0, 2, 3, 5], true));
     }
 
     #[test]
     fn a_record_that_fits_keeps_everything() {
         let mut r = record(3, 1000, 100);
-        assert!(fit_record(&mut r, || panic!("not asked")).is_ok());
+        assert!(fit(&mut r, || panic!("not asked")).is_ok());
         assert_eq!(kept(&r), (vec![0, 1, 2], false));
+    }
+
+    /// `n` linked states, oldest first, in the shape of signed states (the signature plays no part here).
+    fn chain(n: u64) -> Vec<Vec<u8>> {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../verification/vectors/recovery-extension-v5.json"
+        ))
+        .unwrap();
+        let evidence =
+            crate::crypto::unhex(vectors["RK2-04"]["evidence"].as_str().unwrap()).unwrap();
+        let head = crate::crypto::cbor::decode(&evidence).unwrap();
+        let mut state = ceremony::chain_head(head.get(0).unwrap().b().unwrap()).expect("a state");
+        let mut previous = None;
+        (1..=n)
+            .map(|generation| {
+                state.generation = generation;
+                state.previous = previous;
+                previous = Some(state.hash());
+                crate::crypto::cbor::encode(&V::M(vec![(1, V::B(state.body()))]))
+            })
+            .collect()
+    }
+
+    fn pin(signed: &[u8]) -> CheckpointRec {
+        let state = ceremony::chain_head(signed).unwrap();
+        CheckpointRec {
+            account_id: hex(&state.account_id),
+            generation: state.generation,
+            acs_hash: hex(&state.hash()),
+        }
+    }
+
+    /// The writer table of `RK2-04`: the segment fills up to 56 states, and at 66 it is left out.
+    #[test]
+    fn the_segment_reaches_back_to_the_checkpoint_until_sixty_five_states() {
+        for (states, segment, too_far) in [
+            (1, 0, false),
+            (2, 0, false),
+            (9, 0, false),
+            (10, 1, false),
+            (11, 2, false),
+            (65, 56, false),
+            (66, 0, true),
+        ] {
+            let chain = chain(states);
+            let (range, dropped) = segment_range(&chain, Some(&pin(&chain[0])));
+            assert_eq!(
+                (range.len(), dropped),
+                (segment, too_far),
+                "{states} states"
+            );
+        }
+        // A later checkpoint starts the segment there; a device that knows none carries the newest that fit.
+        let long = chain(200);
+        assert_eq!(
+            segment_range(&long, Some(&pin(&long[150]))),
+            (150..191, false)
+        );
+        assert_eq!(segment_range(&long, None), (135..191, false));
     }
 
     #[test]
     fn evidence_alone_over_the_limit_is_too_large_and_is_not_cut() {
         let mut r = record(2, 10, rr::MAX_PLAINTEXT_BYTES);
         let order = vec![[0; 32], [1; 32]];
-        assert_eq!(fit_record(&mut r, || order), Err(SealError::TooLarge));
+        assert_eq!(fit(&mut r, || order), Err(SealError::TooLarge));
         assert_eq!(r.evidence.head.len(), rr::MAX_PLAINTEXT_BYTES);
     }
 }
