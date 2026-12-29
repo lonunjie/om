@@ -227,9 +227,9 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   }
 
   /** The record with this as its last post, for the row in the chat list. */
-  function withLast<T extends Stored<object>>(record: T, last: ChannelPost | undefined): T {
+  function withLast<T extends Stored<object>>(record: T, last: CorePost | undefined): T {
     const next: Stored<object> = { ...record };
-    delete (next as { last?: ChannelPost }).last;
+    delete (next as { last?: CorePost }).last;
     return { ...next, ...(last === undefined ? {} : { last }) } as T;
   }
 
@@ -293,7 +293,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     if (after?.entries[after.entries.length - 1] !== state.pending) {
       await upload(e, record.beacon, state.publishCap, log, after === undefined ? [state.publicKey, state.pending] : [state.pending], after);
     }
-    state = accepted<OwnedChannel>(await ports.core({ kind: "uploaded", channel: e.id }));
+    // These ops answer with the owner's state for an owned channel.
+    state = accepted<OwnedChannel>((await ports.core({ kind: "uploaded", channel: e.id })) as OwnedChannel | { refused: string });
     return took(e, state);
   }
 
@@ -320,7 +321,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       throw gone;
     }
     try {
-      took(e, accepted<OwnedChannel>(await ports.core({ kind: "sync", channel: e.id, control: loaded.control })));
+      took(e, accepted<OwnedChannel>((await ports.core({ kind: "sync", channel: e.id, control: loaded.control })) as OwnedChannel | { refused: string }));
       unsynced.delete(e.id);
     } catch (error) {
       unsynced.add(e.id);
