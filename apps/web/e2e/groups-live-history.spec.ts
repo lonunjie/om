@@ -38,8 +38,10 @@ test("a new member sees what was said since the group let them, under the name o
   await say(alice, "meet at the harbour");
 
   await alice.page.getByRole("button", { name: /^People in Trip/ }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();
   await alice.page.getByRole("dialog").getByRole("button", { name: "Invite Carol" }).click();
-  await alice.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(alice.page.getByRole("dialog").getByText("Invited")).toBeVisible();
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await joinGroup(carol, "Trip", "Alice");
 
   const earlier = roomLog(carol).getByRole("group").filter({ hasText: "Earlier messages from Alice" });
