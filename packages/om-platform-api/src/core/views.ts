@@ -360,3 +360,63 @@ export interface CallNotice {
   readonly atMs: number;
   readonly folded: boolean;
 }
+
+/**
+ * The report built from picked messages (ADR-0436; `spec/protocol/evidence-package.logical.schema.json`). Core reads it from
+ * what this device shows. Nothing in it is signed and nothing is sent: the person saves or shares it where they choose.
+ */
+export interface EvidencePackage {
+  readonly version: 1;
+  readonly package_id: string;
+  readonly created_at: string;
+  /** The first item is the conversation; the rest are the picked messages in the order of the chat. */
+  readonly items: readonly EvidenceItem[];
+  readonly signatures: readonly never[];
+  /** The reporter's own words, and what the report cannot show; added by the screen. */
+  readonly reporter_statement?: string;
+  readonly privacy_note?: string;
+}
+export type EvidenceItem =
+  | { readonly kind: "conversation"; readonly payload: EvidenceConversation; readonly verification_context: EvidenceBasis }
+  | { readonly kind: "message"; readonly payload: EvidenceMessage; readonly verification_context: EvidenceBasis };
+export interface EvidenceBasis { readonly basis: "held_by_reporter"; readonly independently_verifiable: false }
+export interface EvidenceConversation { readonly type: "direct" | "group"; readonly name: string; readonly other_account?: string }
+export interface EvidenceMessage {
+  readonly id: string;
+  readonly from_me: boolean;
+  readonly from_name?: string;
+  readonly from_account?: string;
+  readonly from_device?: string;
+  readonly sent_at: string;
+  readonly text: string;
+  readonly edited?: true;
+  readonly sent_by_agent?: true;
+  readonly not_sent?: true;
+  readonly reply_to?: string;
+  readonly voice_note?: true;
+  readonly video_note?: true;
+  readonly location?: { readonly geo: string; readonly label?: string | null };
+  readonly shared_contact?: string;
+  readonly link?: { readonly url: string; readonly title: string };
+  readonly poll_options?: readonly string[];
+  readonly attachments?: readonly { readonly name?: string | null; readonly media_type: string; readonly size: number }[];
+}
+/** A file of a picked message: fetched only if the person asks to include the files. */
+export interface EvidenceFile {
+  /** The index in `items` of its message. */
+  readonly item: number;
+  readonly messageId: MessageId;
+  readonly index: number;
+  /** More than 1 when the file was sent in pieces (ADR-0422): attachments `index` onwards, joined. */
+  readonly count: number;
+  readonly name?: string | null;
+  readonly mediaType: string;
+  readonly size: number;
+}
+export interface EvidenceView {
+  readonly package: EvidencePackage;
+  readonly files: readonly EvidenceFile[];
+  /** How many of the picked messages disappear, whether or not they are included. */
+  readonly disappearing: number;
+  readonly leftOut: { readonly viewOnce: number; readonly disappearing: number; readonly unclassified: number; readonly unavailable: number };
+}

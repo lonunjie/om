@@ -3,6 +3,10 @@ import {
   asMessageId, confirmationTarget, parseInviteLink, asProfileGeneration, captureProfileContext, isProfileExecutionContext, isTerminalOutcome,
 } from "@om/platform-api";
 import type {
+  EvidenceFile,
+  EvidenceItem,
+  EvidenceView,
+  GetEvidencePackage,
   AttachmentApi, AttachmentLimits, AttachmentState, AttachmentView, DirectOfferView, LocationCardView, PresentationView,
   ConversationId, ConversationSummary, ConversationTimelineItem, ConversationView, CoreClient, CoreIntent, CoreQuery,
   DeliveryState, ExpressiveApi, ExpressiveSource, OpenedExpressive, HomeSummary, IntroductionLoad, IntroductionRequest, InviteView, MessageId, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
@@ -257,6 +261,42 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       ? { direction: "outgoing", messageId: m.messageId, operationId: m.operationId, text: m.text, sentAt: m.sentAt, delivery: m.delivery, ...extras }
       : { direction: "incoming", messageId: m.messageId, text: m.text, sentAt: m.sentAt, ...extras };
   }
+  /** Core's report builder (ADR-0436), as far as the screen can tell: picked messages only, no view-once, disappearing ones on request. */
+  function evidence(q: GetEvidencePackage): EvidenceView {
+    const st = stateFor(q.ctx);
+    const conv = st.conversations.get(q.conversationId);
+    const group = conv === undefined ? groups.list(q.ctx).find((g) => String(g.conversationId) === String(q.conversationId)) : undefined;
+    if (conv === undefined && group === undefined) throw new HarnessError("conversation not found");
+    const basis = { basis: "held_by_reporter", independently_verifiable: false } as const;
+    const items: EvidenceItem[] = [{ kind: "conversation", payload: group === undefined ? { type: "direct", name: conv?.displayName ?? "" } : { type: "group", name: group.name }, verification_context: basis }];
+    const files: EvidenceFile[] = [];
+    const left = { viewOnce: 0, disappearing: 0, unclassified: 0, unavailable: 0 };
+    let disappearing = 0;
+    let found = 0;
+    const wanted = new Set<string>(q.messageIds);
+    const all = group === undefined
+      ? (conv?.messages ?? []).map((m) => ({ id: String(m.messageId), mine: m.direction === "outgoing", from: conv?.displayName, sentAt: m.sentAt, text: m.text, attachments: m.attachments ?? [], fileId: m.messageId, once: m.viewOnce !== undefined, temporary: m.timerS !== undefined && m.timerS > 0 }))
+      : groups.messages(q.ctx, group.conversationId).map((m) => ({ id: m.id, mine: m.outgoing, from: groups.get(q.ctx, group.conversationId)?.people.find((p) => p.account === m.senderAccount)?.display ?? undefined, sentAt: m.atMs, text: m.text, attachments: m.attachments ?? [], fileId: m.attachmentMessageId, once: m.viewOnce !== undefined, temporary: m.expiresAt !== undefined }));
+    for (const m of all) {
+      if (!wanted.has(m.id)) continue;
+      found += 1;
+      if (m.once) { left.viewOnce += 1; continue; }
+      if (m.temporary) {
+        disappearing += 1;
+        if (q.includeDisappearing !== true) { left.disappearing += 1; continue; }
+      }
+      for (const a of m.attachments) {
+        if (m.fileId !== undefined) files.push({ item: items.length, messageId: m.fileId, index: a.index, count: 1, mediaType: a.mediaType, size: a.size, ...(a.filename === undefined ? {} : { name: a.filename }) });
+      }
+      items.push({ kind: "message", verification_context: basis, payload: {
+        id: m.id, from_me: m.mine, ...(m.mine || m.from === undefined ? {} : { from_name: m.from }), sent_at: new Date(m.sentAt).toISOString(), text: m.text,
+        ...(m.attachments.length === 0 ? {} : { attachments: m.attachments.map((a) => ({ ...(a.filename === undefined ? {} : { name: a.filename }), media_type: a.mediaType, size: a.size })) }),
+      } });
+    }
+    left.unavailable = wanted.size - found;
+    return { package: { version: 1, package_id: `harness-${String(items.length)}`, created_at: new Date(clock()).toISOString(), items, signatures: [] }, files, disappearing, leftOut: left };
+  }
+
   function summary(c: ConversationState, st?: ProfileState): ConversationSummary {
     const blocked = st?.persons.get(c.personId)?.blocked === true;
     return { ...(blocked ? { blocked: true } : {}), id: c.id, personId: c.personId, displayName: c.displayName, ...(c.nickname === undefined ? {} : { nickname: c.nickname }), allowCalls: c.allowCalls ?? true, disappearAfterS: c.disappearAfterS ?? 0, lastMessageAt: c.messages.at(-1)?.sentAt ?? null, notices: [], relationship: "active", peerAccount: `acct-${c.id}`, ...(c.peerRecovery === undefined ? {} : { peerRecovery: c.peerRecovery }) };
@@ -378,6 +418,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           }
           return offers;
         }
+        case "GetEvidencePackage":
+          return evidence(q);
         case "GetConversationView": {
           const st = stateFor(q.ctx);
           const conv = conversationFor(q.ctx, st, q.conversationId);

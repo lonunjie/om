@@ -970,6 +970,14 @@ pub enum Query {
         ctx: ProfileExecutionContext,
         operation_id: OperationId,
     },
+    /// The report built from the messages a person picked in one chat or group (ADR-0436). Reading it sends nothing.
+    GetEvidencePackage {
+        ctx: ProfileExecutionContext,
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+        #[serde(default)]
+        include_disappearing: bool,
+    },
     /// The addresses this profile publishes (ADR-0290).
     GetAddresses {
         ctx: ProfileExecutionContext,
@@ -1087,6 +1095,7 @@ impl Query {
             Query::GetProfileList => None,
             Query::GetConversationView { ctx, .. }
             | Query::GetConversationList { ctx }
+            | Query::GetEvidencePackage { ctx, .. }
             | Query::GetIntroductions { ctx }
             | Query::GetRecoveryKey { ctx, .. }
             | Query::GetInvite { ctx, .. }
