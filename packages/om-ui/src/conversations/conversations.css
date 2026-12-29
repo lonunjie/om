@@ -419,3 +419,11 @@ ol.om-richtext__list { list-style: decimal; }
 .om-dest__text { min-inline-size: 0; display: grid; gap: 2px; }
 .om-dest__name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--om-weight-medium); }
 .om-dest__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }
+
+/* Feel: Playful (ADR-0159). A small pop for a message you just sent and a new reaction, and a soft glow on Send. */
+:root[data-feel="playful"] .om-composer__send:not(:disabled) { box-shadow: 0 6px 18px color-mix(in srgb, var(--om-color-accent) 32%, transparent); }
+@keyframes om-pop { 0% { transform: scale(0.9); opacity: 0.6; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-feel="playful"]:not([data-motion="reduced"]) .om-conv-view__item[data-fresh] .om-conv-view__bubble { animation: om-pop var(--om-motion-slow) var(--om-ease-enter) both; transform-origin: center bottom; }
+  :root[data-feel="playful"]:not([data-motion="reduced"]) .om-react__chips > li[data-fresh] { animation: om-pop var(--om-motion-slow) var(--om-ease-enter) both; }
+}

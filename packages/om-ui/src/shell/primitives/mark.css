@@ -68,3 +68,7 @@
   :root:not([data-motion="full"]) .om-loader__line { transition: none; }
 }
 :root[data-motion="reduced"] .om-loader__line { transition: none; }
+
+/* Feel: Focus (ADR-0159). The waiting screen stands still, as it does without motion. */
+:root[data-feel="focus"] .om-mark--live .om-mark__dot, :root[data-feel="focus"] .om-mark--live .om-mark__ring, :root[data-feel="focus"] .om-mark--live .om-mark__ripple,
+:root[data-feel="focus"] .om-loader__bubble, :root[data-feel="focus"] .om-loader__wave { animation: none; }

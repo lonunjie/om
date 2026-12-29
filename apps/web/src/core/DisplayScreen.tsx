@@ -1,11 +1,11 @@
-// Settings > Display: light or dark, text size, spacing, motion and chat wallpaper for this device. Each choice applies at once and is kept
+// Settings > Display: light or dark, text size, spacing, motion, feel and chat wallpaper for this device. Each choice applies at once and is kept
 // in this browser (displayPrefs); nothing here is synced, sent or backed up.
 import type { SettingKey } from "./settingsRegistry";
 import { useSettingsPass, useShows } from "./settingsTiers";
 import { createContext, useContext, type ReactNode } from "react";
 import { Icon, IconButton, Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
-import { APPEARANCES, DENSITIES, EXTRA_TABS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs, type ExtraTab } from "./displayPrefs";
+import { APPEARANCES, DENSITIES, EXTRA_TABS, FEELS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs, type ExtraTab } from "./displayPrefs";
 import { CALLS_ON } from "./canary";
 
 export interface DisplayServices {
@@ -37,6 +37,9 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
       </Choices>
       <Choices id="motion" setting="appearance.motion" heading={c.motion.heading}>
         {MOTIONS.map((m) => <Choice key={m} group="motion" label={c.motion[m]} checked={value.motion === m} onPick={() => { choose("motion", m); }} />)}
+      </Choices>
+      <Choices id="feel" setting="appearance.feel" heading={c.feel.heading} hint={c.feel.hint}>
+        {FEELS.map((f) => <Choice key={f} group="feel" label={c.feel[f]} checked={value.feel === f} onPick={() => { choose("feel", f); }} />)}
       </Choices>
       <Choices id="wallpaper" setting="appearance.wallpaper" heading={c.wallpaper.heading}>
         {WALLPAPERS.map((w) => <Choice key={w} group="wallpaper" label={c.wallpaper[w]} checked={value.wallpaper === w} onPick={() => { choose("wallpaper", w); }} />)}

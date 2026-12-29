@@ -1,6 +1,7 @@
 import { PollCard, PollForm } from "./Polls";
 import { DayLine, sameDay, UnreadLine, useFirstUnread } from "../conversations/dividers";
 import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
+import { isFresh } from "../conversations/fresh";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { EarlierMessages } from "./EarlierMessages";
@@ -421,7 +422,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
               // In the whole group, the first message of a run from one topic says which topic that is.
               const tag = topicId !== null || m.topicId === undefined || (earlier?.kind === "message" && earlier.m.topicId === m.topicId) ? undefined : topics.all.find((t) => t.id === m.topicId);
               return (
-                <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={direction} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={direction} data-fresh={m.outgoing && isFresh(m.atMs) ? "true" : undefined} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {newDay ? <DayLine label={c.day(m.atMs)} /> : null}
                   {firstUnread === m.id ? <UnreadLine label={c.unread} /> : null}
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}

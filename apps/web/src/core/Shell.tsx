@@ -58,7 +58,7 @@ import { RequestsOnTop, RequestsPage, useRequests } from "./RequestsArea";
 import { BeaconSees, StorageUsed } from "./SettingsInfo";
 import { useInstall } from "../install/useInstall";
 import { SystemAlerts } from "./SystemAlerts";
-import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs } from "./displayPrefs";
+import { APPEARANCES, DENSITIES, FEELS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs } from "./displayPrefs";
 import "./shell.css";
 import { HelpScreen } from "./HelpScreen";
 import { MadeOf, SupportOm } from "./SupportScreen";
@@ -1141,6 +1141,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       ...(display === undefined ? {} : {
         "appearance.theme": displayRaw(display, "appearance", APPEARANCES), "appearance.textSize": displayRaw(display, "textSize", TEXT_SIZES),
         "appearance.density": displayRaw(display, "density", DENSITIES), "appearance.motion": displayRaw(display, "motion", MOTIONS),
+        "appearance.feel": displayRaw(display, "feel", FEELS),
         "appearance.wallpaper": displayRaw(display, "wallpaper", WALLPAPERS),
         "appearance.tabs": { value: display.value.tabs.join(", ") || "none" },
       }),

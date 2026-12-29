@@ -23,3 +23,7 @@
 :root[data-motion="reduced"] .om-toast[data-leaving] { animation: om-toast-fade-out 120ms linear both; }
 :root[data-motion="full"] .om-toast { animation: om-toast-spring 520ms linear(0, 0.4 7%, 0.84 14%, 1.06 22%, 1.1 28%, 1.06 34%, 1.01 45%, 0.995 58%, 1) both; }
 :root[data-motion="full"] .om-toast[data-leaving] { animation: om-toast-leave 180ms var(--om-ease-exit) both; }
+
+/* Feel: Focus (ADR-0159). A notice fades in instead of springing. */
+:root[data-feel="focus"] .om-toast { animation: om-toast-fade 120ms linear both; }
+:root[data-feel="focus"] .om-toast[data-leaving] { animation: om-toast-fade-out 120ms linear both; }

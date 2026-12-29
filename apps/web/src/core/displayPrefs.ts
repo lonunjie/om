@@ -1,7 +1,7 @@
-// How OM looks on this device: light or dark, text size, spacing, motion and chat wallpaper. A per-device preference, not a secret, so it
+// How OM looks on this device: light or dark, text size, spacing, motion, feel and chat wallpaper. A per-device preference, not a secret, so it
 // lives in this browser's localStorage and applies before unlock, with no flash. Anything stored that isn't one of the known
 // choices is dropped, never trusted.
-import type { Appearance, Density, TextSize, Wallpaper } from "@om/ui";
+import type { Appearance, Density, Feel, TextSize, Wallpaper } from "@om/ui";
 
 /** Motion: follow this device's own setting, or always less. OM never turns motion up past what the device asks for. */
 export type MotionChoice = "system" | "reduced";
@@ -14,6 +14,8 @@ export interface DisplayPrefs {
   readonly textSize: TextSize;
   readonly density: Density;
   readonly motion: MotionChoice;
+  /** Focus, Balanced or Playful: how lively OM is here (ADR-0159). */
+  readonly feel: Feel;
   readonly wallpaper: Wallpaper;
   /** The optional tabs shown, in the person's order. Chats is always first and is not listed. */
   readonly tabs: readonly ExtraTab[];
@@ -23,9 +25,10 @@ export const APPEARANCES: readonly Appearance[] = ["auto", "light", "dark"];
 export const TEXT_SIZES: readonly TextSize[] = ["default", "large", "larger", "largest"];
 export const DENSITIES: readonly Density[] = ["comfortable", "compact"];
 export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
+export const FEELS: readonly Feel[] = ["focus", "balanced", "playful"];
 export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
 export const EXTRA_TABS: readonly ExtraTab[] = ["calls", "people", "files"];
-export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none", tabs: [] };
+export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", feel: "balanced", wallpaper: "none", tabs: [] };
 
 const KEY = "om.display";
 
@@ -47,6 +50,7 @@ export function parseDisplay(raw: string | null | undefined): DisplayPrefs {
     textSize: pick(o.textSize, TEXT_SIZES, DEFAULT_DISPLAY.textSize),
     density: pick(o.density, DENSITIES, DEFAULT_DISPLAY.density),
     motion: pick(o.motion, MOTIONS, DEFAULT_DISPLAY.motion),
+    feel: pick(o.feel, FEELS, DEFAULT_DISPLAY.feel),
     wallpaper: pick(o.wallpaper, WALLPAPERS, DEFAULT_DISPLAY.wallpaper),
     tabs: tabList(o.tabs),
   };

@@ -28,7 +28,7 @@ export function OneWindow({ turn, children }: { readonly turn: WindowTurn; reado
   if (state === "asking") return <Text>{t.coreLoading}</Text>;
   const d = readDisplay();
   return (
-    <ThemeProvider appearance={d.appearance} textSize={d.textSize} density={d.density} motion={d.motion} wallpaper={d.wallpaper}>
+    <ThemeProvider appearance={d.appearance} textSize={d.textSize} density={d.density} motion={d.motion} wallpaper={d.wallpaper} feel={d.feel}>
       <main className="om-dev-fail">
         <Text as="h1">{t.otherWindow.heading}</Text>
         <Button onClick={turn.take}>{t.otherWindow.here}</Button>

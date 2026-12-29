@@ -82,11 +82,14 @@ export function ReactionChips({ copy, reactions, onPick, expressive }: {
   readonly onPick?: (key: string, present: boolean) => void;
   readonly expressive?: ((reaction: ReactionView) => ReactNode) | undefined;
 }) {
+  // The keys here when the message was first shown; one that turns up later may pop (Playful).
+  const first = useRef<ReadonlySet<string> | null>(null);
+  first.current ??= new Set(reactions.map((r) => r.key));
   if (reactions.length === 0) return null;
   return (
     <ul className="om-react__chips" aria-label={copy.list}>
       {reactions.map((r) => (
-        <li key={r.key}>
+        <li key={r.key} data-fresh={first.current?.has(r.key) === true ? undefined : "true"}>
           {onPick === undefined ? (
             <span className="om-react__chip">
               <VisuallyHidden>{copy.chip(r.key, r.count, r.mine)}</VisuallyHidden>

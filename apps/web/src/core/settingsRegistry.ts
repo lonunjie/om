@@ -99,6 +99,8 @@ export const SETTINGS_REGISTRY = [
   { key: "appearance.textSize", kind: "setting", default: "default", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
   { key: "appearance.density", kind: "setting", default: "comfortable", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
   { key: "appearance.motion", kind: "setting", default: "system", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },
+  // How lively OM is; never Protection, and the motion setting wins over it (ADR-0159).
+  { key: "appearance.feel", kind: "setting", default: "balanced", page: "appearance", section: "display", tier: 2, adr: "ADR-0159" },
   { key: "appearance.wallpaper", kind: "setting", default: "none", page: "appearance", section: "display", tier: 2, adr: "ADR-0394" },
   // Chats only until the person adds more; hiding a tab never hides what it opens (ADR-0159).
   { key: "appearance.tabs", kind: "setting", default: "none", page: "appearance", section: "display", tier: 2, adr: "ADR-0159" },
