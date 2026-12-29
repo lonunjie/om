@@ -16,6 +16,10 @@ export interface ContactCardCopy {
   readonly failed: string;
   readonly share: string;
   readonly shareTo: string;
+  /** The switch, off unless chosen, that signs the introduction for `name` (ADR-0435). */
+  readonly introduce: (name: string) => string;
+  /** On a received card that says who shared it: `name` will see that. */
+  readonly introduces: (name: string) => string;
   readonly to: (name: string) => string;
   readonly none: string;
   readonly sent: (name: string) => string;
@@ -485,6 +489,8 @@ export interface ConversationCopy {
     readonly addressHint: string;
     /** The request came through the person's own contact card (ADR-0401). */
     readonly cardHint: string;
+    /** `name` is the contact who signed that they introduced the requester (ADR-0435). */
+    readonly introducedBy: (name: string) => string;
     readonly pending: string;
     readonly done: string;
     readonly rejected: Readonly<Record<RejectReason, string>>;

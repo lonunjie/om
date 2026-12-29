@@ -708,6 +708,7 @@ fn destructive_and_unbuilt_intents_fail_closed() {
             person_id: "p".into(),
             scope: ShareScope::NameOnly,
             conversation_id: "c".into(),
+            introduce: false,
         },
     );
     assert_eq!(

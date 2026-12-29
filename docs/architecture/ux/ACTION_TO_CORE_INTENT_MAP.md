@@ -57,7 +57,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `find-address` | `FindAddress` (ADR-0290) | only on the person's press; sends nothing to the person found; Core verifies the descriptor is for exactly that address |
 | `request-contact-by-address` | `RequestContactByAddress` (ADR-0290) | only after the found name, a changed key or a look-alike was shown |
 | `publish-address` / `unpublish-address` | `PublishAddress` / `RevokeInvite` (ADR-0290) | a reusable invite with an alias-specific key; taking it down closes its tickets |
-| `share-contact` | `ShareContact(person_id, scope, conversation_id)` (ADR-0401) | only a card its subject let contacts share; provenance is preserved; scope `full` only |
+| `share-contact` | `ShareContact(person_id, scope, conversation_id, introduce)` (ADR-0401, ADR-0435) | only a card its subject let contacts share; provenance is preserved; scope `full` only; `introduce` (off unless chosen) signs a referral the subject can see |
 | `set-contact-sharing` | `SetContactSharing(enabled)` (ADR-0401) | off by default; turning it off stops every card already shared |
 | `connect-contact-card` | `ConnectContactCard(conversation_id, message_id)` (ADR-0401) | only on the person's press; sends the ordinary message request |
 | record a video message | PlatformAdapter Camera + Microphone → `SendAttachments` with `videoNote` (ADR-0402) | camera asked only on the press; reviewed before sending |

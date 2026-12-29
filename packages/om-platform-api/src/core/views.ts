@@ -54,6 +54,8 @@ export interface IntroductionRequest {
   readonly viaAddress?: boolean;
   /** The request came through this person's contact card, which a contact passed on (ADR-0401). */
   readonly viaContactCard?: boolean;
+  /** The contact who shared that card and signed that they introduced this person, by the name you show them (ADR-0435). Set only when it checked out. */
+  readonly introducedBy?: string;
   /** Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires. */
   readonly blocked?: boolean;
 }
@@ -230,7 +232,7 @@ export interface LinkPreviewView {
   readonly imageAttachmentIndex?: number;
 }
 /** Someone's contact card shared into a chat (ADR-0401). `name` is what its subject calls themselves, unchecked. */
-export interface ContactCardView { readonly name: string; readonly expiresAt: number; readonly state: "connect" | "requested" | "contact" | "own" | "shared" | "expired" }
+export interface ContactCardView { readonly name: string; readonly expiresAt: number; readonly state: "connect" | "requested" | "contact" | "own" | "shared" | "expired"; /** The card says who shared it, and its subject will see that on a request (ADR-0435). */ readonly introduces?: boolean }
 export interface ContactSharingView { readonly enabled: boolean }
 /** Present only while the message's extensions are valid for the message as it currently reads. */
 export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView; readonly videoNote?: { readonly attachmentIndex: number }; readonly liveLocation?: LiveLocationView; /** The attachments are one file of this size, sent in pieces (ADR-0422). */ readonly filePieces?: { readonly size: number } }

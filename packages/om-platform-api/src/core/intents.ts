@@ -99,7 +99,7 @@ export interface BlockPerson extends IntentBase { readonly kind: "BlockPerson"; 
 /** Unblock an established contact this profile blocked (ADR-0319). Their new messages show again and sending works; what they sent while blocked stays gone. Not destructive: no confirmation. */
 export interface UnblockPerson extends IntentBase { readonly kind: "UnblockPerson"; readonly personId: PersonId }
 /** Send the contact card `personId` shares into the chat `conversationId` (ADR-0401). Only scope "full" is built. */
-export interface ShareContact extends IntentBase { readonly kind: "ShareContact"; readonly personId: PersonId; readonly scope: "name_only" | "full"; readonly conversationId: ConversationId }
+export interface ShareContact extends IntentBase { readonly kind: "ShareContact"; readonly personId: PersonId; readonly scope: "name_only" | "full"; readonly conversationId: ConversationId; /** ADR-0435: also sign that you introduced them, which the card's subject sees. */ readonly introduce?: boolean }
 /** Let contacts share this person's card, or stop (ADR-0401). Off by default. */
 export interface SetContactSharing extends IntentBase { readonly kind: "SetContactSharing"; readonly enabled: boolean }
 /** The person pressed Connect on a shared contact card (ADR-0401). */

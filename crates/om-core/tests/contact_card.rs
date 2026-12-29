@@ -100,6 +100,22 @@ fn share(from: &mut P, op: &str, whose: &str, into: &str) {
             person_id,
             scope: ShareScope::Full,
             conversation_id,
+            introduce: false,
+        },
+    );
+}
+
+/// Share and sign the introduction (ADR-0435).
+fn introduce(from: &mut P, op: &str, whose: &str, into: &str) {
+    let person_id = from.chat(whose).person_id;
+    let conversation_id = from.chat(into).id;
+    from.act(
+        op,
+        IntentBody::ShareContact {
+            person_id,
+            scope: ShareScope::Full,
+            conversation_id,
+            introduce: true,
         },
     );
 }
@@ -278,4 +294,75 @@ fn blocking_a_holder_replaces_the_card() {
     press_connect(&mut dave, "late", "Carol");
     settle(&mut [&mut alice, &mut carol, &mut dave]);
     assert!(alice.requests().is_empty());
+}
+
+/// Alice, who shares her card, with contacts Carol and (through Carol) Bob and Dave.
+fn four() -> (P, P, P, P) {
+    let net = LoopbackNetwork::default();
+    let (mut alice, mut bob, mut carol, mut dave) = (
+        P::new(&net, "Alice"),
+        P::new(&net, "Bob"),
+        P::new(&net, "Carol"),
+        P::new(&net, "Dave"),
+    );
+    connect(&mut alice, &mut carol, "ac");
+    connect(&mut carol, &mut bob, "cb");
+    connect(&mut carol, &mut dave, "cd");
+    alice.act("on", IntentBody::SetContactSharing { enabled: true });
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    (alice, bob, carol, dave)
+}
+
+fn request_from<'a>(all: &'a [IntroductionRequest], name: &str) -> &'a IntroductionRequest {
+    all.iter().find(|r| r.display_name == name).unwrap()
+}
+
+#[test]
+fn the_subject_is_told_who_introduced_someone_only_when_the_sharer_chose_it() {
+    let (mut alice, mut bob, mut carol, mut dave) = four();
+    introduce(&mut carol, "s1", "Alice", "Bob");
+    share(&mut carol, "s2", "Alice", "Dave");
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    assert!(bob.card("Carol").unwrap().1.introduces);
+    assert!(!dave.card("Carol").unwrap().1.introduces);
+
+    press_connect(&mut bob, "go-b", "Carol");
+    press_connect(&mut dave, "go-d", "Carol");
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    let requests = alice.requests();
+    assert_eq!(
+        request_from(&requests, "Bob").introduced_by.as_deref(),
+        Some("Carol")
+    );
+    assert_eq!(request_from(&requests, "Dave").introduced_by, None);
+
+    // Once Carol is blocked, their word is not shown.
+    let person_id = alice.chat("Carol").person_id;
+    let confirmation = common::confirmation(&mut alice.rt, &alice.ctx, "BlockPerson", &person_id);
+    alice.act(
+        "block",
+        IntentBody::BlockPerson {
+            person_id,
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    assert!(alice.requests().iter().all(|r| r.introduced_by.is_none()));
+}
+
+#[test]
+fn an_introduction_still_counts_for_the_card_before_a_renewal() {
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+    let (mut alice, mut bob, mut carol, mut dave) = four();
+    introduce(&mut carol, "s1", "Alice", "Bob");
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    // Alice's app renews the card; Bob still holds the one Carol passed on before.
+    for p in [&mut alice, &mut bob, &mut carol, &mut dave] {
+        p.rt.tick(12 * DAY);
+    }
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    press_connect(&mut bob, "go", "Carol");
+    settle(&mut [&mut alice, &mut bob, &mut carol, &mut dave]);
+    assert_eq!(alice.requests()[0].introduced_by.as_deref(), Some("Carol"));
 }
