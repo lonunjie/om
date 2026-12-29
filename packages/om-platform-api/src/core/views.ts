@@ -235,7 +235,7 @@ export interface LinkPreviewView {
 export interface ContactCardView { readonly name: string; readonly expiresAt: number; readonly state: "connect" | "requested" | "contact" | "own" | "shared" | "expired"; /** The card says who shared it, and its subject will see that on a request (ADR-0435). */ readonly introduces?: boolean }
 export interface ContactSharingView { readonly enabled: boolean }
 /** Present only while the message's extensions are valid for the message as it currently reads. */
-export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView; readonly videoNote?: { readonly attachmentIndex: number }; readonly liveLocation?: LiveLocationView; /** The attachments are one file of this size, sent in pieces (ADR-0422). */ readonly filePieces?: { readonly size: number } }
+export interface PresentationView { readonly voiceNote?: VoiceNoteView; readonly locationCard?: LocationCardView; readonly linkPreview?: LinkPreviewView; readonly contactCard?: ContactCardView; readonly videoNote?: { readonly attachmentIndex: number }; readonly liveLocation?: LiveLocationView; /** The attachments are one file of this size, sent in pieces (ADR-0422). */ readonly filePieces?: { readonly size: number }; /** The author marked the message as forwarded (ADR-0440). */ readonly forwarded?: boolean }
 /**
  * The message a reply answers, as this device can show it. The quoted text is read from the local copy when the timeline is built and is never
  * carried in the reply itself (only the EventID is). When the original is missing, deleted or expired, `available` is false and nothing else is set.

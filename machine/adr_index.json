@@ -3635,7 +3635,9 @@
       "date": "2026-12-14",
       "path": "decisions/ADR-0315-forward-a-message-text-alone-sent-on-tap.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0440"
+      ]
     },
     {
       "id": "ADR-0316",
@@ -4955,6 +4957,17 @@
       "date": "2026-12-29",
       "path": "decisions/ADR-0439-a-discussion-group-linked-to-a-channel.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0440",
+      "title": "A \"Forwarded\" label, when the person forwarding chooses it",
+      "status": "Accepted by operator delegation (Majal, 2026-12-28: \"Build all the unbuilt items.\"; 2026-12-29: \"Keep",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md",
+      "amends": [
+        "ADR-0315"
+      ],
       "amended_by": []
     }
   ]

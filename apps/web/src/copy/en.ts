@@ -114,6 +114,7 @@ export const conversationCopy: ConversationCopy = {
     unread: "Unread messages",
     notHere: "A photo, file or voice message not on this device",
     byAgent: "AI agent",
+    forwarded: "Forwarded",
   },
   reply: {
     action: "Reply",
@@ -216,6 +217,7 @@ export const conversationCopy: ConversationCopy = {
     none: "No other chat to forward to",
     cancel: "Cancel",
     preparing: "Getting the files ready…",
+    mark: "Mark as forwarded",
     done: (n) => `Forwarded to ${n}`,
     failed: "Couldn't forward the message",
   },
@@ -1377,6 +1379,7 @@ export const groupsCopy: GroupsCopy = {
   },
   chat: {
     byAgent: "AI agent",
+    forwarded: "Forwarded",
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
     empty: "No messages yet. Say hello", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
     jump: { newest: "Go to newest message", fresh: "New messages" },

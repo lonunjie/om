@@ -161,6 +161,7 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
             message_id: src.clone(),
             conversation_id: ac.clone(),
             attachments: vec![],
+            marked: false,
         },
     );
     settle(&mut alice, &mut bob, &mut carol);
@@ -181,6 +182,71 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
     }
     // The source chat is untouched.
     assert_eq!(timeline(&alice, &a, &ab).len(), 2);
+}
+
+fn marked(i: &TimelineItem) -> bool {
+    match i {
+        TimelineItem::Incoming { presentation, .. }
+        | TimelineItem::Outgoing { presentation, .. } => {
+            presentation.as_ref().is_some_and(|p| p.forwarded)
+        }
+    }
+}
+
+#[test]
+fn a_forward_says_so_only_when_chosen_and_an_edit_ends_it() {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice", &net);
+    let mut bob = Runtime::new("bob", &net);
+    let a = common::create_profile(&mut alice, "p-a", "Alice");
+    let b = common::create_profile(&mut bob, "p-b", "Bob");
+    let (ab, ba) = connect(&mut alice, &a, &mut bob, &b, "ab");
+    alice.dispatch(
+        &a,
+        "m",
+        IntentBody::SendMessage {
+            conversation_id: ab.clone(),
+            draft: Draft {
+                text: "hello".into(),
+                reply_to: None,
+                topic_id: None,
+                thread_root_id: None,
+            },
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    let src = parts(&timeline(&alice, &a, &ab)[0]).0;
+    let forward = |message_id: &str, marked: bool| IntentBody::ForwardMessage {
+        source_conversation_id: ab.clone(),
+        message_id: message_id.into(),
+        conversation_id: ab.clone(),
+        attachments: vec![],
+        marked,
+    };
+    alice.dispatch(&a, "f1", forward(&src, true));
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    for items in [timeline(&alice, &a, &ab), timeline(&bob, &b, &ba)] {
+        assert!(!marked(&items[0]), "the source says nothing");
+        assert!(marked(&items[1]));
+    }
+    // Forwarding the marked one again without choosing the mark leaves it off.
+    let copy = parts(&timeline(&alice, &a, &ab)[1]).0;
+    alice.dispatch(&a, "f2", forward(&copy, false));
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    assert!(!marked(&timeline(&bob, &b, &ba)[2]));
+    alice.dispatch(
+        &a,
+        "e",
+        IntentBody::EditMessage {
+            conversation_id: ab.clone(),
+            message_id: copy,
+            text: "my own words now".into(),
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    for items in [timeline(&alice, &a, &ab), timeline(&bob, &b, &ba)] {
+        assert!(!marked(&items[1]), "edited words were not forwarded");
+    }
 }
 
 #[test]
@@ -214,6 +280,7 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
             message_id: "msg-00".into(),
             conversation_id: ab.clone(),
             attachments: vec![],
+            marked: false,
         },
     );
     alice.dispatch(
@@ -224,6 +291,7 @@ fn an_unknown_message_or_chat_is_refused_and_nothing_is_sent() {
             message_id: src,
             conversation_id: "conv-nope".into(),
             attachments: vec![],
+            marked: false,
         },
     );
     settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
@@ -315,6 +383,7 @@ fn a_forward_with_files_seals_each_again_and_takes_no_other_file() {
         message_id: src.clone(),
         conversation_id: ac.clone(),
         attachments,
+        marked: false,
     };
     let rejected =
         |rt: &Runtime, op: &str| matches!(rt.outcome(&a, op), Some(OutcomeClass::Rejected { .. }));

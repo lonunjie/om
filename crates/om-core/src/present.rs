@@ -33,6 +33,9 @@ pub(crate) fn has_pieces(ext: &str) -> bool {
         .and_then(|b| parse_extensions(crate::crypto::cbor::decode(&b).ok().as_ref()))
         .is_some_and(|p| p.pieces.is_some())
 }
+/// The author's own note that a message was forwarded (ADR-0440; MESSENGER_BASELINE_V1 "Forwarding and provenance"):
+/// only when the forwarder chose it. It names no source and proves nothing about one.
+pub const EXT_FORWARDED: &str = "om.forwarded.v1";
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 /// A location that follows its sender for a limited time (ADR-0405): on the `message.create` and on every edit that
@@ -126,6 +129,8 @@ pub struct Extensions {
     pub live: Option<Live>,
     /// When a status ends (wall-clock seconds).
     pub status_until_s: Option<u64>,
+    /// The author says this message was forwarded (ADR-0440).
+    pub forwarded: bool,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -207,6 +212,10 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     }
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
+    }
+    if ext.forwarded {
+        let value = V::M(vec![(0, V::U(1))]);
+        m.push((EXT_FORWARDED.to_string(), entry(value)));
     }
     if ext.view_once {
         let value = V::M(vec![(0, V::U(1))]);
@@ -408,6 +417,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             | EXT_PIECES
             | EXT_LIVE
             | EXT_STATUS
+            | EXT_FORWARDED
             | crate::lists::EXT_LIST
                 if critical =>
             {
@@ -423,6 +433,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_REFERRAL => out.referral = parse_referral(value),
             EXT_LIVE => out.live = parse_live(value),
             EXT_STATUS => out.status_until_s = value.get(0).ok().and_then(|v| v.u().ok()),
+            EXT_FORWARDED => out.forwarded = *value == V::M(vec![(0, V::U(1))]),
             EXT_PIECES => out.pieces = value.get(0).ok().and_then(|v| v.u().ok()),
             EXT_VIDEO => {
                 out.video = (value.get(0).ok())
@@ -674,6 +685,7 @@ mod tests {
     #[test]
     fn extensions_round_trip_and_bad_values_are_ignored() {
         let ext = Extensions {
+            forwarded: false,
             pieces: None,
             view_once: false,
             contact: None,

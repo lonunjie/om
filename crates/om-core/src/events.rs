@@ -1213,6 +1213,7 @@ mod tests {
             label: Some("Home".into()),
         };
         let ext = Extensions {
+            forwarded: false,
             pieces: None,
             view_once: false,
             contact: None,

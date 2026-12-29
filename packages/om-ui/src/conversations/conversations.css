@@ -80,6 +80,8 @@
 .om-conv-view__item[data-direction="outgoing"][data-last="true"] .om-conv-view__bubble { border-end-start-radius: var(--om-radius-lg); border-end-end-radius: var(--om-radius-sm); }
 .om-conv-view__bubble[data-state="rejected"], .om-conv-view__item[data-direction="outgoing"] .om-conv-view__bubble[data-state="rejected"] { background: var(--om-color-message-failed); outline: 2px solid var(--om-color-danger-fg); outline-offset: 1px; }
 .om-conv-view__foot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); color: var(--om-color-text-secondary); }
+/* The author's own note that a message was forwarded (ADR-0440). */
+.om-conv-view__forwarded { display: block; font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); font-style: italic; color: var(--om-color-text-secondary); }
 /* The mark on a message an AI agent sent by itself (ADR-0421). */
 .om-conv-view__agent { padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); font-weight: 600; color: var(--om-color-text-secondary); }
 :root[data-wallpaper] .om-conv-view__agent { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
@@ -148,6 +150,7 @@
 .om-edit__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
 .om-conv-view__confirm { display: grid; gap: var(--om-space-2); box-sizing: border-box; max-inline-size: min(85%, 28rem); padding: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); }
 .om-conv-view__confirm > p { margin: 0; }
+.om-forward__mark { display: flex; align-items: center; gap: var(--om-space-2); min-block-size: 44px; }
 .om-forward__list { display: grid; gap: var(--om-space-1); margin: 0; padding: 0; list-style: none; max-block-size: 16rem; overflow-y: auto; }
 .om-forward__list button { inline-size: 100%; justify-content: flex-start; }
 .om-quote { display: grid; gap: 2px; inline-size: 100%; box-sizing: border-box; margin: 0 0 var(--om-space-2); padding: var(--om-space-1) var(--om-space-2); border: 0; border-inline-start: 3px solid var(--om-color-accent); border-radius: var(--om-radius-sm); background: var(--om-color-bg-sunken); color: var(--om-color-text-primary); font: inherit; text-align: start; }

@@ -18,7 +18,7 @@ export const forwardable = (item: Pick<ConversationTimelineItem, "text" | "reten
   && (item.retention === undefined || item.retention === "ordinary")
   && item.viewOnce === undefined
   && (item.attachments ?? []).every((a) => a.state === "remote" || a.state === "stored_for_later")
-  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote" || k === "filePieces");
+  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote" || k === "filePieces" || k === "forwarded");
 
 /** One message to forward: its id, how many files it holds and the id that opens them. */
 export interface ForwardSource { readonly messageId: MessageId; readonly files: number; readonly fileMessageId?: MessageId | undefined }
@@ -44,6 +44,8 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
 }) {
   const list = useConversationList(services);
   const [busy, setBusy] = useState(false);
+  // Off for every forward until chosen: it tells the other person something about this one (ADR-0440).
+  const [marked, setMarked] = useState(false);
   // Cancel while several are going out stops the rest; what has gone stays.
   const stopped = useRef(false);
   const isStopped = (): boolean => stopped.current; // read afresh after each wait
@@ -70,7 +72,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
           attachments.push(r.blobId);
         }
         if (isStopped()) return;
-        const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId: source.messageId, conversationId: to, ...(source.files === 0 ? {} : { attachments }) });
+        const intent = resolveIntent(services, "forward-message", { sourceConversationId, messageId: source.messageId, conversationId: to, ...(source.files === 0 ? {} : { attachments }), ...(marked ? { marked } : {}) });
         if (intent.status !== "intent") { fail(); return; }
         const h = await services.client.dispatch(intent.intent);
         const o = await firstOutcome(services, h.operationId);
@@ -86,6 +88,7 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
       <p>{copy.title}</p>
       {busy && (files > 0 || (more ?? []).some((m) => m.files > 0)) ? <p role="status">{copy.preparing}</p> : null}
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
+      {targets.length === 0 ? null : <label className="om-forward__mark"><input type="checkbox" role="switch" checked={marked} disabled={busy} onChange={(e) => { setMarked(e.target.checked); }} />{" "}{copy.mark}</label>}
       <ul className="om-forward__list">
         {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}
       </ul>

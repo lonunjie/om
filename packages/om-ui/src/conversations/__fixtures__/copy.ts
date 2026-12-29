@@ -8,7 +8,7 @@ const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonl
 
 export const testCopy: ConversationCopy = {
   list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", backup: "Backup:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
-  view: { day: (ms) => `day${String(ms)}`, unread: "Unread messages", jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device", byAgent: "AI agent", backupStart: "From your backup file. Not verified", backupEnd: "End of backup", backupMark: "From backup" },
+  view: { day: (ms) => `day${String(ms)}`, unread: "Unread messages", jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device", byAgent: "AI agent", forwarded: "Forwarded", backupStart: "From your backup file. Not verified", backupEnd: "End of backup", backupMark: "From backup" },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
     inReplyTo: (n) => `In reply to ${n}`, inReplyToSelf: "In reply to you", unavailable: "Original message unavailable", attachment: "Attachment", jump: "Go to the original message",
@@ -76,6 +76,7 @@ export const testCopy: ConversationCopy = {
   },
   forward: {
     action: "Forward", title: "Forward to", to: (n) => `Forward to ${n}`, none: "There is no other chat to forward to yet.", cancel: "Cancel", preparing: "Getting the files ready",
+    mark: "Mark as forwarded",
     done: (n) => `Forwarded to ${n}`, failed: "The message could not be forwarded.",
   },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied.", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file could not be kept." },

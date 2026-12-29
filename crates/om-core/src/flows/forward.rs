@@ -25,7 +25,10 @@ fn carried(ext: Option<&str>, files: &[AttachRec]) -> Option<Extensions> {
     };
     let value = cbor::decode(&unhex(ext).ok()?).ok()?;
     let known = value.tm().ok()?.iter().all(|(id, _)| {
-        id == present::EXT_VOICE || id == present::EXT_VIDEO || id == present::EXT_PIECES
+        id == present::EXT_VOICE
+            || id == present::EXT_VIDEO
+            || id == present::EXT_PIECES
+            || id == present::EXT_FORWARDED
     });
     if !known {
         return None;
@@ -154,6 +157,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         message_id: &str,
         conv: &str,
         copies: &[String],
+        marked: bool,
     ) -> Result<(), CoreError> {
         let kind = "ForwardMessage";
         let refuse = |s: &mut Self, reason| {
@@ -176,6 +180,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return refuse(self, RejectReason::Invalid);
         }
         if source.files.is_empty() {
+            // The mark is the forwarder's own, chosen for this copy: the source's is never passed on by itself.
+            let ext = marked.then(|| Extensions {
+                forwarded: true,
+                ..Default::default()
+            });
             if self.st.app.groups.contains_key(conv) {
                 return self.send_room_text(
                     op,
@@ -184,11 +193,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     &source.text,
                     (None, None, None),
                     &[],
-                    None,
+                    ext.as_ref().and_then(present::extensions_value),
                     false,
                 );
             }
-            return self.compose(op, kind, conv, Some(&source.text), vec![], None, None, &[]);
+            return self.compose(op, kind, conv, Some(&source.text), vec![], ext, None, &[]);
         }
         let inputs: Vec<AttachmentInput> = copies
             .iter()
@@ -207,6 +216,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 piece: source.ext.pieces.is_some(),
             })
             .collect();
-        self.send_attachments(op, conv, &source.text, &inputs, (None, None, None), kind)
+        let at = (None, None, None);
+        self.send_attachments(op, conv, &source.text, &inputs, at, kind, marked)
     }
 }

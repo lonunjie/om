@@ -298,6 +298,10 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         #[serde(default)]
         attachments: Vec<String>,
+        /// Say on the new message that it was forwarded (ADR-0440). The person chooses it for each forward; off unless
+        /// chosen, and it names no source.
+        #[serde(default)]
+        marked: bool,
     },
     RetryDelivery {
         message_id: MessageId,
@@ -1814,6 +1818,9 @@ pub struct PresentationView {
     pub file_pieces: Option<FilePiecesView>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_location: Option<LiveLocationView>,
+    /// The author marked the message as forwarded (ADR-0440). Gone once the message is edited.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forwarded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

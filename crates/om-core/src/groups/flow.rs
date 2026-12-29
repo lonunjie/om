@@ -5306,7 +5306,7 @@ impl AppState {
                     .filter(|x| {
                         has_files
                             || crate::present::parse_extensions(Some(x))
-                                .is_some_and(|x| x.link.is_some())
+                                .is_some_and(|x| x.link.is_some() || x.forwarded)
                     })
                     .map(|x| hex(&cbor::encode(x)));
                 let mut files = files.into_iter();
@@ -7051,7 +7051,11 @@ impl AppState {
                     if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id)) {
                         let files: Vec<AttachRec> = a.files().cloned().collect();
                         m.presentation = a.extension.as_deref().and_then(|x| {
-                            crate::flows::presentation_of(x, &files, &m.text, m.deleted)
+                            let mut shown =
+                                crate::flows::presentation_of(x, &files, &m.text, m.deleted)?;
+                            // As in a chat: an edit ends the mark (EVENT_MODEL extension rule 6).
+                            shown.forwarded &= !m.edited;
+                            (shown != Default::default()).then_some(shown)
                         });
                         let views: Vec<_> = files
                             .iter()

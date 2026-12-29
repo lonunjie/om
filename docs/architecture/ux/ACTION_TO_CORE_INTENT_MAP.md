@@ -37,7 +37,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `delete-message` | typed local-delete or canonical delete/redaction intent according to requested scope | UI must label scope honestly |
 | `react-message` | `SetReaction(target_event_id, reaction)` | Core validates capability/epoch |
 | `reply-message` | local compose state references source; `SendMessage` carries reply metadata at send | swiping is only one binding |
-| `forward-message` | `CreateForwardComposeIntent(source, destination)` | provenance/policy retained as architecture defines |
+| `forward-message` | `CreateForwardComposeIntent(source, destination)` | provenance/policy retained as architecture defines; `marked` (off unless chosen) says "Forwarded" on the new message and names no source (ADR-0440) |
 | `schedule-message` | `ScheduleComposeIntent(profile, conversation, compose_intent, due_time)` | device-local V1; no pre-encryption/fanout |
 | `edit-scheduled-message` | `UpdateScheduledComposeIntent(id, changes)` | before release only |
 | `cancel-scheduled-message` | `CancelScheduledComposeIntent(id)` | local/profile-scoped |

@@ -80,6 +80,8 @@ export interface ConversationCopy {
     readonly notHere: string;
     /** The mark on a message an AI agent sent by itself (ADR-0421). */
     readonly byAgent: string;
+    /** On a message its author marked as forwarded (ADR-0440). */
+    readonly forwarded: string;
     /** History from a backup file above a live chat (ADR-0438): the lines before and after it, and the mark under it. */
     readonly backupStart: string;
     readonly backupEnd: string;
@@ -141,6 +143,8 @@ export interface ConversationCopy {
     readonly cancel: string;
     /** Shown while the message's files are fetched and sealed for the other chat. */
     readonly preparing: string;
+    /** The switch that puts "Forwarded" on the new message (ADR-0440). */
+    readonly mark: string;
     /** Said once it went: "Forwarded to Maria". */
     readonly done: (name: string) => string;
     readonly failed: string;

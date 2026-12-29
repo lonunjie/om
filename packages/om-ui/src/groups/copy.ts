@@ -148,6 +148,8 @@ export interface GroupsCopy {
   readonly chat: {
     /** Under a message a member's agent sent by itself. */
     readonly byAgent: string;
+    /** On a message its author marked as forwarded (ADR-0440). */
+    readonly forwarded: string;
     readonly label: string;
     readonly jump: { readonly newest: string; readonly fresh: string };
     readonly day: (epochMs: number) => string;

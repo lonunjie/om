@@ -1161,6 +1161,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 message_id,
                 conversation_id,
                 attachments,
+                marked,
             } => {
                 return self.forward_message(
                     op,
@@ -1168,6 +1169,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     message_id,
                     conversation_id,
                     attachments,
+                    *marked,
                 );
             }
             IntentBody::SendExpressive {
@@ -1193,6 +1195,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         draft.thread_root_id.as_deref(),
                     ),
                     "SendAttachments",
+                    false,
                 );
             }
             IntentBody::SendViewOnce {
@@ -1206,6 +1209,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     attachments,
                     (None, None, None),
                     "SendViewOnce",
+                    false,
                 );
             }
             IntentBody::ConsumeViewOnce {

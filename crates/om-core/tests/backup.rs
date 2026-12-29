@@ -1409,6 +1409,7 @@ fn after_a_new_invitation_the_restored_history_shows_above_the_new_chat_and_stay
             message_id: target.clone(),
             conversation_id: chat.clone(),
             attachments: vec![],
+            marked: false,
         },
     ];
     for (i, body) in attempts.into_iter().enumerate() {

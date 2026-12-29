@@ -245,6 +245,7 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
                 message_id: message_id.into(),
                 conversation_id: to.into(),
                 attachments: vec![],
+                marked: false,
             },
         );
     };
@@ -268,6 +269,74 @@ fn text_is_forwarded_into_and_out_of_a_group_and_a_link_preview_goes_with_its_me
     assert_eq!(outcome(&ps[1], "in"), Some(OutcomeClass::Committed));
     drain(&mut ps, 1);
     assert_eq!(messages(&ps[0], &conv).last().unwrap().text, "plain");
+}
+
+#[test]
+fn a_marked_forward_into_a_group_says_so_with_and_without_files() {
+    let (mut ps, conv) = pair();
+    let photo = prepare(&mut ps[0], "image/png", b"a photo");
+    send(&mut ps[0], "files", &conv, "look", vec![file(photo)]);
+    flush_net(&mut ps[0]);
+    drain(&mut ps, 0);
+    ps[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "plain".into(),
+        })
+        .unwrap();
+    drain(&mut ps, 0);
+    let all = messages(&ps[1], &conv);
+    let plain = all.last().unwrap().id.clone();
+    let got = all[all.len() - 2].clone();
+    let (reference, _) = got.attachment_view.clone().unwrap();
+    let bob = &mut ps[1];
+    let copy = bob
+        .rt
+        .prepare_forward(&bob.ctx, &hex(&conv), &got.id, &reference, 0)
+        .unwrap()
+        .blob_id;
+    for (op, id, attachments) in [("t", plain, vec![]), ("f", got.id, vec![copy])] {
+        bob.rt.dispatch(
+            &bob.ctx,
+            op,
+            IntentBody::ForwardMessage {
+                source_conversation_id: hex(&conv),
+                message_id: id,
+                conversation_id: hex(&conv),
+                attachments,
+                marked: true,
+            },
+        );
+        flush_net(bob);
+    }
+    drain(&mut ps, 1);
+    let seen = messages(&ps[0], &conv);
+    for m in &seen[seen.len() - 2..] {
+        assert!(
+            m.presentation.as_ref().is_some_and(|p| p.forwarded),
+            "{}",
+            m.text
+        );
+    }
+    // An edit ends the mark: the words are no longer the forwarded ones.
+    let mine = messages(&ps[1], &conv);
+    let text_copy = mine[mine.len() - 2].id.clone();
+    ps[1]
+        .dob(GroupIntent::EditMessage {
+            conversation_id: conv.clone(),
+            message_id: text_copy.clone(),
+            text: "my own words now".into(),
+        })
+        .unwrap();
+    drain(&mut ps, 1);
+    for (i, p) in ps[..2].iter().enumerate() {
+        let m = messages(p, &conv)
+            .into_iter()
+            .find(|m| m.id == text_copy)
+            .unwrap();
+        assert_eq!(m.text, "my own words now", "device {i}");
+        assert!(!m.presentation.is_some_and(|p| p.forwarded));
+    }
 }
 
 #[test]
@@ -296,6 +365,7 @@ fn a_groups_file_is_forwarded_sealed_again_into_a_chat_and_back_into_the_group()
                 message_id: got.id.clone(),
                 conversation_id: to,
                 attachments: vec![copy],
+                marked: false,
             },
         );
         flush_net(bob);
@@ -305,6 +375,7 @@ fn a_groups_file_is_forwarded_sealed_again_into_a_chat_and_back_into_the_group()
     drain(&mut ps, 1);
     let back = messages(&ps[0], &conv).pop().unwrap();
     assert_eq!(back.text, "look");
+    assert!(!back.presentation.as_ref().is_some_and(|p| p.forwarded));
     let (id, _) = back.attachment_view.unwrap();
     let alice = &mut ps[0];
     let opened = alice.rt.fetch_attachment(&alice.ctx, &id, 0);

@@ -619,7 +619,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         const src = from?.messages.find((m) => m.messageId === intent.messageId);
         if (!to || src === undefined) return rejected("not_found");
         const files = src.attachments ?? [];
-        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote" && k !== "filePieces");
+        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote" && k !== "filePieces" && k !== "forwarded");
         if (extras || src.expressive !== undefined || (src.text.trim() === "" && files.length === 0)) return rejected("invalid");
         const copies = (intent.attachments ?? []).map((id) => ({ id, blob: blobs.get(id) }));
         if (copies.length !== files.length || copies.some((c) => c.blob === undefined || c.blob.owner !== intent.ctx.profileId)) return rejected("invalid");
@@ -628,9 +628,12 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           ...(blob?.filename === undefined ? {} : { filename: blob.filename }),
         }));
         const messageId = asMessageId(`msg-${String(++messageSeq)}`);
+        // The mark is chosen for each forward (ADR-0440): the source's own is never passed on by itself.
+        const { forwarded: _sourceMark, ...kept } = src.presentation ?? {};
+        const presentation = { ...kept, ...(intent.marked === true ? { forwarded: true } : {}) };
         to.messages.push({
           messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" },
-          ...(attachments.length === 0 ? {} : { attachments }), ...(src.presentation === undefined ? {} : { presentation: src.presentation }),
+          ...(attachments.length === 0 ? {} : { attachments }), ...(Object.keys(presentation).length === 0 ? {} : { presentation }),
         });
         messageOwner.set(messageId, intent.ctx.profileId);
         return record(intent, { kind: "Committed" }, messageId);

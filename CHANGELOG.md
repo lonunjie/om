@@ -1,3 +1,9 @@
+# 2026-12-29 PHT — "Forwarded" on a message, if you choose (not released)
+
+- **When you forward, you can switch on "Mark as forwarded"** ([ADR-0440](decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md)). The new message then shows "Forwarded". The switch is off unless you turn it on.
+- **For the release note:** older builds show the message without the label.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-29 PHT — "Introduced by" on a shared contact (not released)
 
 - **When you share a contact, you can choose to say it is from you** ([ADR-0435](decisions/ADR-0435-introduced-by-on-a-shared-contact.md)). Their request then reads "Introduced by" and your name. The switch is off unless you turn it on.
