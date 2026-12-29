@@ -759,7 +759,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const shareSheet = invite?.platform.share();
   const channelLink = usePendingChannel();
   const channelGroups = ROOMS_OFFERED && groups.available
-    ? { list: groups.groups.map((g) => ({ id: g.conversationId as string, name: g.name })), open: (id: string) => { select(asConversationId(id)); } }
+    ? { list: groups.groups.map((g) => ({ id: g.conversationId, name: g.name })), open: (id: string) => { select(asConversationId(id)); } }
     : undefined;
   const channelSurface = useChannelSurface({
     store: channels, selected, groups: channelGroups,
