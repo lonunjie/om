@@ -106,7 +106,8 @@ export const groupsTestCopy: GroupsCopy = {
     removeNote: "The group and its messages stay", leave: "Leave community", leaveAsk: "Leave this community?", keep: "Keep it",
     joinNote: "Join to see its other groups", join: "Join community", joinAsked: "Asked. You are in once its admin is online",
     takeOut: "Take group out", takeOutAsk: "Take this group out of the community?", quitNote: "Your groups and messages stay",
-    people: "People", unnamedPerson: (n) => `Someone ${String(n)}`, removePersonNote: "They stay in its groups, and can't rejoin unless you add them back", removed: "Removed", addBack: "Add back", addBackLabel: (n) => `Add ${n} back`,
+    people: "People", unnamedPerson: (n) => `Someone ${String(n)}`, removePersonNote: "They stay in its groups, and can't rejoin unless you add them back", alsoRemove: (g) => `Also remove them from ${g}`, removePersonAllNote: "They can't rejoin unless you add them back", stillIn: (g) => `They are still in ${g}. Remove them on the group's page`,
+    removed: "Removed", addBack: "Add back", addBackLabel: (n) => `Add ${n} back`,
   },
   links: {
     title: "Group links", intro: "Anyone who has a link can ask to join. An admin lets them in, unless this group lets anyone join",

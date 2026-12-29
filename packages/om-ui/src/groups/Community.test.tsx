@@ -12,6 +12,7 @@ import { createActionRegistry } from "../actions/registry";
 import type { ConversationServices } from "../conversations/services";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 import { CommunityList } from "./CommunityList";
+import { CommunityPage } from "./CommunityPage";
 import { GroupChat } from "./GroupChat";
 
 const ME = asProfileId("me");
@@ -150,6 +151,76 @@ describe("communities", () => {
     expect(asked).toEqual([]);
     await press(/^Remove$/);
     expect(asked).toEqual([{ kind: "community_remove", spaceId: "c0ffee", conversationId: gid }]);
+  });
+});
+
+describe("removing someone from a community (ADR-0441)", () => {
+  const PAT = "ab".repeat(32);
+  const person = (account: string, over: Partial<GroupDetailView["people"][number]> = {}): GroupDetailView["people"][number] =>
+    ({ account, roles: [], status: "member", display: "Pat", you: false, ...over });
+  // Family and Garden are the maker's to run; Tools is run by someone else; Sheds is owned by Pat.
+  const GROUPS = [["0b", "Garden", true, false], ["0c", "Tools", false, false], ["0d", "Sheds", true, true]] as const;
+
+  async function openPeople(refuse = false) {
+    const h = createHarness({ env: {}, clock: () => 1000 });
+    h.seedProfile({ profileId: ME, label: "Me", conversations: [] });
+    const asked: GroupIntent[] = [];
+    const base = h.groups;
+    let gid = "";
+    const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(base) as typeof base, {
+      get: (_ctx: unknown, id: string): GroupDetailView => {
+        const g = GROUPS.find(([x]) => x === id);
+        return {
+          summary: { conversationId: asGroupId(id), name: "Family", members: 2, invited: 0, epoch: 1 },
+          people: [person(PAT, { owner: g?.[3] ?? false })], former: [], canSend: true, canRemoveMembers: g?.[2] ?? true,
+        } as Partial<GroupDetailView> as GroupDetailView;
+      },
+      do: (_ctx: unknown, intent: GroupIntent) => {
+        asked.push(intent);
+        return Promise.resolve(refuse && intent.kind === "remove" && intent.conversationId === "0b"
+          ? { ok: false as const, refused: "not_authorized" }
+          : { ok: true as const, events: [], out: [] });
+      },
+      communities: (): readonly CommunityView[] => [{ id: "c0ffee", name: "Neighbours", mine: true, people: [{ account: PAT, name: "Pat", removed: false }], groups: [
+        { conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null },
+        ...GROUPS.map(([id, name]) => ({ conversationId: asGroupId(id), name, announcements: false, joined: true, link: null })),
+      ] }],
+    });
+    gid = "0a";
+    let n = 0;
+    const services: ConversationServices = { client: { ...h, groups }, registry: createActionRegistry({ newOperationId: () => asOperationId(`op-${String(++n)}`) }), ctx: h.contextFor(ME) };
+    const detail = { ...groups.get(services.ctx, asGroupId("0a")) as GroupDetailView, community: { id: "c0ffee", name: "Neighbours", member: true } };
+    const { container } = render(<CommunityPage services={services} copy={copy} detail={detail} onChanged={() => undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove Pat from the community" }));
+    return { asked, container };
+  }
+
+  it("takes them out of the community only, unless ticked", async () => {
+    const { asked } = await openPeople();
+    const tick = screen.getByRole<HTMLInputElement>("checkbox", { name: "Also remove them from Family, Garden" });
+    expect(tick.checked).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /^Remove$/ }));
+    expect(asked).toEqual([{ kind: "community_remove_member", spaceId: "c0ffee", account: PAT }]);
+  });
+
+  it("also takes them out of the groups the maker runs when ticked", async () => {
+    const { asked, container } = await openPeople();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Also remove them from Family, Garden" }));
+    const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: /^Remove$/ }));
+    expect(asked).toEqual([
+      { kind: "community_remove_member", spaceId: "c0ffee", account: PAT },
+      { kind: "remove", conversationId: "0a", account: PAT },
+      { kind: "remove", conversationId: "0b", account: PAT },
+    ]);
+  });
+
+  it("names the group they are still in when Core refuses", async () => {
+    await openPeople(true);
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: /^Remove$/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("They are still in Garden. Remove them on the group's page");
   });
 });
 

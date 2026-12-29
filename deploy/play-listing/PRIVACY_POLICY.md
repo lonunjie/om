@@ -1,7 +1,6 @@
-# OM privacy policy (draft, not yet in force)
+# OM privacy policy
 
-*Draft. The developer named on the store page must read it and remove this line before it is linked as the privacy policy on
-Google Play.*
+In force from 30 December 2026.
 
 OM is an open-source messenger, a SeedLife project, published on Google Play by **Majal Mirasol**.
 Contact: [hi@omchat.app](mailto:hi@omchat.app), or [an issue on GitHub](https://github.com/lonunjie/om/issues) (public, so put nothing private there).
@@ -51,7 +50,19 @@ GitHub is public and stays under GitHub's terms until you or we remove it. We do
 
 ## Age
 
-OM is for people 13 and older, or the higher age your country requires.
+You must be at least **13** to use OM, everywhere. Some countries set a higher age for a child to agree alone to a service
+handling personal information. If you are under the age for your country, use OM only with a parent's or guardian's
+permission.
+
+| Age | Countries |
+|---|---|
+| 14 | Austria, Bulgaria, China, Cyprus, Italy, Lithuania, South Korea, Spain |
+| 15 | Czechia, France, Greece, Japan, Slovenia |
+| 16 | Croatia, Germany, Hungary, Ireland, Liechtenstein, Luxembourg, Malta, Netherlands, Poland, Romania, Slovakia |
+| 18 | India, Indonesia, Nigeria, Saudi Arabia, South Africa, United Arab Emirates |
+
+This is our best understanding and not legal advice. Where your country's law asks for a higher age or for something more, the
+law applies. OM is not made for children under 13. If you believe a child under 13 is using it, write to us.
 
 ## Permissions
 

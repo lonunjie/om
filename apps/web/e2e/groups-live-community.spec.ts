@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // A community (ADR-0415) on the real Core: an admin makes one around a group and adds a second. A member of the first is
-// told their group is part of it, sees no list until they join, and then sees both groups.
+// told their group is part of it, sees no list until they join, and then sees both groups. The maker then removes them.
 import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, expectSealedOnly, firstLink, joinByLink, joinGroup, openGroup, readyGroups, startPerson, type Person,
 } from "./groups-live-people.ts";
+import { toList } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 test.setTimeout(240_000);
@@ -89,6 +90,17 @@ test("an admin makes a community of two groups and a member of one joins to see 
   await expect(bob.page.getByRole("heading", { name: "Our street" })).toBeVisible();
   await bob.page.getByRole("button", { name: /^Trip/ }).click();
   await expect(bob.page.getByRole("button", { name: /^People in Trip/ })).toBeVisible();
+
+  // Alice takes Bob out of the community and, ticked, out of her group in it (ADR-0441).
+  await openGroup(alice, "Trip");
+  const removing = await communityPage(alice, "Trip");
+  await removing.getByRole("button", { name: "Remove Bob from the community" }).click();
+  await removing.getByRole("checkbox", { name: "Also remove them from Trip" }).check();
+  await removing.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(removing.getByText("Removed", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await removing.getByRole("button", { name: "Close" }).click();
+  await toList(bob.page);
+  await expect(bob.page.getByRole("option", { name: /Trip/ })).toHaveCount(0, { timeout: 120_000 });
 
   expectSealedOnly(alice, [/Neighbours|Garden|Our street/]);
   expectSealedOnly(bob, [/Neighbours|Garden|Our street/]);

@@ -359,6 +359,10 @@ export interface GroupsCopy {
     readonly people: string;
     readonly unnamedPerson: (n: number) => string;
     readonly removePersonNote: string;
+    /** The tick that also takes them out of the maker's own groups (ADR-0441), and the note while it is ticked. */
+    readonly alsoRemove: (groups: string) => string;
+    readonly removePersonAllNote: string;
+    readonly stillIn: (groups: string) => string;
     readonly removed: string;
     readonly addBack: string;
     readonly addBackLabel: (name: string) => string;
