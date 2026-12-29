@@ -58,6 +58,14 @@ async function openBackupPage(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Backup file", exact: true })).toBeVisible();
 }
 
+/** A phone opens a chat a moment after it is accepted: step back until the list shows this many chats. */
+async function listShows(page: Page, chats: number): Promise<void> {
+  await expect(async () => {
+    await toList(page);
+    await expect(page.getByRole("option")).toHaveCount(chats, { timeout: 2_000 });
+  }).toPass({ timeout: 90_000 });
+}
+
 async function restoreWith(page: Page, file: string, password: string): Promise<void> {
   await page.getByLabel("Choose the backup file").setInputFiles(file);
   await page.getByLabel("Password for this file").fill(password);
@@ -226,8 +234,7 @@ test("after a new invitation, the restored history shows above the new chat with
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   await page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
   await page.getByRole("button", { name: /^Accept invit/ }).click();
-  await toList(page); // a phone opens the new chat
-  await expect(page.getByRole("option")).toHaveCount(2, { timeout: 60_000 });
+  await listShows(page, 2);
 
   // Still one chat with Bob for the new identity: the new one, with the saved history above it.
   await toList(page);
@@ -235,8 +242,7 @@ test("after a new invitation, the restored history shows above the new chat with
   const request = page.getByRole("region", { name: "Message request" });
   await request.getByRole("button", { name: "Accept", exact: true }).click({ timeout: 60_000 });
   await expect(request).toHaveCount(0);
-  await toList(page);
-  await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
+  await listShows(page, 1);
   await page.getByRole("option").click();
   await expect(page.getByRole("textbox", { name: /message/i })).toBeVisible({ timeout: 60_000 });
   const log = page.getByRole("log");
