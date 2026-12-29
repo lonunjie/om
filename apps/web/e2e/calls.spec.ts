@@ -203,6 +203,9 @@ test("two devices call through Core, delay camera permission until choice, recon
     await expect(aliceCall.getByRole("status")).toContainText("Call ended");
     await expect.poll(async () => (await counters(alice)).tracks).toEqual(["ended", "ended"]);
     await expect.poll(async () => (await counters(bob)).tracks).toEqual(["ended"]);
+    // Each side keeps the finished call in the chat, with how long it lasted (ADR-0432).
+    await expect(alice.getByRole("log").getByText(/^Outgoing call · \d+:\d\d$/)).toBeVisible();
+    await expect(bob.getByRole("log").getByText(/^Incoming call · \d+:\d\d$/)).toBeVisible();
 
     await alice.evaluate(() => {
       Object.defineProperty(window, "RTCRtpScriptTransform", { value: undefined, configurable: true });
@@ -335,12 +338,12 @@ test("opening a closed app drains an eligible call and a late offer only leaves 
 
     bob = await callWhileClosed(true);
     await bob.getByRole("option").click();
-    await expect(bob.getByRole("list", { name: "Missed calls" })).toContainText("Missed call");
+    await expect(bob.getByRole("log").getByText("Missed call", { exact: true })).toBeVisible();
     await expect(bob.getByRole("button", { name: "Answer audio" })).toHaveCount(0);
     expect(await counters(bob)).toEqual({ peers: 0, videoPrompts: 0, tracks: [] });
     await bob.reload();
     await reopen(bob);
-    await expect(bob.getByRole("list", { name: "Missed calls" })).toContainText("Missed call");
+    await expect(bob.getByRole("log").getByText("Missed call", { exact: true })).toBeVisible();
   } finally {
     await Promise.all([a.close(), b.close()]);
   }

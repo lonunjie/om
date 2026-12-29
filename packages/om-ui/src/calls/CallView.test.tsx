@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asConversationId, type CallView as CoreCallView } from "@om/platform-api";
-import { CallTimelineNotice, CallView, type CallCopy } from "./CallView";
+import { CallTimelineLine, CallView, type CallCopy } from "./CallView";
 import { ThemeProvider } from "../shell/theme/ThemeProvider";
 
 afterEach(cleanup);
@@ -19,7 +19,6 @@ const copy: CallCopy = {
   answerAudio: "Answer audio", answerVideo: "Answer video", decline: "Decline", hangUp: "End call",
   mute: "Mute microphone", unmute: "Unmute microphone", cameraOn: "Turn camera on", cameraOff: "Turn camera off",
   dismiss: "Dismiss", retry: "Try again", cancel: "Cancel", preparing: "Preparing", noDirect: "A private route is unavailable",
-  missed: "Missed call", missedSeveral: "Missed calls", time: () => "12:00",
 };
 const incoming: CoreCallView = {
   callSessionId: "1", conversationId: asConversationId("1"), media: "video", state: "incoming", outgoing: false,
@@ -129,11 +128,9 @@ describe("live calls", () => {
     expect(p.onEnd).toHaveBeenCalled();
   });
 
-  it("renders a local missed-call timeline item from Core", () => {
-    render(<ul><CallTimelineNotice copy={copy} notice={{
-      callSessionId: incoming.callSessionId, conversationId: incoming.conversationId,
-      reason: "timeout", atMs: 1000, folded: false,
-    }} /></ul>);
-    expect(screen.getByRole("listitem").textContent).toContain("Missed call");
+  it("renders one call of the history as a line of the chat", () => {
+    render(<CallTimelineLine entry={{ id: "c1", conversationId: incoming.conversationId, video: true, outgoing: true, at: 1000, answeredAt: 2000, endedAt: 67_000, reason: "hangup" }}
+      copy={{ outcome: { outgoing: "Outgoing call", incoming: "Incoming call", missed: "Missed call", noAnswer: "Unanswered call", declined: "Declined call", busy: "Line busy", canceled: "Canceled call", elsewhere: "Answered on another device", failed: "Call didn’t connect" }, missedSeveral: "Missed calls", time: () => "12:00" }} />);
+    expect(screen.getByText("Outgoing call · 1:05")).toBeTruthy();
   });
 });

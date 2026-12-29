@@ -14,7 +14,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineNotice, CallsView, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
   CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
@@ -38,10 +38,11 @@ import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui"
 import { BlockRow, pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
 import { MAX_NOTES, NOTES_DRAFT_ID, NotesScreen, type Note } from "@om/ui";
+import type { CallLog } from "@om/ui";
 import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { QrArea } from "../qr/QrArea";
@@ -76,6 +77,7 @@ import { CALLS_ON, GROUP_CALLS_ON } from "./canary";
 import { takeOpenNewGroup } from "./loadCore";
 import type { LockServices } from "./lockServices";
 import type { CallDriver, GroupCallDriver } from "@om/core-wasm";
+import { useCallLog } from "./useCallLog";
 import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
@@ -131,6 +133,9 @@ export interface DraftSync {
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
+  /** This device's call history (ADR-0432). Without them it lasts until the app closes. */
+  readonly loadCallLog?: () => Promise<CallLog>;
+  readonly saveCallLog?: (log: CallLog) => void;
   /** This device's agent connection record (ADR-0421). Without them no agent access is offered. */
   readonly loadAgent?: () => Promise<AgentRecord>;
   readonly saveAgent?: (record: AgentRecord) => void;
@@ -234,8 +239,25 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const [switching, setSwitching] = useState(false);
   const expressive = expressiveHost !== undefined && services.client.expressive?.available() === true
     ? { ...expressiveHost, ...(capture?.files === undefined ? {} : { files: capture.files }), copy: expressiveCopy } : undefined;
-  const calls = useCallSurface(services, callDriver, callMedia);
+  const callLog = useCallLog(draftSync);
+  const calls = useCallSurface(services, callDriver, callMedia, callLog.view);
   const groupCall = useGroupCallSurface(services, groupCallDriver, callMedia);
+  const notedMissed = callLog.missed;
+  const missedNow = calls?.notices;
+  useEffect(() => { if (missedNow !== undefined) notedMissed(missedNow); }, [missedNow, notedMissed]);
+  // A group call counts from when this device is in it until it leaves.
+  const roomLive = groupCall?.liveGroup ?? null;
+  const roomView = roomLive === null || groupCall === undefined || groupCall.pending ? undefined : groupCall.view(roomLive);
+  const roomCall = roomView?.joined === true ? roomView.callId : null;
+  const roomRef = useRef({ live: roomLive, video: false });
+  roomRef.current = { live: roomLive, video: groupCall?.video ?? false };
+  const { groupJoined, groupLeft } = callLog;
+  useEffect(() => {
+    const { live, video } = roomRef.current;
+    if (roomCall === null || live === null) return;
+    groupJoined(roomCall, asConversationId(live), video);
+    return () => { groupLeft(roomCall); };
+  }, [roomCall, groupJoined, groupLeft]);
   const mode = useLayoutMode();
   // A replacement safety code (ADR-0205) being shown from Settings > Recovery; nothing changes until the person confirms it is saved.
   const [replacingKey, setReplacingKey] = useState<OperationId | null>(null);
@@ -1355,7 +1377,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {list.status !== "ready" ? null : destination === "people" ? (
               <PeopleView people={people()} onOpen={select} copy={destinationCopy.people} />
             ) : destination === "calls" ? (calls === undefined ? null : (
-              <CallsView notices={calls.notices} people={people()} onOpen={select} onCall={(contact, kind) => { calls.start(contact, kind); }} copy={destinationCopy.calls} />
+              <CallsView entries={callLog.log.entries} people={people()} groups={fileChats.filter((c) => c.group)} onOpen={select} onCall={(contact, kind) => { calls.start(contact, kind); }} onClear={callLog.clear} copy={destinationCopy.calls} />
             )) : (
               <FilesView services={services} copy={destinationCopy.files} chats={fileChats}
                 // Cleared first, so that asking for the same message again brings it into view again.
@@ -1442,7 +1464,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
               </div>
             ) : null}
-            {calls && list.status === "ready" ? calls.notices.slice(-1).map((notice) => {
+            {calls && list.status === "ready" ? calls.notices.slice(-1).filter((notice) => notice.atMs > callLog.log.clearedAt).map((notice) => {
               const contact = list.value.find((row) => row.id === notice.conversationId);
               if (!contact) return null;
               return <div className="om-page" key={notice.callSessionId}>
@@ -1516,13 +1538,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   <IconButton label={callCopy.video} icon={<Icon name="video" />} onClick={() => { calls.start(contact, "video"); }} />
                 </div>
               )}
-              callNotices={calls?.notices.some((notice) => notice.conversationId === selected) ? (
-                <ul aria-label={callCopy.missedSeveral} className="om-conv-view__timeline">
-                  {calls.notices.filter((notice) => notice.conversationId === selected).map((notice, index) => (
-                    <CallTimelineNotice key={`${notice.callSessionId}-${String(index)}`} notice={notice} copy={callCopy} />
-                  ))}
-                </ul>
-              ) : undefined}
+              calls={calls === undefined ? undefined : callsInChat(callLog.log, asConversationId(selected)).map((entry) => ({ key: entry.id, at: entry.at, line: <CallTimelineLine entry={entry} copy={callLogCopy} /> }))}
+              onChatCleared={() => { callLog.clearChat(asConversationId(selected)); }}
               onCopyText={copyMessage}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} onReplyGone={() => { endReply(selected); }} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
           )

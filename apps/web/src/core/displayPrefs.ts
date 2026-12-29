@@ -17,7 +17,7 @@ export interface DisplayPrefs {
   /** Focus, Balanced or Playful: how lively OM is here (ADR-0159). */
   readonly feel: Feel;
   readonly wallpaper: Wallpaper;
-  /** The optional tabs shown, in the person's order. Chats is always first and is not listed. */
+  /** The tabs shown after Chats, in the person's order (all of them until changed, ADR-0432). Chats is always first and is not listed. */
   readonly tabs: readonly ExtraTab[];
 }
 
@@ -28,7 +28,7 @@ export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
 export const FEELS: readonly Feel[] = ["focus", "balanced", "playful"];
 export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
 export const EXTRA_TABS: readonly ExtraTab[] = ["calls", "people", "files"];
-export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", feel: "balanced", wallpaper: "none", tabs: [] };
+export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", feel: "balanced", wallpaper: "none", tabs: EXTRA_TABS };
 
 const KEY = "om.display";
 

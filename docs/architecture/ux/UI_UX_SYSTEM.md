@@ -30,6 +30,8 @@ Mobile iOS, Android and PWA should be perceptually and behaviorally near-identic
 
 ## Default compact shell
 
+> **Amended 2026-12-29 (operator, [ADR-0432](../../../decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md)):** Calls, People and Files are shown as tabs by default. They can still be hidden and reordered.
+
 The default compact root is **Chats**.
 
 If Chats is the only exposed top-level destination, no redundant one-item tab bar is shown. Users may expose/reorder Calls, People, Spaces, Publications, Files or later destinations through OwnMessenger. Hidden destinations remain available through Omnibar, contextual actions, deep links and accessibility/command surfaces.

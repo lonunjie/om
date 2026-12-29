@@ -13,7 +13,8 @@ export * from "./protection/index";
 export * from "./alerts/index";
 export * from "./home/index";
 export * from "./search/index";
-export { CallView, CallTimelineNotice, type CallCopy } from "./calls/CallView";
+export { CallView, CallTimelineLine, type CallCopy } from "./calls/CallView";
+export * from "./calls/callLog";
 export { GroupCallBar, type GroupCallBarProps, type GroupCallCopy, type GroupCallError, type GroupCallPeer, type GroupCallPeerState } from "./calls/GroupCallBar";
 export * from "./expressive/index";
 

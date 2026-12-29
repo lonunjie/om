@@ -700,7 +700,7 @@ describe("what was typed and picked in New group stays", () => {
   });
 });
 
-describe("optional tabs: Calls, People and Files (ADR-0159)", () => {
+describe("tabs: Calls, People and Files (ADR-0159, ADR-0432)", () => {
   function WithDisplay({ start, children }: { readonly start: DisplayServices["value"]; readonly children: ReactNode }) {
     const [value, set] = useState(start);
     return <DisplayContext.Provider value={{ value, set }}>{children}</DisplayContext.Provider>;
@@ -716,7 +716,14 @@ describe("optional tabs: Calls, People and Files (ADR-0159)", () => {
     return userEvent.setup();
   };
 
-  it("has no tab bar while Chats is the only one", async () => {
+  it("shows People and Files after Chats until the person changes them", async () => {
+    run(DEFAULT_DISPLAY.tabs);
+    const bar = await screen.findByRole("tablist");
+    // Calls is there too wherever the build makes calls; this Shell has no call driver.
+    expect(within(bar).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Chats", "People", "Files"]);
+  });
+
+  it("has no tab bar once every tab is taken off", async () => {
     run([]);
     await screen.findByRole("heading", { name: "Chats", level: 1 });
     expect(screen.queryByRole("tablist")).toBeNull();

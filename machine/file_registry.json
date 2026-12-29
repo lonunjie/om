@@ -2825,6 +2825,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/useCallLog.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/useCalls.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -9587,7 +9594,14 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0432-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
+      "path": "decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0433-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -19017,6 +19031,20 @@
     },
     {
       "path": "packages/om-ui/src/calls/GroupCallBar.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/calls/callLog.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/calls/callLog.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

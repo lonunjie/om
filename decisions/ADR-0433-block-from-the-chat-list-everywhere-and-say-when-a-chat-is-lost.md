@@ -1,4 +1,4 @@
-# ADR-0432 — Block from the chat list, a block follows you to your other devices, and a lost chat says so
+# ADR-0433 — Block from the chat list, a block follows you to your other devices, and a lost chat says so
 
 - **Status:** Accepted. Asked by the operator ("Build all the unbuilt items", Majal, 2026-12-28); the choices below are by
   the agent under [`PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md`](../docs/constitution/PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md) P-09

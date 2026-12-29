@@ -96,7 +96,7 @@ Default root:
 └───────────────────────────────┘
 ```
 
-The Omnibar is persistent because there is no competing composition field. Chats is the only default enabled top-level view; when it is the only enabled view, no redundant one-item tab strip is rendered. Additional user-enabled tabs cause the strip to appear.
+The Omnibar is persistent because there is no competing composition field. Chats, Calls, People and Files are enabled by default (amended 2026-12-29, operator, ADR-0432; before that Chats alone); when Chats is the only enabled view, no redundant one-item tab strip is rendered. Additional user-enabled tabs cause the strip to appear.
 
 ### 3.2 Conversation state
 

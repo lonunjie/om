@@ -19,6 +19,9 @@ describe("display preference", () => {
       .toEqual({ ...DEFAULT_DISPLAY, appearance: "dark" });
     // Only the known tabs, once each, in the order they were kept.
     expect(parseDisplay(JSON.stringify({ tabs: ["files", "chats", "files", 3, "people"] })).tabs).toEqual(["files", "people"]);
-    expect(parseDisplay(JSON.stringify({ tabs: "calls" })).tabs).toEqual([]);
+    expect(parseDisplay(JSON.stringify({ tabs: "calls" })).tabs).toEqual(["calls", "people", "files"]);
+    // All three until the person takes one off; none is a choice that is kept.
+    expect(parseDisplay(JSON.stringify({})).tabs).toEqual(["calls", "people", "files"]);
+    expect(parseDisplay(JSON.stringify({ tabs: [] })).tabs).toEqual([]);
   });
 });

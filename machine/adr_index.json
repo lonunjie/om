@@ -1779,7 +1779,8 @@
       "path": "decisions/ADR-0159-reconcile-uiux-interaction-model-into-v1-reference-client.md",
       "amends": [],
       "amended_by": [
-        "ADR-0179"
+        "ADR-0179",
+        "ADR-0432"
       ]
     },
     {
@@ -4856,7 +4857,7 @@
         "ADR-0385"
       ],
       "amended_by": [
-        "ADR-0432"
+        "ADR-0433"
       ]
     },
     {
@@ -4879,10 +4880,21 @@
     },
     {
       "id": "ADR-0432",
+      "title": "Calls, People and Files are shown, and every call is kept on the device",
+      "status": "Accepted. Decided by the operator (Majal, 2026-12-29): \"Yes add all calls ... Why are calls optional? They",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md",
+      "amends": [
+        "ADR-0159"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0433",
       "title": "Block from the chat list, a block follows you to your other devices, and a lost chat says so",
       "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
       "date": "2026-12-28",
-      "path": "decisions/ADR-0432-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
+      "path": "decisions/ADR-0433-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
       "amends": [
         "ADR-0429"
       ],

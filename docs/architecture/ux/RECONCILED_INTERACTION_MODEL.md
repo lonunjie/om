@@ -14,6 +14,8 @@ The reference family should feel recognizably the same across iOS, Android and m
 
 ## 2. Default shell: chat-first, not feature-first
 
+> **Amended 2026-12-29 (operator, [ADR-0432](../../../decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md)):** Calls, People and Files are exposed by default, after Chats. They can still be hidden and reordered.
+
 The compact reference shell defaults to **Chats** as the only exposed top-level destination. If only one destination is enabled, no redundant one-item tab bar is rendered.
 
 Users may expose, hide and reorder additional presentation destinations such as Calls, People, Spaces, Publications or Files through OwnMessenger settings. Hiding a tab never hides the underlying capability: the Omnibar, contextual actions, deep links and accessible command surfaces remain available.

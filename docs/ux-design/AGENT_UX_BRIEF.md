@@ -58,7 +58,8 @@ how does a thumb reach it, and what shows when nothing can hover?
 
 ## 3. Pages and shell
 
-- **Chats is the only root.** No one-item tab bar. Other destinations (Calls, People, Spaces, Files) are opt-in presentation
+- **Chats is the root.** Calls, People and Files are tabs after it by default and can be hidden or reordered (ADR-0432);
+  no one-item tab bar. Spaces and others are opt-in. All are presentation
   shortcuts; the Omnibar, deep links and the Action Registry reach everything.
 - **Settings** is reached from the profile control, not a tab.
 - **Omnibar** is find-or-do. On compact screens it shares the composer's lower zone; the composer and Omnibar never both show a text field.

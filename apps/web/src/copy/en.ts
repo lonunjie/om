@@ -3441,9 +3441,6 @@ export const callCopy = {
   cancel: "Cancel",
   preparing: "Getting your call ready…",
   noDirect: "Your protection settings need a private route, and this connection has none",
-  missed: "Missed call",
-  missedSeveral: "Missed calls",
-  time: (ms: number) => conversationCopy.view.formatTime(ms),
   errors: {
     unsupported: "This browser can’t make protected calls.",
     privacy: "Your protection settings need a private route, and this connection has none",
@@ -3469,10 +3466,21 @@ export const callCopy = {
 };
 
 /** Calls, People and Files (ADR-0159). */
+/** The words of a call in the history, under Calls and inside a chat (ADR-0432). */
+export const callLogCopy = {
+  outcome: {
+    outgoing: "Outgoing call", incoming: "Incoming call", missed: "Missed call", noAnswer: "Unanswered call", declined: "Declined call",
+    busy: "Line busy", canceled: "Canceled call", elsewhere: "Answered on another device", failed: "Call didn’t connect",
+  },
+  missedSeveral: "Missed calls",
+  time: (ms: number) => conversationCopy.view.formatTime(ms),
+};
+
 export const destinationCopy = {
   calls: {
-    missed: callCopy.missed, missedSeveral: callCopy.missedSeveral, missedHeading: "Missed calls", none: "No missed calls", start: "Call someone",
-    audio: callCopy.audio, video: callCopy.video, time: callCopy.time,
+    ...callLogCopy,
+    none: "No calls yet", newCall: "New call", back: "Back to calls", start: "Call someone", group: "Group call",
+    audio: callCopy.audio, video: callCopy.video, clear: "Clear call history", clearBody: "Removes the list of calls on this device.", cancel: "Cancel",
   },
   people: { empty: "No people yet" },
   files: { empty: "No files yet", photo: "Photo", video: "Video", audio: "Audio", file: "File", time: (ms: number) => conversationCopy.view.formatTime(ms) },
