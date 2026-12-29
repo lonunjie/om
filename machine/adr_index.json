@@ -4856,6 +4856,15 @@
         "ADR-0385"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0430",
+      "title": "Underline, spoiler, code and quotes, typed with markers",
+      "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0430-underline-spoiler-code-and-quotes-as-typed.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
