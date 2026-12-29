@@ -54,6 +54,11 @@ pub enum ChannelOp {
     Rotate {
         channel: String,
     },
+    /// The discussion group's ConversationID, or null for none (ADR-0439).
+    Discuss {
+        channel: String,
+        discussion: Option<String>,
+    },
     Uploaded {
         channel: String,
     },
@@ -133,6 +138,7 @@ fn owned(o: &Owner) -> Value {
         "channel": hex(&o.publication_id()),
         "name": name,
         "description": description,
+        "discussion": o.discussion().map(|d| hex(&d)),
         "pin": o.pin().map(|p| hex(&p)).unwrap_or_default(),
         "control": o.control_log().iter().map(|c| hex(c)).collect::<Vec<_>>(),
         "publicKey": hex(o.public_key()),
@@ -244,6 +250,14 @@ impl Handles {
                 o.rotate(rng).map_err(code)?;
                 Ok(json!({}))
             }),
+            ChannelOp::Discuss {
+                channel,
+                discussion,
+            } => self.change(core, ctx, &channel, |o, rng, _| {
+                let discussion = discussion.as_deref().map(fixed::<32>).transpose()?;
+                o.set_discussion(discussion.as_ref(), rng).map_err(code)?;
+                Ok(json!({}))
+            }),
             ChannelOp::Uploaded { channel } => self.change(core, ctx, &channel, |o, _, _| {
                 o.uploaded();
                 Ok(json!({}))
@@ -349,6 +363,7 @@ fn view(reader: &Reader) -> Value {
     json!({
         "name": name,
         "description": description,
+        "discussion": reader.discussion().map(hex),
         "segments": reader.segments().iter().map(|k| hex(k)).collect::<Vec<_>>(),
         "posts": reader.posts().iter().map(|p| json!({
             "postId": hex(&p.post_id),

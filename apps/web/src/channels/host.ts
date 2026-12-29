@@ -77,11 +77,13 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     const pin = own?.state.pin ?? e.follow?.pin ?? "";
     const loaded = e.posts.length > 0;
     const read = e.follow?.read ?? (loaded ? e.posts.length : (own?.record?.total ?? 0));
+    const discussion = own !== undefined ? (own.state.discussion ?? undefined) : e.follow?.discussion;
     return {
       id: e.id,
       own: own !== undefined,
       name: own?.state.name ?? e.follow?.name ?? "",
       description: own?.state.description ?? e.follow?.description ?? "",
+      ...(discussion === undefined ? {} : { discussion }),
       link: beacon === "" ? "" : webChannelLink({ id: e.id, pin, beacon }, ports.origin),
       posts: e.posts,
       unread: own !== undefined ? 0 : loaded ? unreadAfter(e.posts, read) : (e.follow?.unread ?? 0),
@@ -396,10 +398,10 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   }
 
   async function takeView(e: Entry, follow: Follow, loaded: Loaded): Promise<void> {
-    const { posts, name, description } = loaded.view;
+    const { posts, name, description, discussion } = loaded.view;
     const last = lastShown(posts);
     e.posts = posts;
-    await saveFollow(e, withLast({ ...follow, name, description, total: posts.length, unread: unreadAfter(posts, follow.read) }, last));
+    await saveFollow(e, withLast({ ...follow, name, description, discussion: discussion ?? undefined, total: posts.length, unread: unreadAfter(posts, follow.read) }, last));
   }
 
   /** `opened`: the person opened the channel, so the 15 minutes do not apply. A hold always does. */
@@ -494,6 +496,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     post: (id, text) => write(id, () => ports.core({ kind: "post", channel: id, text })),
     edit: (id, postId, text) => write(id, () => ports.core({ kind: "edit", channel: id, postId, text })),
     retract: (id, postId) => write(id, () => ports.core({ kind: "retract", channel: id, postId })),
+    setDiscussion: (id, group) => write(id, () => ports.core({ kind: "discuss", channel: id, discussion: group })),
 
     async remove(id) {
       await init();
@@ -511,7 +514,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           checkHeld("read", at.beacon, at.id);
           const { view } = await mirror.load({ id: at.id, pin: at.pin, client: await ports.beacon(at.beacon) });
           await mirror.close(at.id);
-          const follow: Follow = { pin: at.pin, beacon: at.beacon, name: view.name, description: view.description, read: view.posts.length, checkedAt: now() };
+          const follow: Follow = { pin: at.pin, beacon: at.beacon, name: view.name, description: view.description, discussion: view.discussion ?? undefined, read: view.posts.length, checkedAt: now() };
           return { channel: channelOf({ id: at.id, follow, posts: view.posts }), followed: false };
         } catch (error) {
           await backOff(error, "read", at.beacon, at.id);

@@ -161,3 +161,63 @@ fn an_old_backup_adopts_what_the_beacon_holds() {
     seen.open_segment(restored.public_key()).unwrap();
     assert_eq!(seen.accept_event(&three), Ok(EventOutcome::Accepted));
 }
+
+#[test]
+fn pub_14_the_discussion_group_is_named_changed_removed_and_kept_on_rotation() {
+    let mut r = rng(b"channel-discussion");
+    let mut o = Owner::create("News", "d", &mut r).unwrap();
+    let pin = o.pin().unwrap();
+    let group = [7u8; 32];
+    assert_eq!(o.discussion(), None);
+    let (_, post) = o.post("first", 1, &mut r).unwrap();
+    assert_eq!(o.set_discussion(Some(&group), &mut r), Err(Error::Pending));
+    o.uploaded();
+    let before = o.control_log().len();
+    o.set_discussion(Some(&group), &mut r).unwrap();
+    assert_eq!(o.control_log().len(), before + 1);
+    // Saying the same again signs nothing.
+    o.set_discussion(Some(&group), &mut r).unwrap();
+    assert_eq!(o.control_log().len(), before + 1);
+    let mut seen = reader(&o);
+    assert_eq!(seen.discussion(), Some(group.as_slice()));
+    assert_eq!(o.pin().unwrap(), pin);
+    // The signing key and its numbering are untouched.
+    seen.open_segment(o.public_key()).unwrap();
+    assert_eq!(seen.accept_event(&post), Ok(EventOutcome::Accepted));
+    let (_, second) = o.post("second", 2, &mut r).unwrap();
+    o.uploaded();
+    assert_eq!(seen.accept_event(&second), Ok(EventOutcome::Accepted));
+    o.rotate(&mut r).unwrap();
+    assert_eq!(o.discussion().as_deref(), Some(group.as_slice()));
+    assert_eq!(reader(&o).discussion(), Some(group.as_slice()));
+    // A follower who already has the channel takes the change as it arrives.
+    o.set_discussion(None, &mut r).unwrap();
+    seen.accept_control(&o.control_log()[before + 1]).unwrap();
+    seen.accept_control(o.control_log().last().unwrap())
+        .unwrap();
+    assert_eq!(seen.discussion(), None);
+    assert_eq!(reader(&o).discussion(), None);
+}
+
+#[test]
+fn naming_a_group_never_takes_the_room_left_for_new_keys() {
+    let mut r = rng(b"channel-discussion-limit");
+    let mut o = Owner::create("News", "", &mut r).unwrap();
+    let mut changes = 0;
+    loop {
+        let group = [(changes % 2) as u8 + 1; 32];
+        match o.set_discussion(Some(&group), &mut r) {
+            Ok(()) => changes += 1,
+            Err(e) => {
+                assert_eq!(e, Error::Limit);
+                break;
+            }
+        }
+    }
+    assert_eq!(changes, MAX_CONTROL_STATES - MAX_KEYS);
+    for _ in 1..MAX_KEYS {
+        o.rotate(&mut r).unwrap();
+    }
+    assert_eq!(o.rotate(&mut r), Err(Error::Full));
+    reader(&o);
+}

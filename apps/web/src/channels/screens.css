@@ -4,6 +4,7 @@
 .om-channel__share { margin-inline-start: auto; display: flex; gap: var(--om-space-1); }
 .om-channel__form { display: grid; gap: var(--om-space-3); }
 .om-channel__form input, .om-channel__form textarea { box-sizing: border-box; inline-size: 100%; min-block-size: var(--om-target-min); font: inherit; }
+.om-channel__discussion { min-block-size: var(--om-target-min); }
 .om-channel__link { display: block; overflow-wrap: anywhere; }
 .om-channel__posts { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
 .om-channel__form button, .om-channel__actions button { min-block-size: var(--om-target-min); }

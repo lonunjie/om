@@ -10,6 +10,7 @@ import type { CapabilityEntry, CapabilityReport, FamilyName } from "@om/platform
 import { createActionRegistry, createMemoryKeyValue, createProfileScopedState, ProfileProvider } from "@om/ui";
 import { onboardingCopy } from "../copy/en";
 import { Shell } from "../core/Shell";
+import { channelRowId, useChannelSurface, type ChannelGroup } from "./screens";
 import { createFakeChannelStore, fakeChannel, type FakeChannelStore } from "./fake";
 import { captureChannelFromAddress, setPendingChannel } from "./pendingChannel";
 
@@ -256,5 +257,52 @@ describe("channels at phone size (ADR-0365)", () => {
     expect(within(sheet).getByRole("button", { name: "Follow" })).toBeTruthy();
     expect(screen.queryByText(onboardingCopy.invite.scanNothing)).toBeNull();
     expect(stop).toHaveBeenCalled();
+  });
+});
+
+describe("a channel's discussion group (ADR-0439)", () => {
+  const group = { id: "07".repeat(32), name: "Gardeners" };
+  function Surface({ store, list, opened }: { readonly store: FakeChannelStore; readonly list: readonly ChannelGroup[]; readonly opened: (id: string) => void }) {
+    const surface = useChannelSurface({
+      store, selected: channelRowId(fakeChannel().id), groups: { list, open: opened },
+      sharing: { renderQr: () => null, copyText: () => Promise.resolve(true) },
+      onSelect: () => undefined, onBack: () => undefined, pendingLink: null, onPendingTaken: () => undefined,
+    });
+    return <>{surface.detail}{surface.sheets}</>;
+  }
+
+  it("is chosen, changed and removed by the owner, who is told what readers can learn", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ own: true })]);
+    const opened = vi.fn();
+    render(<Surface store={store} list={[group]} opened={opened} />);
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    await user.click(screen.getByRole("button", { name: "Add a discussion group" }));
+    const sheet = screen.getByRole("dialog", { name: "Discussion group" });
+    expect(within(sheet).getByText(/Readers can't see the group's name or members/)).toBeTruthy();
+    expect(within(sheet).getByText(/may guess the channel is yours/)).toBeTruthy();
+    await user.click(within(sheet).getByRole("button", { name: "Gardeners" }));
+    await user.click(await screen.findByRole("button", { name: "Discussion: Gardeners" }));
+    expect(opened).toHaveBeenCalledWith(group.id);
+
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    expect(screen.getByText("Linked to Gardeners")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Change group" }));
+    await user.click(screen.getByRole("button", { name: "Remove discussion group" }));
+    await waitFor(() => { expect(store.getSnapshot().channels[0]?.discussion).toBeUndefined(); });
+    expect(screen.queryByRole("button", { name: "Discussion: Gardeners" })).toBeNull();
+  });
+
+  it("is offered to a reader only when they are in it already", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ discussion: group.id })]);
+    const view = render(<Surface store={store} list={[]} opened={() => undefined} />);
+    expect(screen.queryByRole("button", { name: /^Discussion/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    expect(screen.getByText(/a discussion group you're not in/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change group" })).toBeNull();
+    view.rerender(<Surface store={store} list={[group]} opened={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Discussion: Gardeners" })).toBeTruthy();
+    expect(screen.queryByText(/a discussion group you're not in/)).toBeNull();
   });
 });

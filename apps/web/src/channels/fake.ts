@@ -51,6 +51,7 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
     }),
     edit: (id, postId, text) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text, edited: true } : p)) })),
     retract: (id, postId) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text: "", retracted: true } : p)) })),
+    setDiscussion: (id, group) => send(id, (c) => ({ ...c, discussion: group ?? undefined })),
     remove(id) {
       if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
       set(snapshot.channels.filter((c) => c.id !== id));

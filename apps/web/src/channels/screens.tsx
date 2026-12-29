@@ -31,11 +31,25 @@ export interface ChannelSharing {
 const NONE: ChannelsSnapshot = { ready: false, channels: [] };
 const noSubscribe = (): (() => void) => () => undefined;
 
+/** A group on this device, as a channel's discussion group is chosen and named (ADR-0439). Names come from here, never from the channel. */
+export interface ChannelGroup {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface ChannelGroups {
+  readonly list: readonly ChannelGroup[];
+  readonly open: (id: string) => void;
+}
+
+const groupName = (g: ChannelGroup): string => (g.name === "" ? copy.discussion.untitled : g.name);
+
 type Open =
   | { readonly kind: "create" }
   | { readonly kind: "open"; readonly link?: string | undefined }
   | { readonly kind: "share"; readonly id: string }
   | { readonly kind: "about"; readonly id: string }
+  | { readonly kind: "discussion"; readonly id: string }
   | { readonly kind: "remove"; readonly id: string }
   | { readonly kind: "takeBack"; readonly id: string; readonly postId: string }
   | { readonly kind: "actions"; readonly id: string; readonly postId: string };
@@ -81,11 +95,13 @@ export interface ChannelSurface {
   readonly check: () => void;
 }
 
-export function useChannelSurface({ store, selected, sharing, onSelect, onBack, pendingLink, onPendingTaken }: {
+export function useChannelSurface({ store, selected, sharing, groups, onSelect, onBack, pendingLink, onPendingTaken }: {
   readonly store: ChannelStore | undefined;
   /** The selected chat list row. */
   readonly selected: string | null;
   readonly sharing: ChannelSharing;
+  /** Absent where this build or device has no groups: discussion groups are then neither offered nor shown. */
+  readonly groups?: ChannelGroups | undefined;
   readonly onSelect: (row: ConversationId) => void;
   readonly onBack: () => void;
   /** A channel link opened in the address bar. */
@@ -130,7 +146,7 @@ export function useChannelSurface({ store, selected, sharing, onSelect, onBack, 
 
   const page = store === undefined || id === null ? null : current === undefined ? <div className="om-page"><Text>{snapshot.ready ? copy.problems.deleted : copy.open.working}</Text></div> : (
     <ChannelPage
-      key={current.id} channel={current} onBack={onBack}
+      key={current.id} channel={current} groups={groups} onBack={onBack}
       onShare={() => { setOpen({ kind: "share", id: current.id }); }} onAbout={() => { setOpen({ kind: "about", id: current.id }); }}
       onEdit={(post) => { setEditing({ id: current.id, post, text: post.text }); }}
       onTakeBack={(post) => { setOpen({ kind: "takeBack", id: current.id, postId: post.postId }); }}
@@ -171,10 +187,13 @@ export function useChannelSurface({ store, selected, sharing, onSelect, onBack, 
         else if (shown.kind === "about") {
           sheets = (
             <AboutSheet
-              channel={channel} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
+              channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
+              onDiscussion={() => { setOpen({ kind: "discussion", id: channel.id }); }}
               onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
             />
           );
+        } else if (shown.kind === "discussion") {
+          if (groups !== undefined && channel.own) sheets = <DiscussionSheet store={store} channel={channel} groups={groups.list} onClose={close} />;
         } else if (shown.kind === "remove") sheets = <RemoveSheet store={store} channel={channel} onClose={close} onRemoved={() => { close(); onBack(); }} />;
         else {
           const post = channel.posts.find((p) => p.postId === shown.postId);
@@ -203,8 +222,9 @@ export function useChannelSurface({ store, selected, sharing, onSelect, onBack, 
   };
 }
 
-export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeBack, onActions, focusPost, onPostFocused }: {
+export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit, onTakeBack, onActions, focusPost, onPostFocused }: {
   readonly channel: Channel;
+  readonly groups?: ChannelGroups | undefined;
   readonly onBack: () => void;
   readonly onShare: () => void;
   readonly onAbout: () => void;
@@ -217,6 +237,8 @@ export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeB
   const touch = useTouchScreen();
   const stick = useStickToEnd(channel.posts.length, channel.own);
   const own = channel.own && !channel.deleting;
+  // Shown only to someone who is in the group already: the channel's ID for it lets no one in.
+  const discussion = groups?.list.find((g) => g.id === channel.discussion);
   const timeline = useRef<HTMLOListElement>(null);
   // After the sheet has gone (its own focus return runs first).
   useEffect(() => {
@@ -241,6 +263,7 @@ export function ChannelPage({ channel, onBack, onShare, onAbout, onEdit, onTakeB
         {channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.deleting}</p> : null}
         {channel.problem === undefined ? null : <p className="om-conv-view__relationship" role="status">{problemText(channel.problem, channel.retryAtMs)}</p>}
         {channel.waiting && !channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.waiting}</p> : null}
+        {discussion === undefined || channel.deleting ? null : <Button className="om-channel__discussion" onClick={() => { groups?.open(discussion.id); }}><bdi>{copy.discussion.open(groupName(discussion))}</bdi></Button>}
       </div>
       <div className="om-conv-view__log" role="log" aria-label={copy.page.log}>
         {channel.posts.length === 0 ? <p className="om-conv-view__empty">{channel.own ? copy.page.emptyOwn : copy.page.emptyFollowed}</p> : (
@@ -459,18 +482,55 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
   );
 }
 
-function AboutSheet({ channel, onClose, onUnfollow, onRemove }: { readonly channel: Channel; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void }) {
+function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void }) {
+  const linked = groups?.list.find((g) => g.id === channel.discussion);
   return (
     <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
       <div className="om-channel__actions">
         <Text size="sm">{copy.kind}</Text>
         {channel.description === "" ? null : <Text as="p"><bdi>{channel.description}</bdi></Text>}
+        {groups === undefined || channel.discussion === undefined ? null : channel.own ? (
+          <Text as="p" size="sm"><bdi>{linked === undefined ? copy.discussion.elsewhere : copy.discussion.linked(groupName(linked))}</bdi></Text>
+        ) : linked === undefined ? <Text as="p" size="sm">{copy.discussion.notMember}</Text> : null}
+        {groups === undefined || !channel.own ? null : <Button disabled={channel.deleting} onClick={onDiscussion}>{channel.discussion === undefined ? copy.discussion.add : copy.discussion.change}</Button>}
         {channel.own ? <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button> : (
           <>
             <Text as="p" size="sm">{copy.open.noAlerts}</Text>
             <Button onClick={onUnfollow}>{copy.about.unfollow}</Button>
           </>
         )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** The owner names one of their groups as the channel's discussion group, or none. */
+function DiscussionSheet({ store, channel, groups, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly groups: readonly ChannelGroup[]; readonly onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const remember = useReturnAfterBusy(busy);
+  const choose = async (group: string | null): Promise<void> => {
+    remember();
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.setDiscussion(channel.id, group);
+      // Waiting is kept and sent later; the channel page says so.
+      if (r.kind !== "refused") { onClose(); return; }
+      setProblem(r.problem === "limit" ? copy.discussion.fixed : copy.problems[r.problem]);
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  const others = groups.filter((g) => g.id !== channel.discussion);
+  return (
+    <Sheet title={copy.discussion.title} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__actions">
+        {copy.discussion.facts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+        {groups.length === 0 ? <Text as="p">{copy.discussion.none}</Text> : others.map((g) => (
+          <Button key={g.id} disabled={busy} onClick={() => { void choose(g.id); }}><bdi>{groupName(g)}</bdi></Button>
+        ))}
+        {channel.discussion === undefined ? null : <Button variant="danger" disabled={busy} onClick={() => { void choose(null); }}>{copy.discussion.remove}</Button>}
+        {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
       </div>
     </Sheet>
   );

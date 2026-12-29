@@ -4947,6 +4947,15 @@
       "path": "decisions/ADR-0438-restored-history-above-a-new-chat.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0439",
+      "title": "A discussion group linked to a channel",
+      "status": "Accepted. The operator asked for the unbuilt items to be built (Majal, 2026-12-28, \"Build all the unbuilt",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0439-a-discussion-group-linked-to-a-channel.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

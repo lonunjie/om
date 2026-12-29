@@ -18,6 +18,7 @@ export interface FollowRecord {
   readonly beacon: string;
   readonly name: string;
   readonly description: string;
+  readonly discussion?: string | undefined;
   /** Posts read on this device (the last-read position). */
   readonly read: number;
   /** When the Beacon was last asked, ms. */

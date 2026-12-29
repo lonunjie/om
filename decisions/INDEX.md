@@ -445,3 +445,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0436 — Report with the messages you pick](ADR-0436-report-with-the-messages-you-pick.md)
 - [ADR-0437 — Group photo, sent inside the group](ADR-0437-group-photo-sent-inside-the-group.md)
 - [ADR-0438 — Restored history shown above a new chat with the same person](ADR-0438-restored-history-above-a-new-chat.md)
+- [ADR-0439 — A discussion group linked to a channel](ADR-0439-a-discussion-group-linked-to-a-channel.md)

@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: 9166b539d00528d00baeca26606ca762477e682b7fbe7768f4cbe72a07648832 -->
+<!-- sources: d5a2aff0090542243f80e9c4571447d93eedfde5b34382965161b0aa1d35e972 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -35,6 +35,7 @@
 - Following is kept per identity (at most 64), never synced or backed up; opening a link without following keeps nothing and nothing is asked before. A Beacon sees a reader's network address, time, channel and pages, held-page tag, app origin and browser; no name, cookie or follower id. [ADR-0365 §Amendment 2026-12-23: the app's host layer]
 - Core feature `publications` ships in release modules; Spaces, delegated authority and the directory stay engineering only; group topics are in every build. [ADR-0365 §Decision; ADR-0335 §Decision; ADR-0412 §Decision]
 - Not in this version: photos or files in posts, comments, several publishers, search or list, following without OM. [ADR-0365 §Not in this version]
+- The owner may link one of their own groups as the discussion group (added later). Only its ConversationID goes into the signed state, so channel readers and its Beacon can read it; it admits no one, and a reader sees a way in only if already in that group. [ADR-0439 §Decision; ADR-0439 §What others learn]
 
 ## Topics and threads
 - A thread is `thread_root_event_id` on a message, needs only `room.reply`, and may be flattened. [SCOPED_PERMISSIONS_AND_CONVERSATION_ORGANIZATION §Lightweight threads; ADR-0121]

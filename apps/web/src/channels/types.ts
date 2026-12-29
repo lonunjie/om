@@ -21,6 +21,8 @@ export interface Channel {
   readonly own: boolean;
   readonly name: string;
   readonly description: string;
+  /** The ConversationID of its discussion group, hex, when the owner named one (ADR-0439). It says nothing about who may join. */
+  readonly discussion?: string | undefined;
   /** To share. Empty while an own channel's Beacon is not yet known (just restored). */
   readonly link: string;
   /** Oldest first. A retracted post keeps its place with empty text. */
@@ -70,6 +72,8 @@ export interface ChannelStore {
   post(id: string, text: string): Promise<SendResult>;
   edit(id: string, postId: string, text: string): Promise<SendResult>;
   retract(id: string, postId: string): Promise<SendResult>;
+  /** Names an own channel's discussion group by its ConversationID, or none with null. Readers can read that ID. */
+  setDiscussion(id: string, group: string | null): Promise<SendResult>;
   /** Removes an own channel from the Beacon and forgets its keys. */
   remove(id: string): Promise<Done>;
   /** What a link shows. Asks the link's Beacon, so call it only when the person opens the link. */

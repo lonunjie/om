@@ -235,6 +235,12 @@ impl Reader {
         (&self.name, &self.description)
     }
 
+    /// The ConversationID of the discussion group the newest control state names (PUB-14): data only, it grants nothing
+    /// either way.
+    pub fn discussion(&self) -> Option<&[u8]> {
+        self.feed.head()?.discussion.as_deref()
+    }
+
     /// Key references the newest control state lists, in the order they were appointed: one per segment.
     pub fn segments(&self) -> Vec<Vec<u8>> {
         self.feed
@@ -386,6 +392,7 @@ fn state_body(
     name: &str,
     description: &str,
     keys: &[(Vec<u8>, Option<u64>)],
+    discussion: Option<&[u8]>,
 ) -> Vec<u8> {
     let owner = V::A(vec![V::M(vec![
         (0, V::U(PRINCIPAL_ACCOUNT)),
@@ -418,6 +425,9 @@ fn state_body(
     ];
     if let Some(p) = prev {
         m.push((4, digest(&p)));
+    }
+    if let Some(d) = discussion {
+        m.push((8, V::B(d.to_vec())));
     }
     cbor::encode(&V::M(m))
 }
@@ -493,6 +503,7 @@ impl Owner {
             name,
             description,
             &[(key.key_ref(), None)],
+            None,
         );
         let state = sign_one(
             state,
@@ -594,8 +605,62 @@ impl Owner {
             return Err(Error::Full);
         }
         // Every key but the newest is already retired; the newest is retired here.
-        let mut keys: Vec<(Vec<u8>, Option<u64>)> = head
+        let mut keys = self.key_states(&head);
+        let key = SigningKey::new(DeviceSigner::generate(rng));
+        keys.push((key.key_ref(), None));
+        self.push_state(&head, &keys, head.discussion.as_deref(), rng)?;
+        self.key = key;
+        self.next_seq = 0;
+        self.last_hash = None;
+        Ok(())
+    }
+
+    /// The discussion group the newest control state names.
+    pub fn discussion(&self) -> Option<Vec<u8>> {
+        self.head().ok()?.discussion
+    }
+
+    /// Names the channel's discussion group, or none (ADR-0439). Only the ConversationID goes into the signed state: it
+    /// gives no one a way into the group and no right in it. A new control state is appended when this changes anything;
+    /// the caller uploads it. States are kept back so that every remaining key can still be appointed.
+    pub fn set_discussion<R: RngCore + CryptoRng>(
+        &mut self,
+        discussion: Option<&[u8; 32]>,
+        rng: &mut R,
+    ) -> Result<(), Error> {
+        if !self.tip_known {
+            return Err(Error::TipUnknown);
+        }
+        if self.pending.is_some() {
+            return Err(Error::Pending);
+        }
+        let head = self.head()?;
+        let discussion = discussion.map(<[u8; 32]>::as_slice);
+        if head.discussion.as_deref() == discussion {
+            return Ok(());
+        }
+        // The control log holds the account state and its credential before the control states.
+        let states = self.control.len() - 2;
+        if states + 1 + MAX_KEYS.saturating_sub(head.keys.len()) > MAX_CONTROL_STATES {
+            return Err(Error::Limit);
+        }
+        // A retired key keeps its last valid number; the current one stays current.
+        let keys = head
             .keys
+            .iter()
+            .map(|k| match k.status {
+                publication::KeyStatus::Revoked { last_valid_seq } => {
+                    (k.key_ref.clone(), Some(last_valid_seq))
+                }
+                publication::KeyStatus::Current => (k.key_ref.clone(), None),
+            })
+            .collect::<Vec<_>>();
+        self.push_state(&head, &keys, discussion, rng)
+    }
+
+    /// The key list of `head` with the current key retired at the last number it signed.
+    fn key_states(&self, head: &ControlState) -> Vec<(Vec<u8>, Option<u64>)> {
+        head.keys
             .iter()
             .map(|k| match k.status {
                 publication::KeyStatus::Revoked { last_valid_seq } => {
@@ -605,9 +670,17 @@ impl Owner {
                     (k.key_ref.clone(), Some(self.next_seq.saturating_sub(1)))
                 }
             })
-            .collect();
-        let key = SigningKey::new(DeviceSigner::generate(rng));
-        keys.push((key.key_ref(), None));
+            .collect()
+    }
+
+    /// Signs the successor of `head` with the same profile and appends it to the control log.
+    fn push_state<R: RngCore + CryptoRng>(
+        &mut self,
+        head: &ControlState,
+        keys: &[(Vec<u8>, Option<u64>)],
+        discussion: Option<&[u8]>,
+        rng: &mut R,
+    ) -> Result<(), Error> {
         let (body, _) = open(self.control.last().ok_or(Error::Malformed)?)?;
         let (name, description) = profile_of(&body)?;
         let next = state_body(
@@ -617,7 +690,8 @@ impl Owner {
             Some(head.hash),
             &name,
             &description,
-            &keys,
+            keys,
+            discussion,
         );
         let signed = sign_one(
             next,
@@ -628,9 +702,6 @@ impl Owner {
             rng,
         );
         self.control.push(signed);
-        self.key = key;
-        self.next_seq = 0;
-        self.last_hash = None;
         Ok(())
     }
 

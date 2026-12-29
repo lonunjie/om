@@ -1173,6 +1173,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/groups-live-channel.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/groups-live-community.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -9686,6 +9693,13 @@
     },
     {
       "path": "decisions/ADR-0438-restored-history-above-a-new-chat.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0439-a-discussion-group-linked-to-a-channel.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

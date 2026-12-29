@@ -23,7 +23,7 @@ const burn = (f: Fuse, changes: boolean): void => {
   if (f.left <= 0) throw new Error("the tab died");
   if (changes) f.left--;
 };
-const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "rotate", "uploaded", "sync", "delete"]);
+const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "discuss", "rotate", "uploaded", "sync", "delete"]);
 
 interface Device {
   readonly kv: MemoryKv;
@@ -160,6 +160,36 @@ describe.skipIf(!existsSync(wasm))("channels over the real Core", () => {
     expect(only(again).problem).toBe("offline");
     await again.store.unfollow(id);
     expect([...again.kv.snapshot().keys()].filter((k) => k.startsWith("ui/"))).toEqual(["ui/channels/holds"].filter((k) => again.kv.snapshot().has(k)));
+  });
+
+  it("names a discussion group to readers, and keeps, changes and removes it (ADR-0439)", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    const group = "07".repeat(32);
+    const f = await newDevice(owner.beacon);
+    expect(await f.store.follow(only(owner).link)).toEqual({});
+    expect(only(f).discussion).toBeUndefined();
+
+    expect(await owner.store.setDiscussion(id, group)).toEqual({ kind: "sent" });
+    expect(only(owner).discussion).toBe(group);
+    expect(only(owner).waiting).toBe(false);
+    await f.store.open(id);
+    expect(only(f).discussion).toBe(group);
+    // Kept across a restart, without asking the Beacon.
+    owner.beacon.offline = true;
+    const again = await openApp(f.kv, owner.beacon);
+    await again.store.resume();
+    expect(only(again).discussion).toBe(group);
+    owner.beacon.offline = false;
+    expect(await owner.store.post(id, "after")).toEqual({ kind: "sent" });
+    await f.store.open(id);
+    expect([only(f).discussion, only(f).posts.map((p) => p.text)]).toEqual([group, ["after"]]);
+
+    expect(await owner.store.setDiscussion(id, "not an id")).toMatchObject({ kind: "refused" });
+    expect(await owner.store.setDiscussion(id, null)).toEqual({ kind: "sent" });
+    expect(only(owner).discussion).toBeUndefined();
+    await f.store.open(id);
+    expect(only(f).discussion).toBeUndefined();
   });
 
   it("asks a followed channel when opened, and otherwise at most every 15 minutes", async () => {
