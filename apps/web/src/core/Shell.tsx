@@ -35,7 +35,7 @@ import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from ".
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
-import { pinnedFirst, type OrganizeControl } from "@om/ui";
+import { BlockRow, pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
 import { MAX_NOTES, NOTES_DRAFT_ID, NotesScreen, type Note } from "@om/ui";
 import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
@@ -483,6 +483,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const foldersOn = saveFolders !== undefined && folders !== null;
   const changeFolders = (next: readonly ChatFolder[]): void => { saveFolders?.(next); setFolders(next); };
   const folder = folders?.find((f) => f.id === folderId);
+  // Block or unblock from a chat's row (ADR-0319): the sheet closes once the chat reads the other way.
+  const [blockAsk, setBlockAsk] = useState<{ readonly id: ConversationId; readonly was: boolean } | null>(null);
+  const contactOf = (id: ConversationId) => (list.status === "ready" && !selectedIsGroup(id) ? list.value.find((c) => c.id === id && (c.relationship !== "restored" || c.blocked === true)) : undefined);
+  const blockContact = blockAsk === null ? undefined : contactOf(blockAsk.id);
+  useEffect(() => { if (blockAsk !== null && blockContact !== undefined && (blockContact.blocked === true) !== blockAsk.was) setBlockAsk(null); }, [blockAsk, blockContact]);
   const organizeFor = (id: ConversationId): OrganizeControl | undefined => {
     if (savePinned === undefined || saveUnread === undefined || pinned === null || markedUnread === null) return undefined;
     return {
@@ -491,6 +496,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       markedUnread: markedUnread.has(id),
       setMarkedUnread: (on) => { markUnread(id, on); },
       ...(foldersOn ? { openFolders: () => { setFolderSheet({ chat: id }); } } : {}),
+      ...((c) => c === undefined ? {} : { block: { blocked: c.blocked === true, ask: () => { setBlockAsk({ id, was: c.blocked === true }); } } })(contactOf(id)),
     };
   };
   // Notes to self (ADR-0397): kept on this device. `notes` stays null until the sealed list is read, so nothing written over it.
@@ -1535,7 +1541,13 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
           <GuestBar variant="composer" signIn={guestSignIn} copy={onboardingCopy.relay.cloudflare.signIn} onFinished={guest.onFinished} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(guest.closesAt === undefined ? {} : { closesAt: guest.closesAt })} />
-        ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : (
+        ) : selected === null || (list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "restored")) ? undefined : contactOf(selected)?.lost === true ? (
+          // Said before anything is typed: this chat can never send again, and a new invite brings it back (ADR-0352).
+          <div className="om-guest om-guest--composer">
+            <p className="om-guest__text" role="status">{conversationCopy.lost.line(peerName ?? "")}</p>
+            {invite === undefined ? null : <Button onClick={() => { openNew("share"); }}>{conversationCopy.lost.invite}</Button>}
+          </div>
+        ) : (
           <Composer
             key={selected} services={services} conversationId={selected} copy={conversationCopy} {...(peerName === undefined ? {} : { peerName })} {...(peerAccount === undefined ? {} : { peerAccount })} {...(scheduleControl === undefined ? {} : { schedule: scheduleControl })} draft={drafts.get(selected) ?? ""}
             onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
@@ -1559,6 +1571,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       {!foldersOn || folderSheet === null ? null : folderSheet.chat === null
         ? <EditFoldersSheet folders={folders} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />
         : <ChatFoldersSheet folders={folders} chat={folderSheet.chat} name={chatName(folderSheet.chat)} copy={conversationCopy.folders} onChange={changeFolders} onClose={() => { setFolderSheet(null); }} />}
+      {blockContact === undefined ? null : (
+        <Sheet title={shownName(blockContact)} closeLabel={conversationCopy.list.actions.close} onClose={() => { setBlockAsk(null); }}>
+          <BlockRow services={services} summary={blockContact} copy={conversationCopy.contact.block} bare={blockContact.blocked !== true} {...(blockContact.blocked === true ? {} : { onCancel: () => { setBlockAsk(null); } })} />
+        </Sheet>
+      )}
       {channelSurface.sheets}
       {newGroupOpen && list.status === "ready" ? (
         <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={closeNewGroup}>

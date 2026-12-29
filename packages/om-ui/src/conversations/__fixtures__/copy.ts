@@ -7,7 +7,7 @@ const ACTIONS: readonly UserActionCode[] = ["authorize_with_device", "confirm_se
 const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonly<Record<K, string>> => Object.fromEntries(keys.map((k) => [k, f(k)])) as Record<K, string>;
 
 export const testCopy: ConversationCopy = {
-  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
+  list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
   view: { day: (ms) => `day${String(ms)}`, unread: "Unread messages", jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device", byAgent: "AI agent" },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
@@ -32,6 +32,7 @@ export const testCopy: ConversationCopy = {
     chip: (k, n, mine) => (mine ? `${k} ${String(n)}, including you. Remove your reaction` : `${k} ${String(n)}. Add yours`), failed: "The reaction could not be sent.",
   },
   joinedByInvite: (name) => `${name} joined with your invite. They chose that name`,
+  lost: { line: (name) => `This chat can’t reach ${name} anymore. Send them a new invite to continue here.`, invite: "New invite" },
   closed: (name) => `${name} closed this profile.`,
   contact: {
     report: "Report this person", reportHint: "Nothing from your chat is sent.",

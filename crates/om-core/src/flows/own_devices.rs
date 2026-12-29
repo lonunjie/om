@@ -113,18 +113,21 @@ pub(super) fn handover_entry(rel: &Relationship, intro: Vec<u8>) -> Option<Vec<u
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
-    /// The records whose sessions can carry a control message to another device of ours: the lane first, then the chats.
+    /// The records whose sessions can carry a control message to another device of ours: the lane first, then the chats,
+    /// blocked ones last.
     pub(super) fn sibling_paths(&self) -> Vec<String> {
-        let mut v: Vec<(bool, String)> = self
+        // A blocked chat still carries what is only between our own devices, and may be the one way there, not least for
+        // the block itself. Nothing on these paths reaches the contact.
+        let mut v: Vec<(bool, bool, String)> = self
             .st
             .app
             .relationships
             .values()
-            .filter(|r| r.carries_control())
-            .map(|r| (r.state != RelState::OwnDevices, r.id.clone()))
+            .filter(|r| matches!(r.state, RelState::Active | RelState::OwnDevices))
+            .map(|r| (r.blocked, r.state != RelState::OwnDevices, r.id.clone()))
             .collect();
         v.sort();
-        v.into_iter().map(|(_, id)| id).collect()
+        v.into_iter().map(|(.., id)| id).collect()
     }
 
     fn lane(&self) -> Option<&Relationship> {
@@ -553,7 +556,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         serde_json::from_slice(v.get(2).ok()?.b().ok()?).ok()?;
                     // The person blocked this contact here: another device does not bring them back.
                     let blocked = (self.st.app.relationships.values())
-                        .any(|r| r.blocked && r.peer_account_id == sent.peer_account_id);
+                        .any(|r| r.blocked && r.peer_account_id == sent.peer_account_id)
+                        || self.st.app.blocked_elsewhere(&sent.peer_account_id);
                     if blocked
                         || !can_hand_over(&sent)
                         || (self.take_handover(entry, &dev, RelState::Active)).is_none()

@@ -46,7 +46,7 @@ export interface ConversationCopy {
     /** Spoken for the mention mark: a group has an unread message that mentions you (ADR-0393). */
     readonly mentioned: string;
     /** The menu of a chat row (ADR-0384). */
-    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string };
+    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string; readonly block: string; readonly unblock: string };
     /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */
     readonly showArchived: (count: number) => string;
     /** Heading and accessible name of the archived list. */
@@ -242,6 +242,8 @@ export interface ConversationCopy {
   readonly joinedByInvite: (name: string) => string;
   /** Above the conversation, once this contact closed their profile (ADR-0294). */
   readonly closed: (name: string) => string;
+  /** In place of the message box when every way to this person has ended (ADR-0352). */
+  readonly lost: { readonly line: (name: string) => string; readonly invite: string };
   readonly contact: {
     /** Opens the private report form; nothing from the chat goes with it. */
     readonly report: string;

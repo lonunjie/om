@@ -95,6 +95,8 @@ export interface ConversationSummary {
   readonly blocked?: boolean;
   /** Added without asking, through an invite set to do that (ADR-0361). Absent when false. */
   readonly joinedByInvite?: boolean;
+  /** Every way to reach this contact has ended: only a new invitation brings the chat back (ADR-0352). */
+  readonly lost?: boolean;
   /** This person lets contacts share their card, and it can be sent on (ADR-0401). */
   readonly shareableContact?: boolean;
   /** Changes whenever the contact's profile photo changes (ADR-0357); absent when there is none. Read it with GetPhoto. */

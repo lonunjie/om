@@ -452,7 +452,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       {m.agent === 1 ? <span className="om-conv-view__agent" data-by-agent="true">{c.byAgent}</span> : null}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
                     </TouchBubble>
-                    {selected !== null ? null : <>
+                    {selected !== null ? null : <div className="om-conv-view__acts">
                     {!can.canReact ? null : (
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
@@ -486,7 +486,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       <IconButton className="om-conv-view__reply" label={`${starred ? c.star.unstar : c.star.star}: ${gist}`} icon={<Icon name={starred ? "starred" : "star"} size={18} />}
                         onClick={() => { stars?.set(asMessageId(m.id), !starred); }} />
                     )}
-                    </>}
+                    </div>}
                   </div>
                   {forwarding === m.id && forwardCopy !== undefined ? <ForwardPicker services={services} sourceConversationId={asConversationId(groupId)} messageId={asMessageId(m.id)} files={m.attachments?.length ?? 0} {...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })} copy={forwardCopy} onClose={(line) => { setForwarding(null); setForwardSaid(line); }} /> : null}
                   {deleting === m.id ? <DeleteConfirm copy={c.change} onForMe={() => { drop(m.id); }} onForEveryone={can.canDelete ? () => { act("group-delete-message", { messageId: m.id }, c.change.deleteFailed, () => { closeFor(m.id); }); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}

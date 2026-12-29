@@ -1320,18 +1320,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .st
                     .app
                     .relationships
-                    .values_mut()
+                    .values()
                     .find(|r| &r.person_id == person_id)
+                    .map(|r| (r.id.clone(), r.peer_account_id.clone()))
                 {
-                    Some(r) => {
-                        r.blocked = true;
-                        // A blocked person gets no local-delivery signalling (ADR-0158 section 9): the pair seed is destroyed.
-                        let peer = crate::crypto::unhex(&r.peer_ik)
-                            .ok()
-                            .and_then(|v| <[u8; 32]>::try_from(v).ok());
-                        if let (Some(ik), Some(dev)) = (peer, self.st.device.as_mut()) {
-                            dev.retire_lan_seed(&ik);
-                        }
+                    Some((conv, account)) => {
+                        self.set_blocked(&conv, true);
+                        self.record_block(&account, true);
                         OutcomeClass::Committed
                     }
                     // A sender whose message request is still pending has no relationship yet: blocking drops the
@@ -1912,10 +1907,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .st
             .app
             .relationships
-            .values_mut()
+            .values()
             .find(|r| r.person_id == person_id && r.blocked)
         {
-            r.blocked = false;
+            let (conv, account) = (r.id.clone(), r.peer_account_id.clone());
+            self.set_blocked(&conv, false);
+            self.record_block(&account, false);
             return OutcomeClass::Committed;
         }
         if let Some(i) = self
@@ -1932,6 +1929,23 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         OutcomeClass::Rejected {
             reason: RejectReason::NotFound,
+        }
+    }
+
+    pub(super) fn set_blocked(&mut self, conv: &str, blocked: bool) {
+        let Some(r) = self.st.app.relationships.get_mut(conv) else {
+            return;
+        };
+        r.blocked = blocked;
+        if !blocked {
+            return;
+        }
+        // A blocked person gets no local-delivery signalling (ADR-0158 section 9): the pair seed is destroyed.
+        let peer = crate::crypto::unhex(&r.peer_ik)
+            .ok()
+            .and_then(|v| <[u8; 32]>::try_from(v).ok());
+        if let (Some(ik), Some(dev)) = (peer, self.st.device.as_mut()) {
+            dev.retire_lan_seed(&ik);
         }
     }
 

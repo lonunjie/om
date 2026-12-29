@@ -106,6 +106,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
     ...(control.markedUnread ? [{ key: "read", icon: "check" as const, label: copy.list.actions.markRead, run: () => { control.setMarkedUnread(false); } }]
       : (unread?.get(menuRow.id) ?? 0) > 0 ? [] : [{ key: "unread", icon: "chat" as const, label: copy.list.actions.markUnread, run: () => { control.setMarkedUnread(true); } }]),
     ...(control.openFolders === undefined ? [] : [{ key: "folders", icon: "folder" as const, label: copy.list.actions.folders, run: control.openFolders }]),
+    ...(control.block === undefined ? [] : [{ key: "block", icon: "shieldX" as const, label: control.block.blocked ? copy.list.actions.unblock : copy.list.actions.block, run: control.block.ask }]),
   ];
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {

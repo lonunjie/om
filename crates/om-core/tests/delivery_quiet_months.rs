@@ -189,6 +189,10 @@ fn a_quiet_chat_still_delivers_both_ways_long_after_its_first_keys_end() {
         d.day();
     }
     both_ways(&mut d, "day 200");
+    assert!(
+        !d.lost(&d.alice, &d.a),
+        "a renewed chat is never called lost"
+    );
     // Ended keys are dropped: each side holds at most its current and its previous key for its one route.
     assert!(d.receive_keys(&d.alice, &d.a) <= 2);
     assert!(d.receive_keys(&d.bob, &d.b) <= 2);
@@ -219,6 +223,11 @@ impl Duo {
         self.net.drop_expired_queued(self.alice.clock.get() / 1000);
     }
 
+    fn lost(&self, rt: &Runtime, ctx: &ProfileExecutionContext) -> bool {
+        rt.query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })[0]
+            .lost
+    }
+
     fn conversations(&self, rt: &Runtime, ctx: &ProfileExecutionContext) -> Vec<ConversationId> {
         rt.query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })
             .into_iter()
@@ -247,6 +256,8 @@ fn both_away_until_day_140(d: &mut Duo) {
         d.both_off_day();
     }
     d.settle();
+    // Each side is told before anything is typed (ADR-0352).
+    assert!(d.lost(&d.alice, &d.a) && d.lost(&d.bob, &d.b));
     d.send_alice("lost to bob");
     d.settle();
     assert!(!d.bob_texts().contains(&"lost to bob".to_string()));
@@ -255,6 +266,7 @@ fn both_away_until_day_140(d: &mut Duo) {
 /// After the fresh introduction: the same one chat on each side, its history kept, delivering both ways and renewing.
 fn back_in_the_same_chat(d: &mut Duo, conv_a: &[ConversationId], conv_b: &[ConversationId]) {
     d.day();
+    assert!(!d.lost(&d.alice, &d.a) && !d.lost(&d.bob, &d.b));
     assert_eq!(
         d.conversations(&d.alice, &d.a),
         conv_a,

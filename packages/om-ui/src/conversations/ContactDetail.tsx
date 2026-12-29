@@ -112,7 +112,9 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
 }
 
 /** Block or unblock an established contact (ADR-0319). Blocking asks once and Core issues the confirmation; unblocking is reversible, so it does not ask. */
-export function BlockRow({ services, summary, copy, bare = false }: {
+export function BlockRow({ services, summary, copy, bare = false, onCancel }: {
+  /** The row menu already chose to block: the question is up from the start, and keeping the chat closes it. */
+  readonly onCancel?: (() => void) | undefined;
   /** Only the button and its question, where the words around it already say why. */
   readonly bare?: boolean;
   readonly services: ConversationServices;
@@ -120,7 +122,7 @@ export function BlockRow({ services, summary, copy, bare = false }: {
   readonly copy: ConversationCopy["contact"]["block"];
 }) {
   const op = useOperation(services);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(onCancel !== undefined);
   const blocked = summary.blocked === true;
   const failed = op.state.phase === "failed" || (op.state.phase === "observing" && op.state.outcome?.kind === "Rejected");
   return (
@@ -135,7 +137,7 @@ export function BlockRow({ services, summary, copy, bare = false }: {
       {asking && !blocked ? (
         <div role="group" aria-label={copy.prompt} className="om-contact__actions">
           <Text as="p">{copy.prompt}</Text>
-          <Button variant="primary" onClick={() => { setAsking(false); }}>{copy.cancel}</Button>
+          <Button variant="primary" onClick={() => { setAsking(false); onCancel?.(); }}>{copy.cancel}</Button>
           <Button variant="danger" disabled={op.locked} onClick={() => { setAsking(false); void op.run("block-person", { personId: summary.personId, scope: "local" }); }}>{copy.confirm}</Button>
         </div>
       ) : (

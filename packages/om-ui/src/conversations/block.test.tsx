@@ -9,7 +9,7 @@ import { asConversationId, asOperationId, asPersonId, asProfileId, type Conversa
 import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
-import { ContactDetail, type ConversationServices } from "./index";
+import { BlockRow, ContactDetail, ConversationList, type ConversationServices } from "./index";
 
 afterEach(cleanup);
 const A = asConversationId("conv-a");
@@ -60,6 +60,24 @@ describe("block and unblock an established contact", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Block" }));
     await userEvent.click(screen.getByRole("button", { name: "Keep" }));
     expect(screen.queryByRole("group", { name: "Block them?" })).toBeNull();
+    expect((await s.read()).blocked).toBeUndefined();
+  });
+
+  it("is offered on the chat's row, and the question is up at once; keeping the chat closes it", async () => {
+    const s = setup();
+    const summary = await s.read();
+    let asked = 0;
+    let kept = 0;
+    render(<ConversationList conversations={[summary]} selectedId={null} onSelect={() => undefined} copy={testCopy}
+      organizeFor={() => ({ pinned: false, setPinned: () => undefined, markedUnread: false, setMarkedUnread: () => undefined, block: { blocked: false, ask: () => { asked += 1; } } })} />);
+    await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByRole("option") });
+    await userEvent.click(screen.getByRole("button", { name: "Block" }));
+    expect(asked).toBe(1);
+    cleanup();
+    render(<BlockRow services={s.services} summary={summary} copy={testCopy.contact.block} bare onCancel={() => { kept += 1; }} />);
+    expect(screen.getByRole("group", { name: "Block them?" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(kept).toBe(1);
     expect((await s.read()).blocked).toBeUndefined();
   });
 });

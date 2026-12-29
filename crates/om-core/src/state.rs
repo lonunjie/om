@@ -860,6 +860,42 @@ impl Relationship {
     pub fn carries_control(&self) -> bool {
         !self.blocked && matches!(self.state, RelState::Active | RelState::OwnDevices)
     }
+
+    /// We cannot seal to any of the contact's devices right now, and never will again over this record: every route or
+    /// delivery key we hold for each of them has ended (ADR-0352). Renewal (ADR-0350) needs one live key to go out.
+    pub fn unreachable(&self, now_s: u64) -> bool {
+        fn live<'a>(
+            relays: &RelaySet,
+            keys: impl Iterator<Item = &'a PeerDelivery> + Clone,
+            now: u64,
+        ) -> bool {
+            relays
+                .entries
+                .iter()
+                .filter(|r| r.expires_at == 0 || r.expires_at > now)
+                .any(|r| {
+                    let b = crate::crypto::hex(&r.binding());
+                    keys.clone().any(|k| {
+                        !k.bootstrap && k.public.route_binding == b && k.public.expires_at > now
+                    })
+                })
+        }
+        !live(
+            &self.peer_relays,
+            self.peer_delivery.iter().chain(self.peer_keys.iter()),
+            now_s,
+        ) && !(self.multi.extra.values())
+            .any(|d| live(&d.relays, d.delivery.iter().chain(d.keys.iter()), now_s))
+    }
+
+    /// An established chat that can never send again, which the person is told before they type (ADR-0352). A record
+    /// that has not learned any delivery key yet (a chat just handed to a new device) is not lost, only early.
+    pub fn lost(&self, now_s: u64) -> bool {
+        let had_key = (self.peer_delivery.iter().chain(self.peer_keys.iter()))
+            .chain((self.multi.extra.values()).flat_map(|d| d.delivery.iter().chain(d.keys.iter())))
+            .any(|k| !k.bootstrap);
+        self.state == RelState::Active && !self.blocked && had_key && self.unreachable(now_s)
+    }
 }
 
 /// ADR-0285 state of one relationship, on both sides of a session reset. Local, never sent; bounded throughout.

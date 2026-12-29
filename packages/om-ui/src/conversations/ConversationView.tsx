@@ -381,7 +381,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       }}
                       renderWebp={expressive === undefined ? undefined : (index, fallback) => <ExpressiveAsset services={services} surface={expressive} messageId={item.messageId} source={{ kind: "attachment", index }} size="message" fallback={fallback} revision={item.attachments?.find((attachment) => attachment.index === index)?.state} />} />
                   </TouchBubble>
-                  {selected !== null ? null : <>
+                  {selected !== null ? null : <div className="om-conv-view__acts">
                   {!canReact ? null : (
                     <ReactionControl
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
@@ -414,7 +414,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     <IconButton className="om-conv-view__reply" label={`${copy.info.action}: ${messageGist(item, copy)}`} icon={<Icon name="info" size={18} />}
                       aria-haspopup="dialog" onClick={() => { setInfoFor(item.messageId); }} />
                   )}
-                  </>}
+                  </div>}
                   </div>
                   {forwarding === item.messageId ? <ForwardPicker services={services} sourceConversationId={conversationId} messageId={item.messageId} files={item.attachments?.length ?? 0} refusal={copy.attachments.refusal} copy={copy.forward} onClose={(said) => { setForwarding(null); setForwardSaid(said); }} /> : null}
                   {canDrop && deleting === item.messageId ? <DeleteConfirm copy={copy.change} onForMe={() => { drop(item.messageId); }} onForEveryone={canDelete ? () => { change("delete-message", item.messageId, null, copy.change.deleteFailed); } : undefined} onCancel={() => { setDeleting(null); }} /> : null}

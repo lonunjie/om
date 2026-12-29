@@ -2415,3 +2415,35 @@ fn removing_the_device_that_answered_ends_the_contacts_call() {
         "no media keys outlive the call"
     );
 }
+
+/// ADR-0319: blocking or unblocking a contact on one device does the same on the other, after a restart too.
+#[test]
+fn a_block_follows_the_person_to_their_other_device() {
+    let mut w = linked();
+    let chat = |rt: &Runtime, ctx: &ProfileExecutionContext| {
+        rt.query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: ctx.clone() })
+            .remove(0)
+    };
+    let person_id = chat(&w.alice, &w.a).person_id;
+    let confirmation = nonce(&mut w.alice, &w.a, "BlockPerson", &person_id);
+    w.alice.dispatch(
+        &w.a,
+        "block",
+        IntentBody::BlockPerson {
+            person_id,
+            scope: BlockScope::Local,
+            confirmation,
+        },
+    );
+    w.settle();
+    assert!(chat(&w.phone, &w.n).blocked, "blocked on the phone too");
+    assert!(!chat(&w.carol, &w.c).blocked, "the contact is not told");
+
+    w.n = w.phone.restart().remove(0);
+    let person_id = chat(&w.phone, &w.n).person_id;
+    w.phone
+        .dispatch(&w.n, "unblock", IntentBody::UnblockPerson { person_id });
+    w.settle();
+    assert!(!chat(&w.phone, &w.n).blocked);
+    assert!(!chat(&w.alice, &w.a).blocked, "unblocked on both");
+}

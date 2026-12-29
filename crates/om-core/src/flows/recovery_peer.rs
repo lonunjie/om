@@ -438,31 +438,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             })
     }
 
-    /// We cannot seal to any of the contact's devices in `rel` right now, and never will again over it: every route or
-    /// delivery key we hold for each of them has ended (ADR-0352). Renewal (ADR-0350) needs one live key to go out.
+    /// We cannot seal to any of the contact's devices in `rel` right now, and never will again over it (ADR-0352).
     pub(super) fn unreachable(&self, rel: &Relationship) -> bool {
-        let now = self.now_s();
-        let live = |relays: &RelaySet, keys: &mut dyn Iterator<Item = &PeerDelivery>| {
-            let keys: Vec<&PeerDelivery> = keys.collect();
-            relays
-                .entries
-                .iter()
-                .filter(|r| r.expires_at == 0 || r.expires_at > now)
-                .any(|r| {
-                    let b = hex(&r.binding());
-                    keys.iter().any(|k| {
-                        !k.bootstrap && k.public.route_binding == b && k.public.expires_at > now
-                    })
-                })
-        };
-        !live(
-            &rel.peer_relays,
-            &mut rel.peer_delivery.iter().chain(rel.peer_keys.iter()),
-        ) && !rel
-            .multi
-            .extra
-            .values()
-            .any(|d| live(&d.relays, &mut d.delivery.iter().chain(d.keys.iter())))
+        rel.unreachable(self.now_s())
     }
 
     pub(super) fn restore_contact(&self, account: &str) -> bool {

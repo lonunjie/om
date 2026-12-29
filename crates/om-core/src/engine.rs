@@ -5213,7 +5213,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                 let ctx = q.ctx().ok_or(CoreError::Invalid("query context"))?;
                 let st = &self.slot(ctx)?.state;
                 match q {
-                    Query::GetConversationList { .. } => Ok(to(&conversation_list(st))),
+                    Query::GetConversationList { .. } => {
+                        Ok(to(&conversation_list(st, self.clock.now_ms() / 1000)))
+                    }
                     Query::GetRelationshipRestore { .. } => {
                         let now = self.clock.now_ms();
                         let contacts: Vec<_> = st
@@ -5300,7 +5302,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                     rel,
                                     self.clock.now_ms(),
                                 ),
-                                ..summary(rel, &st.app)
+                                ..summary(rel, &st.app, self.clock.now_ms() / 1000)
                             },
                             own_account: st
                                 .device
@@ -5564,7 +5566,7 @@ mod erased {
     }
 }
 
-fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
+fn summary(r: &Relationship, app: &AppState, now_s: u64) -> ConversationSummary {
     let mut notices = vec![];
     if r.integrity_failures > 0 {
         notices.push(SecurityNotice {
@@ -5656,6 +5658,7 @@ fn summary(r: &Relationship, app: &AppState) -> ConversationSummary {
         relinked_from: r.relinked_from.clone(),
         closed: r.peer_closed_at.is_some(),
         blocked: r.blocked,
+        lost: r.peer_closed_at.is_none() && peer_recovery_view(r, app).is_none() && r.lost(now_s),
         joined_by_invite: r.joined_by_invite,
         shareable_contact: r.state == RelState::Active
             && !r.blocked
@@ -5889,6 +5892,7 @@ fn restored_summary(r: &RestoredChat) -> ConversationSummary {
         relinked_from: None,
         closed: false,
         blocked: false,
+        lost: false,
         joined_by_invite: false,
         shareable_contact: false,
         photo_tag: None,
@@ -5956,7 +5960,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
     }
 }
 
-fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
+fn conversation_list(st: &ProfileState, now_s: u64) -> Vec<ConversationSummary> {
     // (last activity, summary): live conversations and restored history are listed together, newest first.
     let mut v: Vec<(u64, ConversationSummary)> = st
         .app
@@ -5964,7 +5968,7 @@ fn conversation_list(st: &ProfileState) -> Vec<ConversationSummary> {
         .values()
         .filter(|r| r.state != RelState::OwnDevices) // never a chat (ADR-0378)
         .map(|r| {
-            let view = summary(r, &st.app);
+            let view = summary(r, &st.app, now_s);
             (view.last_message_at.or(view.added_at).unwrap_or(0), view)
         })
         .collect();

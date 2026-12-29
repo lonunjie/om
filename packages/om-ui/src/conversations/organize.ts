@@ -11,6 +11,8 @@ export interface OrganizeControl {
   readonly setMarkedUnread: (unread: boolean) => void;
   /** Opens the folders this chat is in (ADR-0386); without it no folders are offered. */
   readonly openFolders?: (() => void) | undefined;
+  /** Blocking or unblocking the person in a one-to-one chat (ADR-0319); without it the row menu offers neither. */
+  readonly block?: { readonly blocked: boolean; readonly ask: () => void } | undefined;
 }
 
 /** Pinned chats first, then the rest; each part keeps the given order. */

@@ -10,6 +10,8 @@
 //! `{0: 14, 1: codec, 2: 1, 3: account_id, 4: [record], 5: [[key, sequence]]}` (5 acknowledges), where a record is
 //! `[key, sequence, generation, logical, [[device, sequence]], value or null]`.
 //!
+//! A block of a contact (ADR-0319) travels the same way, keyed by their AccountID and written by Core itself.
+//!
 //! Core keeps device-local ids out of the keys: a one-to-one chat is named as its nickname is, a group by its
 //! ConversationID, anything else (a channel) by its own id, and a message by its EventID. Nothing here is authority, and
 //! nothing here sends a message. A backup does not carry these records, so a restore republishes none (ADR-0149).
@@ -64,10 +66,20 @@ fn is_draft(key: &str) -> bool {
     key.starts_with("d\n")
 }
 
+/// A block of a contact, named by their AccountID. Core writes it itself; screens see the chat's `blocked` flag.
+fn block_key(account: &str) -> String {
+    format!("b\n{account}")
+}
+
+const BLOCKED: &str = "1";
+const UNBLOCKED: &str = "0";
+
 /// What this device's copy of an item says now.
 fn value_of(key: &str, reg: &Register) -> Option<String> {
     if is_draft(key) {
         merged_draft(reg)
+    } else if key.starts_with("b\n") {
+        merged_block(reg)
     } else {
         reg.winner()
     }
@@ -97,6 +109,26 @@ fn merged_draft(reg: &Register) -> Option<String> {
         texts.push(text);
     }
     (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// A block and an unblock made without seeing each other leave the contact blocked, until a write that saw both.
+fn merged_block(reg: &Register) -> Option<String> {
+    let latest = || {
+        reg.origins
+            .iter()
+            .filter_map(|(id, o)| o.latest.as_ref().map(|m| (id, m)))
+    };
+    let mut heads = latest().filter(|(id, m)| {
+        !latest().any(|(other, n)| other != *id && observes(other, n, id, m.sequence))
+    });
+    if heads
+        .clone()
+        .any(|(_, m)| m.value.as_deref() == Some(BLOCKED))
+    {
+        Some(BLOCKED.to_string())
+    } else {
+        heads.next().and_then(|(_, m)| m.value.clone())
+    }
 }
 
 /// Names what a device has seen of an item: the latest write of each device that wrote it.
@@ -230,6 +262,13 @@ fn part(s: &str, max: usize) -> Option<&str> {
 }
 
 impl crate::state::AppState {
+    /// Did one of the account's devices block this contact (and nobody since unblock them)?
+    pub(super) fn blocked_elsewhere(&self, account: &str) -> bool {
+        (self.synced.items.get(&block_key(account)))
+            .and_then(|item| merged_block(&item.reg))
+            .is_some_and(|v| v == BLOCKED)
+    }
+
     fn has_group(&self, conv: &str) -> bool {
         self.groups.contains_key(conv) || self.group_msgs.contains_key(conv)
     }
@@ -418,6 +457,57 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Some(())
     }
 
+    /// The person blocked or unblocked a contact here (ADR-0319): their other devices do the same.
+    pub(super) fn record_block(&mut self, account: &str, blocked: bool) -> Option<()> {
+        if account.is_empty() {
+            return None; // not bound yet: the chat has no name the other devices share
+        }
+        let (head, ..) = self.acs_head()?;
+        let me = self.st.device.as_ref()?.device_id;
+        if !eligible(&head, &me) {
+            return None;
+        }
+        let key = block_key(account);
+        let value = if blocked { BLOCKED } else { UNBLOCKED };
+        let synced = &mut self.st.app.synced;
+        if !synced.items.contains_key(&key) && synced.items.len() >= MAX_ITEMS {
+            return None;
+        }
+        let sequence = synced.sequence.checked_add(1)?;
+        let item = synced.items.entry(key).or_default();
+        let write = item
+            .reg
+            .next(head.generation, sequence, Some(value.to_string()))?;
+        if item.reg.insert(&hex(&me), write) {
+            synced.sequence = sequence;
+        }
+        Some(())
+    }
+
+    /// Make this device's chats with a contact match what the account's devices last said about blocking them.
+    fn apply_block(&mut self, key: &str) {
+        let Some(account) = key.strip_prefix("b\n") else {
+            return;
+        };
+        let Some(blocked) = (self.st.app.synced.items.get(key))
+            .and_then(|item| merged_block(&item.reg))
+            .map(|v| v == BLOCKED)
+        else {
+            return;
+        };
+        let chats: Vec<String> = (self.st.app.relationships.values())
+            .filter(|r| {
+                r.state != RelState::OwnDevices
+                    && r.peer_account_id == account
+                    && r.blocked != blocked
+            })
+            .map(|r| r.id.clone())
+            .collect();
+        for conv in chats {
+            self.set_blocked(&conv, blocked);
+        }
+    }
+
     /// Send what the other devices have not acknowledged, one frame each. Runs with every transaction.
     pub(crate) fn maintain_synced(&mut self) {
         if self.st.app.synced.items.is_empty() {
@@ -555,9 +645,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             if synced.items.len() >= MAX_ITEMS && !synced.items.contains_key(&key) {
                 continue;
             }
-            let item = synced.items.entry(key).or_default();
+            let item = synced.items.entry(key.clone()).or_default();
             write.clamp(&item.reg, |d| eligible(&at, d));
             item.reg.insert(&theirs, write);
+            self.apply_block(&key);
         }
         if !answer.is_empty() {
             self.send_synced(&theirs, &head, vec![], answer);

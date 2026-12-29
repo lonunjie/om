@@ -100,6 +100,16 @@
 /* A reply: the quoted block sits inside the bubble, and the Reply control beside it is quiet until hovered or focused (always there on touch). */
 .om-conv-view__row { display: flex; align-items: center; gap: var(--om-space-1); max-inline-size: 100%; }
 .om-conv-view__item[data-direction="outgoing"] .om-conv-view__row { flex-direction: row-reverse; }
+.om-conv-view__acts { display: contents; }
+/* A narrow window with a mouse: the buttons beside a message would leave it no width, so they float above it instead and
+   take no room until the message is pointed at or has focus. */
+@media (hover: hover) and (max-width: 70em) {
+  .om-conv-view__row { position: relative; }
+  .om-conv-view__acts { display: flex; flex-wrap: wrap; position: absolute; z-index: var(--om-z-sticky); inset-block-end: calc(100% - var(--om-space-1)); inset-inline-start: 0; inline-size: max-content; max-inline-size: min(22rem, 80vw); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-surface); box-shadow: var(--om-elevation-1); opacity: 0; pointer-events: none; }
+  .om-conv-view__item[data-direction="outgoing"] .om-conv-view__acts { inset-inline-start: auto; inset-inline-end: 0; justify-content: flex-end; }
+  .om-conv-view__item:hover .om-conv-view__acts, .om-conv-view__item:focus-within .om-conv-view__acts, .om-conv-view__acts:has([aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
+  .om-conv-view__acts:empty { display: none; }
+}
 .om-conv-view__reply { flex: none; opacity: 0; transition: opacity var(--om-motion-quick) var(--om-ease-enter); }
 .om-conv-view__item:hover .om-conv-view__reply, .om-conv-view__item:focus-within .om-conv-view__reply, .om-conv-view__reply[aria-pressed="true"] { opacity: 1; }
 /* A screen that cannot hover keeps messages clean (ADR-UIUX-0021): their actions open from the message (touchActions.tsx).
@@ -107,8 +117,8 @@
 @media (hover: none) {
   /* The whole line, so the bubble's share is of the screen: with the buttons out of the row it would be a share of its own text. */
   .om-conv-view__row { position: relative; inline-size: 100%; }
-  .om-conv-view__row > .om-conv-view__reply:not(:focus-visible),
-  .om-conv-view__row > .om-react:not(:focus-within):not(:has([aria-expanded="true"])) { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; min-inline-size: 0; min-block-size: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .om-conv-view__row .om-conv-view__reply:not(:focus-visible),
+  .om-conv-view__row .om-react:not(:focus-within):not(:has([aria-expanded="true"])) { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; min-inline-size: 0; min-block-size: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .om-conv-view__bubble[data-touch] { position: relative; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform var(--om-motion-quick) var(--om-ease-enter); }
 .om-conv-view__bubble[data-touch] a { -webkit-touch-callout: default; }

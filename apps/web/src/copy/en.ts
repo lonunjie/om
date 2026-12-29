@@ -91,7 +91,7 @@ export const conversationCopy: ConversationCopy = {
     you: "You:",
     draft: "Draft:",
     securityNotice: "Security notice",
-    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders" },
+    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock" },
     showArchived: (count) => `Archived (${String(count)})`,
     archivedLabel: "Archived chats",
     hideArchived: "Back to chats",
@@ -181,6 +181,7 @@ export const conversationCopy: ConversationCopy = {
     failed: "Couldn't send the reaction",
   },
   joinedByInvite: (name) => `${name} joined with your invite. They chose that name`,
+  lost: { line: (name) => `This chat can’t reach ${name} anymore. Send them a new invite to continue here.`, invite: "New invite" },
   closed: (name) => `${name} closed this profile. New messages can’t reach them.`,
   contact: {
     report: "Report this person",

@@ -1328,6 +1328,10 @@ pub struct ConversationSummary {
     /// `UnblockPerson`. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,
+    /// Every route and delivery key for this contact has ended, so this chat can never send again: only a new
+    /// invitation or lookup brings it back (ADR-0352). Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
 }
 
 /// What an agent may do in one chat (ADR-0421). Each includes the ones before it.

@@ -4855,7 +4855,9 @@
         "ADR-0384",
         "ADR-0385"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0432"
+      ]
     },
     {
       "id": "ADR-0430",
@@ -4873,6 +4875,17 @@
       "date": "2026-12-29",
       "path": "decisions/ADR-0431-earlier-messages-for-new-group-members.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0432",
+      "title": "Block from the chat list, a block follows you to your other devices, and a lost chat says so",
+      "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
+      "date": "2026-12-28",
+      "path": "decisions/ADR-0432-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
+      "amends": [
+        "ADR-0429"
+      ],
       "amended_by": []
     }
   ]
