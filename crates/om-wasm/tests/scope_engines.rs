@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The services and bridges typed queries through the JSON bridge. Compiled only with `--features scope-engines`.
 #![cfg(feature = "scope-engines")]
+use om_core::crypto::cbor::V;
 use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
 use om_wasm::bridge::Bridge;
 use serde_json::{Value, json};
@@ -200,4 +201,43 @@ fn the_bot_commands_keep_the_bot_in_the_state_they_answer() {
         json!({ "cmd": "bot_do", "state": offered["state"], "nowMs": now, "op": { "kind": "receive", "wrapper": "00ff" } }),
     );
     assert!(junk["ok"]["refused"].is_string(), "{junk}");
+
+    // a card, the link to it once it is stored, and what a member's app reads from both (ADR-0443)
+    let carded = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": about["ok"]["state"], "nowMs": now, "offers": offers, "op": { "kind": "card", "profile": 2, "name": "Weather bot" } }),
+    );
+    let card = &carded["ok"];
+    let location = format!("https://home.test.invalid/v1/blobs/{}", "0b".repeat(16));
+    // the BlobStore's receipt: {0: read capability, 1: [location], 2: digest}
+    let hexed = card["digest"].as_str().unwrap();
+    let digest: Vec<u8> = (0..hexed.len() / 2)
+        .map(|i| u8::from_str_radix(&hexed[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    let receipt = om_core::crypto::cbor::encode(&V::M(vec![
+        (0, V::B(vec![7; 32])),
+        (1, V::A(vec![V::T(location.clone())])),
+        (2, V::B(digest)),
+    ]));
+    let linked = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": card["state"], "nowMs": now, "op": { "kind": "card_link", "blobId": card["blobId"], "key": card["key"], "size": card["size"], "receipt": om_core::crypto::hex(&receipt) } }),
+    );
+    let link = linked["ok"]["link"].as_str().expect("a link").to_string();
+    assert!(link.starts_with("om:bot/"));
+    let place = call(
+        &mut b,
+        json!({ "cmd": "bot_link", "link": link, "nowMs": now }),
+    );
+    assert_eq!(place["ok"]["locations"], json!([location]), "{place}");
+    assert_eq!(
+        place["ok"]["length"].as_u64(),
+        Some(card["ciphertext"].as_str().unwrap().len() as u64 / 2)
+    );
+    let named = call(
+        &mut b,
+        json!({ "cmd": "bot_link", "link": link, "blob": card["ciphertext"], "nowMs": now }),
+    );
+    assert_eq!(named["ok"]["name"], "Weather bot", "{named}");
+    assert_eq!(named["ok"]["serviceId"], "5b".repeat(32));
 }

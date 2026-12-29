@@ -22,10 +22,11 @@
 use super::*;
 use crate::crypto::PROFILE_V1;
 use crate::crypto::sig::{self, ROLE_CONTROLLER, ROLE_DEVICE, ds_sig};
+use crate::groups::bot_card;
 use crate::room_control::{self, ControllerAccount, ObjectKind, OpenError};
 use crate::service_control::{
-    ControlError, ControlOutcome, InstallError, Installation, InstallationTable, ServiceChain,
-    ServiceState,
+    ControlError, ControlOutcome, InstallError, Installation, InstallationTable, LBL_CONTROL_HASH,
+    ServiceChain, ServiceState,
 };
 
 pub(super) const K_CONTROL_HEAD: u64 = 19;
@@ -325,6 +326,20 @@ fn rebuild(log: &[GroupScopeRec]) -> RoomScope {
         let _ = s.take(r);
     }
     s
+}
+
+/// The name the head of `hash` gives its service or bridge (profile key 8.0), when it shows as written.
+fn head_name(log: &[GroupScopeRec], hash: &[u8; 32]) -> Option<String> {
+    log.iter()
+        .filter(|r| r.kind == K_CONTROL_HEAD && r.object == OBJECT_SERVICE)
+        .find_map(|r| {
+            let (body, _) = envelope(&unhex(&r.signed).ok()?)?;
+            if &sig::ds_hash(LBL_CONTROL_HASH, &body) != hash {
+                return None;
+            }
+            let v = cbor::decode(&body).ok()?;
+            bot_card::shown_name(v.get(8).ok()?.get(0).ok()?.t().ok()?)
+        })
 }
 
 fn uint(v: Option<&V>) -> Option<u64> {
@@ -867,6 +882,144 @@ impl AppState {
         self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, None, rep)
     }
 
+    /// Adds the bot a link names (ADR-0443): signs its head with this account, which controls it from here on, and
+    /// admits it. The installation follows once the admit is accepted.
+    pub(super) fn group_add_bot(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        link: &str,
+        blob: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let now_s = ctx.now_ms / 1000;
+        let card = bot_card::BotLink::parse(link)?.open(blob, now_s)?;
+        let me = ctx.engine.device_id().to_vec();
+        let my_dev: [u8; 16] = me
+            .as_slice()
+            .try_into()
+            .map_err(|_| GroupError("malformed"))?;
+        // Only a control device can sign for the account (ADR-0443).
+        let accounts = room_control::known_accounts(self);
+        if room_control::controller_device(&accounts, &my_dev)
+            .is_none_or(|(a, _)| a.head.account_id.as_slice() != ctx.my_account)
+        {
+            return err("bot_needs_main_device");
+        }
+        let who = Principal {
+            kind: PRINCIPAL_SERVICE,
+            id: card.service_id.to_vec(),
+        };
+        if self.group_state(conv)?.member(&who).is_some() {
+            return err("already_member");
+        }
+        let body = bot_card::control_head(&card, &ctx.my_account);
+        let head = sig::ds_hash(LBL_CONTROL_HASH, &body);
+        match self.group_service_head(conv, &card.service_id) {
+            Some(known) if known == head => {}
+            // The same service with other keys or another owner: an added bot never takes over an earlier one.
+            Some(_) => return err("bot_changed"),
+            None => {
+                let mut rnd = [0u8; 32];
+                ctx.rng.fill_bytes(&mut rnd);
+                let signature = ctx.signer.sign_with(
+                    &sig::ds_sig(
+                        room_control::LBL_SERVICE_SIG,
+                        PROFILE_V1,
+                        sig::ROLE_CONTROLLER,
+                        &my_dev,
+                        &body,
+                    ),
+                    rnd,
+                );
+                let signed = sig::envelope(
+                    body,
+                    vec![sig::signature_entry(
+                        &my_dev,
+                        PROFILE_V1,
+                        sig::ROLE_CONTROLLER,
+                        signature,
+                    )],
+                );
+                self.group_publish_head(ctx, conv, OBJECT_SERVICE as u8, &signed, rep)?;
+            }
+        }
+        let intent = self.group_admit_scope(
+            ctx,
+            conv,
+            OBJECT_SERVICE as u8,
+            &card.service_id,
+            std::slice::from_ref(&card.key_package),
+            std::slice::from_ref(&card.route),
+            rep,
+        )?;
+        if let Some(p) = self.group_scope_pending.get_mut(&intent) {
+            p.install = Some(GroupBotInstall {
+                head: h(&head),
+                card: h(&card.hash()),
+            });
+        }
+        Ok(())
+    }
+
+    /// The hash of the service's one current head in this group, if it holds one.
+    fn group_service_head(&self, conv: &[u8], service: &[u8; 32]) -> Option<[u8; 32]> {
+        let log = self.group_scope_log.get(&h(conv))?;
+        let rs = rebuild(log);
+        let ((chain, _), _) = rs.shown(OBJECT_SERVICE, service)?;
+        chain.head().map(|s| s.hash)
+    }
+
+    /// Lets an added bot post (ADR-0443). A refusal here leaves it a member that only reads, which the group shows.
+    pub(super) fn group_bot_install(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        who: &Principal,
+        bot: &GroupBotInstall,
+        rep: &mut GroupReply,
+    ) {
+        let (Some(service), Ok(head), Ok(card)) = (
+            <[u8; 32]>::try_from(who.id.as_slice()).ok(),
+            un(&bot.head),
+            un(&bot.card),
+        ) else {
+            return;
+        };
+        let (Ok(head), Ok(card)) = (<[u8; 32]>::try_from(head), <[u8; 32]>::try_from(card)) else {
+            return;
+        };
+        let mut incarnation = [0u8; 16];
+        ctx.rng.fill_bytes(&mut incarnation);
+        let Ok(device) = <[u8; 16]>::try_from(ctx.engine.device_id()) else {
+            return;
+        };
+        let body =
+            bot_card::installation(conv, &service, &ctx.my_account, &incarnation, &head, &card);
+        let mut rnd = [0u8; 32];
+        ctx.rng.fill_bytes(&mut rnd);
+        let signature = ctx.signer.sign_with(
+            &sig::ds_sig(
+                LBL_INSTALLATION_SIG,
+                PROFILE_V1,
+                sig::ROLE_DEVICE,
+                &device,
+                &body,
+            ),
+            rnd,
+        );
+        let record = sig::envelope(
+            body,
+            vec![sig::signature_entry(
+                &device,
+                PROFILE_V1,
+                sig::ROLE_DEVICE,
+                signature,
+            )],
+        );
+        let _ = self.group_announce_record(ctx, conv, OBJECT_SERVICE as u8, &record, None, rep);
+    }
+
     /// The Room's services and bridges as its log shows them.
     pub(super) fn group_scope(&self, conv: &[u8]) -> Vec<GroupScopeView> {
         let Some(log) = self.group_scope_log.get(&h(conv)) else {
@@ -889,6 +1042,13 @@ impl AppState {
                             .count()
                     })
                     .unwrap_or(0);
+                let posts = *object == OBJECT_SERVICE
+                    && rs
+                        .installs
+                        .active(id, &(SCOPE_ROOM, conv.to_vec()))
+                        .iter()
+                        .any(|i| i.capabilities.iter().any(|c| c == "message.send"));
+                let name = chain.head().and_then(|hd| head_name(log, &hd.hash));
                 let records = if *object == OBJECT_SERVICE {
                     rs.installs
                         .active(id, &(SCOPE_ROOM, conv.to_vec()))
@@ -916,6 +1076,8 @@ impl AppState {
                     usable_endpoints: if contested { 0 } else { usable },
                     observed_at_ms: *at,
                     records,
+                    name,
+                    posts,
                 }
             })
             .collect()

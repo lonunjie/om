@@ -34,7 +34,8 @@ post. This says how.
    its route under the key the head lists.
 5. **Only its owner adds it, for now.** A head is checked against the controller accounts a device knows: its own, its
    contacts, and (new here) accounts it knows only from that group. A member who cannot check the head drops the admit,
-   as ADR-0309 rule 3 says. Adding someone else's bot comes with job 2.
+   as ADR-0309 rule 3 says. Job 2 (ADR-0443) makes the person who adds a bot its controller in that group, so any bot can be added by the link its
+   owner gives out.
 6. **When a bot may post.** A member takes a bot's message only if all of this holds: the leaf is a current endpoint of
    that service and usable under the head; the group holds a live full-member installation of it that grants
    `message.send`; the event is a `message.create` authored by the `ServicePrincipal` itself; it holds words only (with

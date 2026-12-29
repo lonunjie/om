@@ -10,6 +10,7 @@ use om_core::crypto::cbor::{self, V};
 use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
 use om_core::crypto::sig::ds_hash;
 use om_core::groups::bot::{Bot, BotEnv, Heard, Step as BotStep};
+use om_core::groups::bot_card::{BotLink, SealedCard};
 use om_core::groups::carriage::Sealed;
 use om_core::groups::flow::*;
 use om_core::host::Step;
@@ -567,4 +568,154 @@ fn a_bot_is_added_reads_what_people_write_answers_as_itself_and_is_removed() {
             .iter()
             .all(|o| !matches!(&o.to, Target::Device { device, .. } if *device == endpoint))
     );
+}
+
+/// The link the bot program hands out once its card is in its BlobStore.
+fn link_of(card: &SealedCard) -> String {
+    BotLink {
+        blob_id: card.blob_id,
+        key: card.key,
+        digest: card.digest,
+        size: card.size,
+        read_cap: vec![7; 32],
+        locations: vec![format!(
+            "https://bot-home.test.invalid/v1/blobs/{}",
+            "0b".repeat(16)
+        )],
+    }
+    .encode()
+    .unwrap()
+}
+
+#[test]
+fn a_bot_added_from_its_link_posts_at_once_and_a_wrong_link_adds_nothing() {
+    let (mut p, conv) = group();
+    let conv_hex = om_core::crypto::hex(&conv);
+    let now = p[0].rt.clock.get();
+    let service = [0x6c; 32];
+    let mut robot = Robot::new(now, service);
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let card = robot.env(|b, e| b.card(e, profile, "Weather bot")).unwrap();
+    assert!(
+        robot
+            .env(|b, e| b.card(e, profile, "Bad\u{7}name"))
+            .is_err()
+    );
+    let link = link_of(&card);
+    assert!(link.starts_with("om:bot/"));
+    assert_eq!(BotLink::parse(&link).unwrap().encode().unwrap(), link);
+    assert_eq!(
+        BotLink::parse(&link)
+            .unwrap()
+            .open(&card.ciphertext, now / 1000)
+            .unwrap()
+            .name,
+        "Weather bot"
+    );
+
+    // a changed blob, a card that has ended and a link that is not one add nothing
+    let mut wrong = card.ciphertext.clone();
+    wrong[3] ^= 1;
+    for (link, blob) in [
+        (link.clone(), wrong),
+        ("om:bot/AAAA".to_string(), card.ciphertext.clone()),
+    ] {
+        let e = p[0]
+            .dob(GroupIntent::AddBot {
+                conversation_id: conv.clone(),
+                link,
+                blob,
+            })
+            .unwrap_err();
+        assert_eq!(e.0, "bot_link_invalid");
+    }
+    assert_eq!(
+        BotLink::parse(&link)
+            .unwrap()
+            .open(&card.ciphertext, now / 1000 + 8 * 86400)
+            .unwrap_err()
+            .0,
+        "bot_link_expired"
+    );
+
+    p[0].rt.supply_routes(4);
+    let rep = p[0]
+        .dob(GroupIntent::AddBot {
+            conversation_id: conv.clone(),
+            link: link.clone(),
+            blob: card.ciphertext.clone(),
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 0, &rep.out);
+    let joined: Vec<_> = steps.iter().flat_map(|s| s.heard.clone()).collect();
+    assert_eq!(
+        joined,
+        vec![Heard::Joined {
+            conversation_id: conv_hex.clone(),
+            name: "Book club".into()
+        }]
+    );
+    let announce: Vec<Sealed> = steps.into_iter().flat_map(|s| s.out).collect();
+    from_bot(&mut p, &announce);
+
+    // both people see it by name, able to post, without another step
+    for x in &p {
+        let GroupView::Scope(scope) =
+            x.rt.core
+                .group_query(
+                    &x.ctx,
+                    GroupQuery::Scope {
+                        conversation_id: conv.clone(),
+                    },
+                )
+                .unwrap()
+                .unwrap()
+        else {
+            panic!("scope")
+        };
+        assert_eq!(scope.len(), 1);
+        assert_eq!(scope[0].name.as_deref(), Some("Weather bot"));
+        assert!(scope[0].posts);
+    }
+    let answer = robot.say(&conv_hex, "rain at three");
+    from_bot(&mut p, &answer);
+    for x in &p {
+        let last = x.messages(&conv).pop().unwrap();
+        assert_eq!(last.text, "rain at three");
+        assert!(last.automated);
+    }
+
+    // adding it again is refused while it is there
+    let e = p[0]
+        .dob(GroupIntent::AddBot {
+            conversation_id: conv.clone(),
+            link,
+            blob: card.ciphertext,
+        })
+        .unwrap_err();
+    assert_eq!(e.0, "already_member");
+}
+
+#[test]
+fn the_link_vectors_read_back_to_the_same_link_and_nothing_else_reads() {
+    let doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../verification/prototypes/service-card-wire/vectors.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    for v in doc["links"]["positive"].as_array().unwrap() {
+        let text = v["link"].as_str().unwrap();
+        let link = BotLink::parse(text).unwrap();
+        assert_eq!(link.size, v["size"].as_u64().unwrap());
+        assert_eq!(link.encode().unwrap(), text);
+    }
+    let negative = doc["links"]["negative"].as_array().unwrap();
+    assert!(negative.len() >= 7, "corpus shrank");
+    for v in negative {
+        let text = v["link"].as_str().unwrap();
+        assert!(BotLink::parse(text).is_err(), "{}", v["id"]);
+    }
 }

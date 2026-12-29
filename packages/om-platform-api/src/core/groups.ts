@@ -114,6 +114,8 @@ export type GroupIntent =
    * one with all its endpoints (ADR-0309, engineering builds only). People cannot be added while the Room holds one.
    */
   | { readonly kind: "admit_scope_member"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string; readonly keyPackages: readonly string[] }
+  /** Add the bot a link names, with the card `botFromLink` fetched (ADR-0443). The person adding it becomes its controller. */
+  | { readonly kind: "add_bot"; readonly conversationId: GroupId; readonly link: string; readonly blob: string }
   | { readonly kind: "remove_scope_member"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string }
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
@@ -670,6 +672,8 @@ export interface GroupMessageView {
   readonly outgoing: boolean;
   /** Sent by a member's agent by itself (ADR-0421): 1 shows the mark, 2 does not. Absent on a member's own message. */
   readonly agent?: 1 | 2;
+  /** Written by a bot, as itself (ADR-0442): always shown as one. */
+  readonly automated?: true;
   /** Room-scoped id for the attachment API. */
   readonly attachmentMessageId?: MessageId;
   readonly attachments?: readonly AttachmentView[];
@@ -736,7 +740,13 @@ export interface GroupScopeView {
   readonly observedAtMs: number;
   /** Live installations (a service) or mappings (a bridge) of this Room: [id, latest version]. */
   readonly records: readonly (readonly [string, number])[];
+  /** What a service calls itself; a claim, never identity (ADR-0443). Missing on older Core builds. */
+  readonly name?: string | null;
+  /** A live installation lets this service post. */
+  readonly posts?: boolean;
 }
+/** A bot's card as its link led to it, or why it could not be read (ADR-0443). */
+export type BotFromLink = { readonly ok: true; readonly name: string; readonly blob: string } | { readonly ok: false; readonly refused: string };
 export interface GroupReactionView { readonly key: string; readonly count: number; readonly mine: boolean }
 
 export interface GroupRejoinReviewView {
@@ -778,6 +788,8 @@ export interface GroupApi {
   /** Communities (ADR-0415). Missing on hosts that do not have them. */
   communities?(ctx: ProfileExecutionContext): readonly CommunityView[];
   scope?(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupScopeView[];
+  /** Fetch the card an `om:bot/` link names, to show whose it is before `add_bot` (ADR-0443). Present only with `scope`. */
+  botFromLink?(ctx: ProfileExecutionContext, link: string): Promise<BotFromLink>;
   /** The announced changes of a Room's settings, oldest first. */
   notices(ctx: ProfileExecutionContext, conversationId: GroupId): readonly GroupNoticeView[];
   /**

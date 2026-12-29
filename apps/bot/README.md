@@ -7,9 +7,12 @@ builds only for now**: no release can add a bot yet, so this is not something to
 pnpm --filter @om/core-wasm build:wasm:scope
 pnpm --filter @om/bot build
 node apps/bot/dist/om-bot.mjs init https://your-beacon.example    # OM_BOT_ADMISSION, if the Beacon asks for it
-node apps/bot/dist/om-bot.mjs card                                # what a member needs to add it, once per group
+node apps/bot/dist/om-bot.mjs card "Weather bot"                  # the link that adds it, once per group
 node apps/bot/dist/om-bot.mjs run
 ```
+
+`card` prints an `om:bot/` link (ADR-0443). Paste it in the group, under Services and bridges. It adds the bot to one
+group, works for seven days, and whoever has it can add the bot, so give it only to the person who should.
 
 `run` writes one JSON line for each thing it hears (`joined`, `message`, `removed`) and takes
 `{"conversationId":"...","text":"..."}` lines on its input. It runs no command and follows no link.

@@ -6,6 +6,7 @@ use super::{sealed_json, unhex};
 use om_core::crypto::hex;
 use om_core::crypto::rng::system_rng;
 use om_core::groups::bot::{Bot, BotEnv, Heard};
+use om_core::groups::bot_card::BotLink;
 use om_core::host::CoreError;
 use om_core::route::RoomRouteOffer;
 use serde::Deserialize;
@@ -24,6 +25,15 @@ pub enum BotOp {
     About,
     /// A KeyPackage and a route for one member to add the bot with.
     Offer { profile: u64 },
+    /// A card to be added with (ADR-0443), sealed for the bot's BlobStore.
+    Card { profile: u64, name: String },
+    /// The link to a card once it is in the BlobStore; `receipt` is what the store answered.
+    CardLink {
+        blob_id: String,
+        key: String,
+        size: u64,
+        receipt: String,
+    },
     /// Where the blobs of a large frame are.
     LargeRef { wrapper: String },
     /// One frame from one of the bot's mailboxes, with the blobs of a large one.
@@ -45,6 +55,32 @@ pub enum BotOp {
 
 fn refused(e: om_core::groups::GroupError) -> Value {
     json!({ "refused": e.0 })
+}
+
+fn b32(h: &str) -> Result<[u8; 32], CoreError> {
+    unhex(h)?
+        .try_into()
+        .map_err(|_| CoreError::Invalid("bot card"))
+}
+
+/// What a member's app reads from a bot's link (ADR-0443): without `blob`, where the card is; with it, whose card it is.
+pub fn read_link(link: &str, blob: Option<&str>, now_ms: u64) -> Result<Value, CoreError> {
+    let parsed = match BotLink::parse(link) {
+        Ok(l) => l,
+        Err(e) => return Ok(refused(e)),
+    };
+    Ok(match blob {
+        None => json!({
+            "locations": parsed.locations,
+            "readCap": hex(&parsed.read_cap),
+            "digest": hex(&parsed.digest),
+            "length": parsed.sealed_len(),
+        }),
+        Some(b) => match parsed.open(&unhex(b)?, now_ms / 1000) {
+            Ok(card) => json!({ "name": card.name, "serviceId": hex(&card.service_id) }),
+            Err(e) => refused(e),
+        },
+    })
 }
 
 pub fn run(
@@ -90,6 +126,38 @@ pub fn run(
             Ok(o) => json!({ "keyPackage": hex(&o.key_package), "route": hex(&o.route) }),
             Err(e) => return Ok(refused(e)),
         },
+        BotOp::Card { profile, name } => match bot.card(&mut env, profile, &name) {
+            Ok(c) => json!({
+                "blobId": hex(&c.blob_id),
+                "key": hex(&c.key),
+                "digest": hex(&c.digest),
+                "size": c.size,
+                "ciphertext": hex(&c.ciphertext),
+            }),
+            Err(e) => return Ok(refused(e)),
+        },
+        BotOp::CardLink {
+            blob_id,
+            key,
+            size,
+            receipt,
+        } => {
+            let Some(receipt) = om_core::host::BlobReceipt::from_bytes(&unhex(&receipt)?) else {
+                return Ok(json!({ "refused": "large_receipt_invalid" }));
+            };
+            let link = BotLink {
+                blob_id: b32(&blob_id)?,
+                key: b32(&key)?,
+                digest: receipt.digest,
+                size,
+                read_cap: receipt.read_cap,
+                locations: receipt.locations,
+            };
+            match link.encode() {
+                Ok(link) => json!({ "link": link }),
+                Err(e) => return Ok(refused(e)),
+            }
+        }
         BotOp::LargeRef { wrapper } => {
             let pieces: Vec<Value> = bot
                 .large_ref(now_ms / 1000, &unhex(&wrapper)?)

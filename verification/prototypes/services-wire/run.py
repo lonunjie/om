@@ -56,7 +56,7 @@ def replay():
                 outcomes['positive']+=1
     # New registries must be complete; no existing type assignment/label collision.
     service_types=[t for t in TYPES['types'] if t['scope']=='services_bots']
-    check([t['type_id'] for t in service_types]==list(range(47,53)),'type id sequence')
+    check([t['type_id'] for t in service_types]==list(range(47,53))+[76],'type id sequence')  # 76: ADR-0443
     labels={e['label'] for e in DOMAINS['labels']}
     check(len(labels)==len(DOMAINS['labels']),'domain label collision')
     for t in service_types:

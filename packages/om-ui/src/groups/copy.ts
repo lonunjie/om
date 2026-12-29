@@ -669,8 +669,29 @@ export interface GroupsCopy {
     /** Two different updates of one service or bridge arrived: it is paused until its owner publishes a new one. */
     readonly frozen: string;
     readonly endpoints: (n: number) => string;
-    readonly installs: (n: number) => string;
     readonly mappings: (n: number) => string;
+    /** Bots (ADR-0443): a member program that reads everything, added from its `om:bot/` link. */
+    readonly bot: {
+      /** Beside every message a bot wrote. */
+      readonly mark: string;
+      readonly unnamed: string;
+      readonly reads: string;
+      readonly posts: string;
+      readonly silent: string;
+      readonly add: string;
+      readonly link: string;
+      readonly linkHint: string;
+      readonly check: string;
+      readonly confirm: (name: string) => string;
+      /** What adding does, said before the yes. */
+      readonly warning: string;
+      readonly yes: string;
+      readonly added: string;
+      readonly remove: string;
+      readonly removeAsk: (name: string) => string;
+      readonly removeNote: string;
+      readonly cancel: string;
+    };
   };
   /** Plain words for what Core refused; `code` is its machine code. */
   readonly refused: (code: string) => string;

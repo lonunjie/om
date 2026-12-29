@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GroupApi, GroupDetailView, GroupScopeView, ProfileId } from "@om/platform-api";
@@ -13,8 +13,9 @@ afterEach(cleanup);
 
 const GID = asGroupId("g1");
 const ME = asProfileId("me");
-const detail = { summary: { conversationId: GID } } as unknown as GroupDetailView;
-const service: GroupScopeView = { object: "service", id: "51".repeat(32), headVersion: 2, frozen: false, usableEndpoints: 1, observedAtMs: 5, records: [["0a".repeat(16), 1]] };
+const detail = { summary: { conversationId: GID }, automated: [{ kind: "service", id: "51".repeat(32), endpoints: 1 }] } as unknown as GroupDetailView;
+const admin = { ...detail, canManageProfile: true } as GroupDetailView;
+const service: GroupScopeView = { object: "service", id: "51".repeat(32), headVersion: 2, frozen: false, usableEndpoints: 1, observedAtMs: 5, records: [["0a".repeat(16), 1]], name: "Weather bot", posts: true };
 const bridge: GroupScopeView = { object: "bridge", id: "61".repeat(32), headVersion: null, frozen: true, usableEndpoints: 0, observedAtMs: 6, records: [] };
 
 /** A groups path over a Room state that another member's device can change: `state` is what Core would answer after their message arrives. */
@@ -49,10 +50,38 @@ describe("RoomScope (ADR-0303 slice 4, engineering build)", () => {
     expect(screen.getByText(copy.scope.noServices)).toBeTruthy();
     f.state.scope = [service, bridge];
     f.arrive();
-    expect(screen.getByText(`${copy.scope.version(2)} · ${copy.scope.endpoints(1)}`)).toBeTruthy();
-    expect(screen.getByText(copy.scope.installs(1))).toBeTruthy();
+    expect(screen.getByText("Weather bot")).toBeTruthy();
+    expect(screen.getByText(`${copy.scope.bot.reads} ${copy.scope.bot.posts}`)).toBeTruthy();
+    // someone who does not manage the group can neither add nor remove
+    expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(copy.scope.frozen)).toBeTruthy();
     expect(screen.getByText(copy.scope.mappings(0))).toBeTruthy();
+    const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+  });
+
+  it("adds a bot from its link only after naming it, and removes it after asking", async () => {
+    const f = fake();
+    const done: unknown[] = [];
+    const api = (f.services.client as unknown as { groups: Record<string, unknown> }).groups;
+    api["botFromLink"] = async (_ctx: unknown, link: string) => (link === "om:bot/ok" ? { ok: true, name: "Weather bot", blob: "00ff" } : { ok: false, refused: "bot_link_invalid" });
+    api["do"] = async (_ctx: unknown, intent: unknown) => { done.push(intent); return { ok: true, events: [], out: [] }; };
+    const { container } = render(<RoomScope services={f.services} copy={copy} detail={admin} />);
+    const input = screen.getByLabelText(copy.scope.bot.link);
+    fireEvent.change(input, { target: { value: "nonsense" } });
+    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.check)); });
+    expect(screen.getByRole("alert").textContent).toBe(copy.refused("bot_link_invalid"));
+    fireEvent.change(input, { target: { value: " om:bot/ok " } });
+    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.check)); });
+    expect(screen.getByText(copy.scope.bot.warning)).toBeTruthy();
+    expect(done).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.yes)); });
+    expect(done).toEqual([{ kind: "add_bot", conversationId: GID, link: "om:bot/ok", blob: "00ff" }]);
+    f.state.scope = [service];
+    f.arrive();
+    fireEvent.click(screen.getByText(copy.scope.bot.remove));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: copy.scope.bot.remove })); });
+    expect(done[1]).toEqual({ kind: "remove_scope_member", conversationId: GID, object: 1, id: service.id });
     const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });

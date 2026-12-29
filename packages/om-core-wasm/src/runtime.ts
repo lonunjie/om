@@ -14,7 +14,7 @@ import type { PoolOp, PoolReply } from "./pool";
 import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { type WasmCore } from "./wasm";
-import { createGroupDriver } from "./groups-driver";
+import { createGroupDriver, type BotLinkAnswer } from "./groups-driver";
 import type { QueueHost, QueueWork } from "./group-queue";
 import { parseGroupCallKeys } from "./group-call-keys";
 import { createDirectDriver } from "./direct-driver";
@@ -748,6 +748,9 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     ...(opts.roomScope !== true ? {} : {
       scope: (ctx: ProfileExecutionContext, conversationId: GroupId) => {
         try { return (groupView({ cmd: "group_query", ctx: ctxOf(ctx), query: { kind: "scope", conversationId } }) as { scope?: GroupScopeView[] }).scope ?? []; } catch { return []; }
+      },
+      botLink: (link: string, blob?: string): BotLinkAnswer => {
+        try { return core.call({ cmd: "bot_link", link, nowMs: Date.now(), ...(blob === undefined ? {} : { blob }) }) as BotLinkAnswer; } catch { return { refused: "bot_link_invalid" }; }
       },
     }),
     settle: (ctx) => exclusive(async () => groupStep(await groupCall({ cmd: "group_settle", ctx: ctxOf(ctx) }), ctx)),

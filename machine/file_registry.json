@@ -4267,6 +4267,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-codec/tests/service_card_vectors.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-codec/tests/service_wire_vectors.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4982,6 +4989,13 @@
     },
     {
       "path": "crates/om-core/src/groups/bot.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/bot_card.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -9798,6 +9812,13 @@
     },
     {
       "path": "decisions/ADR-0442-a-bot-program-and-its-side-of-a-group.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0443-a-bot-link-and-adding-a-bot-from-a-group.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -22362,6 +22383,13 @@
       "authority": "normative_wire_schema"
     },
     {
+      "path": "spec/cddl/service-card.cddl",
+      "class": "spec_artifact",
+      "domain": "crypto_1to1",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
+    },
+    {
       "path": "spec/cddl/service.cddl",
       "class": "spec_artifact",
       "domain": "crypto_1to1",
@@ -25345,6 +25373,27 @@
     },
     {
       "path": "verification/prototypes/scope-fuzz/seeds.json.gz",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/README.md",
+      "class": "verification_doc",
+      "domain": "architecture_verification",
+      "license": "CC-BY-SA-4.0",
+      "authority": "verification_evidence_non_normative"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/gen_vectors.py",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/vectors.json",
       "class": "verification_tool",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

@@ -503,6 +503,18 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const i = id(p["inviteId"]);
     return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "decline_join", inviteId: i } };
   } },
+  // ADR-0443: add the bot whose card was fetched from its link, or take a bot out. The screen names it and asks first.
+  "group-add-bot": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const link = p["link"]; const blob = p["blob"];
+    if (g === null || !exactly(p, ["conversationId", "link", "blob"]) || typeof link !== "string" || !link.startsWith("om:bot/") || link.length > 4096) return null;
+    if (typeof blob !== "string" || blob.length > 2 * (65_536 + 16) || !/^(?:[0-9a-f]{2})+$/.test(blob)) return null;
+    return { group: { kind: "add_bot", conversationId: asGroupId(g), link, blob } };
+  } },
+  "group-remove-bot": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const s = p["serviceId"];
+    if (g === null || !exactly(p, ["conversationId", "serviceId"]) || typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) return null;
+    return { group: { kind: "remove_scope_member", conversationId: asGroupId(g), object: 1, id: s } };
+  } },
   "group-remove-member": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const a = id(p["account"]);
     if (!exactly(p, ["conversationId", "account"]) || g === null || a === null) return null;

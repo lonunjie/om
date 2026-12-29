@@ -441,6 +441,15 @@ enum Command {
         offers: Vec<RoomRouteOffer>,
         op: bot::BotOp,
     },
+    /// Reads a bot's `om:bot/` link (ADR-0443): where its card is, or, with the fetched `blob`, its name. Needs no
+    /// `init`: it reads no profile.
+    #[cfg(feature = "scope-engines")]
+    BotLink {
+        link: String,
+        #[serde(default)]
+        blob: Option<String>,
+        now_ms: u64,
+    },
     #[cfg(feature = "scope-engines")]
     DirectoryDo {
         ctx: ProfileExecutionContext,
@@ -1189,6 +1198,12 @@ enum GroupIntentJson {
         record: String,
         head: Option<String>,
     },
+    /// Add the bot a link names, with the sealed card fetched from where it says (ADR-0443).
+    AddBot {
+        conversation_id: String,
+        link: String,
+        blob: String,
+    },
     /// Admit a service (`object` 1) or bridge (2) whose head the Room holds, one KeyPackage (hex) per endpoint (ADR-0309).
     AdmitScopeMember {
         conversation_id: String,
@@ -1590,6 +1605,15 @@ impl GroupIntentJson {
                 object,
                 record: unhex(&record)?,
                 head: head.as_deref().map(unhex).transpose()?,
+            },
+            Self::AddBot {
+                conversation_id,
+                link,
+                blob,
+            } => GroupIntent::AddBot {
+                conversation_id: unhex(&conversation_id)?,
+                link,
+                blob: unhex(&blob)?,
             },
             Self::AdmitScopeMember {
                 conversation_id,
@@ -2955,6 +2979,10 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 offers,
                 op,
             } => bot::run(state.as_deref(), now_ms, offers, op),
+            #[cfg(feature = "scope-engines")]
+            Command::BotLink { link, blob, now_ms } => {
+                bot::read_link(&link, blob.as_deref(), now_ms)
+            }
             #[cfg(feature = "scope-engines")]
             Command::DirectoryDo { ctx, op } => {
                 self.core()?.community_reader(&ctx)?;

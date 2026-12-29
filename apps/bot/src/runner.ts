@@ -2,6 +2,7 @@
 // What the bot program does with its Home (ADR-0442): the protocol is Core's (`bot_do`), this only moves bytes. It reads
 // the bot's mailboxes, saves what Core answered before it acknowledges anything, and deposits what Core sealed. A crash
 // therefore repeats work, never loses it: a frame handled twice is refused by Core and a deposit repeated is dropped.
+import { randomBytes } from "node:crypto";
 import type { Inbound, NetCall, NetResult, PerformExtra, RoomRouteMint, RoomRouteOffer, WasmCore } from "@om/core-wasm";
 
 /** The group profile a new group starts on (ADR-0306 rule 4). */
@@ -55,6 +56,12 @@ interface Answer {
   readonly keyPackage?: string;
   readonly route?: string;
   readonly id?: string;
+  readonly link?: string;
+  readonly blobId?: string;
+  readonly key?: string;
+  readonly digest?: string;
+  readonly size?: number;
+  readonly ciphertext?: string;
 }
 
 export interface BotDeps {
@@ -101,6 +108,26 @@ export class BotRunner {
     this.take(answer);
     await this.deps.save(this.saved);
     return { keyPackage: answer.keyPackage!, route: answer.route! };
+  }
+
+  /**
+   * The link a member adds this bot with (ADR-0443): a card named `name`, sealed and put in the Beacon's file store, good
+   * for one group and seven days. Only the link opens it.
+   */
+  async card(name: string, profile = GROUP_PROFILE): Promise<string> {
+    await this.stock(1);
+    const made = this.core(this.saved.bot, { kind: "card", profile, name });
+    this.take(made);
+    await this.deps.save(this.saved);
+    const { blobId, key, digest, size, ciphertext } = made;
+    if (blobId === undefined || key === undefined || digest === undefined || size === undefined || ciphertext === undefined) throw new BotRefused("card_failed");
+    const bytes = Buffer.from(ciphertext, "hex");
+    const stored = await this.deps.provider.perform(
+      { call: "put_blob", blobId, ownerCap: randomBytes(32).toString("hex"), requestId: randomBytes(16).toString("hex"), digest, length: bytes.length },
+      { ciphertext: new Uint8Array(bytes) },
+    );
+    if (stored.result !== "bytes") throw new BotRefused(stored.result === "err" ? `card_not_stored_${stored.error.kind}` : "card_not_stored");
+    return this.core(this.saved.bot, { kind: "card_link", blobId, key, size, receipt: stored.bytes }).link!;
   }
 
   /** Read every mailbox once and answer what was heard. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// om-bot init <beacon-url> | card | run. See apps/bot/README.md. It runs no command and opens no file it hears of: what
+// om-bot init <beacon-url> | card [name] | run. See apps/bot/README.md. It runs no command and opens no file it hears of: what
 // people write comes out as one JSON line each, and what to answer goes in the same way.
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -82,10 +82,9 @@ if (command === "init") {
   say({ serviceId, endpointId, endpointKey });
 } else if (command === "card") {
   const bot = await open();
-  const { serviceId, endpointId, endpointKey } = bot.about();
-  say({ serviceId, endpointId, endpointKey, ...(await bot.offer()) });
+  say({ link: await bot.card(argument ?? "Bot") });
 } else if (command === "run") {
   await run(await open());
 } else {
-  stop("om-bot init <beacon-url> | card | run");
+  stop("om-bot init <beacon-url> | card [name] | run");
 }

@@ -18,6 +18,8 @@ const core: BotDeps["core"] = {
         if (op.wrapper === "big" && !op.blobs) return { refused: "large_frame_fetch" };
         return { state: next, heard: [{ kind: "message", conversationId: "g", id: op.wrapper, account: "a", text: "hi", atMs: 1 }], out: op.wrapper === "01" ? [frame(1)] : [] };
       case "send": return { state: next, id: "i", out: [frame(2)] };
+      case "card": return { state: next, blobId: "bb", key: "kk", digest: "dd", size: 1, ciphertext: "00ff" };
+      case "card_link": return { state: next, link: "om:bot/x" };
       default: return { state: next };
     }
   },
@@ -58,6 +60,16 @@ describe("om-bot runner", () => {
     up = true;
     expect((await h.bot.poll()).length).toBe(2);
     expect(h.bot.saved.cursors).toEqual({ m: 2 });
+  });
+
+  it("puts the card in the file store before it gives out the link", async () => {
+    let result: NetResult = { result: "bytes", bytes: "a0" };
+    const h = harness([], () => result);
+    h.bot.saved.offers.push({ mailbox: "m", relayUri: "https://home.example/", capability: "c", id: "i", expiresAt: 4_000_000_000 });
+    expect(await h.bot.card("Weather bot")).toBe("om:bot/x");
+    expect(h.calls).toContain("put_blob");
+    result = { result: "err", error: { kind: "unavailable" } };
+    await expect(h.bot.card("Weather bot")).rejects.toThrow("card_not_stored_unavailable");
   });
 
   it("keeps a frame the Home cannot take now and drops one it refuses", async () => {

@@ -10,6 +10,7 @@
 //! no account chain), and whatever MLS accepts from there. It never answers another service, so two bots cannot talk
 //! each other into a loop. It holds no history: a message is handed to the program once.
 
+use super::bot_card;
 use super::carriage::{self as cg, DeviceEvidence, FrameBody, Sealed};
 use super::carry::CarryEnv;
 use super::endpoint::{attest_endpoint_leaf, leaf_attested};
@@ -271,6 +272,31 @@ impl Bot {
             key_package: package.bytes,
             route,
         })
+    }
+
+    /// A card one member adds this bot with (ADR-0443): a fresh offer, the name it shows, signed and sealed for the
+    /// bot's BlobStore. Good for one group, for [`bot_card::LIFETIME_S`].
+    pub fn card<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut BotEnv<'_, Rg>,
+        profile: u64,
+        name: &str,
+    ) -> R<bot_card::SealedCard> {
+        let name = bot_card::shown_name(name).ok_or(GroupError("bot_name_invalid"))?;
+        let offer = self.offer(env, profile)?;
+        let card = bot_card::Card {
+            service_id: self.service,
+            endpoint_id: self.endpoint,
+            endpoint_key: self.signer.public(),
+            name,
+            key_package: offer.key_package,
+            route: offer.route,
+            not_after: env.now_ms / 1000 + bot_card::LIFETIME_S,
+        };
+        let mut rnd = [0u8; 32];
+        env.rng.fill_bytes(&mut rnd);
+        let signed = card.sign(&self.signer, rnd);
+        Ok(bot_card::seal(&signed, env.rng))
     }
 
     /// Where the blobs of a large frame are, so the host can fetch them before [`Self::receive`].

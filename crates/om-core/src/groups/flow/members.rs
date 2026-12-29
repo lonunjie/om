@@ -262,7 +262,7 @@ impl AppState {
         key_packages: &[Vec<u8>],
         routes: &[Vec<u8>],
         rep: &mut GroupReply,
-    ) -> R<()> {
+    ) -> R<String> {
         let kind =
             principal_of(u64::from(object)).ok_or(GroupError("principal_kind_unsupported"))?;
         let g = self.group_state(conv)?;
@@ -349,10 +349,13 @@ impl AppState {
                 principal: h(id),
                 endpoints: bound.iter().map(|(d, pk)| (h(d), h(pk))).collect(),
                 routes: routes.iter().map(|r| h(r)).collect(),
+                install: None,
             },
         );
-        rep.events.push(GroupEvent::CommitPrepared { intent_id });
-        Ok(())
+        rep.events.push(GroupEvent::CommitPrepared {
+            intent_id: intent_id.clone(),
+        });
+        Ok(intent_id)
     }
 
     /// Remove service or bridge `id` and every endpoint leaf this Room holds for it (`room.remove_member`).
@@ -410,12 +413,13 @@ impl AppState {
     /// This device's own service or bridge admit was accepted: record its endpoint leaves and hand out the Welcome.
     pub(super) fn group_scope_accepted(
         &mut self,
+        ctx: &mut GroupCtx<'_>,
         intent_id: &str,
         welcome: Option<&str>,
         after: &GroupState,
-        now_s: u64,
         rep: &mut GroupReply,
     ) -> R<()> {
+        let now_s = ctx.now_ms / 1000;
         let Some(p) = self.group_scope_pending.remove(intent_id) else {
             return Ok(());
         };
@@ -460,6 +464,9 @@ impl AppState {
                     directory,
                 }),
             });
+        }
+        if let Some(bot) = &p.install {
+            self.group_bot_install(ctx, &conv, &who, bot, rep);
         }
         rep.events.push(GroupEvent::ScopeMemberWelcome {
             conversation_id: conv.clone(),

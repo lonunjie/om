@@ -552,6 +552,16 @@ pub struct GroupScopePending {
     /// Their signed `GroupRouteRecord`s, hex (ADR-0442).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<String>,
+    /// A bot added from its card (ADR-0443): the installation to announce once the admit is accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<GroupBotInstall>,
+}
+
+/// What the installation of an added bot names: its head, and the card the person approved (both hashes, hex).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupBotInstall {
+    pub head: String,
+    pub card: String,
 }
 
 /// One accepted control head (kind 19) or installation record (kind 20) of a Room (ADR-0303 slice 3), as exact signed
@@ -591,6 +601,10 @@ pub struct GroupScopeView {
     pub observed_at_ms: u64,
     /// The live installations (a service) or mappings (a bridge) of this Room: (id, latest version).
     pub records: Vec<(String, u64)>,
+    /// The name a service gives itself in its head; a claim, never identity (ADR-0443).
+    pub name: Option<String>,
+    /// A live installation lets this service post (ADR-0442).
+    pub posts: bool,
 }
 
 /// A Room topic as a member sees it.
@@ -1005,6 +1019,12 @@ pub enum GroupIntent {
     },
     /// `control.member.admit` of service (`object` 1) or bridge (2) `id` whose accepted control head the Room holds, with
     /// one KeyPackage per endpoint (ADR-0309). Engineering builds only.
+    /// Add the bot an `om:bot/` link names (ADR-0443): `blob` is the sealed card fetched from where the link says.
+    AddBot {
+        conversation_id: Vec<u8>,
+        link: String,
+        blob: Vec<u8>,
+    },
     AdmitScopeMember {
         conversation_id: Vec<u8>,
         object: u8,
@@ -1917,10 +1937,10 @@ impl AppState {
     }
     fn group_scope_accepted(
         &mut self,
+        _ctx: &mut GroupCtx<'_>,
         _intent_id: &str,
         _welcome: Option<&str>,
         _after: &GroupState,
-        _now_s: u64,
         _rep: &mut GroupReply,
     ) -> R<()> {
         Ok(())
@@ -2415,6 +2435,7 @@ impl AppState {
                 &mut rep,
             )?,
             GroupIntent::PublishScopeHead { .. }
+            | GroupIntent::AddBot { .. }
             | GroupIntent::AnnounceScopeRecord { .. }
             | GroupIntent::AdmitScopeMember { .. }
             | GroupIntent::RemoveScopeMember { .. } => {
@@ -3227,13 +3248,7 @@ impl AppState {
             self.group_photo_send(ctx, &conv, &all, rep);
         }
         let welcome = e.candidate.as_ref().and_then(|c| c.welcome.clone());
-        self.group_scope_accepted(
-            intent_id,
-            welcome.as_deref(),
-            &after,
-            ctx.now_ms / 1000,
-            rep,
-        )?;
+        self.group_scope_accepted(ctx, intent_id, welcome.as_deref(), &after, rep)?;
         // An accepted Add releases the Welcome over the 1:1 (the head state and the directory travel with it).
         let inv = self
             .group_invites
@@ -4241,21 +4256,28 @@ impl AppState {
                 head.as_deref(),
                 rep,
             ),
+            GroupIntent::AddBot {
+                conversation_id,
+                link,
+                blob,
+            } => self.group_add_bot(ctx, &conversation_id, &link, &blob, rep),
             GroupIntent::AdmitScopeMember {
                 conversation_id,
                 object,
                 id,
                 key_packages,
                 routes,
-            } => self.group_admit_scope(
-                ctx,
-                &conversation_id,
-                object,
-                &id,
-                &key_packages,
-                &routes,
-                rep,
-            ),
+            } => self
+                .group_admit_scope(
+                    ctx,
+                    &conversation_id,
+                    object,
+                    &id,
+                    &key_packages,
+                    &routes,
+                    rep,
+                )
+                .map(|_| ()),
             GroupIntent::RemoveScopeMember {
                 conversation_id,
                 object,
@@ -5155,6 +5177,14 @@ impl AppState {
             let Ok(plain) = unhex(&r.plain) else {
                 continue;
             };
+            // A service's control head queued ahead of this device's own Commit keeps its epoch and its place: a member
+            // drops an admit whose head it does not hold (ADR-0309 rule 3), so the head has to arrive first (ADR-0443).
+            #[cfg(feature = "scope-engines")]
+            if carriage_event(&plain).is_some_and(|ev| ev.kind == scope::K_CONTROL_HEAD)
+                && self.group_commit_queued_behind(&key, &r.conversation_id)
+            {
+                continue;
+            }
             // Receivers judge a frame by the Room as it is at the epoch they open it in, so one this person may no
             // longer send would be refused by every one of them: drop it here and say so, never send it again.
             if let Some(ev) = room_event(&plain)
@@ -5199,6 +5229,22 @@ impl AppState {
             });
         first.extend(last);
         self.group_carriage.outbox = first;
+    }
+
+    /// Whether a Commit of `conversation` waits in the outbox behind the application frame `key`.
+    #[cfg(feature = "scope-engines")]
+    fn group_commit_queued_behind(&self, key: &str, conversation: &str) -> bool {
+        self.group_carriage
+            .outbox
+            .iter()
+            .skip_while(|o| {
+                !matches!(&*o.wire, GroupWire::App { ciphertext, .. }
+                    if super::carriage::app_key(ciphertext) == key)
+            })
+            .any(|o| {
+                matches!(&*o.wire, GroupWire::Commit { conversation_id, .. }
+                    if conversation_id == conversation)
+            })
     }
 
     /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).

@@ -15174,6 +15174,93 @@
           "note": "the control head the record cites, as exact SignedEnvelope bytes, so a receiver can verify without a second fetch"
         }
       ]
+    },
+    "ServiceCard": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "service_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "endpoint_id",
+          "type": {
+            "bstr": [
+              16,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 4,
+          "name": "endpoint_public_key",
+          "type": {
+            "bstr": [
+              32,
+              4096
+            ]
+          },
+          "req": true,
+          "note": "the key the control head will list; the card is signed with it"
+        },
+        {
+          "key": 5,
+          "name": "name",
+          "type": {
+            "tstr": [
+              1,
+              64
+            ]
+          },
+          "req": true,
+          "note": "shown to the person before they add it; a claim of the bot, never identity"
+        },
+        {
+          "key": 6,
+          "name": "key_package",
+          "type": {
+            "bstr": [
+              1,
+              32768
+            ]
+          },
+          "req": true,
+          "note": "MLS KeyPackage of the endpoint, single use"
+        },
+        {
+          "key": 7,
+          "name": "route",
+          "type": {
+            "bstr": [
+              1,
+              32768
+            ]
+          },
+          "req": true,
+          "note": "signed GroupRouteRecord of the endpoint"
+        },
+        {
+          "key": 8,
+          "name": "not_after",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true,
+          "note": "POSIX seconds; a card past this is refused"
+        }
+      ]
     }
   },
   "extensions": [

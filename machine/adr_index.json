@@ -4992,6 +4992,16 @@
       "amends": [],
       "index_title": "A bot program and its side of a group (ADR-0309 slice 3; by delegation)",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0443",
+      "title": "A bot's link, and adding a bot from a group (ADR-0309 slice 4)",
+      "status": "Accepted by operator delegation (Majal, 2026-12-29: \"Bots can be started.\"). The choices below are by the",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0443-a-bot-link-and-adding-a-bot-from-a-group.md",
+      "amends": [],
+      "index_title": "A bot's link, and adding a bot from a group (ADR-0309 slice 4; by delegation)",
+      "amended_by": []
     }
   ]
 }

@@ -120,6 +120,8 @@ impl std::error::Error for GroupError {}
 pub mod binding;
 #[cfg(feature = "scope-engines")]
 pub mod bot;
+#[cfg(feature = "scope-engines")]
+pub mod bot_card;
 pub mod carriage;
 pub mod carry;
 pub mod converge;
