@@ -437,3 +437,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0428 — Google Drive as a store of the storage pool](ADR-0428-google-drive-as-a-pool-store.md)
 - [ADR-0429 — Drafts, mute, archive, pins, stars, folders and the look follow you to your other devices](ADR-0429-drafts-mute-archive-folders-follow-your-devices.md)
 - [ADR-0430 — Underline, spoiler, code and quotes, typed with markers](ADR-0430-underline-spoiler-code-and-quotes-as-typed.md)
+- [ADR-0431 — Earlier messages for new group members](ADR-0431-earlier-messages-for-new-group-members.md)

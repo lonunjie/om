@@ -4865,6 +4865,15 @@
       "path": "decisions/ADR-0430-underline-spoiler-code-and-quotes-as-typed.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0431",
+      "title": "Earlier messages for new group members",
+      "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0431-earlier-messages-for-new-group-members.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

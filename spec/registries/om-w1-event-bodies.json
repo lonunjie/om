@@ -12,7 +12,8 @@
     "lan_frame_kind 8 (object_receipt, ADR-0194) is the additive transport frame of a completed direct transfer; it is listed as W1 in om-numeric-fields.json 'enum_value_waves' and 'enum_values' makes it valid for a W1 decoder; a W0 decoder rejects it, so the frozen W0 corpus is untouched.",
     "Kind 21 (group.route_refresh, ADR-0351) carries a device's own fresh per-Room route to a contact over the W1 relationship lane, for a device that knows no live route of any other member; it carries required_capabilities [\"om.group.route.v1\"]; older decoders reject it.",
     "Kinds 19 and 20 (scope.control_head, scope.installation, ADR-0307) carry a Room's service and bridge control heads and installation records inside the Room (ADR-0303 rule 6); each carries required_capabilities [\"om.room.scope.v1\"]. Their body structs are dispatched here, but om-numeric-fields.json 'enum_value_waves' marks both kinds W4 and 'enum_values' does not list them, so a W1 or W3 decoder still rejects them as later-wave values and only a W4 decoder, which lifts W4 markers, accepts them.",
-    "Kind 22 (space.link, ADR-0415) carries a group's own say about its community: the community's id, name and maker, and yes or no. It never carries the community's state, which only members receive. It carries required_capabilities [\"om.space.link.v1\"]; older decoders reject it."
+    "Kind 22 (space.link, ADR-0415) carries a group's own say about its community: the community's id, name and maker, and yes or no. It never carries the community's state, which only members receive. It carries required_capabilities [\"om.space.link.v1\"]; older decoders reject it.",
+    "Kind 27 (group.history_ref, ADR-0431) carries, over the W1 relationship lane, the attachment-ref of one encrypted GroupHistoryBundle for this person (ADR-0176 section 2); it carries required_capabilities [\"om.group.history.v1\"]; older decoders reject it."
   ],
   "dispatch": {
     "ConversationEvent.body": {
@@ -32,7 +33,8 @@
       "19": "ScopeControlHead",
       "20": "ScopeInstallation",
       "21": "GroupRouteRefreshBody",
-      "22": "SpaceLinkCarry"
+      "22": "SpaceLinkCarry",
+      "27": "GroupHistoryRefBody"
     }
   },
   "enum_values": {
@@ -42,7 +44,8 @@
       "17",
       "18",
       "21",
-      "22"
+      "22",
+      "27"
     ],
     "lan_frame_kind": [
       "8"

@@ -132,7 +132,9 @@ export function RoomSettings({ services, copy, detail, show, may, onChanged }: R
         {row("device", dev.title, p.newDevicePolicy === 2 ? dev.approval : dev.auto, p.newDevicePolicy === 2
           ? [{ label: dev.loosen, setting: { new_device_policy: 1 } }]
           : [{ label: dev.tighten, cost: dev.tightenCost, setting: { new_device_policy: 2 } }])}
-        {!show.includes("history") ? null : <li className="om-group-settings__row"><Text as="p">{c.history}</Text></li>}
+        {row("history", c.earlierRow.title, p.historyPolicy === 1 ? c.history : c.earlierRow.shared, p.historyPolicy === 1
+          ? [{ label: c.earlierRow.share, setting: { history_policy: 3 } }]
+          : [{ label: c.earlierRow.stop, setting: { history_policy: 1 } }])}
         {!show.includes("timer") ? null : <li className="om-group-settings__row">
           <Text as={heading} size="md" weight="bold">{c.timer.title}</Text>
           <Text as="p">{p.disappearingTimer === null ? c.timerOff : c.timerOn(p.disappearingTimer)}</Text>

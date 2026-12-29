@@ -406,6 +406,15 @@ impl AppState {
                     .map_err(|_| GroupError("malformed"))?,
                 route: un(record)?,
             }),
+            GroupWire::History {
+                conversation_id,
+                reference,
+            } => Ok(LaneBody::History {
+                room: un(conversation_id)?
+                    .try_into()
+                    .map_err(|_| GroupError("malformed"))?,
+                reference: un(reference)?,
+            }),
             GroupWire::Accept {
                 invite_id,
                 releases,
@@ -491,6 +500,10 @@ impl AppState {
                 invite_id: hex(invite_id),
             },
             LaneBody::RouteRefresh { .. } => return err("wrong_channel"),
+            LaneBody::History { room, reference } => GroupWire::History {
+                conversation_id: hex(room),
+                reference: hex(reference).into(),
+            },
             LaneBody::Accept {
                 invite_id,
                 releases,
@@ -1688,7 +1701,8 @@ impl AppState {
                 | GroupWire::Accept { .. }
                 | GroupWire::Decline { .. }
                 | GroupWire::RejoinRequest { .. }
-                | GroupWire::RouteRefresh { .. },
+                | GroupWire::RouteRefresh { .. }
+                | GroupWire::History { .. },
             ) = (&o.to, &*o.wire)
             {
                 // The relationship lane (ADR-0189 1.1): kept here, durably with the step, until the 1:1 queue takes it.

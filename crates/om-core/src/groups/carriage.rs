@@ -52,6 +52,9 @@ pub const CAP_REJOIN: &str = "om.group.rejoin.v1";
 /// other member (ADR-0351). Kinds 19 and 20 are the Room scope events (ADR-0307).
 pub const KIND_ROUTE_REFRESH: u64 = 21;
 pub const CAP_ROUTE_REFRESH: &str = "om.group.route.v1";
+/// `group.history_ref` (ADR-0431): where one history bundle for a newcomer is.
+pub const KIND_HISTORY: u64 = 27;
+pub const CAP_HISTORY: &str = "om.group.history.v1";
 /// How many contacts in a Room a returning device sends its route to over the 1:1 lane (ADR-0351). One that is online
 /// is enough (it passes the route on); a few cover contacts that are away too.
 pub const MAX_ROUTE_REFRESH_CONTACTS: usize = 3;
@@ -2434,6 +2437,11 @@ pub enum LaneBody {
         room: [u8; 32],
         route: Vec<u8>,
     },
+    /// Kind 27 (ADR-0431): the canonical `attachment-ref` of one `GroupHistoryBundle` for this person.
+    History {
+        room: [u8; 32],
+        reference: Vec<u8>,
+    },
 }
 
 impl LaneBody {
@@ -2444,6 +2452,7 @@ impl LaneBody {
             LaneBody::Decline { .. } => KIND_DECLINE,
             LaneBody::RejoinRequest { .. } => KIND_REJOIN_REQUEST,
             LaneBody::RouteRefresh { .. } => KIND_ROUTE_REFRESH,
+            LaneBody::History { .. } => KIND_HISTORY,
         }
     }
     fn to_v(&self) -> V {
@@ -2482,6 +2491,10 @@ impl LaneBody {
             LaneBody::RouteRefresh { room, route } => {
                 V::M(vec![(0, V::B(room.to_vec())), (1, V::B(route.clone()))])
             }
+            LaneBody::History { room, reference } => V::M(vec![
+                (0, V::B(room.to_vec())),
+                (1, cbor::decode(reference).unwrap_or(V::M(vec![]))),
+            ]),
         }
     }
 }
@@ -2514,6 +2527,7 @@ fn lane_capability(kind: u64) -> &'static str {
     match kind {
         KIND_REJOIN_REQUEST => CAP_REJOIN,
         KIND_ROUTE_REFRESH => CAP_ROUTE_REFRESH,
+        KIND_HISTORY => CAP_HISTORY,
         _ => CAP_GROUP,
     }
 }
@@ -2555,7 +2569,9 @@ pub fn is_lane_event(bytes: &[u8]) -> bool {
         .ok()
         .and_then(|v| v.get(8).ok()?.u().ok())
         .is_some_and(|k| {
-            (KIND_INVITE..=KIND_REJOIN_REQUEST).contains(&k) || k == KIND_ROUTE_REFRESH
+            (KIND_INVITE..=KIND_REJOIN_REQUEST).contains(&k)
+                || k == KIND_ROUTE_REFRESH
+                || k == KIND_HISTORY
         })
 }
 
@@ -2608,6 +2624,10 @@ pub fn parse_lane_event(bytes: &[u8]) -> R<(events::Event, LaneBody)> {
         KIND_ROUTE_REFRESH => LaneBody::RouteRefresh {
             room: c(c(ev.body.get(0))?.b32())?,
             route: c(c(ev.body.get(1))?.b())?.to_vec(),
+        },
+        KIND_HISTORY => LaneBody::History {
+            room: c(c(ev.body.get(0))?.b32())?,
+            reference: cbor::encode(c(ev.body.get(1))?),
         },
         _ => return drop_("event_invalid"),
     };

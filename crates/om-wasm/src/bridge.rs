@@ -882,6 +882,27 @@ enum Command {
     GroupPendingLarge {
         ctx: ProfileExecutionContext,
     },
+    /// ADR-0431: seal what the oldest newcomer is owed. Answers `{uploads: [{blobId, ciphertext, digest, length}], commit}`
+    /// (empty when nothing waits) or `{refused}`.
+    GroupHistoryPrepare {
+        ctx: ProfileExecutionContext,
+    },
+    /// ADR-0431: the BlobStore stored one bundle. Answers `{commit}` or `{refused}`.
+    GroupHistoryReceipt {
+        ctx: ProfileExecutionContext,
+        blob_id: String,
+        receipt: String,
+    },
+    /// ADR-0431: the shared history to fetch: `{wanted: [{id, conversationId, locations, readCap, digest, length}]}`.
+    GroupHistoryWanted {
+        ctx: ProfileExecutionContext,
+    },
+    /// ADR-0431: a fetched bundle (hex), or none when the store no longer has it. Answers `{kept, commit}` or `{refused}`.
+    GroupHistoryImport {
+        ctx: ProfileExecutionContext,
+        id: String,
+        blob: Option<String>,
+    },
     /// Retired routes whose overlap ended are dropped: `{revoke: [relay entries], commit}`.
     GroupRoutesExpire {
         ctx: ProfileExecutionContext,
@@ -3684,6 +3705,66 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 use om_core::crypto::hex;
                 let w = self.core()?.group_pending_large(&ctx)?;
                 Ok(json!({ "wrappers": w.iter().map(|x| hex(x)).collect::<Vec<_>>() }))
+            }
+            Command::GroupHistoryPrepare { ctx } => {
+                use om_core::crypto::hex;
+                let (r, step) = self.core()?.group_history_prepare(&ctx)?;
+                Ok(match r {
+                    Ok(uploads) => json!({
+                        "uploads": uploads.iter().map(|u| json!({
+                            "blobId": hex(&u.blob_id),
+                            "digest": hex(&om_core::attach::ciphertext_digest(&u.ciphertext)),
+                            "length": u.ciphertext.len(),
+                            "ciphertext": hex(&u.ciphertext),
+                        })).collect::<Vec<_>>(),
+                        "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null),
+                    }),
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupHistoryReceipt {
+                ctx,
+                blob_id,
+                receipt,
+            } => {
+                let blob_id = unhex(&blob_id)?;
+                let Some(receipt) = om_core::host::BlobReceipt::from_bytes(&unhex(&receipt)?)
+                else {
+                    return Ok(json!({ "refused": "large_receipt_invalid" }));
+                };
+                let (r, step) = self
+                    .core()?
+                    .group_history_receipt(&ctx, &blob_id, &receipt)?;
+                Ok(match r {
+                    Ok(()) => {
+                        json!({ "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) })
+                    }
+                    Err(e) => json!({ "refused": e.0 }),
+                })
+            }
+            Command::GroupHistoryWanted { ctx } => {
+                use om_core::crypto::hex;
+                let w = self.core()?.group_history_wanted(&ctx)?;
+                Ok(json!({ "wanted": w.iter().map(|x| json!({
+                    "id": x.id,
+                    "conversationId": x.room,
+                    "locations": x.locations,
+                    "readCap": hex(&x.read_cap),
+                    "digest": hex(&x.digest),
+                    "length": x.length,
+                })).collect::<Vec<_>>() }))
+            }
+            Command::GroupHistoryImport { ctx, id, blob } => {
+                let blob = blob.as_deref().map(unhex).transpose()?;
+                let (r, step) = self
+                    .core()?
+                    .group_history_import(&ctx, &id, blob.as_deref())?;
+                Ok(match r {
+                    Ok(kept) => {
+                        json!({ "kept": kept, "commit": serde_json::to_value(&step.commit).unwrap_or(Value::Null) })
+                    }
+                    Err(e) => json!({ "refused": e.0 }),
+                })
             }
             Command::GroupRoutesExpire { ctx } => {
                 let (revoke, step) = self.core()?.group_routes_expire(&ctx)?;

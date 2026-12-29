@@ -130,7 +130,7 @@ export function GroupMembers({ services, copy, detail, names, invites, chats, ma
       </section>}
 
       <Text as="p" size="sm" tone="secondary">{c.membersSeeNote}</Text>
-      <Text as="p" size="sm" tone="secondary">{c.historyNote}</Text>
+      <Text as="p" size="sm" tone="secondary">{detail.protection.historyPolicy === 1 ? c.historyNote : c.historyShownNote}</Text>
       <Text as="p" size="sm" tone="secondary">{c.proofNote}</Text>
       {problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>}
     </div>

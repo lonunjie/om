@@ -56,7 +56,8 @@
       "19": "W4",
       "20": "W4",
       "21": "W1",
-      "22": "W1"
+      "22": "W1",
+      "27": "W1"
     },
     "lan_frame_kind": {
       "8": "W1"
@@ -254,7 +255,8 @@
       "19": "scope.control_head",
       "20": "scope.installation",
       "21": "group.route_refresh",
-      "22": "space.link"
+      "22": "space.link",
+      "27": "group.history_ref"
     },
     "receipt_type": {
       "1": "delivered",
@@ -8682,6 +8684,31 @@
             ]
           },
           "req": true
+        }
+      ]
+    },
+    "GroupHistoryRefBody": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "conversation_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the Room the bundle is from (ADR-0431)"
+        },
+        {
+          "key": 1,
+          "name": "bundle",
+          "type": {
+            "ref": "AttachmentRef"
+          },
+          "req": true,
+          "note": "where the encrypted signed GroupHistoryBundle is; it proves nothing until the bundle passes ADR-0176 section 3"
         }
       ]
     },

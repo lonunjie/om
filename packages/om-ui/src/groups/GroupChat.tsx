@@ -3,6 +3,7 @@ import { DayLine, sameDay, UnreadLine, useFirstUnread } from "../conversations/d
 import { JumpToNewest, useStickToEnd } from "../conversations/stickToEnd";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
+import { EarlierMessages } from "./EarlierMessages";
 import { chooseTopic, MoveTopicSheet, NewTopicSheet, TopicBar, useTopics } from "./Topics";
 import { openThread, threadsOf, useThread } from "./threads";
 import { RichText } from "../conversations/richtext";
@@ -392,6 +393,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         )}
       </>}
       <div role="log" aria-label={c.label} className="om-conv-view__log">
+        {root !== undefined || topicId !== null || detail.earlier === undefined || detail.earlier.length === 0 ? null : (
+          <EarlierMessages services={services} copy={copy} groupId={groupId} earlier={detail.earlier} who={(a) => (names.isYou(a) ? "" : senderLabel(a))} when={(ms) => `${c.day(ms)}, ${c.formatTime(ms)}`} attachmentCopy={attachmentCopy} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }} />
+        )}
         {entries.length === 0 ? <p className="om-conv-view__empty">{topicId === null ? c.empty : copy.topics.empty}</p> : (
           <ol className="om-conv-view__timeline">
             {entries.map((e, i) => {
@@ -527,7 +531,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       )}
       {viewing === null || attachmentCopy === undefined ? null : (
         <PhotoViewer services={services} start={viewing} copy={attachmentCopy} onClose={() => { setViewing(null); }}
-          photos={photosOf(messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments, ...(m.presentation === undefined ? {} : { presentation: m.presentation }) }])), attachmentCopy.file)} />
+          photos={photosOf([...(detail.earlier ?? []).flatMap((e) => e.messages).flatMap((m) => (m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments }])), ...messages.flatMap((m) => (m.viewOnce !== undefined || m.attachmentMessageId === undefined || m.attachments === undefined ? [] : [{ messageId: m.attachmentMessageId, attachments: m.attachments, ...(m.presentation === undefined ? {} : { presentation: m.presentation }) }]))], attachmentCopy.file)} />
       )}
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}

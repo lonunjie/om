@@ -73,7 +73,8 @@ export const groupsTestCopy: GroupsCopy = {
     add: "Add someone", addNobody: "Everyone is here", addLabel: (n) => `Invite ${n}`, adding: "Inviting",
     leave: "Leave group", leaveAsk: (g) => `Leave ${g}?`, leaveConfirm: "Yes, leave", leaveStay: "Stay", leaveNote: "Others keep what they have.",
     takeOver: "Choose who takes over", takeOverNote: "Only you are an owner.", takeOverAsk: (n) => `Make ${n} an owner?`, takeOverAskNote: "They can do all you can.", takeOverConfirm: "Yes, make owner", removeNote: "They keep what they have.",
-    historyNote: "Later joiners see only later messages.", proofNote: "Messages can be shown as proof.", makeAdminAsk: (n) => `Make ${n} an admin?`, makeAdminNote: "Admins can change settings.", makeAdminConfirm: "Yes, make admin",
+    historyNote: "Later joiners see only later messages.", historyShownNote: "Later joiners get messages from now.",
+    earlier: { heading: (n: string) => `Earlier from ${n}`, note: "Not checked.", someone: "Someone" }, proofNote: "Messages can be shown as proof.", makeAdminAsk: (n) => `Make ${n} an admin?`, makeAdminNote: "Admins can change settings.", makeAdminConfirm: "Yes, make admin",
     removeAdminShort: "Remove as admin", removeAdminAsk: (n) => `Remove ${n} as admin?`, removeAdminConfirm: "Yes, remove", cancel: "Cancel",
     membersSeeNote: "Everyone can see who is in it.",
     mute: { heading: "Mute this group", hint: "This device only.", hours: "For 8 hours", week: "For a week", always: "Until I turn it back on", mutedUntil: (u) => `Muted until ${String(u)}.`, mutedAlways: "Muted until you turn it back on.", unmute: "Unmute" },
@@ -170,7 +171,7 @@ export const groupsTestCopy: GroupsCopy = {
         change_info: { title: "Who can change the name", everyone: "Everyone renames.", admins: "Only admins rename.", allow: "Let everyone rename", restrict: "Only admins rename" },
       },
     },
-    history: "New people do not see earlier messages.", timerOff: "Messages stay.", timerOn: (s) => `Messages disappear after ${String(s)} seconds.`,
+    history: "New people do not see earlier messages.", earlierRow: { title: "Earlier messages", shared: "New people get messages from now.", share: "Share with new people", stop: "Share nothing earlier" }, timerOff: "Messages stay.", timerOn: (s) => `Messages disappear after ${String(s)} seconds.`,
     timer: { title: "Disappearing messages", hint: "Admins can change it.", label: "Delete new messages after", off: "Off", after: (s) => `${String(s)} seconds` },
     confirm: {
       heading: "Make this group less strict?", lead: "This will change:",

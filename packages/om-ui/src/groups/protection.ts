@@ -53,5 +53,6 @@ export function afterSetting(cur: GroupProtectionView, s: GroupRoomSetting): Roo
   if ("join_rule" in s) return { ...base, joinRule: s.join_rule };
   if ("new_device_policy" in s) return { ...base, newDevicePolicy: s.new_device_policy };
   if ("members_may_invite" in s) return { ...base, membersMayInvite: s.members_may_invite };
+  if ("history_policy" in s) return { ...base, historyPolicy: s.history_policy };
   return null;
 }

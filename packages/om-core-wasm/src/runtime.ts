@@ -22,7 +22,7 @@ import { dropKept, keepSealed, keptIds, keptSealed } from "./kept-files";
 import type { DirectCiphertextCache, DirectDriver, DirectTransport, PickedFile } from "./direct-driver";
 import { createRecoveryTicker, randomSessionId } from "./recovery-ticker";
 import type { RecoveryTicker } from "./recovery-ticker";
-import type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupOutItem, LargeFrameRef, LargeUpload, SealedFrame } from "./groups-driver";
+import type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupOutItem, HistoryWanted, LargeFrameRef, LargeUpload, SealedFrame } from "./groups-driver";
 
 const KEY_PREFIX = "core/";
 /** Sealed attachment bytes waiting for their upload, in the profile's encrypted store (never under `core/`, which is Core's own records). */
@@ -812,6 +812,23 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         if (st.refused !== undefined) return { ok: false as const, refused: st.refused };
       }
       return groupStep(await groupCall({ cmd: "group_frame_receive_large", ctx: ctxOf(ctx), wrapper }), ctx);
+    }),
+    historyPrepare: (ctx) => exclusive(async () => {
+      const r = core.call({ cmd: "group_history_prepare", ctx: ctxOf(ctx) }) as { uploads?: LargeUpload[]; commit?: Commit | null };
+      if (r.uploads === undefined || r.uploads.length === 0) return [];
+      await kvCommit(r, ctx); // the sealed bundles are recorded before their bytes leave
+      return r.uploads;
+    }),
+    historyReceipt: (ctx, blobId, receipt) => exclusive(async () => {
+      const r = core.call({ cmd: "group_history_receipt", ctx: ctxOf(ctx), blobId, receipt }) as { refused?: string; commit?: Commit | null };
+      if (r.refused === undefined) await kvCommit(r, ctx);
+    }),
+    historyWanted: (ctx) => (core.call({ cmd: "group_history_wanted", ctx: ctxOf(ctx) }) as { wanted?: HistoryWanted[] }).wanted ?? [],
+    historyImport: (ctx, id, blob) => exclusive(async () => {
+      const r = core.call({ cmd: "group_history_import", ctx: ctxOf(ctx), id, ...(blob === undefined ? {} : { blob }) }) as { kept?: boolean; refused?: string; commit?: Commit | null };
+      if (r.refused !== undefined) return false;
+      await kvCommit(r, ctx);
+      return r.kept === true;
     }),
     pendingLarge: (ctx) => (core.call({ cmd: "group_pending_large", ctx: ctxOf(ctx) }) as { wrappers?: string[] }).wrappers ?? [],
     pendingRefresh: (ctx) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_pending_refresh", ctx: ctxOf(ctx) }) as { commit?: Commit | null }, ctx); }),

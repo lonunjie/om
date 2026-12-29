@@ -1833,6 +1833,12 @@ pub struct AppState {
     /// Group carriage (ADR-0189): this device's per-Room routes, other devices' verified routes and the lane inbox.
     #[serde(default)]
     pub group_carriage: crate::groups::carriage::GroupCarriageRec,
+    /// Earlier messages for new members: what is owed, what is waiting and what was received (ADR-0431). Additive.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::groups::flow::GroupHistoryRec::is_empty"
+    )]
+    pub group_history: crate::groups::flow::GroupHistoryRec,
     /// ConversationID (hex) -> announced changes of the Room's settings, oldest first (bounded). Additive.
     #[serde(default)]
     pub group_notices: BTreeMap<Hex, Vec<crate::groups::room::Notice>>,

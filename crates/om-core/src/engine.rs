@@ -1005,6 +1005,58 @@ impl<R: RngCore + CryptoRng> Core<R> {
         }
     }
 
+    /// ADR-0431: seal the bundles the oldest newcomer is owed; the host puts each in the BlobStore.
+    pub fn group_history_prepare(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<
+        (
+            Result<Vec<crate::groups::flow::HistoryUpload>, GroupError>,
+            Step,
+        ),
+        CoreError,
+    > {
+        if !self.slot(ctx)?.state.app.group_history_due() {
+            return Ok((Ok(vec![]), Step::default()));
+        }
+        let device = (self.slot(ctx)?.state.device.as_ref())
+            .ok_or(CoreError::Invalid("no identity"))?
+            .device_id;
+        self.group_step(ctx, |app, gctx| app.group_history_prepare(gctx, &device))
+    }
+
+    /// ADR-0431: the BlobStore stored one bundle.
+    pub fn group_history_receipt(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &[u8],
+        receipt: &crate::host::BlobReceipt,
+    ) -> Result<(Result<(), GroupError>, Step), CoreError> {
+        self.carry_txn(ctx, |app, env| {
+            app.group_history_receipt(blob_id, receipt, env.now_s)
+        })
+    }
+
+    /// ADR-0431: the shared history to fetch.
+    pub fn group_history_wanted(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<crate::groups::flow::HistoryFetch>, CoreError> {
+        Ok(self.slot(ctx)?.state.app.group_history_wanted())
+    }
+
+    /// ADR-0431: check a fetched bundle and keep it, or drop its entry. `None`: the store no longer has it.
+    pub fn group_history_import(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        id: &str,
+        blob: Option<&[u8]>,
+    ) -> Result<(Result<bool, GroupError>, Step), CoreError> {
+        self.carry_txn(ctx, |app, env| {
+            app.group_history_import(&env.account_id, id, blob)
+        })
+    }
+
     /// Take the oldest Invite, Accept or Decline the flow kept (`GroupCarriageRec::lane_out`) into the 1:1 queue, in one
     /// transaction with removing it (report D58 closed): a crash repeats nothing and loses nothing. Returns `Ok(true)`
     /// when one was taken (call again), `Ok(false)` when none can move now. A relationship that is not usable yet or a

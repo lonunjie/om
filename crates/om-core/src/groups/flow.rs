@@ -41,8 +41,10 @@ use om_codec::{Value, encode};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod history;
 mod keys;
 mod queue;
+pub use history::{EarlierMessage, EarlierView, GroupHistoryRec, HistoryFetch, HistoryUpload};
 pub use queue::{QueueBell, QueueDone, QueueRotate, QueueWork, QueueWrite};
 mod links;
 mod member_invite;
@@ -1173,6 +1175,8 @@ pub struct GroupDetail {
     pub can_make_link: bool,
     /// Another device of this person is not in the group yet, and why (ADR-0380).
     pub own_device: Option<OwnDeviceView>,
+    /// What members shared with this device from before it joined (ADR-0431): inert, never part of the log.
+    pub earlier: Vec<EarlierView>,
 }
 
 /// Someone who cannot be let into the group until the block is lifted (ADR-0371).
@@ -1468,6 +1472,11 @@ pub enum GroupWire {
         welcome: String,
         state: String,
         directory: Vec<(String, String, String)>,
+    },
+    /// Over the 1:1 (ADR-0431): where one `GroupHistoryBundle` for this newcomer is; `reference` is its `attachment-ref`.
+    History {
+        conversation_id: String,
+        reference: crate::state::SecretHex,
     },
     /// To one device of a group co-member (ADR-0415): a community's signed state, or a request to join or leave it.
     /// Carried as the `space_object` frame (kind 16), so only that device reads it.
@@ -1908,6 +1917,10 @@ fn rand16(rng: &mut dyn RngCore) -> Vec<u8> {
 impl AppState {
     pub(crate) fn room_attachment(&self, reference: &str) -> Option<&RoomAttachment> {
         let (room, id) = reference.strip_prefix("room/")?.split_once('/')?;
+        // A file of shared history is in its own archive, never among the Room's messages.
+        if id.starts_with(history::ARCHIVE_ID_PREFIX) {
+            return self.group_history_attachment(room, id);
+        }
         let attachment = self.group_attachments.get(room)?.get(id)?;
         // The sender of a view-once file cannot open it here (ADR-0404).
         self.group_msgs
@@ -2901,6 +2914,7 @@ impl AppState {
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
         self.group_past.remove(&key);
+        self.group_history_forget(&key);
         let own: Vec<String> = (self.group_invites.values())
             .filter(|i| i.own_device.is_some() && i.conversation_id == key)
             .map(|i| i.id.clone())
@@ -3865,6 +3879,8 @@ impl AppState {
             g.membership.iter().map(|x| x.principal.clone()).collect()
         };
         let (b, a) = (acc(before), acc(after));
+        // Before the member log takes this change: a person who comes back is owed nothing.
+        self.group_history_after_change(conv, before, after, now_ms);
         self.group_member_invites_after(conv, after);
         self.group_own_changed(conv, !a.is_subset(&b));
         self.group_links_after(conv, after);
@@ -5821,6 +5837,13 @@ impl AppState {
                 }
             }
             (
+                GroupWire::History {
+                    conversation_id,
+                    reference,
+                },
+                Sender::Relationship(rel),
+            ) => self.group_history_in(&rel, &conversation_id, reference, ctx.now_ms / 1000)?,
+            (
                 GroupWire::Welcome {
                     invite_id,
                     welcome,
@@ -6024,6 +6047,7 @@ impl AppState {
             self.group_register(&st.conversation_id, &b.device, &b.account, &b.pk);
         }
         self.group_crypto_save(&*ctx.engine);
+        self.group_history_joined(&st);
         self.group_rejoin_joined(&inv, &st.profile.name);
         let done = self.group_invites.get_mut(invite_id).expect("found");
         done.state = InviteState::Done;
@@ -6785,6 +6809,7 @@ impl AppState {
                         .contains(CAP_PIN),
                     leave_needs_successor: others_remain(&g, &Principal::account(un(&me)?))
                         && g.governance.principals == [Principal::account(un(&me)?)],
+                    earlier: self.group_history_view(&h(&conversation_id)),
                     protection: ProtectionView {
                         profile: g.policy.security_profile,
                         custom: room::custom(&g),

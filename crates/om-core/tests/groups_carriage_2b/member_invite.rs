@@ -544,3 +544,72 @@ fn an_admin_whose_proof_of_a_member_is_behind_asks_for_it_before_letting_anyone_
         assert_eq!(members(&ps[i], &conv), 4, "member {i}");
     }
 }
+
+/// ADR-0431: an admin's device adds, and the person who invited, who holds the 1:1, shares what was said since sharing
+/// was turned on.
+#[test]
+fn the_member_who_invited_shares_earlier_messages_when_an_admin_added_the_person() {
+    let (mut ps, conv, _) = four(false);
+    ps[0]
+        .dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: Setting::HistoryPolicy(3),
+            confirmed: true,
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &ALL);
+    ps[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "meet at the harbour".into(),
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &ALL);
+    bob_invites_carol(&mut ps, &conv);
+    talk_it_out(&mut ps, &ALL);
+    assert_eq!(members(&ps[2], &conv), 4);
+
+    // The admin who added owes nothing.
+    let admin_device = &mut ps[0];
+    let (r, step) = admin_device
+        .rt
+        .core
+        .group_history_prepare(&admin_device.ctx)
+        .unwrap();
+    assert!(admin_device.rt.settle(&step));
+    assert!(r.unwrap().is_empty());
+
+    let bob = &mut ps[1];
+    let (r, step) = bob.rt.core.group_history_prepare(&bob.ctx).unwrap();
+    assert!(bob.rt.settle(&step));
+    let uploads = r.unwrap();
+    assert_eq!(uploads.len(), 1);
+    let receipt = om_core::host::BlobReceipt {
+        read_cap: vec![7; 32],
+        locations: vec!["https://home.example/b".into()],
+        digest: om_core::attach::ciphertext_digest(&uploads[0].ciphertext),
+        expires_at: None,
+    };
+    let (r, step) = bob
+        .rt
+        .core
+        .group_history_receipt(&bob.ctx, &uploads[0].blob_id, &receipt)
+        .unwrap();
+    r.unwrap();
+    assert!(bob.rt.settle(&step));
+    talk_it_out(&mut ps, &ALL);
+
+    let carol = &mut ps[2];
+    let wanted = carol.rt.core.group_history_wanted(&carol.ctx).unwrap();
+    assert_eq!(wanted.len(), 1);
+    let (r, step) = carol
+        .rt
+        .core
+        .group_history_import(&carol.ctx, &wanted[0].id, Some(&uploads[0].ciphertext))
+        .unwrap();
+    assert!(r.unwrap());
+    assert!(carol.rt.settle(&step));
+    let earlier = ps[2].detail(&conv).earlier;
+    assert_eq!(earlier.len(), 1);
+    assert_eq!(earlier[0].messages[0].text, "meet at the harbour");
+}

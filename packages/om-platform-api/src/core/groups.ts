@@ -312,6 +312,8 @@ export type GroupEvent =
   | { readonly kind: "member_added" | "member_removed"; readonly conversationId: GroupId; readonly account: string }
   | { readonly kind: "joined" | "no_longer_member"; readonly conversationId: GroupId }
   | { readonly kind: "message_sent"; readonly conversationId: GroupId; readonly id: string }
+  /** Earlier messages a member shared with this device were checked and kept (ADR-0431). */
+  | { readonly kind: "history_received"; readonly conversationId: GroupId }
   | { readonly kind: "message_received"; readonly conversationId: GroupId; readonly id: string; readonly senderAccount: string }
   /** A reaction, an edit or a delete was applied to the message `id` (ours or received). */
   | { readonly kind: "message_changed"; readonly conversationId: GroupId; readonly id: string }
@@ -565,9 +567,28 @@ export interface GroupDetailView {
   readonly canMakeLink?: boolean;
   /** This person is the only one in charge, so they choose who takes over before they can leave (ADR-0367). Missing on older Core builds. */
   readonly leaveNeedsSuccessor?: boolean;
+  /** What members shared with this device from before it joined (ADR-0431), per sharer. Missing on older Core builds. */
+  readonly earlier?: readonly GroupEarlierView[];
   readonly protection: GroupProtectionView;
   /** Services and bridges that are members and read everything (ADR-0309). Missing on older Core builds. */
   readonly automated?: readonly GroupAutomatedMemberView[];
+}
+/**
+ * Messages one member shared with a newcomer. Only `sharedBy` is proven: the writer and time of each message are what that
+ * member says. An archive, never part of the group's log: nothing in it can be answered, edited or reacted to.
+ */
+export interface GroupEarlierView {
+  readonly sharedBy: string;
+  readonly messages: readonly GroupEarlierMessage[];
+}
+export interface GroupEarlierMessage {
+  readonly id: string;
+  /** The account the sharer names as writer; empty when none. */
+  readonly claimedAuthor: string;
+  readonly claimedTimeS: number;
+  readonly text: string;
+  readonly attachmentMessageId?: MessageId;
+  readonly attachments?: readonly AttachmentView[];
 }
 export interface GroupAutomatedMemberView {
   readonly kind: "service" | "bridge";

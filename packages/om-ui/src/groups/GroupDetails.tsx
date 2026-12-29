@@ -66,7 +66,7 @@ export function mayOf(detail: GroupDetailView) {
   const you = detail.people.find((p) => p.you);
   const full = detail.canManageRoles ?? detail.canManageProfile === true;
   const has = (right: "add_people" | "disappearing_messages"): boolean => full || you?.rights?.includes(right) === true;
-  const setting = (row: SettingRow): boolean => row === "join" ? has("add_people") : row === "timer" ? has("disappearing_messages") : row === "history" ? false : full;
+  const setting = (row: SettingRow): boolean => row === "join" ? has("add_people") : row === "timer" ? has("disappearing_messages") : full;
   return { you, full, addPeople: detail.protection.membersMayInvite || has("add_people"), setting };
 }
 

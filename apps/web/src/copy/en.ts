@@ -1289,7 +1289,7 @@ export const groupsCopy: GroupsCopy = {
   invites: {
     heading: "Group invitations",
     from: (who, group) => (who === "" ? `You are invited to ${group}` : `${who} invited you to ${group}`),
-    hint: "Everyone will see you joined. You'll see only new messages.",
+    hint: "Everyone will see you joined.",
     join: "Join", decline: "No thanks", joining: "Joining…", declined: "Declined. Nobody was told.", joined: "You joined the group.",
     waiting: {
       title: (g) => `Waiting to join ${g}`, body: "It appears once you're let in",
@@ -1358,6 +1358,8 @@ export const groupsCopy: GroupsCopy = {
     takeOverConfirm: "Make owner",
     removeNote: "No more new messages for them. They keep what they got.",
     historyNote: "New members see only new messages",
+    historyShownNote: "New members also get messages sent since the group allowed it",
+    earlier: { heading: (name: string) => (name === "" ? "Earlier messages you sent" : `Earlier messages from ${name}`), note: "Not checked. Names and times are as they gave them.", someone: "Someone" },
     proofNote: "Members can prove who wrote a message",
     makeAdminAsk: (n) => `Make ${n} an admin?`,
     makeAdminNote: "Admins change settings and manage people, not other admins", makeAdminConfirm: "Make admin",
@@ -1519,7 +1521,8 @@ export const groupsCopy: GroupsCopy = {
         change_info: { title: "Who can change the name", everyone: "Everyone in the group can change its name and description.", admins: "Only admins can change its name and description.", allow: "Let everyone change the name", restrict: "Only admins can change the name" },
       },
     },
-    history: "New people do not see earlier messages.",
+    history: "New people see only new messages.",
+    earlierRow: { title: "Earlier messages", shared: "New people also get messages sent since this was turned on.", share: "Show them to new people", stop: "Show only new messages" },
     timerOff: "Messages stay until they are deleted.",
     timerOn: (s) => `Messages disappear after ${duration(s)}.`,
     timer: {
@@ -1535,7 +1538,7 @@ export const groupsCopy: GroupsCopy = {
         add: "Anyone in the group will be able to add people.",
         join: "New people join without approval.",
         device: "New devices of people in the group will join automatically.",
-        history: "New people will be able to see earlier messages.",
+        history: "People added later will get messages sent from now on.",
         timer: "New messages will stay longer, or stop disappearing.",
       },
       level: (l) => (l === "Custom" ? "The protection level goes down." : `The protection level goes down to ${l}.`),
@@ -1560,7 +1563,7 @@ export const groupsCopy: GroupsCopy = {
         case "members_may_invite": return code === "anyone" ? "anyone in the group" : code === "admins_only" ? "only admins" : null;
         case "join_rule": return code === "invite_only" ? "automatic once they tap Join" : code === "admin_approval" ? "an admin approves each person" : code === "open" ? "anyone can join" : null;
         case "new_device_policy": return code === "automatic" ? "automatic" : code === "admin_approval" ? "an admin approves each one" : null;
-        case "history_policy": return code === "since_join" ? "new people see only what is said after they join" : code === "recent_window" ? "new people see recent messages" : code === "full_shared_history" ? "new people see all earlier messages" : null;
+        case "history_policy": return code === "since_join" ? "new people see only what is said after they join" : code === "recent_window" ? "new people see recent messages" : code === "full_shared_history" ? "new people also get messages sent from now on" : null;
         case "disappearing_timer": return code === "off" ? "off" : /^\d+$/.test(code) ? `after ${duration(Number(code))}` : null;
         case "security_profile": return code === "recommended" ? "Recommended" : code === "hardened" ? "Hardened" : code === "maximum_privacy" ? "Maximum Privacy" : null;
         default: return null;

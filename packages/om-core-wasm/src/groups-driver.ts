@@ -57,6 +57,8 @@ export interface LargeUpload { readonly blobId: string; readonly ciphertext: str
 export type LargePrepared =
   | { readonly ok: true; readonly blobId: string; readonly upload?: { readonly ciphertext: string; readonly digest: string; readonly length: number }; readonly pieces?: readonly LargeUpload[] }
   | { readonly ok: false; readonly refused: string };
+/** ADR-0431: where one shared-history bundle is; the content key stays in Core. */
+export interface HistoryWanted extends LargePieceRef { readonly id: string; readonly conversationId: string }
 /** ADR-0336: where one piece of a received large frame is. `length` is the ciphertext length. */
 export interface LargePieceRef { readonly locations: readonly string[]; readonly readCap: string; readonly digest: string; readonly length: number }
 /** ADR-0317: where a received large frame's blob is (the content keys stay in Core); the top-level fields are the first piece, `pieces` all of them (ADR-0336). */
@@ -88,6 +90,12 @@ export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone
   frameReceiveLarge(ctx: ProfileExecutionContext, wrapper: string, blob: string | readonly string[]): Promise<GroupStep>;
   /** Held large frames (waiting for a head) whose blob is fetched again before a retry. */
   pendingLarge(ctx: ProfileExecutionContext): readonly string[];
+  /** ADR-0431: seal the earlier messages owed to a newcomer (`[]` when nothing waits). Optional: an older module sends none. */
+  historyPrepare?(ctx: ProfileExecutionContext): Promise<readonly LargeUpload[]>;
+  historyReceipt?(ctx: ProfileExecutionContext, blobId: string, receipt: string): Promise<void>;
+  /** ADR-0431: the shared history to fetch, and then each fetched blob (none when the store no longer has it). */
+  historyWanted?(ctx: ProfileExecutionContext): readonly HistoryWanted[];
+  historyImport?(ctx: ProfileExecutionContext, id: string, blob?: string): Promise<boolean>;
   pendingRefresh(ctx: ProfileExecutionContext): Promise<void>;
   pendingRetry(ctx: ProfileExecutionContext): Promise<GroupStep>;
   /**
@@ -227,6 +235,32 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       if (!k.ok) return { ok: false, refused: k.refused };
     }
     return core.largeSend(ctx, to, wire);
+  }
+
+  /**
+   * ADR-0431: upload the earlier messages owed to a newcomer, and fetch those shared with this device. An outage leaves them for
+   * the next pass; Core seals what is owed afresh.
+   */
+  async function historyPass(ctx: ProfileExecutionContext): Promise<{ moved: boolean; retry: boolean }> {
+    let moved = false;
+    let retry = false;
+    for (const u of (await core.historyPrepare?.(ctx)) ?? []) {
+      const ids = putIds();
+      try {
+        const r = await provider.perform({ call: "put_blob", blobId: u.blobId, ownerCap: ids.ownerCap, requestId: ids.requestId, digest: u.digest, length: u.length }, { ciphertext: fromHex(u.ciphertext) });
+        if (r.result !== "bytes") { retry = true; break; }
+        await core.historyReceipt?.(ctx, u.blobId, r.bytes);
+        moved = true;
+      } catch { retry = true; break; }
+    }
+    for (const w of core.historyWanted?.(ctx) ?? []) {
+      const f = await fetchLarge(w);
+      if (f === "retry") { retry = true; continue; }
+      const kept = (await core.historyImport?.(ctx, w.id, f === "gone" || typeof f.blob !== "string" ? undefined : f.blob)) ?? false;
+      moved = true;
+      if (kept) emit(ctx.profileId, [{ kind: "history_received", conversationId: w.conversationId as GroupId }]);
+    }
+    return { moved, retry };
   }
 
   type Fetched = { readonly blob: string | readonly string[] } | "retry" | "gone";
@@ -451,6 +485,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       if (!u.ok) { if (u.refused === "no_route_offer" || u.refused === "route_slots_full") retry = true; continue; }
       moved = true;
     }
+    note(await historyPass(ctx)); // before the lane, so a sealed reference goes out in the same pass
     note(await drainLane(ctx));
     note(await drainOutbox(ctx));
     if (queueWorker && (await queueWorker.pass(ctx))) moved = true;

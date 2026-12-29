@@ -256,6 +256,10 @@ export interface GroupsCopy {
     readonly removeNote: string;
     /** People who join later see only what is said after they join. */
     readonly historyNote: string;
+    /** The same line when the group shares earlier messages (ADR-0431). */
+    readonly historyShownNote: string;
+    /** What a member shared with a newcomer: `name` is empty for what this person shared. Only the sharer is proven. */
+    readonly earlier: { readonly heading: (name: string) => string; readonly note: string; readonly someone: string };
     /** Messages in a group can be shown to others as proof of who wrote them (ADR-0138: no deniability). */
     readonly proofNote: string;
     readonly makeAdminAsk: (name: string) => string;
@@ -519,8 +523,10 @@ export interface GroupsCopy {
       /** What members may do besides sending and adding. */
       readonly may: Readonly<Record<GroupMemberRight, { readonly title: string; readonly everyone: string; readonly admins: string; readonly allow: string; readonly restrict: string }>>;
     };
-    /** Read-only: what this version does not let a person change here. */
+    /** "New people see only new messages", the value of the earlier-messages row. */
     readonly history: string;
+    /** The earlier-messages row (ADR-0431). */
+    readonly earlierRow: { readonly title: string; readonly shared: string; readonly share: string; readonly stop: string };
     readonly timerOff: string;
     readonly timerOn: (seconds: number) => string;
     /** The Room's disappearing-messages timer (EVENT_MODEL "Expiry", groups): one picker, off or an offered timer. */

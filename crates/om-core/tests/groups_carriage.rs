@@ -2377,3 +2377,232 @@ fn a_members_agent_in_a_group_is_shown_to_everyone_and_its_messages_are_marked()
         OutcomeClass::Rejected { .. }
     ));
 }
+
+// ------------------------------------------------------------------ earlier messages for a new member (ADR-0431)
+
+fn earlier_of(p: &Party) -> Vec<EarlierView> {
+    match p.view(GroupQuery::Group {
+        conversation_id: conv_of(p),
+    }) {
+        GroupView::Group(d) => d.earlier,
+        _ => unreachable!(),
+    }
+}
+
+fn say(p: &mut Party, text: &str) {
+    let conv = conv_of(p);
+    p.dob(GroupIntent::SendText {
+        conversation_id: conv,
+        text: text.into(),
+    })
+    .unwrap();
+}
+
+/// Alice makes a group, says `before`, sets who sees earlier messages, says `after`, and only then adds Bob.
+fn joined_after(share: bool) -> [Party; 2] {
+    let mut p = connected();
+    let rel = p[0].rel.clone();
+    p[0].dob(GroupIntent::Create {
+        name: "Book club".into(),
+        relationship_ids: vec![],
+    })
+    .unwrap();
+    say(&mut p[0], "before");
+    let conv = conv_of(&p[0]);
+    if share {
+        let rep = p[0].dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: om_core::groups::room::Setting::HistoryPolicy(3),
+            confirmed: false,
+        });
+        assert_eq!(rep.unwrap_err().0, "loosening_needs_confirmation");
+        p[0].dob(GroupIntent::RoomSetting {
+            conversation_id: conv.clone(),
+            setting: om_core::groups::room::Setting::HistoryPolicy(3),
+            confirmed: true,
+        })
+        .unwrap();
+    }
+    say(&mut p[0], "after one");
+    say(&mut p[0], "after two");
+    let rep = p[0]
+        .dob(GroupIntent::Invite {
+            conversation_id: conv,
+            relationship_id: rel,
+        })
+        .unwrap();
+    p[0].send_lane(&rep);
+    deliver(&mut p);
+    let reps = p[1].pump_lane();
+    let id = events(&reps)
+        .into_iter()
+        .find_map(|e| match e {
+            GroupEvent::InviteReceived { invite_id } => Some(invite_id),
+            _ => None,
+        })
+        .unwrap();
+    let (mut p, ..) = accept((p, id));
+    let w = p[0]
+        .rt
+        .core
+        .group_outbox(&p[0].ctx)
+        .unwrap()
+        .into_iter()
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
+        .unwrap()
+        .to_outbound()
+        .unwrap();
+    let sealed = p[0].seal(&w).unwrap();
+    p[1].open(&sealed[0].wrapper).unwrap();
+    p
+}
+
+/// Upload what Alice owes, as a BlobStore would answer, and take the references to Bob. Answers the stored blobs.
+fn share(p: &mut [Party; 2]) -> Vec<([u8; 32], Vec<u8>)> {
+    let (r, step) = p[0].rt.core.group_history_prepare(&p[0].ctx).unwrap();
+    assert!(p[0].rt.settle(&step));
+    let uploads = r.unwrap();
+    for u in &uploads {
+        let receipt = om_core::host::BlobReceipt {
+            read_cap: vec![7; 32],
+            locations: vec!["https://home.example/b".into()],
+            digest: om_core::attach::ciphertext_digest(&u.ciphertext),
+            expires_at: None,
+        };
+        let (r, step) = p[0]
+            .rt
+            .core
+            .group_history_receipt(&p[0].ctx, &u.blob_id, &receipt)
+            .unwrap();
+        r.unwrap();
+        assert!(p[0].rt.settle(&step));
+    }
+    loop {
+        p[0].rt.supply_routes(4);
+        let (r, step) = p[0].rt.core.group_lane_flush(&p[0].ctx).unwrap();
+        assert!(p[0].rt.settle(&step));
+        if !r.unwrap() {
+            break;
+        }
+    }
+    deliver(p);
+    p[1].pump_lane();
+    uploads
+        .into_iter()
+        .map(|u| (u.blob_id, u.ciphertext))
+        .collect()
+}
+
+#[test]
+fn a_newcomer_gets_what_was_said_since_sharing_was_turned_on() {
+    let mut p = joined_after(true);
+    let blobs = share(&mut p);
+    assert_eq!(blobs.len(), 1);
+    let wanted = p[1].rt.core.group_history_wanted(&p[1].ctx).unwrap();
+    assert_eq!(wanted.len(), 1);
+    assert_eq!(wanted[0].length, blobs[0].1.len() as u64);
+    let (r, step) = p[1]
+        .rt
+        .core
+        .group_history_import(&p[1].ctx, &wanted[0].id, Some(&blobs[0].1))
+        .unwrap();
+    assert!(p[1].rt.settle(&step));
+    assert!(r.unwrap(), "the bundle passes every gate");
+    let earlier = earlier_of(&p[1]);
+    assert_eq!(earlier.len(), 1);
+    assert_eq!(
+        earlier[0]
+            .messages
+            .iter()
+            .map(|m| m.text.as_str())
+            .collect::<Vec<_>>(),
+        ["after one", "after two"]
+    );
+    // It is an archive, never the group's log.
+    match p[1].view(GroupQuery::Messages {
+        conversation_id: conv_of(&p[1]),
+    }) {
+        GroupView::Messages(m) => assert!(m.is_empty(), "{m:?}"),
+        _ => unreachable!(),
+    }
+    assert!(
+        p[1].rt
+            .core
+            .group_history_wanted(&p[1].ctx)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_damaged_bundle_is_dropped_and_nothing_is_kept() {
+    let mut p = joined_after(true);
+    let mut blobs = share(&mut p);
+    blobs[0].1[0] ^= 1;
+    let wanted = p[1].rt.core.group_history_wanted(&p[1].ctx).unwrap();
+    let (r, step) = p[1]
+        .rt
+        .core
+        .group_history_import(&p[1].ctx, &wanted[0].id, Some(&blobs[0].1))
+        .unwrap();
+    assert!(p[1].rt.settle(&step));
+    assert!(!r.unwrap());
+    assert!(earlier_of(&p[1]).is_empty());
+}
+
+#[test]
+fn nothing_is_shared_while_new_people_see_only_new_messages() {
+    let mut p = joined_after(false);
+    assert!(share(&mut p).is_empty());
+    assert!(earlier_of(&p[1]).is_empty());
+}
+
+#[test]
+fn a_person_who_was_in_the_group_before_is_owed_nothing() {
+    let mut p = joined_after(true);
+    share(&mut p);
+    let conv = conv_of(&p[0]);
+    let bob = match p[0].view(GroupQuery::Group {
+        conversation_id: conv.clone(),
+    }) {
+        GroupView::Group(d) => d
+            .people
+            .iter()
+            .find(|m| !m.you)
+            .map(|m| unhex(&m.account))
+            .unwrap(),
+        _ => unreachable!(),
+    };
+    p[0].dob(GroupIntent::Remove {
+        conversation_id: conv.clone(),
+        account: bob,
+    })
+    .unwrap();
+    say(&mut p[0], "while they were out");
+    let rel = p[0].rel.clone();
+    let rep = p[0]
+        .dob(GroupIntent::Invite {
+            conversation_id: conv,
+            relationship_id: rel,
+        })
+        .unwrap();
+    p[0].send_lane(&rep);
+    deliver(&mut p);
+    let reps = p[1].pump_lane();
+    let id = events(&reps)
+        .into_iter()
+        .find_map(|e| match e {
+            GroupEvent::InviteReceived { invite_id } => Some(invite_id),
+            _ => None,
+        })
+        .unwrap();
+    let (mut p, ..) = accept((p, id));
+    let again = match p[0].view(GroupQuery::Group {
+        conversation_id: conv_of(&p[0]),
+    }) {
+        GroupView::Group(d) => d.people.iter().filter(|m| m.status == "member").count(),
+        _ => unreachable!(),
+    };
+    assert_eq!(again, 2, "Bob was added again");
+    assert!(share(&mut p).is_empty());
+}
