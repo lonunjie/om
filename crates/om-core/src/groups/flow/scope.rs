@@ -826,6 +826,57 @@ impl AppState {
         }
     }
 
+    /// The head a service's endpoint is gone under: revoked in any accepted state, or no longer listed as active by the
+    /// one head (ADR-0309 rule 9). `None` while it may stay, and while the chain is forked or contested.
+    pub(in crate::groups) fn group_scope_gone(
+        &self,
+        conv: &[u8],
+        service: &[u8],
+        endpoint: &[u8],
+    ) -> Option<(u64, [u8; 32])> {
+        let id: [u8; 32] = service.try_into().ok()?;
+        let rs = rebuild(self.group_scope_log.get(&h(conv))?);
+        let ((chain, _), contested) = rs.shown(OBJECT_SERVICE, &id)?;
+        if contested {
+            return None;
+        }
+        let head = chain.head()?;
+        let gone = chain.is_revoked(endpoint)
+            || head
+                .endpoints
+                .get(endpoint)
+                .is_none_or(|e| e.state != crate::service_control::ACTIVE);
+        gone.then_some((head.version, head.hash))
+    }
+
+    /// Say the head `hash` again, ahead of a Commit that rests on it: a member who lacked it would refuse the Commit.
+    /// Members who hold it change nothing.
+    pub(super) fn group_scope_say_head(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        hash: &[u8; 32],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let signed = self
+            .group_scope_log
+            .get(&h(conv))
+            .into_iter()
+            .flatten()
+            .filter(|r| r.kind == K_CONTROL_HEAD && r.object == OBJECT_SERVICE)
+            .filter_map(|r| unhex(&r.signed).ok())
+            .find(|signed| {
+                envelope(signed)
+                    .is_some_and(|(body, _)| &sig::ds_hash(LBL_CONTROL_HASH, &body) == hash)
+            })
+            .ok_or(GroupError("scope_head_missing"))?;
+        let body = V::M(vec![(0, V::U(OBJECT_SERVICE)), (1, V::B(signed))]);
+        // Not the check a message passes: it refuses while a withdrawn endpoint is in the group. This carries nothing of
+        // anyone's, only the bot's own head, which the endpoint that reads it has no secret in.
+        let g = self.group_state(conv)?;
+        self.group_emit_with_extensions(ctx, conv, K_CONTROL_HEAD, body, None, &g, None, rep)
+    }
+
     /// Send a control head (kind 19) into the Room after checking it here first.
     pub(super) fn group_publish_head(
         &mut self,

@@ -614,23 +614,24 @@ impl AppState {
         if own_device_rule(room, intent, account) {
             return Ok(());
         }
+        // A withdrawn bot endpoint: any member's device may take it out (ADR-0444). Who waits for the coordinator is the
+        // sender's rule; a receiver never checks the wait (ADR-0128 rule 1).
+        if intent.operation == op::DEVICE_REMOVE_REVOKED
+            && target_of(&intent.args)?.0.kind == crate::groups::PRINCIPAL_SERVICE
+        {
+            return self.group_member_device(room, device, account);
+        }
         self.rejoin_coordinator(room, device, account)
     }
 
-    pub(super) fn rejoin_coordinator(
-        &self,
-        room: &GroupState,
-        device: &[u8],
-        account: &Principal,
-    ) -> R<()> {
+    /// `device` is one `account` is in the group with, and may still act.
+    fn group_member_device(&self, room: &GroupState, device: &[u8], account: &Principal) -> R<()> {
         let record = self
             .group_dir(&room.conversation_id)
             .remove(&hex(device))
             .ok_or(GroupError("not_authorized"))?;
-        if room.coordinator_succession.first().map(Vec::as_slice) != Some(device) {
-            return err("waiting_for_coordinator");
-        }
-        if record.account != hex(&account.id)
+        if room.member(account).is_none()
+            || record.account != hex(&account.id)
             || !self.group_device_authorized(
                 &hex(&room.conversation_id),
                 &account.id,
@@ -641,6 +642,24 @@ impl AppState {
             return err("not_authorized");
         }
         Ok(())
+    }
+
+    pub(super) fn rejoin_coordinator(
+        &self,
+        room: &GroupState,
+        device: &[u8],
+        account: &Principal,
+    ) -> R<()> {
+        if !self
+            .group_dir(&room.conversation_id)
+            .contains_key(&hex(device))
+        {
+            return err("not_authorized");
+        }
+        if room.coordinator_succession.first().map(Vec::as_slice) != Some(device) {
+            return err("waiting_for_coordinator");
+        }
+        self.group_member_device(room, device, account)
     }
 
     pub(super) fn group_has_revoked_leaf(&self, conv: &[u8]) -> bool {
@@ -679,6 +698,19 @@ impl AppState {
         let device_op = matches!(intent.operation, op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED);
         if own_device_rule(parent, intent, actor) {
             self.group_own_device_ok(parent, intent)?;
+        } else if intent.operation == op::DEVICE_REMOVE_REVOKED
+            && target_of(&intent.args)?.0.kind == crate::groups::PRINCIPAL_SERVICE
+        {
+            // ADR-0444: the head this Room holds for the service must have withdrawn that endpoint.
+            let (target, _) = target_of(&intent.args)?;
+            let device = b(req(&intent.args, 2)?)?;
+            let named = u(req(&intent.args, 3)?)?;
+            let (version, _) = self
+                .group_scope_gone(&parent.conversation_id, &target.id, &device)
+                .ok_or(GroupError("not_authorized"))?;
+            if intent.authorization_kind != 4 || named > version {
+                return err("stale_account_head");
+            }
         } else if device_op {
             let (target, _) = target_of(&intent.args)?;
             let device = b(req(&intent.args, 2)?)?;

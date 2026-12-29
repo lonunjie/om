@@ -1935,6 +1935,25 @@ impl AppState {
     fn group_scope_endpoints_of(&self, _conv: &[u8], _target: &Principal) -> Vec<Vec<u8>> {
         Vec::new()
     }
+    pub(in crate::groups) fn group_scope_due(&self, _now_ms: u64) -> bool {
+        false
+    }
+    pub(in crate::groups) fn group_scope_step(
+        &mut self,
+        _ctx: &mut GroupCtx<'_>,
+    ) -> R<Vec<GroupReply>> {
+        Ok(Vec::new())
+    }
+    pub(in crate::groups) fn group_scope_gone(
+        &self,
+        _conv: &[u8],
+        _service: &[u8],
+        _endpoint: &[u8],
+    ) -> Option<(u64, [u8; 32])> {
+        None
+    }
+    fn group_scope_endpoint_gone(&mut self, _conv: &[u8], _endpoint: &[u8], _rep: &mut GroupReply) {
+    }
     fn group_scope_accepted(
         &mut self,
         _ctx: &mut GroupCtx<'_>,
@@ -2120,7 +2139,16 @@ impl AppState {
                 let mut got = ci.removed.clone();
                 want.sort();
                 got.sort();
-                !want.is_empty() && got == want
+                // A bot whose endpoints were all withdrawn has no leaf left to take out (ADR-0444).
+                (!want.is_empty() || target.kind != super::PRINCIPAL_ACCOUNT) && got == want
+            }
+            op::DEVICE_REMOVE_REVOKED => {
+                let (target, _) = super::target_of(&intent.args)?;
+                let device = super::b(super::req(&intent.args, 2)?)?;
+                target.kind == super::PRINCIPAL_ACCOUNT
+                    || self
+                        .group_scope_endpoints_of(conv, &target)
+                        .contains(&device)
             }
             op::MEMBER_BAN => {
                 let who = super::moderation::target(&intent.args)?;
@@ -3293,14 +3321,14 @@ impl AppState {
             self.group_photo_send(ctx, &conv, &new, rep);
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
-            self.group_forget_removed_device(
-                ctx,
-                &conv,
-                &super::b(super::req(&intent.args, 2)?)?,
-                rep,
-            );
-            if self.group_rejoin_after_removal(ctx, intent_id, rep) {
-                return Ok(());
+            let device = super::b(super::req(&intent.args, 2)?)?;
+            if super::target_of(&intent.args)?.0.kind == super::PRINCIPAL_ACCOUNT {
+                self.group_forget_removed_device(ctx, &conv, &device, rep);
+                if self.group_rejoin_after_removal(ctx, intent_id, rep) {
+                    return Ok(());
+                }
+            } else {
+                self.group_scope_endpoint_gone(&conv, &device, rep);
             }
         }
         if matches!(intent.operation, op::MEMBER_ADMIT | op::DEVICE_ADD) {
@@ -6518,12 +6546,12 @@ impl AppState {
                     }
                 }
                 if intent_body.operation == op::DEVICE_REMOVE_REVOKED {
-                    self.group_forget_removed_device(
-                        ctx,
-                        conv,
-                        &super::b(super::req(&intent_body.args, 2)?)?,
-                        rep,
-                    );
+                    let device = super::b(super::req(&intent_body.args, 2)?)?;
+                    if super::target_of(&intent_body.args)?.0.kind == super::PRINCIPAL_ACCOUNT {
+                        self.group_forget_removed_device(ctx, conv, &device, rep);
+                    } else {
+                        self.group_scope_endpoint_gone(conv, &device, rep);
+                    }
                 }
                 self.group_after_change(conv, &before, &after, &account, ctx.now_ms, rep);
                 if before.profile.name != after.profile.name {

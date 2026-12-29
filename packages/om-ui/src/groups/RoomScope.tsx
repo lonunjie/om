@@ -44,7 +44,7 @@ export function RoomScope({ services, copy, detail }: RoomScopeProps) {
   }, [api, services.ctx, id, tick]);
   if (api === null) return null;
   // A removed bot's head stays in the group's record; only one that is still a member is listed (ADR-0309 rule 10).
-  const members = new Set((detail.automated ?? []).filter((m) => m.kind === "service").map((m) => m.id));
+  const members = new Map((detail.automated ?? []).filter((m) => m.kind === "service").map((m) => [m.id, m.endpoints]));
   const serviceRows = scope.filter((v) => v.object === "service" && members.has(v.id));
   const bridgeRows = scope.filter((v) => v.object === "bridge");
   const admin = detail.canManageRoles ?? detail.canManageProfile === true;
@@ -56,7 +56,7 @@ export function RoomScope({ services, copy, detail }: RoomScopeProps) {
       <Text as="h4" size="md" weight="bold">{c.services}</Text>
       {serviceRows.length === 0 ? <Text as="p">{c.noServices}</Text> : (
         <ul className="om-room-scope__list">
-          {serviceRows.map((v) => <BotRow key={v.id} services={services} copy={copy} id={id} bot={v} admin={admin} onChanged={reread} />)}
+          {serviceRows.map((v) => <BotRow key={v.id} services={services} copy={copy} id={id} bot={v} gone={members.get(v.id) === 0} admin={admin} onChanged={reread} />)}
         </ul>
       )}
       {admin && api.botFromLink !== undefined ? <AddBot services={services} copy={copy} api={api} id={id} onChanged={reread} /> : null}
@@ -65,7 +65,7 @@ export function RoomScope({ services, copy, detail }: RoomScopeProps) {
   );
 }
 
-function BotRow({ services, copy, id, bot, admin, onChanged }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly admin: boolean; readonly onChanged: () => void }) {
+function BotRow({ services, copy, id, bot, gone, admin, onChanged }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly gone: boolean; readonly admin: boolean; readonly onChanged: () => void }) {
   const c = copy.scope;
   const b = c.bot;
   const [asking, setAsking] = useState(false);
@@ -83,7 +83,7 @@ function BotRow({ services, copy, id, bot, admin, onChanged }: { readonly servic
     <li className="om-room-scope__row">
       <Text as="p" weight="bold"><bdi>{name}</bdi></Text>
       {bot.frozen || bot.headVersion === null ? <Text as="p">{c.frozen}</Text> : null}
-      <Text as="p" size="sm">{b.reads} {bot.posts === true ? b.posts : b.silent}</Text>
+      <Text as="p" size="sm">{gone ? b.withdrawn : <>{b.reads} {bot.posts === true ? b.posts : b.silent}</>}</Text>
       {!admin ? null : !asking ? <Button variant="quiet" onClick={() => { setAsking(true); }}>{b.remove}</Button> : (
         <div role="group" aria-label={b.removeAsk(name)}>
           <Text as="p">{b.removeAsk(name)}</Text>

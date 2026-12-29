@@ -719,3 +719,193 @@ fn the_link_vectors_read_back_to_the_same_link_and_nothing_else_reads() {
         assert!(BotLink::parse(text).is_err(), "{}", v["id"]);
     }
 }
+
+/// A second head that withdraws the bot's one endpoint.
+fn withdrawn(robot: &Robot, owner: &[u8; 32], first: &[u8]) -> Vec<u8> {
+    let mut v = cbor::decode(&head(robot, owner)).unwrap();
+    set(&mut v, 3, Some(V::U(2)));
+    set(
+        &mut v,
+        4,
+        Some(digest(ds_hash("OM-SERVICE-CONTROL-HASH-v1", first))),
+    );
+    let V::A(endpoints) = v.get(7).unwrap() else {
+        panic!("endpoints")
+    };
+    let mut endpoint = endpoints[0].clone();
+    set(&mut endpoint, 1, Some(V::U(3)));
+    set(&mut v, 7, Some(V::A(vec![endpoint])));
+    cbor::encode(&v)
+}
+
+/// Alice adds the robot by hand: head, admit, installation. Returns the head's body.
+fn added(p: &mut [Party; 2], robot: &mut Robot, conv: &[u8], service: [u8; 32]) -> Vec<u8> {
+    let owner = p[0].account();
+    let head_body = head(robot, &owner);
+    let signed = p[0]
+        .rt
+        .core
+        .debug_sign_room_control(&p[0].ctx, ObjectKind::Service, &head_body)
+        .unwrap();
+    let rep = p[0]
+        .dob(GroupIntent::PublishScopeHead {
+            conversation_id: conv.to_vec(),
+            object: 1,
+            signed,
+        })
+        .unwrap();
+    carry(p, robot, 0, &rep.out);
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let offer = robot.env(|b, e| b.offer(e, profile)).unwrap();
+    p[0].rt.supply_routes(4);
+    let rep = p[0]
+        .dob(GroupIntent::AdmitScopeMember {
+            conversation_id: conv.to_vec(),
+            object: 1,
+            id: service.to_vec(),
+            key_packages: vec![offer.key_package],
+            routes: vec![offer.route],
+        })
+        .unwrap();
+    let announce: Vec<Sealed> = carry(p, robot, 0, &rep.out)
+        .into_iter()
+        .flat_map(|s| s.out)
+        .collect();
+    from_bot(p, &announce);
+    let record = install(conv, &service, &owner, &head_body);
+    let record = p[0]
+        .rt
+        .core
+        .debug_sign_device_record(&p[0].ctx, INS_SIG, &record)
+        .unwrap();
+    let rep = p[0]
+        .dob(GroupIntent::AnnounceScopeRecord {
+            conversation_id: conv.to_vec(),
+            object: 1,
+            record,
+            head: None,
+        })
+        .unwrap();
+    carry(p, robot, 0, &rep.out);
+    head_body
+}
+
+fn publish(p: &[Party; 2], conv: &[u8], body: &[u8]) -> GroupIntent {
+    GroupIntent::PublishScopeHead {
+        conversation_id: conv.to_vec(),
+        object: 1,
+        signed: p[0]
+            .rt
+            .core
+            .debug_sign_room_control(&p[0].ctx, ObjectKind::Service, body)
+            .unwrap(),
+    }
+}
+
+/// `person`'s Core runs until it has nothing left to do, as a host runs it; what it wants sent.
+fn settled(p: &mut [Party; 2], person: usize) -> Vec<Outbound> {
+    let mut out = vec![];
+    loop {
+        let (r, step) = p[person].rt.core.group_settle(&p[person].ctx).unwrap();
+        assert!(p[person].rt.settle(&step));
+        let r = r.unwrap();
+        if r.is_empty() {
+            return out;
+        }
+        out.extend(r.into_iter().flat_map(|r| r.out));
+    }
+}
+
+/// Alice publishes `body` and it reaches everyone before her Core does anything about it.
+fn published(p: &mut [Party; 2], robot: &mut Robot, conv: &[u8], body: &[u8]) {
+    let intent = publish(p, conv, body);
+    let (out, step) = p[0].rt.core.group_do(&p[0].ctx, intent).unwrap();
+    assert!(p[0].rt.settle(&step));
+    carry(p, robot, 0, &out.unwrap().out);
+}
+
+fn removed(steps: &[BotStep]) -> bool {
+    let heard: Vec<_> = steps.iter().flat_map(|s| s.heard.clone()).collect();
+    matches!(&heard[..], [Heard::Removed { .. }])
+}
+
+#[test]
+fn a_withdrawn_bot_endpoint_is_taken_out_at_once_by_the_coordinator() {
+    let (mut p, conv) = group();
+    let now = p[0].rt.clock.get();
+    let service = [0x7d; 32];
+    let mut robot = Robot::new(now, service);
+    let first = added(&mut p, &mut robot, &conv, service);
+    let owner = p[0].account();
+
+    let second = withdrawn(&robot, &owner, &first);
+    published(&mut p, &mut robot, &conv, &second);
+    let out = settled(&mut p, 0);
+    assert!(removed(&carry(&mut p, &mut robot, 0, &out)));
+
+    // the group goes on without it, on both devices
+    let endpoint = robot.bot.identity().endpoint_id.to_vec();
+    for from in [0, 1] {
+        let rep = p[from]
+            .dob(GroupIntent::SendText {
+                conversation_id: conv.clone(),
+                text: format!("after {from}"),
+            })
+            .unwrap();
+        assert!(
+            rep.out
+                .iter()
+                .all(|o| !matches!(&o.to, Target::Device { device, .. } if *device == endpoint))
+        );
+        carry(&mut p, &mut robot, from, &rep.out);
+    }
+    assert!(p[0].texts(&conv).contains(&"after 1".to_string()));
+    assert!(p[1].texts(&conv).contains(&"after 0".to_string()));
+
+    // it holds no leaf, and somebody who may can still take it off the roster
+    let rep = p[0]
+        .dob(GroupIntent::RemoveScopeMember {
+            conversation_id: conv.clone(),
+            object: 1,
+            id: service.to_vec(),
+        })
+        .unwrap();
+    carry(&mut p, &mut robot, 0, &rep.out);
+    let rep = p[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "people only".into(),
+        })
+        .unwrap();
+    carry(&mut p, &mut robot, 0, &rep.out);
+    assert!(p[1].texts(&conv).contains(&"people only".to_string()));
+}
+
+#[test]
+fn any_member_takes_a_withdrawn_endpoint_out_once_the_coordinator_is_late() {
+    let (mut p, conv) = group();
+    let now = p[0].rt.clock.get();
+    let service = [0x7e; 32];
+    let mut robot = Robot::new(now, service);
+    let first = added(&mut p, &mut robot, &conv, service);
+    let owner = p[0].account();
+
+    // Alice publishes the withdrawal and goes away before her Core does anything about it
+    let second = withdrawn(&robot, &owner, &first);
+    published(&mut p, &mut robot, &conv, &second);
+    assert!(
+        settled(&mut p, 1).is_empty(),
+        "Bob waits for the coordinator"
+    );
+    p[1].rt.clock.set(p[1].rt.clock.get() + 301_000);
+    let out = settled(&mut p, 1);
+    assert!(removed(&carry(&mut p, &mut robot, 1, &out)));
+    let rep = p[1]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "Bob did it".into(),
+        })
+        .unwrap();
+    carry(&mut p, &mut robot, 1, &rep.out);
+    assert!(p[0].texts(&conv).contains(&"Bob did it".to_string()));
+}

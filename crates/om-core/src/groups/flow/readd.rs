@@ -50,6 +50,7 @@ impl AppState {
             || self.group_member_invites_due(now_ms)
             || self.group_links_due(now_ms)
             || self.group_own_due(now_ms)
+            || self.group_scope_due(now_ms)
             || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
     }
 
@@ -136,7 +137,7 @@ impl AppState {
         unhex(conv).is_ok_and(|c| self.group_behind(&c))
     }
 
-    fn group_busy(&self, conv: &str) -> bool {
+    pub(in crate::groups) fn group_busy(&self, conv: &str) -> bool {
         self.group_journal
             .values()
             .any(|e| e.conversation_id == conv && !e.state.is_terminal())
@@ -220,6 +221,7 @@ impl AppState {
         if self.group_own_due(ctx.now_ms) {
             all.extend(self.group_own_step(ctx)?);
         }
+        all.extend(self.group_scope_step(ctx)?);
         Ok(all)
     }
 

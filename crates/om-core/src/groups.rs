@@ -1560,9 +1560,14 @@ fn apply_with_device_evidence(
         }
         op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED => {
             let (who, incarnation) = target_of(args)?;
+            // A bot's withdrawn endpoint is removed like a revoked device (ADR-0444); no other change to a service's
+            // endpoints is made this way.
+            let bot = cfg!(feature = "scope-engines")
+                && intent.operation == op::DEVICE_REMOVE_REVOKED
+                && who.kind == PRINCIPAL_SERVICE;
             if !device_evidence
                 || parent.member(actor).is_none()
-                || who.kind != PRINCIPAL_ACCOUNT
+                || !(who.kind == PRINCIPAL_ACCOUNT || bot)
                 || parent.member(&who).map(|m| &m.incarnation) != Some(&incarnation)
             {
                 return err("not_authorized");

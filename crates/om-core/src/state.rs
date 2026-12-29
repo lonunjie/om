@@ -1793,6 +1793,10 @@ pub struct AppState {
     /// Journal intent id -> a prepared service or bridge admit, until its Commit is accepted or abandoned. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_scope_pending: BTreeMap<String, crate::groups::flow::GroupScopePending>,
+    /// ConversationID (hex) -> withdrawn bot endpoint (hex) -> since when (ms) this device has seen it so (ADR-0444).
+    /// Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_scope_withdrawn: BTreeMap<Hex, BTreeMap<Hex, u64>>,
     /// Scope events taken this second per (Room, sending device). Memory only.
     #[serde(skip)]
     pub group_scope_rate: BTreeMap<(Hex, Hex), (u64, u32)>,

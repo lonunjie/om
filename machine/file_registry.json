@@ -9825,6 +9825,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0444-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

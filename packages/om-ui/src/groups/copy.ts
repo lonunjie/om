@@ -678,6 +678,7 @@ export interface GroupsCopy {
       readonly reads: string;
       readonly posts: string;
       readonly silent: string;
+      readonly withdrawn: string;
       readonly add: string;
       readonly link: string;
       readonly linkHint: string;

@@ -2157,6 +2157,7 @@ impl AppState {
         if self.group_own_due(gctx.now_ms) {
             all.extend(self.group_own_step(gctx)?);
         }
+        all.extend(self.group_scope_step(gctx)?);
         Ok(all)
     }
 

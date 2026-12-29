@@ -380,9 +380,12 @@ impl AppState {
             .incarnation
             .clone();
         let devs = self.group_scope_endpoints_of(conv, &who);
-        if devs.is_empty() {
-            return err("unknown_member_devices");
-        }
+        // One whose every endpoint was withdrawn holds no leaf any more: only the roster changes.
+        let plan = if devs.is_empty() {
+            CommitPlan::Update
+        } else {
+            CommitPlan::Remove(devs)
+        };
         let body = intent_body(
             &g,
             &rand16(ctx.rng),
@@ -390,13 +393,8 @@ impl AppState {
             1,
             target_args(&who, &inc),
         );
-        let intent_id = self.group_prepare_intent(
-            ctx,
-            &body,
-            &CommitPlan::Remove(devs),
-            &ctx.my_account.clone(),
-            None,
-        )?;
+        let intent_id =
+            self.group_prepare_intent(ctx, &body, &plan, &ctx.my_account.clone(), None)?;
         let my_dev = ctx.engine.device_id().to_vec();
         rep.out.extend(self.group_commit_wires(
             conv,
@@ -408,6 +406,169 @@ impl AppState {
         )?);
         rep.events.push(GroupEvent::CommitPrepared { intent_id });
         Ok(())
+    }
+
+    /// Whether a withdrawn bot endpoint is waiting to be seen or taken out.
+    pub(in crate::groups) fn group_scope_due(&self, now_ms: u64) -> bool {
+        self.group_scope_members.iter().any(|(key, dir)| {
+            let Ok(conv) = un(key) else { return false };
+            dir.iter().any(|(device, r)| {
+                let (Ok(service), Ok(endpoint)) = (un(&r.principal), un(device)) else {
+                    return false;
+                };
+                if r.kind != PRINCIPAL_SERVICE
+                    || self.group_scope_gone(&conv, &service, &endpoint).is_none()
+                {
+                    return false;
+                }
+                let since = (self.group_scope_withdrawn.get(key)).and_then(|d| d.get(device));
+                let wait = self
+                    .group_state(&conv)
+                    .map_or(0, |g| g.policy.sequencing_timeout.saturating_mul(1000));
+                since.is_none_or(|t| t.saturating_add(wait) <= now_ms)
+            })
+        })
+    }
+
+    /// Take out the leaf of a bot endpoint that its head no longer allows (ADR-0444; ADR-0309 slice 2, ADR-0129). It
+    /// needs no capability. The coordinator commits at once, any other member once the Room's `sequencing_timeout` has
+    /// passed since this device saw it. A Room where the step fails is left as it was and tried again.
+    pub(in crate::groups) fn group_scope_step(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+    ) -> R<Vec<GroupReply>> {
+        let mut all = vec![];
+        let me = ctx.engine.device_id().to_vec();
+        let mut seen: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+        let mut due = vec![];
+        for (key, dir) in &self.group_scope_members {
+            let conv = un(key)?;
+            let Ok(g) = self.group_state(&conv) else {
+                continue;
+            };
+            let first = g.coordinator_succession.first() == Some(&me);
+            let busy = self.group_busy(key);
+            let wait = if first {
+                0
+            } else {
+                g.policy.sequencing_timeout.saturating_mul(1000)
+            };
+            for (device, r) in dir {
+                if r.kind != PRINCIPAL_SERVICE {
+                    continue;
+                }
+                let (service, endpoint) = (un(&r.principal)?, un(device)?);
+                let Some(head) = self.group_scope_gone(&conv, &service, &endpoint) else {
+                    continue;
+                };
+                let since = (self.group_scope_withdrawn.get(key))
+                    .and_then(|d| d.get(device))
+                    .copied()
+                    .unwrap_or(ctx.now_ms);
+                seen.entry(key.clone())
+                    .or_default()
+                    .insert(device.clone(), since);
+                if since.saturating_add(wait) <= ctx.now_ms && !busy {
+                    due.push((conv.clone(), service, endpoint, head));
+                }
+            }
+        }
+        self.group_scope_withdrawn = seen;
+        for (conv, service, endpoint, head) in due {
+            let mut trial = self.clone();
+            let snapshot = zeroize::Zeroizing::new(ctx.engine.snapshot());
+            let mut rep = GroupReply::default();
+            let done = (trial
+                .group_scope_withdraw(ctx, &conv, &service, &endpoint, head, &mut rep))
+            .and_then(|()| trial.carry_outbox_add(&rep, ctx.now_ms / 1000));
+            match done {
+                Ok(()) => {
+                    *self = trial;
+                    all.push(rep);
+                }
+                // Another Commit is open, or the Room changed under it: the next step tries again.
+                Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
+            }
+        }
+        Ok(all)
+    }
+
+    fn group_scope_withdraw(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        service: &[u8],
+        endpoint: &[u8],
+        (version, hash): (u64, [u8; 32]),
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let g = self.group_state(conv)?;
+        let who = Principal {
+            kind: PRINCIPAL_SERVICE,
+            id: service.to_vec(),
+        };
+        let inc = g
+            .member(&who)
+            .ok_or(GroupError("target_not_member"))?
+            .incarnation
+            .clone();
+        let body = build_intent_body(
+            &g,
+            &rand16(ctx.rng),
+            op::DEVICE_REMOVE_REVOKED,
+            4,
+            m(vec![
+                (0, p_val(&who)),
+                (1, Value::Bytes(inc)),
+                (2, Value::Bytes(endpoint.to_vec())),
+                (3, Value::Uint(version)),
+            ]),
+            Some(hash),
+        );
+        self.group_scope_say_head(ctx, conv, &hash, rep)?;
+        // To the people only: by the time it is sent, the endpoint may hold no leaf to read it with.
+        rep.out.retain(
+            |o| !matches!(&o.to, Target::Device { device, .. } if device.as_slice() == endpoint),
+        );
+        let plan = CommitPlan::Remove(vec![endpoint.to_vec()]);
+        let id = self.group_prepare_intent(ctx, &body, &plan, &ctx.my_account.clone(), None)?;
+        let my_dev = ctx.engine.device_id().to_vec();
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &id,
+            &my_dev,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
+        rep.events
+            .push(GroupEvent::CommitPrepared { intent_id: id });
+        Ok(())
+    }
+
+    /// An accepted Commit took one endpoint's leaf out: drop it from the directory. The service stays a member until
+    /// somebody who may removes it.
+    pub(super) fn group_scope_endpoint_gone(
+        &mut self,
+        conv: &[u8],
+        endpoint: &[u8],
+        rep: &mut GroupReply,
+    ) {
+        let (key, device) = (h(conv), h(endpoint));
+        self.group_carriage.outbox.retain(|item| {
+            !matches!((&item.to, &*item.wire),
+                (OutTarget::Device { device: d, .. }, GroupWire::App { conversation_id, .. })
+                    if d == &device && conversation_id == &key)
+        });
+        if let Some(d) = self.group_scope_members.get_mut(&key) {
+            d.remove(&device);
+            if d.is_empty() {
+                self.group_scope_members.remove(&key);
+            }
+        }
+        rep.events.push(GroupEvent::ScopeChanged {
+            conversation_id: conv.to_vec(),
+        });
     }
 
     /// This device's own service or bridge admit was accepted: record its endpoint leaves and hand out the Welcome.
