@@ -4,6 +4,7 @@ import type { ConversationSummary, GroupDetailView, GroupInviteView, GroupNotice
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
+import { Avatar, usePhotoSource } from "../conversations/Avatar";
 import { Sheet } from "../shell/layout/Sheet";
 import { SecurityNoticeBanner } from "../shell/theme/SecurityNoticeBanner";
 import { ClearChatRow } from "../conversations/ClearChatRow";
@@ -83,6 +84,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   const alertsHint = useId();
   const [problem, setProblem] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const photoOf = usePhotoSource();
   const moved = useRef(false);
   // The control that was pressed is gone with its page: keep focus in the sheet, at the top of the new one.
   useEffect(() => { if (moved.current) body.current?.focus({ preventScroll: true }); }, [view]);
@@ -145,6 +147,8 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   };
   const label = (account: string): string => list.rows.find((r) => r.p.account === account)?.text ?? names.nameOf(account) ?? copy.members.someone(names.unnamedNumber(account));
 
+  const photo = photoOf(detail.summary.conversationId, detail.summary.photoTag);
+
   return (
     <Sheet title={title[view.k]} closeLabel={copy.members.close} onClose={onClose}>
       <div ref={body} tabIndex={-1} className="om-group-page">
@@ -190,6 +194,7 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                 : (a.access === "read" ? t.theirs : a.access === "send" ? t.theirsSends : t.theirsWrites)(names.nameOf(a.account) ?? copy.notices.someone);
               return <SecurityNoticeBanner key={`${a.account}-${String(a.you)}`} reasonCode={a.you ? "agent_yours" : "agent_theirs"} label={label} />;
             })}
+            {photo === undefined ? null : <div className="om-group-photo"><Avatar name={detail.summary.name} size="lg" photo={photo} /></div>}
             {detail.canManageProfile === true || !detail.description ? null : <Text as="p"><bdi>{detail.description}</bdi></Text>}
             {may.you?.owner === true && owners === 1 && members > 1 ? <Text as="p" size="sm" tone="secondary">{c.secondOwner}</Text> : null}
             <ul className="om-group-navs">

@@ -22,7 +22,7 @@ Build every control that the frozen wire can already express. Report the others;
 | Control (as people know it) | Where it stands |
 |---|---|
 | Name, description | Built. |
-| Group photo | Frozen (`group-profile` field 1, `avatar_ref`); not built: what the reference names and where the photo is stored is not decided. |
+| Group photo | Built (ADR-0437): sent inside the group, never stored on a server. |
 | More than one owner; hand over; remove an owner | Built: an owner is a governance principal (`control.governance.set`). |
 | Admins: choose each right; custom title | Built: a role of the person's own (`control.role.define`, `control.role.assign`). |
 | Add other admins, no further than one's own rights | Built (the delegation ceiling). |

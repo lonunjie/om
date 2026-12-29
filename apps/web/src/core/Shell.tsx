@@ -406,7 +406,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       marks.set(id, groupsCopy.list.mark(g.members));
       let addedAt: number | undefined;
       if (d.lastSentAt === null) try { addedAt = groupAddedAt(g.conversationId, groups.invites, groupApi.recentChanges?.(services.ctx, g.conversationId) ?? groupApi.notices(services.ctx, g.conversationId)); } catch { /* stale context */ }
-      rows.push({ id, personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
+      rows.push({ id, ...(g.photoTag === undefined ? {} : { photoTag: g.photoTag }), personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
     }
     return { rows, digs, marks, mentions, followed };
   }, [groupApi, groups.groups, groups.invites, services.ctx, topicAsked]);

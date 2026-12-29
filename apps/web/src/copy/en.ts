@@ -1470,7 +1470,7 @@ export const groupsCopy: GroupsCopy = {
     slowTitle: "Slow mode", slowOff: "People can send messages one after another.", slowOn: (s) => `People wait ${duration(s)} between messages`, slowLabel: "Wait between messages", off: "Off",
     slowLeft: (s) => `You can send again in ${String(s)} s`,
   },
-  profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved" },
+  profile: { heading: "Name and description", nameLabel: "Group name", descriptionLabel: "Description (optional)", save: "Save", saved: "Saved", photo: { ...PHOTO_PICKER, add: "Add a group photo", change: "Change group photo" } },
   community: {
     title: "Community", list: "Communities", listNone: "You are not in a community", intro: "Group related groups. Members see each group's name",
     none: "This group is not in a community", name: "Community name", create: "Create community",
@@ -1534,7 +1534,7 @@ export const groupsCopy: GroupsCopy = {
       device: "Update and open OM on your other device",
     },
     secondOwner: "Add a second owner as a backup",
-    admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name and description",
+    admins: "Admins", membersCan: "What members can do", joining: "Joining", safety: "Safety", recent: "Recent changes", noRecent: "No changes yet", nameAndDescription: "Name, photo and description",
   },
   person: {
     owner: "Owner", admin: "Admin", member: "Member",
@@ -1611,7 +1611,7 @@ export const groupsCopy: GroupsCopy = {
     line: (who, field, value) => (value === null ? `${who} changed ${field}.` : `${who} changed ${field}: now ${value}.`),
     loosened: "Less strict",
     field: {
-      name: "the group name", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
+      name: "the group name", photo: "the group photo", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "how new devices of members join",
       history_policy: "earlier messages for new people", members_may_upload: "who can send photos and files", members_may_react: "who can react", members_may_pin: "who can pin messages", members_may_change_info: "who can change the name", disappearing_timer: "disappearing messages", security_profile: "the protection level", _: "a group setting",
     },
     value: (field, code) => {

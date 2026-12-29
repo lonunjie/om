@@ -5547,7 +5547,10 @@ impl<R: RngCore + CryptoRng> Core<R> {
                         conversation_id, ..
                     } => {
                         let held = match conversation_id {
-                            Some(c) => st.app.peer_photos.get(c.as_str()),
+                            Some(c) => st.app.peer_photos.get(c.as_str()).or_else(|| {
+                                let conv = crate::crypto::unhex(c.as_str()).ok()?;
+                                st.app.group_photo(&conv).map(|(_, p)| p)
+                            }),
                             None => st.app.my_photo.as_ref(),
                         };
                         Ok(held

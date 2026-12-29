@@ -24,7 +24,7 @@ import { IconButton } from "../shell/primitives/IconButton";
 import { Text } from "../shell/primitives/Text";
 import { VisuallyHidden } from "../shell/primitives/VisuallyHidden";
 import { Sheet } from "../shell/layout/Sheet";
-import { Avatar } from "../conversations/Avatar";
+import { Avatar, usePhotoSource } from "../conversations/Avatar";
 import { firstOutcome, resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { MessageAttachments } from "../conversations/Attachments";
 import { LinkDraft, useLinkDraft } from "../conversations/LinkDraft";
@@ -134,6 +134,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const invites = api === null ? [] : safeInvites(services);
   const names = usePeopleNames(detail);
   const [sheet, setSheet] = useState(false);
+  const photoOf = usePhotoSource();
   useEffect(() => { if (pageRequest > 0) setSheet(true); }, [pageRequest]);
   const [said, setSaid] = useState("");
   const [picking, setPicking] = useState<string | null>(null);
@@ -365,7 +366,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {root === undefined ? (
         <header className="om-conv-view__header">
           {onBack ? <IconButton className="om-conv-view__back" label={c.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
-          <Avatar name={group} />
+          <Avatar name={group} photo={photoOf(groupId, detail.summary.photoTag)} />
           <div className="om-conv-view__who">
             <Text as="h2" size="lg" weight="bold">{group}</Text>
           </div>

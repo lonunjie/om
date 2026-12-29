@@ -1,3 +1,4 @@
+import type { PhotoPickerCopy } from "../profile/PhotoPicker";
 import type { GroupAdminRight, GroupLimit, GroupMemberRight } from "@om/platform-api";
 import type { ConversationCopy } from "../conversations/copy";
 import type { MentionsCopy } from "../conversations/MentionPicker";
@@ -509,6 +510,8 @@ export interface GroupsCopy {
     readonly descriptionLabel: string;
     readonly save: string;
     readonly saved: string;
+    /** The group's photo (ADR-0437). */
+    readonly photo: PhotoPickerCopy;
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */
   readonly settings: {

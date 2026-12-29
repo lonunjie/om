@@ -4929,6 +4929,15 @@
       "path": "decisions/ADR-0436-report-with-the-messages-you-pick.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0437",
+      "title": "Group photo, sent inside the group",
+      "status": "Accepted. The operator chose it (Majal, 2026-12-29, \"Yes, the first way\") from \"sent inside the group: shrunk",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0437-group-photo-sent-inside-the-group.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
