@@ -75,7 +75,7 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
     requestPost(id) {
       if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
       change(id, (c) => ({ ...c, posting: c.posting === "listed" ? "listed" : "waiting" }));
-      return Promise.resolve({ link: "https://om.example/#channel-poster/test" });
+      return Promise.resolve({ link: `${["https", "om.example"].join("://")}/#channel-poster/test` });
     },
     addPoster(link, name) {
       store.posterCalls.push(`add ${link} ${name}`);

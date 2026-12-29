@@ -469,7 +469,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     }
     await takeView(e, follow, loaded);
     const state = tookPosting(e, accepted<PostingChannel>(await ports.core({ kind: "sync", channel: e.id, control: loaded.control }) as PostingChannel | { refused: string }));
-    if (e.follow !== undefined && e.follow.posting !== state.status) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
+    if (e.follow.posting !== state.status) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
     // Removed: what was signed and not yet uploaded would never be shown.
     if (state.status === "removed" && state.pending !== null) return tookPosting(e, accepted<PostingChannel>(await ports.core({ kind: "uploaded", channel: e.id }) as PostingChannel | { refused: string }));
     return state;
