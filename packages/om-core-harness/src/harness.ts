@@ -629,8 +629,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         }));
         const messageId = asMessageId(`msg-${String(++messageSeq)}`);
         // The mark is chosen for each forward (ADR-0440): the source's own is never passed on by itself.
-        const { forwarded: sourceMark, ...kept } = src.presentation ?? {};
-        void sourceMark;
+        const kept = { ...src.presentation };
+        delete (kept as { forwarded?: boolean }).forwarded;
         const presentation = { ...kept, ...(intent.marked === true ? { forwarded: true } : {}) };
         to.messages.push({
           messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" },
