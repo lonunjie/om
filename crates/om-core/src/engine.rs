@@ -4874,6 +4874,43 @@ impl<R: RngCore + CryptoRng> Core<R> {
         ))
     }
 
+    /// TEST ONLY: a `SignedEnvelope` over `body` signed as this profile's own device (role `device`) under `label`, so a
+    /// test can sign a Room record the way a member's client will.
+    #[cfg(feature = "test-loopback")]
+    pub fn debug_sign_device_record(
+        &self,
+        ctx: &ProfileExecutionContext,
+        label: &str,
+        body: &[u8],
+    ) -> Result<Vec<u8>, CoreError> {
+        use crate::crypto::sig;
+        let dev = self
+            .slot(ctx)?
+            .state
+            .device
+            .as_ref()
+            .ok_or(CoreError::Invalid("no device"))?;
+        let sg = dev.signer.sign_with(
+            &sig::ds_sig(
+                label,
+                crate::crypto::PROFILE_V1,
+                sig::ROLE_DEVICE,
+                &dev.device_id,
+                body,
+            ),
+            [9; 32],
+        );
+        Ok(sig::envelope(
+            body.to_vec(),
+            vec![sig::signature_entry(
+                &dev.device_id,
+                crate::crypto::PROFILE_V1,
+                sig::ROLE_DEVICE,
+                sg,
+            )],
+        ))
+    }
+
     /// TEST ONLY: this profile's account id (the identity a controller principal names).
     #[cfg(feature = "test-loopback")]
     pub fn debug_account_id(&self, ctx: &ProfileExecutionContext) -> Result<[u8; 32], CoreError> {

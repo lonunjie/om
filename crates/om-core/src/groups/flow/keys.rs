@@ -124,7 +124,7 @@ impl AppState {
             commit: h(&p.commit),
         });
         rep.out.extend(
-            self.group_dir(conv)
+            self.group_leaf_targets(&h(conv), ctx.now_ms / 1000)
                 .iter()
                 .filter(|(d, _)| **d != me)
                 .filter_map(|(d, r)| {

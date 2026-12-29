@@ -1555,6 +1555,10 @@ pub struct PeerRoute {
     /// The signed credential the route was verified against (kept as evidence for Welcomes and route updates).
     pub credential: String,
     pub expires_at: u64,
+    /// For a service endpoint, which has no `DeviceCredential` (ADR-0442): the key its control head lists, hex. Then
+    /// `credential` is empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub endpoint_pk: String,
 }
 
 /// What the invite lane has queued for the host to pump (verified; nothing here has touched group state).
@@ -2398,8 +2402,29 @@ impl GroupCarriageRec {
                 record: hex(record),
                 credential: hex(credential),
                 expires_at: rec.delivery.expires_at,
+                endpoint_pk: String::new(),
             },
         );
+        Ok(())
+    }
+
+    /// [`Self::learn_peer`] for a service endpoint: the key that signs its routes comes from its control head.
+    pub fn learn_endpoint(
+        &mut self,
+        room: &str,
+        device: &[u8],
+        rec: &RouteRecord,
+        record: &[u8],
+        pk: &[u8],
+    ) -> R<()> {
+        self.learn_peer(room, device, rec, record, &[])?;
+        if let Some(p) = self
+            .peers
+            .get_mut(room)
+            .and_then(|s| s.get_mut(&hex(device)))
+        {
+            p.endpoint_pk = hex(pk);
+        }
         Ok(())
     }
 }

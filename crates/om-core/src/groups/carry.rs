@@ -693,6 +693,16 @@ impl AppState {
                 state,
                 directory,
             } => self.carry_welcome_out(env, invite_id, welcome, state, directory),
+            GroupWire::ScopeWelcome {
+                conversation_id, ..
+            } => {
+                let Target::Device { device, .. } = &out.to else {
+                    return err("frame_kind_not_wired");
+                };
+                let body = self.carry_scope_welcome_body(env, &out.wire)?;
+                let frame = cg::encode_frame(&body).map_err(large)?;
+                self.carry_seal_to(env, conversation_id, device, &frame)
+            }
             // these two may mint this device's route for the Room
             GroupWire::ReaddRequest {
                 conversation_id, ..
@@ -722,6 +732,7 @@ impl AppState {
         !matches!(
             wire,
             GroupWire::Welcome { .. }
+                | GroupWire::ScopeWelcome { .. }
                 | GroupWire::ReaddRequest { .. }
                 | GroupWire::ReaddWelcome { .. }
         )
@@ -783,10 +794,15 @@ impl AppState {
                     conversation_id, ..
                 },
             ) => {
-                if !self
-                    .group_devices
+                let endpoint = self
+                    .group_scope_members
                     .get(conversation_id)
-                    .is_some_and(|d| d.contains_key(&hex(device)))
+                    .is_some_and(|d| d.contains_key(&hex(device)));
+                if !endpoint
+                    && !self
+                        .group_devices
+                        .get(conversation_id)
+                        .is_some_and(|d| d.contains_key(&hex(device)))
                 {
                     return err("not_a_member");
                 }
@@ -1003,9 +1019,8 @@ impl AppState {
             self.carry_route_mint(env, conv)?
         };
         let me = hex(&env.device_id);
-        Ok(self
-            .group_devices
-            .get(conv)
+        let targets = self.group_leaf_targets(conv, env.now_s);
+        Ok(Some(&targets)
             .map(|d| {
                 d.iter()
                     .filter(|(dev, _)| **dev != me)
@@ -1038,9 +1053,14 @@ impl AppState {
             .group_carriage
             .peer(room, device)
             .ok_or(GroupError("route_missing"))?;
-        let cred = Credential::from_body(&cg::envelope_body(&un(&pr.credential)?)?)
-            .map_err(|_| GroupError("malformed"))?;
-        RouteRecord::open(&un(record)?, device, &cred.signing_pk, now_s)
+        let pk = if pr.endpoint_pk.is_empty() {
+            Credential::from_body(&cg::envelope_body(&un(&pr.credential)?)?)
+                .map_err(|_| GroupError("malformed"))?
+                .signing_pk
+        } else {
+            un(&pr.endpoint_pk)?
+        };
+        RouteRecord::open(&un(record)?, device, &pk, now_s)
     }
 
     fn carry_welcome_out<Rg: RngCore + CryptoRng>(
@@ -1125,6 +1145,59 @@ impl AppState {
             heads,
         };
         Ok((body, conv))
+    }
+
+    /// The `frame-body-welcome` for a service endpoint just added (ADR-0442): the Welcome, the head state this device
+    /// signs, and the route of each person's device it holds one for. No account heads: a bot keeps no contacts to check
+    /// them against, and takes the group from the device that added it.
+    fn carry_scope_welcome_body<Rg: RngCore + CryptoRng>(
+        &mut self,
+        env: &mut CarryEnv<'_, Rg>,
+        wire: &GroupWire,
+    ) -> R<FrameBody> {
+        let GroupWire::ScopeWelcome {
+            welcome,
+            state,
+            directory,
+            ..
+        } = wire
+        else {
+            return err("frame_kind_not_wired");
+        };
+        let st = GroupState::decode(&un(state)?)?;
+        let conv = hex(&st.conversation_id);
+        let welcome = un(welcome)?;
+        let mut routes = vec![];
+        for (dev, _, _) in directory {
+            let d = un16(dev)?;
+            if d == env.device_id {
+                let route = self.carry_route_for(env, &conv)?;
+                routes.push(DeviceEvidence {
+                    device: d,
+                    credential: self.carry_own_credential(env)?,
+                    route,
+                });
+            } else if let Some(pr) = self.group_carriage.peer(&conv, &d) {
+                routes.push(DeviceEvidence {
+                    device: d,
+                    credential: un(&pr.credential)?,
+                    route: un(&pr.record)?,
+                });
+            }
+        }
+        let mut rnd = [0u8; 32];
+        env.rng.fill_bytes(&mut rnd);
+        let signed_state = cg::sign_state(env.signer, &env.device_id, &st.encode(), rnd);
+        let digest = crate::crypto::sha256(&[&welcome]);
+        Ok(FrameBody::Welcome {
+            invite_id: digest[..16]
+                .try_into()
+                .map_err(|_| GroupError("malformed"))?,
+            welcome,
+            state: signed_state,
+            routes,
+            heads: vec![],
+        })
     }
 
     /// Seal a Welcome frame (direct, or a large frame's pointer) to every device the invitee released, and make those
@@ -1222,6 +1295,9 @@ impl AppState {
                 self.carry_readd_welcome_body(env, &out.wire)?
             }
             (Target::Device { .. }, GroupWire::Recovery { .. }) => recovery_body(&out.wire)?,
+            (Target::Device { .. }, GroupWire::ScopeWelcome { .. }) => {
+                self.carry_scope_welcome_body(env, &out.wire)?
+            }
             _ => return err("frame_kind_not_large"),
         };
         let sealed = cg::seal_large(&body, env.rng)?;
@@ -1398,6 +1474,9 @@ impl AppState {
                     conversation_id, ..
                 }
                 | GroupWire::Recovery {
+                    conversation_id, ..
+                }
+                | GroupWire::ScopeWelcome {
                     conversation_id, ..
                 },
             ) => self.carry_seal_to(env, conversation_id, device, &frame),
@@ -1740,6 +1819,7 @@ impl AppState {
                     | GroupWire::LeaveRequest { .. }
                     | GroupWire::App { .. }
                     | GroupWire::Welcome { .. }
+                    | GroupWire::ScopeWelcome { .. }
                     | GroupWire::RouteUpdate { .. }
                     | GroupWire::QueueAccess { .. }
             ) {
@@ -2300,7 +2380,7 @@ impl AppState {
     }
 
     /// Open a wrapper with the per-Room route it names: the Room and the inner frame bytes.
-    fn carry_open_wrapper(&self, now_s: u64, wrapper: &[u8]) -> R<(String, Vec<u8>)> {
+    pub(super) fn carry_open_wrapper(&self, now_s: u64, wrapper: &[u8]) -> R<(String, Vec<u8>)> {
         // An item read from a group's queue (ADR-0420): the ConversationID, then the item.
         if let Some(rest) = wrapper.strip_prefix(super::queue::LOCAL_MAGIC) {
             return self.group_queue_open(rest);
@@ -2591,8 +2671,20 @@ impl AppState {
     ) -> R<GroupReply> {
         let dir = self.group_devices.get(room).cloned().unwrap_or_default();
         let mut learned = vec![];
+        let mut endpoints = vec![];
         for r in &routes {
             let dev = cg::envelope_signer(r).ok_or(GroupError("malformed"))?;
+            // A service endpoint of the Room signs its own routes with the key its control head lists (ADR-0442).
+            if let Some(e) = self
+                .group_scope_members
+                .get(room)
+                .and_then(|d| d.get(&hex(&dev)))
+            {
+                let pk = un(&e.pk)?;
+                let rec = RouteRecord::open(r, &dev, &pk, now_s)?;
+                endpoints.push((dev, rec, r.clone(), pk));
+                continue;
+            }
             let pk = dir
                 .get(&hex(&dev))
                 .and_then(|d| unhex(&d.pk).ok())
@@ -2604,6 +2696,15 @@ impl AppState {
                 .ok_or(GroupError("route_missing"))?;
             let rec = RouteRecord::open(r, &dev, &pk, now_s)?;
             learned.push((dev, rec, r.clone(), un(&cred)?));
+        }
+        for (dev, rec, r, pk) in endpoints {
+            match self
+                .group_carriage
+                .learn_endpoint(room, &dev, &rec, &r, &pk)
+            {
+                Ok(()) | Err(GroupError("route_not_newer")) => {}
+                Err(e) => return Err(e),
+            }
         }
         let mut reply = GroupReply::default();
         let direct = routes.len() == 1;

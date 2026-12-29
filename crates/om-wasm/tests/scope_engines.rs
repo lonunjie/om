@@ -160,3 +160,44 @@ fn lan_fetch_requests_round_trip_through_the_bridge_and_a_bad_capability_size_is
     );
     assert!(bad["ok"]["refused"].is_string());
 }
+
+#[test]
+fn the_bot_commands_keep_the_bot_in_the_state_they_answer() {
+    let mut b = Bridge::new(
+        || InsecureTestRng::from_label(b"bot-bridge"),
+        || 1_790_000_000_000,
+    );
+    let call = |b: &mut Bridge<InsecureTestRng>, v: Value| -> Value {
+        serde_json::from_slice(&b.handle(&serde_json::to_vec(&v).unwrap())).unwrap()
+    };
+    let now: u64 = 1_790_000_000_000;
+    // no profile is opened: the bot holds none
+    let made = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": null, "nowMs": now, "op": { "kind": "new", "serviceId": "5b".repeat(32) } }),
+    );
+    let made = &made["ok"];
+    assert_eq!(made["serviceId"], "5b".repeat(32), "{made}");
+    assert_eq!(made["endpointId"].as_str().unwrap().len(), 32);
+    let offers = json!([{ "mailbox": "a1".repeat(16), "relayUri": "https://home.test.invalid/", "capability": "c1".repeat(32),
+        "priority": 0, "id": "d1".repeat(16), "expiresAt": now / 1000 + 86_400 * 40 }]);
+    let offered = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": made["state"], "nowMs": now, "offers": offers, "op": { "kind": "offer", "profile": 2 } }),
+    );
+    let offered = &offered["ok"];
+    assert!(offered["keyPackage"].is_string(), "{offered}");
+    assert_eq!(offered["offers"], json!([]));
+    let about = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": offered["state"], "nowMs": now, "op": { "kind": "about" } }),
+    );
+    assert_eq!(about["ok"]["mailboxes"][0]["mailbox"], "a1".repeat(16));
+    assert_eq!(about["ok"]["groups"], json!([]));
+    // a frame for no route of the bot's is refused and changes nothing
+    let junk = call(
+        &mut b,
+        json!({ "cmd": "bot_do", "state": offered["state"], "nowMs": now, "op": { "kind": "receive", "wrapper": "00ff" } }),
+    );
+    assert!(junk["ok"]["refused"].is_string(), "{junk}");
+}

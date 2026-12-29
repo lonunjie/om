@@ -1,0 +1,570 @@
+// SPDX-License-Identifier: MPL-2.0
+//! A bot and its side of a group (ADR-0442), with two real Cores for the people and the bot module for the bot. Every
+//! frame travels sealed to a route, exactly the bytes a host would deposit. The engine is the test-only fake by default
+//! and stock OpenMLS with `--features groups-openmls`.
+#![cfg(feature = "scope-engines")]
+
+use om_codec::cbor::unhex;
+use om_core::api::*;
+use om_core::crypto::cbor::{self, V};
+use om_core::crypto::rng::insecure_test_rng::InsecureTestRng;
+use om_core::crypto::sig::ds_hash;
+use om_core::groups::bot::{Bot, BotEnv, Heard, Step as BotStep};
+use om_core::groups::carriage::Sealed;
+use om_core::groups::flow::*;
+use om_core::host::Step;
+use om_core::room_control::ObjectKind;
+use om_core::route::{RoomRouteOffer, RouteOffer};
+use om_core::runtime::{LoopbackNetwork, Runtime, settle_all};
+
+const INS_SIG: &str = "OM-SERVICE-INSTALLATION-SIG-v1";
+
+struct Party {
+    rt: Runtime,
+    ctx: ProfileExecutionContext,
+    rel: String,
+}
+
+fn create_profile(rt: &mut Runtime, id: &str, label: &str) -> ProfileExecutionContext {
+    let ctx = rt.open(id);
+    rt.dispatch(
+        &ctx,
+        "create-1",
+        IntentBody::CreateIdentityProfile {
+            label: label.into(),
+        },
+    );
+    rt.flush_net(&ctx);
+    ctx
+}
+
+fn connected() -> [Party; 2] {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice", &net);
+    let mut bob = Runtime::new("bob", &net);
+    let a = create_profile(&mut alice, "p-alice", "Alice");
+    let b = create_profile(&mut bob, "p-bob", "Bob");
+    alice.dispatch(&a, "inv-1", IntentBody::CreateInvite);
+    alice.flush_net(&a);
+    let invite: Option<InviteView> = alice.query(Query::GetInvite {
+        ctx: a.clone(),
+        operation_id: "inv-1".into(),
+    });
+    bob.dispatch(
+        &b,
+        "acc-1",
+        IntentBody::AcceptInvitation {
+            link: invite.unwrap().link,
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    let intros: Vec<IntroductionRequest> = alice.query(Query::GetIntroductions { ctx: a.clone() });
+    alice.dispatch(
+        &a,
+        "intro-1",
+        IntentBody::AcceptIntroduction {
+            request_id: intros[0].id.clone(),
+        },
+    );
+    settle_all(&mut [(&mut alice, &a), (&mut bob, &b)]);
+    let al: Vec<ConversationSummary> = alice.query(Query::GetConversationList { ctx: a.clone() });
+    let bl: Vec<ConversationSummary> = bob.query(Query::GetConversationList { ctx: b.clone() });
+    [
+        Party {
+            rt: alice,
+            ctx: a,
+            rel: al[0].id.clone(),
+        },
+        Party {
+            rt: bob,
+            ctx: b,
+            rel: bl[0].id.clone(),
+        },
+    ]
+}
+
+impl Party {
+    fn dob(&mut self, intent: GroupIntent) -> Result<GroupReply, om_core::groups::GroupError> {
+        let (out, step): (_, Step) = self.rt.core.group_do(&self.ctx, intent).unwrap();
+        assert!(self.rt.settle(&step));
+        let mut rep = out?;
+        loop {
+            let (r, step) = self.rt.core.group_settle(&self.ctx).unwrap();
+            assert!(self.rt.settle(&step));
+            let r = r.unwrap();
+            if r.is_empty() {
+                return Ok(rep);
+            }
+            for x in r {
+                rep.events.extend(x.events);
+                rep.out.extend(x.out);
+            }
+        }
+    }
+    fn send_lane(&mut self, rep: &GroupReply) {
+        for o in &rep.out {
+            if let Target::Relationship(rel) = &o.to
+                && matches!(*o.wire, GroupWire::Invite { .. } | GroupWire::Accept { .. })
+            {
+                self.rt.supply_routes(4);
+                let (r, step) = self
+                    .rt
+                    .core
+                    .group_lane_send(&self.ctx, rel, &o.wire)
+                    .unwrap();
+                r.unwrap();
+                assert!(self.rt.settle(&step));
+            }
+        }
+    }
+    fn pump_lane(&mut self) -> Vec<GroupReply> {
+        let (out, step) = self.rt.core.group_lane_pump(&self.ctx).unwrap();
+        assert!(self.rt.settle(&step));
+        let mut all: Vec<GroupReply> = out.into_iter().map(|(_, r)| r.unwrap()).collect();
+        loop {
+            let (r, step) = self.rt.core.group_settle(&self.ctx).unwrap();
+            assert!(self.rt.settle(&step));
+            let r = r.unwrap();
+            if r.is_empty() {
+                return all;
+            }
+            all.extend(r);
+        }
+    }
+    fn seal(&mut self, o: &Outbound) -> Vec<Sealed> {
+        self.rt.supply_routes(4);
+        let (r, step) = self.rt.core.group_frame_send(&self.ctx, o).unwrap();
+        assert!(self.rt.settle(&step));
+        r.unwrap_or_else(|e| panic!("{e}: {o:?}"))
+    }
+    fn open(&mut self, wrapper: &[u8]) -> GroupReply {
+        let (r, step) = self
+            .rt
+            .core
+            .group_frame_receive(&self.ctx, wrapper)
+            .unwrap();
+        assert!(self.rt.settle(&step));
+        r.unwrap()
+    }
+    fn messages(&self, conv: &[u8]) -> Vec<GroupMsg> {
+        match self
+            .rt
+            .core
+            .group_query(
+                &self.ctx,
+                GroupQuery::Messages {
+                    conversation_id: conv.to_vec(),
+                },
+            )
+            .unwrap()
+            .unwrap()
+        {
+            GroupView::Messages(m) => m,
+            _ => unreachable!(),
+        }
+    }
+    fn texts(&self, conv: &[u8]) -> Vec<String> {
+        self.messages(conv).into_iter().map(|m| m.text).collect()
+    }
+    fn account(&self) -> [u8; 32] {
+        self.rt.core.debug_account_id(&self.ctx).unwrap()
+    }
+    fn device(&self) -> Vec<u8> {
+        let st = self.rt.core.debug_app_state(&self.ctx).unwrap();
+        let mine = st["groupCarriage"]["mine"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()[0]["record"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        om_core::groups::carriage::envelope_signer(&unhex(&mine))
+            .unwrap()
+            .to_vec()
+    }
+}
+
+/// Alice makes a group with Bob in it.
+fn group() -> ([Party; 2], Vec<u8>) {
+    let mut p = connected();
+    let rel = p[0].rel.clone();
+    let rep = p[0]
+        .dob(GroupIntent::Create {
+            name: "Book club".into(),
+            relationship_ids: vec![rel],
+        })
+        .unwrap();
+    p[0].send_lane(&rep);
+    {
+        let [a, b] = &mut p;
+        settle_all(&mut [(&mut a.rt, &a.ctx), (&mut b.rt, &b.ctx)]);
+    }
+    let id = p[1]
+        .pump_lane()
+        .iter()
+        .flat_map(|r| r.events.clone())
+        .find_map(|e| match e {
+            GroupEvent::InviteReceived { invite_id } => Some(invite_id),
+            _ => None,
+        })
+        .unwrap();
+    let rep = p[1]
+        .dob(GroupIntent::Accept {
+            invite_id: id,
+            siblings: vec![],
+        })
+        .unwrap();
+    p[1].send_lane(&rep);
+    {
+        let [a, b] = &mut p;
+        settle_all(&mut [(&mut a.rt, &a.ctx), (&mut b.rt, &b.ctx)]);
+    }
+    p[0].pump_lane();
+    let w = p[0]
+        .rt
+        .core
+        .group_outbox(&p[0].ctx)
+        .unwrap()
+        .into_iter()
+        .find(|o| matches!(*o.wire, GroupWire::Welcome { .. }))
+        .expect("a Welcome")
+        .to_outbound()
+        .unwrap();
+    let sealed = p[0].seal(&w);
+    p[1].open(&sealed[0].wrapper);
+    let conv = match p[0]
+        .rt
+        .core
+        .group_query(&p[0].ctx, GroupQuery::Groups)
+        .unwrap()
+        .unwrap()
+    {
+        GroupView::Groups(g) => unhex(&g[0].conversation_id),
+        _ => unreachable!(),
+    };
+    (p, conv)
+}
+
+struct Robot {
+    bot: Bot,
+    rng: InsecureTestRng,
+    now_ms: u64,
+    offers: Vec<RoomRouteOffer>,
+}
+
+impl Robot {
+    fn new(now_ms: u64, service: [u8; 32]) -> Self {
+        let mut rng = InsecureTestRng::from_label(b"robot");
+        let bot = Bot::new(&mut rng, service).unwrap();
+        let offers = (1u8..=8)
+            .map(|i| RoomRouteOffer {
+                route: RouteOffer {
+                    mailbox: vec![0xb0 + i; 16],
+                    relay_uri: "https://bot-home.test.invalid/v1/deposit".into(),
+                    capability: vec![0xc0 + i; 32],
+                    priority: 0,
+                },
+                id: vec![0xd0 + i; 16],
+                expires_at: now_ms / 1000 + 60 * 60 * 24 * 60,
+            })
+            .collect();
+        Robot {
+            bot,
+            rng,
+            now_ms,
+            offers,
+        }
+    }
+    fn env<T>(&mut self, f: impl FnOnce(&mut Bot, &mut BotEnv<'_, InsecureTestRng>) -> T) -> T {
+        let mut env = BotEnv {
+            rng: &mut self.rng,
+            now_ms: self.now_ms,
+            offers: &mut self.offers,
+        };
+        f(&mut self.bot, &mut env)
+    }
+    fn open(&mut self, wrapper: &[u8]) -> BotStep {
+        self.env(|b, e| b.receive(e, wrapper, None)).unwrap()
+    }
+    fn say(&mut self, conv: &str, text: &str) -> Vec<Sealed> {
+        self.now_ms += 1;
+        self.env(|b, e| b.send(e, conv, text)).unwrap().1
+    }
+}
+
+/// Carry everything `rep` says to send, from person `from`, to whoever it is for. Returns what the other person's
+/// device and the bot made of it.
+fn carry(p: &mut [Party; 2], robot: &mut Robot, from: usize, out: &[Outbound]) -> Vec<BotStep> {
+    let endpoint = robot.bot.identity().endpoint_id.to_vec();
+    let mut heard = vec![];
+    for o in out {
+        let Target::Device { device, .. } = &o.to else {
+            continue;
+        };
+        let sealed = p[from].seal(o);
+        for s in sealed {
+            if s.device == endpoint {
+                heard.push(robot.open(&s.wrapper));
+            } else if s.device == *device {
+                p[1 - from].open(&s.wrapper);
+            }
+        }
+    }
+    heard
+}
+
+/// The bot's sealed frames, each to the person whose device it is for.
+fn from_bot(p: &mut [Party; 2], frames: &[Sealed]) -> Vec<GroupReply> {
+    let devices = [p[0].device(), p[1].device()];
+    let mut replies = vec![];
+    for s in frames {
+        let to = devices
+            .iter()
+            .position(|d| *d == s.device)
+            .expect("a member");
+        replies.push(p[to].open(&s.wrapper));
+    }
+    replies
+}
+
+fn set(m: &mut V, key: u64, val: Option<V>) {
+    let V::M(fields) = m else { panic!("map") };
+    fields.retain(|(k, _)| *k != key);
+    if let Some(v) = val {
+        fields.push((key, v));
+    }
+    fields.sort_by_key(|(k, _)| *k);
+}
+
+fn digest(h: [u8; 32]) -> V {
+    V::M(vec![(0, V::U(1)), (1, V::B(h.to_vec()))])
+}
+
+fn account(a: &[u8]) -> V {
+    V::M(vec![(0, V::U(1)), (1, V::B(a.to_vec()))])
+}
+
+fn vector(id: &str) -> V {
+    let doc: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../verification/prototypes/services-wire/vectors.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let v = doc["positive"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == id)
+        .unwrap();
+    let env = cbor::decode(&unhex(v["wire_hex"].as_str().unwrap())).unwrap();
+    cbor::decode(env.get(1).unwrap().b().unwrap()).unwrap()
+}
+
+/// The bot's control head, controlled by `owner`: its one endpoint with its key, mode remote_om.
+fn head(robot: &Robot, owner: &[u8; 32]) -> Vec<u8> {
+    let id = robot.bot.identity();
+    let mut v = vector("p02-service-control-genesis");
+    set(&mut v, 2, Some(V::B(id.service_id.to_vec())));
+    set(&mut v, 3, Some(V::U(1)));
+    set(&mut v, 4, None);
+    set(&mut v, 5, Some(V::A(vec![account(owner)])));
+    set(&mut v, 6, Some(V::U(1)));
+    set(
+        &mut v,
+        7,
+        Some(V::A(vec![V::M(vec![
+            (0, V::B(id.endpoint_id.to_vec())),
+            (1, V::U(1)),
+            (2, V::U(1)),
+            (3, V::B(id.endpoint_key)),
+            (4, V::U(2)),
+        ])])),
+    );
+    cbor::encode(&v)
+}
+
+/// The installation that lets the bot post in this group.
+fn install(conv: &[u8], service: &[u8], creator: &[u8], head_body: &[u8]) -> Vec<u8> {
+    let mut v = vector("p07-install-selected");
+    set(&mut v, 2, Some(V::B(vec![1; 16])));
+    set(&mut v, 3, Some(V::B(service.to_vec())));
+    set(
+        &mut v,
+        4,
+        Some(V::M(vec![(0, V::U(2)), (1, V::B(conv.to_vec()))])),
+    );
+    set(&mut v, 5, Some(V::A(vec![V::T("message.send".into())])));
+    set(&mut v, 6, Some(V::U(3)));
+    set(
+        &mut v,
+        9,
+        Some(V::M(vec![(0, account(creator)), (1, digest([4; 32]))])),
+    );
+    set(&mut v, 10, Some(account(creator)));
+    set(&mut v, 11, Some(V::U(1)));
+    set(
+        &mut v,
+        13,
+        Some(V::M(vec![
+            (0, V::U(1)),
+            (1, digest(ds_hash("OM-SERVICE-CONTROL-HASH-v1", head_body))),
+        ])),
+    );
+    set(&mut v, 14, Some(V::U(1)));
+    set(&mut v, 15, None);
+    cbor::encode(&v)
+}
+
+#[test]
+fn a_bot_is_added_reads_what_people_write_answers_as_itself_and_is_removed() {
+    let (mut p, conv) = group();
+    let conv_hex = om_core::crypto::hex(&conv);
+    let now = p[0].rt.clock.get();
+    let service = [0x5b; 32];
+    let mut robot = Robot::new(now, service);
+    let owner = p[0].account();
+
+    // the owner publishes the bot's control head in the group
+    let head_body = head(&robot, &owner);
+    let signed = p[0]
+        .rt
+        .core
+        .debug_sign_room_control(&p[0].ctx, ObjectKind::Service, &head_body)
+        .unwrap();
+    let rep = p[0]
+        .dob(GroupIntent::PublishScopeHead {
+            conversation_id: conv.clone(),
+            object: 1,
+            signed,
+        })
+        .unwrap();
+    carry(&mut p, &mut robot, 0, &rep.out);
+
+    // and adds it with what it offered
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let offer = robot.env(|b, e| b.offer(e, profile)).unwrap();
+    p[0].rt.supply_routes(4);
+    let rep = p[0]
+        .dob(GroupIntent::AdmitScopeMember {
+            conversation_id: conv.clone(),
+            object: 1,
+            id: service.to_vec(),
+            key_packages: vec![offer.key_package],
+            routes: vec![offer.route],
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 0, &rep.out);
+    let joined: Vec<_> = steps.iter().flat_map(|s| s.heard.clone()).collect();
+    assert_eq!(
+        joined,
+        vec![Heard::Joined {
+            conversation_id: conv_hex.clone(),
+            name: "Book club".into()
+        }]
+    );
+    // it tells both people where it is
+    let announce: Vec<Sealed> = steps.into_iter().flat_map(|s| s.out).collect();
+    assert_eq!(announce.len(), 2);
+    from_bot(&mut p, &announce);
+
+    // before the group lets it post, nothing it says is taken
+    let early = robot.say(&conv_hex, "too early");
+    let replies = from_bot(&mut p, &early);
+    assert!(replies.iter().all(|r| {
+        r.events
+            .iter()
+            .any(|e| matches!(e, GroupEvent::Dropped("service_not_installed")))
+    }));
+
+    let record = install(&conv, &service, &owner, &head_body);
+    let record = p[0]
+        .rt
+        .core
+        .debug_sign_device_record(&p[0].ctx, INS_SIG, &record)
+        .unwrap();
+    let rep = p[0]
+        .dob(GroupIntent::AnnounceScopeRecord {
+            conversation_id: conv.clone(),
+            object: 1,
+            record,
+            head: None,
+        })
+        .unwrap();
+    carry(&mut p, &mut robot, 0, &rep.out);
+
+    // both people's words reach it, and its words reach both, marked as a bot's
+    let rep = p[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "hello bot".into(),
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 0, &rep.out);
+    assert!(
+        matches!(&steps[0].heard[..], [Heard::Message { text, .. }] if text == "hello bot"),
+        "{steps:?}"
+    );
+    // the program is restarted: it is still in the group
+    let mut robot = Robot {
+        bot: Bot::load(&robot.bot.save()).unwrap(),
+        ..robot
+    };
+    let rep = p[1]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "and from Bob".into(),
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 1, &rep.out);
+    assert!(
+        matches!(&steps[..], [s] if matches!(&s.heard[..], [Heard::Message { text, .. }] if text == "and from Bob")),
+        "{steps:?}"
+    );
+    let answer = robot.say(&conv_hex, "hello people");
+    assert_eq!(answer.len(), 2);
+    from_bot(&mut p, &answer);
+    for x in &p {
+        let m = x.messages(&conv);
+        let last = m.last().unwrap();
+        assert_eq!(last.text, "hello people");
+        assert!(last.automated);
+        assert_eq!(last.sender_account, om_core::crypto::hex(&service));
+        assert!(!x.texts(&conv).contains(&"too early".to_string()));
+        assert!(m.iter().filter(|m| m.automated).count() == 1);
+    }
+
+    // the owner takes it out: it learns so and is told nothing more
+    let rep = p[0]
+        .dob(GroupIntent::RemoveScopeMember {
+            conversation_id: conv.clone(),
+            object: 1,
+            id: service.to_vec(),
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 0, &rep.out);
+    let heard: Vec<_> = steps.iter().flat_map(|s| s.heard.clone()).collect();
+    assert_eq!(
+        heard,
+        vec![Heard::Removed {
+            conversation_id: conv_hex.clone()
+        }]
+    );
+    assert!(robot.bot.groups().is_empty());
+    let rep = p[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "after".into(),
+        })
+        .unwrap();
+    let endpoint = robot.bot.identity().endpoint_id.to_vec();
+    assert!(
+        rep.out
+            .iter()
+            .all(|o| !matches!(&o.to, Target::Device { device, .. } if *device == endpoint))
+    );
+}

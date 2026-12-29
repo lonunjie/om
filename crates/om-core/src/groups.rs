@@ -118,6 +118,8 @@ impl core::fmt::Display for GroupError {
 impl std::error::Error for GroupError {}
 
 pub mod binding;
+#[cfg(feature = "scope-engines")]
+pub mod bot;
 pub mod carriage;
 pub mod carry;
 pub mod converge;

@@ -422,8 +422,14 @@ impl AppState {
                 &actor,
                 None,
             )?;
-            rep.out
-                .extend(self.group_commit_wires(&conv, &my_dev, &id, &my_dev, vec![])?);
+            rep.out.extend(self.group_commit_wires(
+                &conv,
+                &my_dev,
+                &id,
+                &my_dev,
+                vec![],
+                ctx.now_ms / 1000,
+            )?);
             rep.events.push(GroupEvent::CommitPrepared {
                 intent_id: id.clone(),
             });
@@ -541,8 +547,14 @@ impl AppState {
         let my_dev = ctx.engine.device_id().to_vec();
         let id =
             self.group_prepare_intent(ctx, &body, &CommitPlan::Remove(vec![old]), &me.id, None)?;
-        rep.out
-            .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &id,
+            &my_dev,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
         rep.events
             .push(GroupEvent::CommitPrepared { intent_id: id });
         Ok(())

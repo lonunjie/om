@@ -4500,6 +4500,7 @@ mod member_fx {
             object: 1,
             id: svc.to_vec(),
             key_packages: vec![kp],
+            routes: vec![],
         }
     }
 

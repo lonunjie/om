@@ -384,6 +384,25 @@ pub(super) fn principal_of(object: u64) -> Option<u64> {
 }
 
 impl AppState {
+    /// Whether a live full-member installation of `service` in this Room grants `capability`.
+    pub(super) fn scope_installation_allows(
+        &self,
+        conv: &[u8],
+        service: &[u8; 32],
+        capability: &str,
+    ) -> bool {
+        let log = self
+            .group_scope_log
+            .get(&h(conv))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        rebuild(log)
+            .installs
+            .active(service, &(SCOPE_ROOM, conv.to_vec()))
+            .iter()
+            .any(|i| i.mode == MODE_FULL_MEMBER && i.capabilities.iter().any(|c| c == capability))
+    }
+
     /// The endpoints of service or bridge `id` (principal kind 2 or 3) under the one accepted head this Room holds. No
     /// head, a forked or frozen object: refused, so no endpoint of it binds.
     pub(super) fn scope_head_endpoints(
@@ -714,7 +733,10 @@ impl AppState {
         device: &str,
         caps: &BTreeSet<String>,
     ) -> Result<(Vec<GroupScopeRec>, bool), &'static str> {
-        let accounts = room_control::known_accounts(self);
+        let mut accounts = room_control::known_accounts(self);
+        // A member whose account this device knows only from the Room (ADR-0189 1.4(c)) controls a service too
+        // (ADR-0442): a group member need not be the bot owner's contact to check the bot.
+        accounts.extend(room_control::pinned_accounts(self, &h(conv)));
         let object = uint(body.opt(0)).ok_or("unsupported_event")?;
         let bytes = |k| body.opt(k).and_then(|b| b.b().ok());
         let signed = bytes(1).ok_or("unsupported_event")?;

@@ -13,9 +13,17 @@
 
 use super::scope::principal_of;
 use super::*;
+use crate::groups::carriage::{self as cg, OutTarget, RouteRecord};
 use crate::groups::endpoint::endpoint_leaf_attested;
 use crate::groups::mls::{CommitInfo, Endpoint};
 use crate::groups::{PRINCIPAL_ACCOUNT, PRINCIPAL_SERVICE};
+
+/// The installation capability that lets a service post (SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md, "Command
+/// declaration never grants `message.send`").
+const CAP_SEND: &str = "message.send";
+/// The longest message a bot may post, in bytes, and how many in a minute (ADR-0442).
+pub(crate) const MAX_BOT_TEXT: usize = 4096;
+pub(crate) const BOT_PER_MINUTE: u32 = 30;
 
 /// Endpoint leaves one service or bridge may hold in one Room (ADR-0309 rule 5).
 pub(super) const MAX_ENDPOINTS_PER_MEMBER: usize = 4;
@@ -73,6 +81,144 @@ impl AppState {
             .collect()
     }
 
+    /// An application message from a leaf that is no person's device (ADR-0442). Only a bot's own `message.create`
+    /// with plain words is taken, and only while this Room holds an installation that lets it post; everything else an
+    /// endpoint sends is dropped.
+    pub(super) fn group_endpoint_app_in(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        sender: &[u8],
+        epoch: u64,
+        plain: &[u8],
+        rep: &mut GroupReply,
+    ) {
+        match self.group_bot_message(ctx.now_ms, conv, sender, epoch, plain) {
+            Ok(Some((id, account))) => rep.events.push(GroupEvent::MessageReceived {
+                conversation_id: conv.to_vec(),
+                id,
+                sender_account: account,
+            }),
+            Ok(None) => {}
+            Err(why) => rep.events.push(GroupEvent::Dropped(why)),
+        }
+    }
+
+    fn group_bot_message(
+        &mut self,
+        now_ms: u64,
+        conv: &[u8],
+        sender: &[u8],
+        epoch: u64,
+        plain: &[u8],
+    ) -> Result<Option<(String, Vec<u8>)>, &'static str> {
+        let key = h(conv);
+        let device = h(sender);
+        let e = self
+            .group_scope_members
+            .get(&key)
+            .and_then(|d| d.get(&device))
+            .cloned()
+            .ok_or("unknown_sender")?;
+        if e.kind != PRINCIPAL_SERVICE {
+            return Err("sender_not_authorized");
+        }
+        let service: [u8; 32] = unhex(&e.principal)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .ok_or("sender_not_authorized")?;
+        let who = Principal {
+            kind: e.kind,
+            id: service.to_vec(),
+        };
+        let g = self
+            .group_state(conv)
+            .map_err(|_| "sender_not_authorized")?;
+        if g.member(&who).is_none() {
+            return Err("sender_not_authorized");
+        }
+        let usable = self
+            .scope_head_endpoints(conv, e.kind, &service)?
+            .get(sender)
+            .is_some_and(|x| x.usable && h(&x.key) == e.pk);
+        if !usable {
+            return Err("service_endpoint_revoked");
+        }
+        if !self.scope_installation_allows(conv, &service, CAP_SEND) {
+            return Err("service_not_installed");
+        }
+        let (ev, named) = events::parse_service(plain).ok_or("unsupported_event")?;
+        if named != service
+            || ev.conversation_id.as_slice() != conv
+            || ev.author_device.as_slice() != sender
+        {
+            return Err("event_author_mismatch");
+        }
+        // Words, and at most what message it answers: no files, mentions or topic. A timer of its own is bounded like
+        // anyone's (EVENT_MODEL "Expiry").
+        let fields = ev.body.m().map_err(|_| "unsupported_event")?;
+        let words = ev
+            .body
+            .opt(0)
+            .and_then(events::message_text)
+            .filter(|t| !t.is_empty() && t.len() <= MAX_BOT_TEXT)
+            .ok_or("unsupported_event")?;
+        if fields.iter().any(|(k, _)| !matches!(k, 0 | 1 | 2 | 5))
+            || ev
+                .body
+                .opt(1)
+                .is_some_and(|a| a.a().map_or(true, |a| !a.is_empty()))
+            || ev.extensions.is_some()
+        {
+            return Err("unsupported_event");
+        }
+        if (g.moderation()).no_links(&who) && events::text_has_link(&words) {
+            return Err("links_not_allowed");
+        }
+        // A bot that runs away: at most so many messages a minute of the time they say they were written.
+        let minute = ev.clock.physical_ms / 60_000;
+        let slot = self
+            .group_scope_rate
+            .entry((key.clone(), format!("post:{device}")))
+            .or_insert((minute, 0));
+        if slot.0 != minute {
+            *slot = (minute, 0);
+        }
+        slot.1 += 1;
+        if slot.1 > BOT_PER_MINUTE {
+            return Err("bot_rate_limited");
+        }
+        // A moderator's timeout or restriction holds for a bot as for anyone.
+        let mut caps: BTreeSet<String> = [CAP_POST.to_string(), CAP_REPLY.to_string()].into();
+        g.moderation().reduce(&who, &mut caps);
+        if !caps.contains(CAP_POST) {
+            return Err("sender_not_authorized");
+        }
+        let author = Author {
+            account: h(&service),
+            device,
+            epoch,
+            at_ms: now_ms,
+            mine: false,
+            caps,
+        };
+        match self.group_apply_received_event(conv, &author, &ev, plain) {
+            Applied::Created(id) => {
+                self.group_hlc_seen(conv, ev.clock, now_ms);
+                if let Some(m) = self
+                    .group_msgs
+                    .get_mut(&key)
+                    .and_then(|log| log.iter_mut().find(|m| m.id == id))
+                {
+                    m.automated = true;
+                }
+                Ok(Some((id, service.to_vec())))
+            }
+            Applied::Refused(why) => Err(why),
+            _ => Ok(None),
+        }
+    }
+
     /// The endpoint leaves (ids) this device holds for a service or bridge member of a Room.
     pub(super) fn group_scope_endpoints_of(&self, conv: &[u8], target: &Principal) -> Vec<Vec<u8>> {
         self.group_scope_members
@@ -106,6 +252,7 @@ impl AppState {
     /// Admit service (`object` 1) or bridge (2) `id` with one KeyPackage per endpoint (ADR-0309 slice 1). The Commit
     /// goes to the people's devices as usual; once it is accepted the Welcome is handed out as
     /// [`GroupEvent::ScopeMemberWelcome`], because the route to an endpoint is not built yet (slice 3).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn group_admit_scope(
         &mut self,
         ctx: &mut GroupCtx<'_>,
@@ -113,6 +260,7 @@ impl AppState {
         object: u8,
         id: &[u8],
         key_packages: &[Vec<u8>],
+        routes: &[Vec<u8>],
         rep: &mut GroupReply,
     ) -> R<()> {
         let kind =
@@ -130,6 +278,28 @@ impl AppState {
             .map(|k| mls(ctx.engine.key_package_endpoint(k)))
             .collect::<R<Vec<_>>>()?;
         let bound = self.group_bind_scope(conv, kind, id, &eps)?;
+        // A queue serves one MLS group of people's devices (ADR-0420); it has no place for an endpoint yet.
+        if g.queue_home().is_some() {
+            return err("room_uses_queue");
+        }
+        // Each endpoint's route, signed with the key its head lists (ADR-0442). None at all: the Welcome is only
+        // reported, and whoever added the service carries it there.
+        if !routes.is_empty() {
+            let mut routed = BTreeSet::new();
+            for r in routes {
+                let dev = cg::envelope_signer(r).ok_or(GroupError("malformed"))?;
+                let pk = bound
+                    .iter()
+                    .find(|(d, _)| d[..] == dev[..])
+                    .map(|(_, pk)| pk)
+                    .ok_or(GroupError("endpoint_unbound"))?;
+                RouteRecord::open(r, &dev, pk, ctx.now_ms / 1000)?;
+                routed.insert(dev.to_vec());
+            }
+            if routed.len() != bound.len() || routes.len() != bound.len() {
+                return err("route_missing");
+            }
+        }
         // This device admits, so its own leaf cap applies too (ADR-0324 rule 3).
         let cap = product_leaf_cap(ctx.large_rooms, g.queue_home().is_some());
         if !leaves_fit(
@@ -155,8 +325,14 @@ impl AppState {
             None,
         )?;
         let my_dev = ctx.engine.device_id().to_vec();
-        rep.out
-            .extend(self.group_commit_wires(conv, &my_dev, &intent_id, &my_dev, vec![])?);
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &intent_id,
+            &my_dev,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
         // forget admits whose Commit no longer runs (superseded or abandoned) before recording this one
         let live: BTreeSet<String> = self
             .group_journal
@@ -172,6 +348,7 @@ impl AppState {
                 kind,
                 principal: h(id),
                 endpoints: bound.iter().map(|(d, pk)| (h(d), h(pk))).collect(),
+                routes: routes.iter().map(|r| h(r)).collect(),
             },
         );
         rep.events.push(GroupEvent::CommitPrepared { intent_id });
@@ -218,8 +395,14 @@ impl AppState {
             None,
         )?;
         let my_dev = ctx.engine.device_id().to_vec();
-        rep.out
-            .extend(self.group_commit_wires(conv, &my_dev, &intent_id, &my_dev, vec![])?);
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &intent_id,
+            &my_dev,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
         rep.events.push(GroupEvent::CommitPrepared { intent_id });
         Ok(())
     }
@@ -230,6 +413,7 @@ impl AppState {
         intent_id: &str,
         welcome: Option<&str>,
         after: &GroupState,
+        now_s: u64,
         rep: &mut GroupReply,
     ) -> R<()> {
         let Some(p) = self.group_scope_pending.remove(intent_id) else {
@@ -247,6 +431,36 @@ impl AppState {
             .collect::<R<Vec<_>>>()?;
         self.group_scope_record(&conv, &who, &bound);
         let welcome = un(welcome.ok_or(GroupError("record_corrupt"))?)?;
+        for r in &p.routes {
+            let record = un(r)?;
+            let dev = cg::envelope_signer(&record).ok_or(GroupError("record_corrupt"))?;
+            let Some((_, pk)) = bound.iter().find(|(d, _)| d[..] == dev[..]) else {
+                return err("record_corrupt");
+            };
+            // A route that ended while the Commit waited is not kept; the Welcome then has no way to the endpoint.
+            let Ok(rec) = RouteRecord::open(&record, &dev, pk, now_s) else {
+                continue;
+            };
+            self.group_carriage
+                .learn_endpoint(&h(&conv), &dev, &rec, &record, pk)?;
+            let directory = self
+                .group_dir(&conv)
+                .into_iter()
+                .map(|(d, r)| (d, r.account, r.pk))
+                .collect();
+            rep.out.push(Outbound {
+                to: Target::Device {
+                    account: who.id.clone(),
+                    device: dev.to_vec(),
+                },
+                wire: std::sync::Arc::new(GroupWire::ScopeWelcome {
+                    conversation_id: h(&conv),
+                    welcome: h(&welcome),
+                    state: h(&after.encode()),
+                    directory,
+                }),
+            });
+        }
         rep.events.push(GroupEvent::ScopeMemberWelcome {
             conversation_id: conv.clone(),
             object: if p.kind == PRINCIPAL_SERVICE { 1 } else { 2 },
@@ -307,6 +521,16 @@ impl AppState {
         who: &Principal,
         rep: &mut GroupReply,
     ) {
+        let gone: BTreeSet<Vec<u8>> = self
+            .group_scope_endpoints_of(conv, who)
+            .into_iter()
+            .collect();
+        // As for a removed person: its route stays long enough for the removal Commit, and nothing else goes to it.
+        self.group_carriage.outbox.retain(|item| {
+            !matches!((&item.to, &*item.wire),
+                (OutTarget::Device { device, .. }, GroupWire::App { conversation_id, .. })
+                    if conversation_id == &h(conv) && unhex(device).is_ok_and(|d| gone.contains(&d)))
+        });
         if let Some(d) = self.group_scope_members.get_mut(&h(conv)) {
             d.retain(|_, r| !(r.kind == who.kind && r.principal == h(&who.id)));
             if d.is_empty() {

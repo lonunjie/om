@@ -695,8 +695,14 @@ impl AppState {
                 let plan = CommitPlan::Remove(vec![device]);
                 let id = self.group_prepare_intent(ctx, &body, &plan, &me, None)?;
                 let my_dev = ctx.engine.device_id().to_vec();
-                rep.out
-                    .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+                rep.out.extend(self.group_commit_wires(
+                    conv,
+                    &my_dev,
+                    &id,
+                    &my_dev,
+                    vec![],
+                    ctx.now_ms / 1000,
+                )?);
                 rep.events
                     .push(GroupEvent::CommitPrepared { intent_id: id });
                 Ok(())

@@ -102,8 +102,14 @@ impl AppState {
                 continue;
             }
             let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &me.id, None)?;
-            rep.out
-                .extend(self.group_commit_wires(conv, &device, &id, &device, vec![])?);
+            rep.out.extend(self.group_commit_wires(
+                conv,
+                &device,
+                &id,
+                &device,
+                vec![],
+                ctx.now_ms / 1000,
+            )?);
             rep.events
                 .push(GroupEvent::CommitPrepared { intent_id: id });
             return Ok(());
@@ -423,7 +429,7 @@ impl AppState {
             ctx.signer,
         )?;
         let me = h(ctx.engine.device_id());
-        for (d, r) in self.group_dir(&conv) {
+        for (d, r) in self.group_leaf_targets(&h(&conv), ctx.now_ms / 1000) {
             if d == me {
                 continue;
             }
@@ -871,7 +877,8 @@ impl AppState {
                 | GroupWire::Migration { conversation_id, .. }
                 | GroupWire::Recovery { conversation_id, .. }
                 | GroupWire::ReaddRequest { conversation_id, .. }
-                | GroupWire::ReaddWelcome { conversation_id, .. } if *conversation_id == key)
+                | GroupWire::ReaddWelcome { conversation_id, .. }
+                | GroupWire::ScopeWelcome { conversation_id, .. } if *conversation_id == key)
         });
         self.group_carriage.forget_sent_apps();
         let gid = self.group_mls_id(conv)?;
@@ -1055,8 +1062,14 @@ impl AppState {
                 let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
                 let id = self.group_prepare_intent(ctx, &body, &plan, &mine, None)?;
                 let my_dev = ctx.engine.device_id().to_vec();
-                rep.out
-                    .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+                rep.out.extend(self.group_commit_wires(
+                    conv,
+                    &my_dev,
+                    &id,
+                    &my_dev,
+                    vec![],
+                    ctx.now_ms / 1000,
+                )?);
                 rep.events
                     .push(GroupEvent::CommitPrepared { intent_id: id });
                 Ok(())

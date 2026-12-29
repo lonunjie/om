@@ -137,6 +137,26 @@ pub fn open_signed_state(
 
 /// Our own account and every active, unblocked contact's account, each with the control head Core already holds
 /// (ADR-0269 rule 2): the only accounts whose controller signatures a Room can verify.
+/// The accounts this device knows only as pinned in one Room.
+#[cfg(feature = "scope-engines")]
+pub fn pinned_accounts(app: &crate::state::AppState, room: &str) -> Vec<ControllerAccount> {
+    use crate::crypto::{binding::Acs, unhex};
+    app.group_carriage
+        .room_heads_of(room)
+        .filter_map(|rh| {
+            let body = unhex(&rh.state).ok()?;
+            Some(ControllerAccount {
+                head: Acs::from_body(&body).ok()?,
+                credentials: rh
+                    .credentials
+                    .iter()
+                    .filter_map(|c| unhex(c).ok())
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
 pub fn known_accounts(app: &crate::state::AppState) -> Vec<ControllerAccount> {
     use crate::crypto::{binding::Acs, unhex};
     let mut accounts = Vec::new();
