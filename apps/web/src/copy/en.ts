@@ -1925,7 +1925,7 @@ export const appStrings: AppStrings = {
   },
   settingsMoreTitles: {
     profile: "Delete this profile", notifications: "Which chats notify you", privacy: "Visibility and auto-lock",
-    storage: "Import, export and space", devices: "Agent access", appearance: "Spacing, motion and wallpaper",
+    storage: "Import, export and space", devices: "Agent access", appearance: "Tabs, spacing, motion and wallpaper",
     beacon: "Calls, extra Beacons and privacy", help: "Version and licenses", advanced: "Advanced",
   },
   settingsAbout: {

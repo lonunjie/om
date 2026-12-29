@@ -397,9 +397,9 @@ describe("tiers on each page (ADR-UIUX-0019, job 2)", () => {
     expect(document.querySelector("[data-setting='appearance.theme']")).not.toBeNull();
     expect(document.querySelector("[data-setting='appearance.density']")).toBeNull();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Spacing, motion and wallpaper" }));
+    await user.click(screen.getByRole("button", { name: "Tabs, spacing, motion and wallpaper" }));
     expect(window.location.pathname).toBe("/settings/appearance/more");
-    expect(await screen.findByRole("heading", { name: "Spacing, motion and wallpaper", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Tabs, spacing, motion and wallpaper", level: 1 })).toBeTruthy();
     tiers(2);
     expect(document.querySelector("[data-setting='appearance.density']")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Back to Appearance" })).toBeTruthy();
