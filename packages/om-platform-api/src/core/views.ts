@@ -108,7 +108,7 @@ export interface ConversationSummary {
 }
 
 /** What an agent may do in one chat; each includes the ones before it. `ask`: the person approves each exact message. */
-export type AgentAccess = "read" | "draft" | "ask";
+export type AgentAccess = "read" | "draft" | "ask" | "send";
 export interface ChatAgentsView { readonly yours?: AgentAccess; readonly theirs?: AgentAccess }
 export interface AgentsView {
   /** This device may connect an agent: it is a current main device. */
@@ -116,10 +116,10 @@ export interface AgentsView {
   readonly mine?: AgentView;
   readonly others: readonly RemoteAgentView[];
 }
-export interface AgentView { readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[] }
+export interface AgentView { readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; /** Contacts see a mark on what it sends by itself. */ readonly marked: boolean; /** It has every chat and sends on its own. */ readonly all: boolean }
 /** `ready`: the contact has been told, so the chat may be handed to the program. */
 export interface AgentChatView { readonly conversationId: ConversationId; readonly access: AgentAccess; readonly ready: boolean }
-export interface RemoteAgentView { readonly deviceId: string; readonly deviceLabel: string; readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; readonly removing: boolean }
+export interface RemoteAgentView { readonly deviceId: string; readonly deviceLabel: string; readonly name: string; readonly connectedAt: number; readonly expiresAt: number; readonly chats: readonly AgentChatView[]; readonly removing: boolean; readonly all: boolean }
 
 /** Where this device stands on one recovery of a contact's account. `stale` is never shown (the account moved on). */
 export type PeerRecoveryState = "waiting" | "ready" | "accepted" | "vetoed" | "declined" | "stale";
@@ -252,7 +252,7 @@ export interface ViewOnceView { readonly media: "photo" | "video" | "voice"; rea
 /** Lines of a message shown as one list item (`om.rich-list.v1`): the first line's index, how many, and its marker. */
 export interface ListLine { readonly line: number; readonly lines: number; readonly depth: number; /** Absent for an unordered item. */ readonly ordinal?: number }
 
-interface TimelineExtras { readonly viewOnce?: ViewOnceView; /** Local export classification, when Core holds the original retention basis. */ readonly retention?: "ordinary" | "disappearing" | "view_once"; /** When this device deletes the message, in ms since the epoch (ADR-0318); absent when it does not disappear. */ readonly expiresAt?: number; /** The disappearing timer this message implies, in seconds (ADR-0318 rule 3); absent when it carries none. */ readonly timerS?: number; readonly mentions?: readonly MentionView[]; /** The lines of `text` shown as a list (ADR-0150). */ readonly lists?: readonly ListLine[]; readonly readOnly?: boolean; readonly attachments?: readonly AttachmentView[]; readonly presentation?: PresentationView; readonly reply?: ReplyView; readonly reactions?: readonly ReactionView[]; /** An accepted edit replaced the text. */ readonly edited?: boolean }
+interface TimelineExtras { readonly viewOnce?: ViewOnceView; /** Local export classification, when Core holds the original retention basis. */ readonly retention?: "ordinary" | "disappearing" | "view_once"; /** When this device deletes the message, in ms since the epoch (ADR-0318); absent when it does not disappear. */ readonly expiresAt?: number; /** The disappearing timer this message implies, in seconds (ADR-0318 rule 3); absent when it carries none. */ readonly timerS?: number; readonly mentions?: readonly MentionView[]; /** The lines of `text` shown as a list (ADR-0150). */ readonly lists?: readonly ListLine[]; readonly readOnly?: boolean; readonly attachments?: readonly AttachmentView[]; readonly presentation?: PresentationView; readonly reply?: ReplyView; readonly reactions?: readonly ReactionView[]; /** An accepted edit replaced the text. */ readonly edited?: boolean; /** An AI agent sent this without its person checking, and it is to be marked (ADR-0421). */ readonly byAgent?: boolean }
 
 export type ConversationTimelineItem =
   | ({ readonly direction: "outgoing"; readonly messageId: MessageId; readonly operationId: OperationId; readonly text: string; readonly sentAt: number; readonly delivery: DeliveryState; /** When this device got the delivery receipt, and the read receipt, in ms since the epoch (ADR-0395); absent when none is kept. */ readonly deliveredAt?: number; readonly readAt?: number } & TimelineExtras)

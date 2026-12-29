@@ -1,8 +1,8 @@
 // Settings > Devices > Agent access (ADR-0421): connect the person's own agent, choose what it gets chat by chat, see
 // what it did, and take it away. Core decides everything; this screen only asks.
 import { useId, useState } from "react";
-import type { AgentAccess, ConversationSummary } from "@om/platform-api";
-import { Button, Sheet, Text, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
+import type { AgentAccess, ConversationId, ConversationSummary } from "@om/platform-api";
+import { Button, Sheet, Text, useGroups, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
 import { agentCopy as t } from "../../copy/en";
 import { isConnectCode } from "./link";
 import type { AgentHost, PendingSend } from "./useAgentHost";
@@ -16,15 +16,24 @@ const nameOf = (c: ConversationSummary): string => c.nickname ?? c.displayName;
 
 export function AgentSettings({ services, host }: { readonly services: ConversationServices; readonly host: AgentHost }) {
   const chats = useLiveQuery(services, { kind: "GetConversationList", ctx: services.ctx }, "agent-chats");
+  const groups = useGroups(services).groups;
   const op = useOperation(services);
   const [name, setName] = useState<string>(t.defaultName);
   const [days, setDays] = useState<number>(30);
   const [code, setCode] = useState("");
+  const [asking, setAsking] = useState(false);
   const nameId = useId();
   const daysId = useId();
+  const markId = useId();
   const view = host.view;
   if (view === null || chats.status !== "ready") return <Text>{t.loading}</Text>;
   const list = chats.value.value;
+  // One-to-one chats the person can write in, then their groups.
+  const choosable = [
+    ...list.filter((c) => c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => ({ id: c.id, name: nameOf(c) })),
+    ...groups.map((g) => ({ id: g.conversationId as string as ConversationId, name: g.name })),
+  ];
+  const called = (id: string | undefined): string => choosable.find((c) => c.id === id)?.name ?? t.aChat;
   const mine = view.mine;
   const rejected = op.state.phase === "observing" && op.state.outcome?.kind === "Rejected" ? op.state.outcome.reason : null;
   const failed = op.state.phase === "failed" || rejected !== null;
@@ -82,35 +91,61 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
             </form>
           )}
           <Text as="h3" size="md" weight="bold">{t.chats}</Text>
-          {list.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
+          {mine.all ? (
+            <div>
+              <Text as="p" role="status">{t.every.on}</Text>
+              <div><Button disabled={op.locked} onClick={() => { void op.run("set-agent-all", { on: false }); }}>{t.every.off}</Button></div>
+            </div>
+          ) : choosable.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noChats}</Text> : (
             <ul className="om-agent__list">
-              {list.filter((c) => c.relationship === "active" && c.blocked !== true && c.closed !== true).map((c) => (
+              {choosable.map((c) => (
                 <li key={c.id} className="om-agent__row">
-                  <span><bdi>{nameOf(c)}</bdi></span>
-                  <select aria-label={t.accessFor(nameOf(c))} disabled={op.locked} value={mine.chats.find((x) => x.conversationId === c.id)?.access ?? ""}
+                  <span><bdi>{c.name}</bdi></span>
+                  <select aria-label={t.accessFor(c.name)} disabled={op.locked} value={mine.chats.find((x) => x.conversationId === c.id)?.access ?? ""}
                     onChange={(e) => { const access = e.target.value as AgentAccess | ""; void op.run("set-agent-chat", { conversationId: c.id, ...(access === "" ? {} : { access }) }); }}>
                     <option value="">{t.access.none}</option>
                     <option value="read">{t.access.read}</option>
                     <option value="draft">{t.access.draft}</option>
                     <option value="ask">{t.access.ask}</option>
+                    <option value="send">{t.access.send}</option>
                   </select>
                 </li>
               ))}
             </ul>
           )}
+          {mine.all ? null : <div><Button variant="quiet" disabled={op.locked} onClick={() => { setAsking(true); }}>{t.every.open}</Button></div>}
+          {!asking ? null : (
+            <Sheet title={t.every.title} closeLabel={t.every.no} onClose={() => { setAsking(false); }}>
+              <div className="om-agent">
+                {t.every.warning.map((w) => <Text key={w} as="p">{w}</Text>)}
+                <div className="om-agent__actions">
+                  <Button variant="danger" disabled={op.locked} onClick={() => { setAsking(false); void op.run("set-agent-all", { on: true }); }}>{t.every.yes}</Button>
+                  <Button onClick={() => { setAsking(false); }}>{t.every.no}</Button>
+                </div>
+              </div>
+            </Sheet>
+          )}
+          {!mine.all && !mine.chats.some((c) => c.access === "send") ? null : (
+            <div>
+              <Text as="p" size="sm">{t.sendHint}</Text>
+              <label className="om-contact__calls">
+                <input type="checkbox" role="switch" checked={mine.marked} disabled={op.locked} aria-describedby={markId}
+                  onChange={(e) => { void op.run("set-agent-mark", { on: e.target.checked }); }} />
+                {" "}<Text as="span" weight="bold">{t.mark}</Text>
+              </label>
+              <Text as="p" size="sm" tone="secondary" id={markId}>{t.markHint}</Text>
+            </div>
+          )}
           <div><Button variant="danger" disabled={op.locked} onClick={() => { void disconnect(); }}>{t.disconnect}</Button></div>
           <Text as="h3" size="md" weight="bold">{t.activity}</Text>
           {host.record.log.length === 0 ? <Text as="p" size="sm" tone="secondary">{t.noActivity}</Text> : (
             <ul className="om-agent__list" data-agent-log="true">
-              {host.record.log.slice(-20).reverse().map((e, i) => {
-                const chat = list.find((c) => c.id === e.conversationId);
-                return (
-                  <li key={`${String(e.at)}-${String(i)}`} className="om-agent__row">
-                    <span>{t.did[e.kind](chat === undefined ? t.aChat : nameOf(chat))}</span>
-                    <Text as="span" size="sm" tone="secondary">{moment.format(e.at)}</Text>
-                  </li>
-                );
-              })}
+              {host.record.log.slice(-20).reverse().map((e, i) => (
+                <li key={`${String(e.at)}-${String(i)}`} className="om-agent__row">
+                  <span>{t.did[e.kind](called(e.conversationId))}</span>
+                  <Text as="span" size="sm" tone="secondary">{moment.format(e.at)}</Text>
+                </li>
+              ))}
             </ul>
           )}
         </>
@@ -124,10 +159,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
               <li key={o.deviceId} className="om-agent__row">
                 <span>
                   <bdi>{t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
-                  {o.chats.map((c) => {
-                    const chat = list.find((x) => x.id === c.conversationId);
-                    return <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{chat === undefined ? t.aChat : nameOf(chat)}</bdi>: {t.access[c.access]}</Text>;
-                  })}
+                  {o.all ? <Text as="span" size="sm" tone="secondary" className="om-agent__chat">{t.every.on}</Text> : o.chats.map((c) => <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{called(c.conversationId)}</bdi>: {t.access[c.access]}</Text>)}
                 </span>
                 {o.removing ? <Text as="span" size="sm" role="status">{t.removing}</Text>
                   : <Button disabled={op.locked} onClick={() => { void op.run("remove-agent", { deviceId: o.deviceId }); }}>{t.remove}</Button>}

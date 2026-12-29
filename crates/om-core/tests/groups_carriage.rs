@@ -2267,3 +2267,113 @@ fn a_queue_needs_larger_groups() {
     });
     assert_eq!(refused, Err(GroupError("large_rooms_off")));
 }
+
+/// Hand everything queued for the group to the other Core, as the host would deposit it.
+fn flush(from: &mut Party, to: &mut Party) {
+    let items = from.rt.core.group_outbox(&from.ctx).unwrap();
+    let mut done = vec![];
+    for item in &items {
+        for sealed in from.seal(&item.to_outbound().unwrap()).unwrap() {
+            to.open(&sealed.wrapper).unwrap();
+        }
+        done.push(item.id);
+    }
+    let step = from.rt.core.group_outbox_done(&from.ctx, &done).unwrap();
+    assert!(from.rt.settle(&step));
+}
+
+fn outcome(p: &mut Party, op: &str, body: IntentBody) -> OutcomeClass {
+    p.rt.dispatch(&p.ctx, op, body);
+    p.rt.outcome(&p.ctx, op).expect("an outcome")
+}
+
+fn room_messages(p: &Party, conv: &[u8]) -> Vec<(String, u8)> {
+    match p.view(GroupQuery::Messages {
+        conversation_id: conv.to_vec(),
+    }) {
+        GroupView::Messages(m) => m.into_iter().map(|x| (x.text, x.agent)).collect(),
+        _ => unreachable!(),
+    }
+}
+
+fn room_agents(p: &Party, conv: &[u8]) -> Vec<(AgentAccess, bool)> {
+    match p.view(GroupQuery::Group {
+        conversation_id: conv.to_vec(),
+    }) {
+        GroupView::Group(d) => d.agents.iter().map(|a| (a.access, a.you)).collect(),
+        _ => unreachable!(),
+    }
+}
+
+/// ADR-0421: a group is told what a member's agent has there, what the agent sends by itself is marked until its
+/// person turns the mark off, and it is never rewritten into the person's words.
+#[test]
+fn a_members_agent_in_a_group_is_shown_to_everyone_and_its_messages_are_marked() {
+    let ([mut a, mut b], _id, sealed) = welcomed();
+    b.open(&sealed[0].wrapper).unwrap();
+    // The Welcome is delivered; what is queued from here on is the agent's.
+    let queued: Vec<u64> = (a.rt.core.group_outbox(&a.ctx).unwrap().iter())
+        .map(|i| i.id)
+        .collect();
+    let step = a.rt.core.group_outbox_done(&a.ctx, &queued).unwrap();
+    assert!(a.rt.settle(&step));
+    let conv = conv_of(&a);
+    let room = hex(&conv);
+    let done = OutcomeClass::Committed;
+    let connect = IntentBody::ConnectAgent {
+        name: "Helper".into(),
+        expires_at: 1_790_000_000_000 + 24 * 3_600_000,
+    };
+    assert_eq!(outcome(&mut a, "c", connect), done);
+    let give = |access| IntentBody::SetAgentChat {
+        conversation_id: room.clone(),
+        access,
+    };
+    let send = |text: &str| IntentBody::SendAgentMessage {
+        conversation_id: room.clone(),
+        text: text.into(),
+    };
+    assert_eq!(outcome(&mut a, "g", give(Some(AgentAccess::Send))), done);
+    flush(&mut a, &mut b);
+    assert_eq!(room_agents(&a, &conv), vec![(AgentAccess::Send, true)]);
+    assert_eq!(room_agents(&b, &conv), vec![(AgentAccess::Send, false)]);
+    let view: AgentsView = a.rt.query(Query::GetAgents { ctx: a.ctx.clone() });
+    assert!(view.mine.unwrap().chats[0].ready);
+
+    assert_eq!(outcome(&mut a, "s1", send("on my way")), done);
+    flush(&mut a, &mut b);
+    assert_eq!(room_messages(&b, &conv), vec![("on my way".into(), 1)]);
+    assert_eq!(room_messages(&a, &conv), vec![("on my way".into(), 1)]);
+
+    let id = match a.view(GroupQuery::Messages {
+        conversation_id: conv.clone(),
+    }) {
+        GroupView::Messages(m) => m[0].id.clone(),
+        _ => unreachable!(),
+    };
+    let edit = a.dob(GroupIntent::EditMessage {
+        conversation_id: conv.clone(),
+        message_id: id,
+        text: "my own words".into(),
+    });
+    assert_eq!(edit.map(|_| ()), Err(GroupError("not_authorized")));
+
+    assert_eq!(
+        outcome(&mut a, "m", IntentBody::SetAgentMark { on: false }),
+        done
+    );
+    flush(&mut a, &mut b);
+    assert_eq!(outcome(&mut a, "s2", send("running late")), done);
+    flush(&mut a, &mut b);
+    // The other member sees no mark; the person still does.
+    assert_eq!(room_messages(&b, &conv)[1], ("running late".into(), 2));
+    assert_eq!(room_messages(&a, &conv)[1], ("running late".into(), 1));
+
+    assert_eq!(outcome(&mut a, "n", give(None)), done);
+    flush(&mut a, &mut b);
+    assert_eq!(room_agents(&b, &conv), vec![]);
+    assert!(matches!(
+        outcome(&mut a, "s3", send("again")),
+        OutcomeClass::Rejected { .. }
+    ));
+}

@@ -789,8 +789,24 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const c = id(p["conversationId"]);
     const access = p["access"];
     if (!exactly(p, access === undefined ? ["conversationId"] : ["conversationId", "access"]) || c === null) return null;
-    if (access !== undefined && access !== "read" && access !== "draft" && access !== "ask") return null;
+    if (access !== undefined && access !== "read" && access !== "draft" && access !== "ask" && access !== "send") return null;
     return { intent: (ctx, op) => ({ kind: "SetAgentChat", ctx, operationId: op, conversationId: asConversationId(c), ...(access === undefined ? {} : { access }) }) };
+  } },
+  "set-agent-mark": { destructive: false, parse: (p) => {
+    const on = p["on"];
+    if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetAgentMark", ctx, operationId: op, on }) };
+  } },
+  "set-agent-all": { destructive: false, parse: (p) => {
+    const on = p["on"];
+    if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetAgentAll", ctx, operationId: op, on }) };
+  } },
+  "send-agent-message": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    const text = p["text"];
+    if (!exactly(p, ["conversationId", "text"]) || c === null || typeof text !== "string" || text.trim() === "") return null;
+    return { intent: (ctx, op) => ({ kind: "SendAgentMessage", ctx, operationId: op, conversationId: asConversationId(c), text }) };
   } },
   "remove-agent": { destructive: false, parse: (p) => {
     const d = p["deviceId"] === undefined ? undefined : id(p["deviceId"]);

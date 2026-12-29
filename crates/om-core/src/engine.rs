@@ -1635,7 +1635,15 @@ impl<R: RngCore + CryptoRng> Core<R> {
             let now = self.clock.now_ms();
             return Ok((slot.state.app.group_link_preview(text, now)).map(GroupView::LinkPreview));
         }
-        Ok(slot.state.app.group_query_as(&me, q))
+        let mut view = slot.state.app.group_query_as(&me, q);
+        if let Ok(GroupView::Group(detail)) = &mut view {
+            detail.agents = crate::flows::agent::room_agents(
+                &slot.state,
+                &detail.summary.conversation_id,
+                self.clock.now_ms(),
+            );
+        }
+        Ok(view)
     }
 
     /// The BlobStore's advertised limits (from `ProviderCapabilities.limits` of `om.blob.spool.v1`); `None` when the store
@@ -5729,6 +5737,7 @@ fn timeline_item(
     let mentions = mention_views(m, me_account);
     let reactions = crate::flows::reaction_views(m);
     let edited = m.social.edited;
+    let by_agent = m.social.agent == 1;
     let timer_s = timer_view(m);
     // View once (ADR-0400): the sender is shown no file; the receiver is shown it until it is opened.
     let once = m.social.view_once.map(|media| ViewOnceView {
@@ -5762,6 +5771,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            by_agent,
         },
         // A message our own other device sent (self-sync): ours, with no operation on this device behind it.
         (None, true) => TimelineItem::Outgoing {
@@ -5785,6 +5795,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            by_agent,
         },
         _ => TimelineItem::Incoming {
             message_id: m.id.clone(),
@@ -5803,6 +5814,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            by_agent,
         },
     }
 }
@@ -5868,6 +5880,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             mentions: vec![],
             lists: vec![],
             read_only: true,
+            by_agent: false,
         }
     } else {
         TimelineItem::Incoming {
@@ -5886,6 +5899,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             mentions: vec![],
             lists: vec![],
             read_only: true,
+            by_agent: false,
         }
     }
 }

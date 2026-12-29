@@ -7,7 +7,7 @@ export const MAX_AGENT_LOG = 100;
 export interface AgentRecord { readonly code: string | null; readonly log: readonly AgentLogEntry[] }
 export const EMPTY_AGENT_RECORD: AgentRecord = { code: null, log: [] };
 
-const KINDS: ReadonlySet<unknown> = new Set<AgentLogKind>(["list", "read", "draft", "sent", "refused"]);
+const KINDS: ReadonlySet<unknown> = new Set<AgentLogKind>(["list", "read", "draft", "sent", "sent_alone", "refused"]);
 
 export function readAgentRecord(raw: unknown): AgentRecord {
   if (typeof raw !== "object" || raw === null) return EMPTY_AGENT_RECORD;

@@ -1073,6 +1073,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 invite_operation_id,
                 enabled,
             } => self.set_invite_auto_accept(invite_operation_id, *enabled),
+            IntentBody::SendAgentMessage {
+                conversation_id,
+                text,
+            } => return self.send_agent_message(op, conversation_id, text),
             IntentBody::SendMessage {
                 conversation_id,
                 draft,
@@ -1416,6 +1420,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 access,
             } => self.set_agent_chat(conversation_id, *access),
             IntentBody::RemoveAgent { device_id } => self.remove_agent(device_id.as_deref()),
+            IntentBody::SetAgentMark { on } => self.set_agent_mark(*on),
+            IntentBody::SetAgentAll { on } => self.set_agent_all(*on),
+
             IntentBody::SuspendDevice { device_id, .. } => {
                 self.device_transition(device_id, control::Action::Suspend)
             }
@@ -2320,6 +2327,35 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Ok(())
     }
 
+    /// A text the person's agent sends into a group by itself (ADR-0421 section 2).
+    fn send_room_agent_text(
+        &mut self,
+        op: &OperationId,
+        kind: &str,
+        room: &str,
+        text: &str,
+        author: &agent::Author,
+    ) -> Result<(), CoreError> {
+        let conv = h32(room).map_err(|_| CoreError::Invalid("room id"))?;
+        let sent =
+            self.in_room(|app, ctx| app.group_send_agent_message(ctx, &conv, text, author))?;
+        match sent {
+            Ok(id) => self.record(op, kind, OutcomeClass::Committed, Some(id)),
+            Err(e) => {
+                let reason = match e.0 {
+                    "bad_text" => RejectReason::Invalid,
+                    "not_found" | "unknown_group" => RejectReason::NotFound,
+                    "not_authorized" => RejectReason::Unauthorized,
+                    "links_not_allowed" => RejectReason::PolicyDenied,
+                    "slow_mode" => RejectReason::RateLimited,
+                    _ => RejectReason::Unavailable,
+                };
+                self.record(op, kind, OutcomeClass::Rejected { reason }, None);
+            }
+        }
+        Ok(())
+    }
+
     fn send_message_mentioning(
         &mut self,
         op: &OperationId,
@@ -2370,12 +2406,31 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    /// Compose an outgoing `message.create`: text, attachments and presentation extensions. A text-only message is built
-    /// and queued right here. A message with attachments gets its EventID and clock now, but its event is built only once
-    /// every blob is stored (the event carries the store's receipt); until then its uploads are in the outbox.
+    /// [`Self::compose_as`] as the person.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn compose(
         &mut self,
+        op: &OperationId,
+        kind: &str,
+        conv: &str,
+        text: Option<&str>,
+        atts: Vec<AttachRec>,
+        ext: Option<present::Extensions>,
+        reply_to: Option<&str>,
+        mentions: &[events::MentionSpan],
+    ) -> Result<(), CoreError> {
+        self.compose_as(None, op, kind, conv, text, atts, ext, reply_to, mentions)
+    }
+
+    /// Compose an outgoing `message.create`: text, attachments and presentation extensions. A text-only message is built
+    /// and queued right here. A message with attachments gets its EventID and clock now, but its event is built only once
+    /// every blob is stored (the event carries the store's receipt); until then its uploads are in the outbox.
+    ///
+    /// `agent_author` authors a text message as the person's agent instead of the person (ADR-0421 section 2).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn compose_as(
+        &mut self,
+        agent_author: Option<&agent::Author>,
         op: &OperationId,
         kind: &str,
         conv: &str,
@@ -2509,12 +2564,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             .encode_expiring(ext23.clone(), None, expiry_s)
         });
-        let Some(payload) =
+        let Some(mut payload) =
             payload.filter(|p| registry().check("ConversationEvent", p, false).is_ok())
         else {
             self.record(op, kind, rejected(RejectReason::Invalid), None);
             return Ok(());
         };
+        if let Some(a) = agent_author {
+            // Text only: an attachment's event is built later, under the person's name.
+            let authored = events::as_agent(&payload, &a.service, &a.endpoint, &a.grant)
+                .filter(|p| atts.is_empty() && events::parse_agent(p).is_some());
+            let Some(authored) = authored else {
+                self.record(op, kind, rejected(RejectReason::Invalid), None);
+                return Ok(());
+            };
+            payload = authored;
+        }
         // Only an attachment that goes through a store holds the event back; a direct one is final here (its reference
         // already carries the read capability and no locations).
         let has_atts = atts.iter().any(|a| !a.direct);
@@ -2556,6 +2621,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             lane: false,
             social: Social {
                 view_once: once,
+                agent: u8::from(agent_author.is_some()),
                 retention: Some(if once.is_some() {
                     HistoryRetention::ViewOnce
                 } else if expiry_s.is_some() || status_until.is_some() {
@@ -5885,12 +5951,45 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// Validate authenticated conversation bytes against the enabled grammar, check authorship and
     /// conversation binding, then apply the event through the existing deduplication and reducers.
+    ///
+    /// A message a contact's agent sent (or our own, from our other device) is service-authored and acts for that
+    /// account (ADR-0421 section 2): the same checks apply to the account it names, and it is kept as the agent's.
     fn on_event(&mut self, conv: &str, bytes: &[u8], sender: [u8; 16], sibling: bool) -> bool {
+        if let Some(agent) = events::parse_agent(bytes) {
+            let mark = self.agent_mark(conv, &agent, sender, sibling);
+            let id = format!("msg-{}", hex(&agent.event.event_id));
+            let mut ev = agent.event;
+            ev.author_device = sender;
+            let done = self.apply_event(conv, &ev, bytes, sender, sibling);
+            if done
+                && let Some(m) = self
+                    .st
+                    .app
+                    .relationships
+                    .get_mut(conv)
+                    .and_then(|r| r.messages.iter_mut().find(|m| m.id == id))
+                && m.social.agent == 0
+            {
+                m.social.agent = mark;
+            }
+            return done;
+        }
         let Ok(ev) = crate::expressive::decode_event(bytes, self.expressive_enabled) else {
             return false;
         };
+        self.apply_event(conv, &ev, bytes, sender, sibling)
+    }
+
+    fn apply_event(
+        &mut self,
+        conv: &str,
+        ev: &events::Event,
+        bytes: &[u8],
+        sender: [u8; 16],
+        sibling: bool,
+    ) -> bool {
         if sibling {
-            return self.on_synced_event(conv, &ev, sender, bytes);
+            return self.on_synced_event(conv, ev, sender, bytes);
         }
         let reads = self.st.app.tells_read();
         let now_ms = self.now_ms;
@@ -5918,7 +6017,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         match ev.kind {
             events::K_CREATE => {
-                let Some(mut parts) = blobs::read_create(&ev) else {
+                let Some(mut parts) = blobs::read_create(ev) else {
                     return false;
                 };
                 // A mention names the other person or us and nobody else here; any other name voids the mentions (text kept).
@@ -5952,7 +6051,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                             at => at.min(until),
                         }
                     }
-                    None => adopt_timer(&mut r.disappear, &ev),
+                    None => adopt_timer(&mut r.disappear, ev),
                 }
                 // View once (ADR-0400): a copy of one already opened on our other device brings no key.
                 let once = ev
@@ -5990,7 +6089,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         expires_at_s,
                         timer_s: match status_until {
                             Some(_) => 0,
-                            None => implied_timer(&ev),
+                            None => implied_timer(ev),
                         },
                         reply_to: parts.reply_to,
                         mentions: parts.mentions,
@@ -6018,7 +6117,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             events::K_EDIT | events::K_DELETE | events::K_REACTION => {
                 self.st
                     .app
-                    .direct_mutation(conv, false, &ev, bytes, self.now_ms)
+                    .direct_mutation(conv, false, ev, bytes, self.now_ms)
             }
             events::K_RECEIPT => {
                 // `delivered` and `read` both settle an outgoing message at Delivered. That it was read is kept only while

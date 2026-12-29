@@ -78,6 +78,9 @@
 .om-conv-view__item[data-direction="outgoing"][data-last="true"] .om-conv-view__bubble { border-end-start-radius: var(--om-radius-lg); border-end-end-radius: var(--om-radius-sm); }
 .om-conv-view__bubble[data-state="rejected"], .om-conv-view__item[data-direction="outgoing"] .om-conv-view__bubble[data-state="rejected"] { background: var(--om-color-message-failed); outline: 2px solid var(--om-color-danger-fg); outline-offset: 1px; }
 .om-conv-view__foot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--om-space-2); padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); color: var(--om-color-text-secondary); }
+/* The mark on a message an AI agent sent by itself (ADR-0421). */
+.om-conv-view__agent { padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); font-weight: 600; color: var(--om-color-text-secondary); }
+:root[data-wallpaper] .om-conv-view__agent { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
 .om-conv-view__end { block-size: 1px; flex: none; }
 
 /* Chat wallpaper (ADR-0394). Never the contrast reference for text: what sits outside a bubble gets its own backing, and every

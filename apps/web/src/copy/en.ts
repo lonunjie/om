@@ -109,6 +109,7 @@ export const conversationCopy: ConversationCopy = {
     day: (ms) => dayOf(ms),
     unread: "Unread messages",
     notHere: "A photo, file or voice message not on this device",
+    byAgent: "AI agent",
   },
   reply: {
     action: "Reply",
@@ -242,6 +243,8 @@ export const conversationCopy: ConversationCopy = {
     agents: {
       theirs: (name: string) => `${name} uses an AI agent that can read this chat.`,
       theirsWrites: (name: string) => `${name} uses an AI agent that can read this chat and help write replies.`,
+      theirsSends: (name: string) => `${name} uses an AI agent that can read this chat and send messages in it on its own.`,
+      yoursSends: "Your AI agent can read this chat and send messages in it on its own.",
       yours: "Your AI agent can read this chat.",
       yoursWrites: "Your AI agent can read this chat and help write replies.",
     },
@@ -1230,6 +1233,14 @@ export const groupsLoadCopy = {
   close: "Close",
 } as const;
 export const groupsCopy: GroupsCopy = {
+  agents: {
+    theirs: (name) => `${name} uses an AI agent that can read this group.`,
+    theirsWrites: (name) => `${name} uses an AI agent that can read this group and help write replies.`,
+    theirsSends: (name) => `${name} uses an AI agent that can read this group and send messages in it on its own.`,
+    yours: "Your AI agent can read this group.",
+    yoursWrites: "Your AI agent can read this group and help write replies.",
+    yoursSends: "Your AI agent can read this group and send messages in it on its own.",
+  },
   poll: {
     create: "Create a poll", title: "New poll", question: "Question", questionPlaceholder: "Ask the group", option: (n) => `Option ${String(n)}`, addOption: "Add an option", removeOption: (n) => `Remove option ${String(n)}`,
     duplicate: "Each option must be different.", multiple: "People can choose more than one answer", visibilityLabel: "Show the results",
@@ -1303,6 +1314,7 @@ export const groupsCopy: GroupsCopy = {
     },
   },
   chat: {
+    byAgent: "AI agent",
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
     empty: "No messages yet. Say hello", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
     jump: { newest: "Go to newest message", fresh: "New messages" },
@@ -2091,7 +2103,7 @@ const outcomeCopy = (prefix: string): OutcomeCopy => ({
 /** Settings > Devices > Agent access (ADR-0421). */
 export const agentCopy = {
   title: "Agent access",
-  intro: "Let an AI agent on this computer read the chats you pick, write drafts, and ask to send.",
+  intro: "Let an AI agent on this computer read the chats you pick, write drafts and send messages.",
   disclosure: "Anyone you send a message to can keep it, have software or AI process it, or report it. Your agent can read the chats you pick and send them to the AI you use.",
   mainDeviceOnly: "Only a main device can connect an agent. Make this one a main device in Your devices first.",
   code: "Connect code",
@@ -2111,9 +2123,26 @@ export const agentCopy = {
     wrong_code: "That code doesn't match the program. Paste it again.",
   },
   chats: "What it may do",
+  every: {
+    open: "Give it every chat",
+    title: "Give your agent every chat?",
+    warning: [
+      "It reads every chat and group, new ones too, and sends on its own without asking you.",
+      "Anyone who messages you could try to trick it into sharing what is in your other chats.",
+      "Everyone you chat with sees that you use an AI agent.",
+      "It still cannot change your devices, recovery or security settings.",
+    ],
+    yes: "Give it every chat",
+    no: "Cancel",
+    on: "It has every chat, new ones too, and sends on its own.",
+    off: "Go back to choosing chats",
+  },
   noChats: "No chats yet.",
   accessFor: (chat: string): string => `Access to ${chat}`,
-  access: { none: "No access", read: "Read", draft: "Read and draft", ask: "Read, draft and ask to send" },
+  access: { none: "No access", read: "Read", draft: "Read and draft", ask: "Read, draft and ask to send", send: "Read, draft and send on its own" },
+  mark: "Mark what it sends on its own",
+  markHint: "Contacts see “AI agent” on those messages.",
+  sendHint: "It can send without asking you, up to 60 messages an hour.",
   disconnect: "Disconnect",
   activity: "What it did",
   noActivity: "Nothing yet.",
@@ -2123,6 +2152,7 @@ export const agentCopy = {
     read: (chat: string): string => `Read ${chat}`,
     draft: (chat: string): string => `Wrote a draft for ${chat}`,
     sent: (chat: string): string => `Sent to ${chat} after your yes`,
+    sent_alone: (chat: string): string => `Sent to ${chat} on its own`,
     refused: (chat: string): string => `You said no to a message for ${chat}`,
   },
   elsewhere: "On your other devices",

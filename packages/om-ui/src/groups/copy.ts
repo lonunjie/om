@@ -135,7 +135,18 @@ export interface GroupsCopy {
       readonly dismiss: string;
     };
   };
+  /** ADR-0421: who has an AI agent in this group. `name` is the member. */
+  readonly agents: {
+    readonly theirs: (name: string) => string;
+    readonly theirsWrites: (name: string) => string;
+    readonly theirsSends: (name: string) => string;
+    readonly yours: string;
+    readonly yoursWrites: string;
+    readonly yoursSends: string;
+  };
   readonly chat: {
+    /** Under a message a member's agent sent by itself. */
+    readonly byAgent: string;
     readonly label: string;
     readonly jump: { readonly newest: string; readonly fresh: string };
     readonly day: (epochMs: number) => string;

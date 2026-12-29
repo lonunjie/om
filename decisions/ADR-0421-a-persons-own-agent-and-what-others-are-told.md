@@ -29,6 +29,8 @@ A **personal agent** is a ServicePrincipal the person connects to their own acco
 - It has its own ServiceID and key. It is **not** a linked device.
 - It connects through a small program on the person's own computer that offers MCP and a local API.
 - Access is chosen per chat: **read**, **draft**, **send after approval**, or **send freely**. A new agent gets no chat.
+  Amended 2026-12-28 by the operator: a whole-account switch, off until turned on past a warning, gives every chat
+  ([`ADR-0427`](ADR-0427-building-the-agent-connection.md) slice 6).
 - It never gets device enrollment, recovery, account control or security settings.
 - It has an expiry and an activity log, and one tap removes it.
 - Connecting it needs the existing control-device RepresentationGrant, the notice on the person's other devices and

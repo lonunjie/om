@@ -2,6 +2,14 @@ import type { GroupsCopy } from "../copy";
 import { testCopy } from "../../conversations/__fixtures__/copy";
 
 export const groupsTestCopy: GroupsCopy = {
+  agents: {
+    theirs: (name) => `${name} uses an AI agent that can read this group.`,
+    theirsWrites: (name) => `${name} uses an AI agent that can read this group and help write replies.`,
+    theirsSends: (name) => `${name} uses an AI agent that can read this group and send messages in it on its own.`,
+    yours: "Your AI agent can read this group.",
+    yoursWrites: "Your AI agent can read this group and help write replies.",
+    yoursSends: "Your AI agent can read this group and send messages in it on its own.",
+  },
   poll: {
     create: "Create a poll", title: "New poll", question: "Question", questionPlaceholder: "Ask the group", option: (n) => `Option ${String(n)}`, addOption: "Add an option", removeOption: (n) => `Remove option ${String(n)}`,
     duplicate: "Each option must be different.", multiple: "People can choose more than one answer", visibilityLabel: "Show the results",
@@ -41,6 +49,7 @@ export const groupsTestCopy: GroupsCopy = {
     overflow: { title: "Some group invitations couldn't be kept", invites: "Ask them to invite you again.", repliesTitle: "Some answers couldn't be kept", replies: "Invite them again.", dismiss: "Got it" },
   },
   chat: {
+    byAgent: "AI agent",
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g, count) => `People in ${g}, ${count}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
     formatTime: (ms) => `t${String(ms)}`, jump: { newest: "Newest message", fresh: "New messages" }, day: (ms) => `day${String(ms)}`, unread: "Unread messages", composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
     thread: { action: "Reply in thread", title: "Thread", placeholder: "Reply in thread", replies: (n, fresh) => `${n === 1 ? "1 reply" : `${String(n)} replies`}${fresh === 0 ? "" : `, ${String(fresh)} new`}`, fresh: "New replies in a thread" },

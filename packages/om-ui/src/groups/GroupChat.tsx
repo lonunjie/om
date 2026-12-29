@@ -300,7 +300,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canReact: open && paused === null && !limits.includes("react"),
       canReply: onReply !== undefined && open && mayPost,
       canThread: rootId === null && open && mayPost && !inThread.has(m.id),
-      canEdit: canChange && mayPost && m.viewOnce === undefined,
+      // What a member's agent wrote is not rewritten into that member's words (ADR-0421).
+      canEdit: canChange && mayPost && m.viewOnce === undefined && m.agent === undefined,
       canDelete: canChange,
       canStar: stars !== undefined && m.redacted !== true && m.viewOnce === undefined,
       canPin: open && detail.canPin === true,
@@ -443,6 +444,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                             open: (index) => { setReceivedPack({ messageId: attachmentMessageId, index, sender: senderLabel(m.senderAccount) }); },
                           }} />
                       )}
+                      {m.agent === 1 ? <span className="om-conv-view__agent" data-by-agent="true">{c.byAgent}</span> : null}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
                     </TouchBubble>
                     {selected !== null ? null : <>

@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentAccess, AgentsView, ConversationId, ConversationSummary, ConversationView } from "@om/platform-api";
+import type { AgentAccess, AgentsView, ConversationId, ConversationSummary, ConversationView, GroupMessageView } from "@om/platform-api";
 import { isConnectCode, startAgentLink, type LinkState } from "./link";
 import { readAgentRecord } from "./record";
 import { answerAgent, type AgentLogEntry, type AgentPorts } from "./tools";
@@ -26,24 +26,28 @@ const timeline = [
   { direction: "outgoing", messageId: "m4", text: "Yes", sentAt: 4_000, retention: "ordinary" },
 ];
 
-function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boolean; draft?: string } = {}) {
+function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boolean; draft?: string; alone?: "sent" | "too_many" } = {}) {
   const log: AgentLogEntry[] = [];
   const sent: string[] = [];
+  const alone: string[] = [];
   const asked: string[] = [];
   let draft = options.draft ?? "";
-  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
+  const view: AgentsView = { canConnect: true, others: [], mine: { name: "Helper", connectedAt: 0, expiresAt: 1, marked: true, all: false, chats: access === null ? [] : [{ conversationId: "c1" as ConversationId, access, ready: options.ready ?? true }] } };
   const p: AgentPorts = {
     agents: () => Promise.resolve(view),
     conversations: () => Promise.resolve([carol, { ...carol, id: "c2" as ConversationId, displayName: "Dave" }]),
     conversation: () => Promise.resolve({ summary: carol, timeline } as unknown as ConversationView),
+    rooms: () => Promise.resolve([]),
+    roomTimeline: () => Promise.reject(new Error("no groups here")),
     draftOf: () => draft,
     setDraft: (_id, text) => { draft = text; },
     approve: (_id, name, text) => { asked.push(`${name}: ${text}`); return Promise.resolve(options.yes ?? false); },
     send: (_id, text) => { sent.push(text); return Promise.resolve(true); },
+    sendAlone: (_id, text) => { const outcome = options.alone ?? "sent"; if (outcome === "sent") alone.push(text); return Promise.resolve(outcome); },
     log: (e) => { log.push(e); },
     now: () => 5,
   };
-  return { p, log, sent, asked, draft: () => draft };
+  return { p, log, sent, alone, asked, draft: () => draft };
 }
 
 describe("what the agent is allowed", () => {
@@ -79,6 +83,36 @@ describe("what the agent is allowed", () => {
     const yes = ports("ask", { yes: true });
     expect(await answerAgent(yes.p, { tool: "send_message", args: { chat: "c1", text: "See you" } })).toEqual({ result: { sent: true } });
     expect(yes.sent).toEqual(["See you"]);
+  });
+
+  it("sends as itself without asking only where it may send on its own", async () => {
+    const x = ports("send");
+    expect(await answerAgent(x.p, { tool: "send_message", args: { chat: "c1", text: "On my way" } })).toEqual({ result: { sent: true } });
+    expect([x.asked, x.sent, x.alone]).toEqual([[], [], ["On my way"]]);
+    expect(x.log).toEqual([{ at: 5, kind: "sent_alone", conversationId: "c1" }]);
+    const full = ports("send", { alone: "too_many" });
+    expect(await answerAgent(full.p, { tool: "send_message", args: { chat: "c1", text: "again" } })).toEqual({ error: "You have sent too many messages this hour." });
+    expect(full.log).toEqual([]);
+  });
+});
+
+describe("groups", () => {
+  it("lists a group it was given and reads who said what, without what is meant to go away", async () => {
+    const x = ports("read");
+    const messages = [
+      { senderAccount: "d", atMs: 1_000, text: "Dinner?", outgoing: false },
+      { senderAccount: "d", atMs: 2_000, text: "gone soon", outgoing: false, expiresAt: 9_000 },
+      { senderAccount: "d", atMs: 3_000, text: "removed", outgoing: false, redacted: true },
+      { senderAccount: "me", atMs: 4_000, text: "Sure", outgoing: true, agent: 1 },
+    ] as unknown as GroupMessageView[];
+    const p: AgentPorts = {
+      ...x.p,
+      conversations: () => Promise.resolve([]),
+      rooms: () => Promise.resolve([{ id: "c1" as ConversationId, name: "Family" }]),
+      roomTimeline: () => Promise.resolve({ messages, nameOf: () => "Dana" }),
+    };
+    expect(await answerAgent(p, { tool: "list_chats", args: {} })).toEqual({ result: [{ chat: "c1", name: "Family", may: "read", group: true }] });
+    expect(await answerAgent(p, { tool: "read_chat", args: { chat: "c1" } })).toEqual({ result: { name: "Family", messages: [{ from: "Dana", at: "1970-01-01T00:00:01.000Z", text: "Dinner?" }, { from: "you", at: "1970-01-01T00:00:04.000Z", text: "Sure", by_agent: true }] } });
   });
 });
 

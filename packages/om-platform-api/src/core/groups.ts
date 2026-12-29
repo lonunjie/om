@@ -1,5 +1,5 @@
 import type { ConversationId, Brand, MessageId, ProfileExecutionContext, ProfileId } from "./ids";
-import type { AttachmentView, ListLine, PresentationView, ViewOnceView } from "./views";
+import type { AgentAccess, AttachmentView, ListLine, PresentationView, ViewOnceView } from "./views";
 
 /**
  * Ordinary groups (scope `groups`, ADR-0177): the typed steps a client drives and the views it renders.
@@ -518,6 +518,8 @@ export interface GroupDetailView {
    */
   readonly community?: { readonly id: string; readonly name: string; readonly member?: boolean; readonly asked?: boolean };
   readonly people: readonly GroupMemberView[];
+  /** Members whose AI agent can read this group, or send in it (ADR-0421), this person first. Absent when none. */
+  readonly agents?: readonly { readonly account: string; readonly access: AgentAccess; readonly you: boolean }[];
   /** Accounts that appear in this Room's messages and notices but are not in `people`. */
   readonly former: readonly GroupFormerView[];
   /** False while a Commit is unmerged or this person is leaving. */
@@ -637,6 +639,8 @@ export interface GroupMessageView {
   readonly text: string;
   readonly atMs: number;
   readonly outgoing: boolean;
+  /** Sent by a member's agent by itself (ADR-0421): 1 shows the mark, 2 does not. Absent on a member's own message. */
+  readonly agent?: 1 | 2;
   /** Room-scoped id for the attachment API. */
   readonly attachmentMessageId?: MessageId;
   readonly attachments?: readonly AttachmentView[];

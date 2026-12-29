@@ -842,7 +842,7 @@ impl AppState {
             Ok(_) => {}
         }
         let g = self.group_post_check(conv, &ctx.my_account, &[])?;
-        self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, rep)
+        self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, None, rep)
     }
 
     /// The Room's services and bridges as its log shows them.

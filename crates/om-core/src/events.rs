@@ -659,6 +659,90 @@ impl Header {
     }
 }
 
+/// Principal kind 2 = service.
+const PRINCIPAL_SERVICE: u64 = 2;
+
+fn with_keys(v: &V, set: Vec<(u64, V)>, drop: u64) -> Option<V> {
+    let mut m: Vec<(u64, V)> = v
+        .m()
+        .ok()?
+        .iter()
+        .filter(|(k, _)| *k != drop && !set.iter().any(|(s, _)| s == k))
+        .cloned()
+        .collect();
+    m.extend(set);
+    m.sort_by_key(|(k, _)| *k);
+    Some(V::M(m))
+}
+
+/// The same `message.create`, authored by a service acting for the account (`ServiceRepresentedConversationEvent`,
+/// spec/cddl/service.cddl): key 5 the service, key 6 its endpoint, key 13 the account and the grant.
+pub(crate) fn as_agent(
+    account_event: &[u8],
+    service: &[u8; 32],
+    endpoint: &[u8; 16],
+    grant: &[u8; 32],
+) -> Option<Vec<u8>> {
+    let v = cbor::decode(account_event).ok()?;
+    let account = v.get(5).ok()?.get(1).ok()?.clone();
+    let clock = with_keys(v.get(7).ok()?, vec![(2, V::B(endpoint.to_vec()))], u64::MAX)?;
+    let digest = V::M(vec![(0, V::U(1)), (1, V::B(grant.to_vec()))]);
+    let out = with_keys(
+        &v,
+        vec![
+            (
+                5,
+                V::M(vec![
+                    (0, V::U(PRINCIPAL_SERVICE)),
+                    (1, V::B(service.to_vec())),
+                ]),
+            ),
+            (6, V::B(endpoint.to_vec())),
+            (7, clock),
+            (13, V::M(vec![(0, account), (1, digest)])),
+        ],
+        u64::MAX,
+    )?;
+    Some(cbor::encode(&out))
+}
+
+/// A received service-authored `message.create` that says it acts for an account.
+pub(crate) struct AgentEvent {
+    /// The event, with the represented account as `author_account` and the service endpoint as `author_device`, so the
+    /// caller's conversation and account checks apply unchanged. The stored digest is of the bytes as received.
+    pub(crate) event: Event,
+    pub(crate) service: [u8; 32],
+    pub(crate) grant: [u8; 32],
+}
+
+/// `None` for anything that is not such a create, including every account-authored event.
+pub(crate) fn parse_agent(bytes: &[u8]) -> Option<AgentEvent> {
+    let v = cbor::decode(bytes).ok()?;
+    let principal = v.opt(5)?;
+    if principal.get(0).ok()?.u().ok()? != PRINCIPAL_SERVICE
+        || v.get(8).ok()?.u().ok()? != K_CREATE
+        || om_codec::Registry::w4()
+            .check("ConversationEvent", bytes, false)
+            .is_err()
+    {
+        return None;
+    }
+    let service = principal.get(1).ok()?.b32().ok()?;
+    let representation = v.opt(13)?;
+    let account = representation.get(0).ok()?.clone();
+    let grant = representation.get(1).ok()?.get(1).ok()?.b32().ok()?;
+    let as_account = with_keys(
+        &v,
+        vec![(5, V::M(vec![(0, V::U(PRINCIPAL_ACCOUNT)), (1, account)]))],
+        13,
+    )?;
+    Some(AgentEvent {
+        event: parse_value(&as_account, bytes, None)?,
+        service,
+        grant,
+    })
+}
+
 /// `body` of a `message.create` with `expires_after` (key 4): a local bound from receipt that sets no chat timer
 /// (EVENT_MODEL "Expiry").
 pub fn with_expires_after(body: V, seconds: u64) -> V {
