@@ -1,10 +1,10 @@
 # OM privacy policy (draft, not yet in force)
 
-*Draft. The developer named on the store page must read it, fill in the two blanks and remove this line before it is linked from
+*Draft. The developer named on the store page must read it and remove this line before it is linked as the privacy policy on
 Google Play.*
 
-OM is an open-source messenger, a SeedLife project, published on Google Play by **[developer name as shown on Play]**.
-Contact: **[developer email]**, or [an issue on GitHub](https://github.com/lonunjie/om/issues) (public, so put nothing private there).
+OM is an open-source messenger, a SeedLife project, published on Google Play by **Majal Mirasol**.
+Contact: [hi@omchat.app](mailto:hi@omchat.app), or [an issue on GitHub](https://github.com/lonunjie/om/issues) (public, so put nothing private there).
 
 OM is in beta. It has not been independently audited, and we make no security claims.
 
@@ -23,21 +23,35 @@ off for OM.
 Everything OM sends travels over encrypted connections. A Beacon keeps a waiting message only for a limited time, until the
 devices it is for collect it.
 
+- **Your profile name and picture** go, encrypted, to the people you chat with.
 - **Messages and files** are encrypted on your device and can be opened only by the people they are for. They wait at a **Beacon**,
   a small service in the Cloudflare account of whoever set it up: yours, or the friend's who invited you until you set up your own.
-  A backup you turn on is sealed the same way.
+  A backup you turn on is sealed the same way. A waiting message is kept for 7 days unless it is set otherwise, never more than 14.
 - **What a Beacon and Cloudflare can see:** that things arrive and are collected, when, how big they are and which internet address
   they come from, so they may work out who writes to whom. They cannot read private messages.
 - **Channels are public.** Anyone with a channel's link can read it, Cloudflare included.
-- **Calls** go straight between devices where they can, so the people in a call, and the services your Beacon names to help connect
-  it, see your internet address.
+- **Calls** are encrypted end to end. They go straight between devices where they can, so the people in a call see your internet
+  address. To find that route, the app asks Cloudflare's address lookup server (STUN), so Cloudflare sees your internet address
+  too. When help for calls is set up on a Beacon, calls that cannot go straight, and group calls, can pass through Cloudflare's
+  call service in that Beacon owner's account. It forwards them and cannot hear or see them.
 - **Optional features you switch on**, such as read receipts, "last seen" and finding each other on the same Wi-Fi, tell the people
-  you chose what their names say. For "last seen", your Beacon keeps the last time, rounded to five minutes.
+  you chose what their names say. For "last seen", your Beacon keeps the last time, rounded to five minutes, and stops
+  telling it after 30 days.
 - **Signing in to Cloudflare** to set up or update a Beacon passes through OM's website, `omchat.app`, which forwards the
   setup steps and stores and logs none of them. That website also serves the Beacon's program. Like any website, its host
   (Cloudflare) handles your internet address under its own terms. Cloudflare, Google or Apple handle the sign-in under theirs.
-- **Reporting a problem or a person** opens GitHub in your browser. Nothing is sent until you send it, and nothing from your chats
-  is added for you.
+- **Reporting a problem or a person** opens GitHub in your browser. The link fills in the app version and device type, which you can change. Nothing is sent until
+  you send it, and nothing from your chats is added for you.
+
+## What we receive and keep
+
+The app sends us nothing about you by itself. If you email us, we get your address and what you wrote, in an email inbox hosted by
+Google. We keep it only as long as needed to answer you and fix the problem, and delete it when you ask. A problem you report on
+GitHub is public and stays under GitHub's terms until you or we remove it. We do not sell or share your data.
+
+## Age
+
+OM is for people 13 and older, or the higher age your country requires.
 
 ## Permissions
 
