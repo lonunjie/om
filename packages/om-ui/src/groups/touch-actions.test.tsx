@@ -65,7 +65,7 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Remove for everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
     // A removed message offers only clearing it from this device.
-    await tap("Removed by an admin");
+    await tap("Removed by a moderator");
     expect(rows()).toEqual(["Select", "Delete"]);
     expect(screen.queryByRole("button", { name: /^(Reply|Copy text|Pin for everyone|Remove for everyone)/ })).toBeNull();
   });

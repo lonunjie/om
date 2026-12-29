@@ -7,6 +7,7 @@ export * from "./GroupRejoin";
 export * from "./HeldGroupInvites";
 export * from "./GroupMembers";
 export * from "./GroupChat";
+export type { TopicAttention, TopicAttentionControl } from "./Topics";
 export * from "./GroupStatus";
 export * from "./RoomSettings";
 export * from "./RoomScope";

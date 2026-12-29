@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, expectSealedOnly, firstLink, hears, joinByLink, joinGroup, nextLink, openGroup, readyGroups, roomLog, say, startPerson, type Person,
 } from "./groups-live-people.ts";
+import { pressMessageAction } from "./helpers.ts";
 
 test.use({ baseURL: "http://localhost:4180" });
 test.setTimeout(240_000);
@@ -43,6 +44,24 @@ test("an admin starts a topic, a member writes in it, and someone who joins late
   await expect(roomLog(bob).getByText("hello bob", { exact: true })).toHaveCount(0);
   await topics(bob).getByRole("button", { name: "All", exact: true }).click();
   await expect(roomLog(bob).getByText("hello bob", { exact: true })).toHaveCount(1);
+
+  // Alice makes Bob a moderator of the topic (ADR-0434): he can take down what she writes in it.
+  await topics(alice).getByRole("button", { name: "Change topic Packing list" }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Add moderator" }).click();
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Bob", exact: true }).click();
+  await expect(alice.page.getByRole("dialog").getByRole("button", { name: "Remove Bob as moderator" })).toBeVisible({ timeout: 60_000 });
+  await alice.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await say(alice, "skip the pegs");
+  await topics(bob).getByRole("button", { name: "Packing list", exact: true }).click();
+  await hears(bob, "skip the pegs");
+  await topics(bob).getByRole("button", { name: "Change topic Packing list" }).click({ timeout: 60_000 });
+  await bob.page.getByRole("dialog").getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(bob.page.getByRole("dialog").getByRole("button", { name: "Follow", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await bob.page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await pressMessageAction(bob.page.getByRole("button", { name: "Remove for everyone: skip the pegs" }));
+  await bob.page.getByRole("group", { name: "Remove this message for everyone?" }).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(roomLog(alice).getByText("Removed by a moderator")).toBeVisible({ timeout: 60_000 });
+  await topics(bob).getByRole("button", { name: "All", exact: true }).click();
 
   await alice.page.getByRole("button", { name: /^People in Trip/ }).click();
   await alice.page.getByRole("dialog").getByRole("button", { name: /^People/ }).click();

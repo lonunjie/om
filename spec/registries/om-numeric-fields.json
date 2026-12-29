@@ -384,7 +384,9 @@
       "21": "restriction.set",
       "22": "restriction.lift",
       "23": "slow_mode.set",
-      "24": "delivery.set"
+      "24": "delivery.set",
+      "25": "topic_moderator.add",
+      "26": "topic_moderator.remove"
     },
     "group_restriction_kind": {
       "1": "post",
@@ -6684,6 +6686,40 @@
         }
       ]
     },
+    "GroupArgsTopicModerator": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "topic_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "principal",
+          "type": {
+            "ref": "PrincipalRef"
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "appointment_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
     "GroupArgsDeliverySet": {
       "fields": [
         {
@@ -6857,6 +6893,66 @@
         }
       ]
     },
+    "GroupTopicModerator": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "topic_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 1,
+          "name": "principal",
+          "type": {
+            "ref": "PrincipalRef"
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "appointment_id",
+          "type": {
+            "bstr": [
+              16,
+              16
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "appointed_by",
+          "type": {
+            "ref": "PrincipalRef"
+          },
+          "req": true
+        }
+      ]
+    },
+    "GroupTopicModeratorsV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "moderators",
+          "type": {
+            "set": {
+              "ref": "GroupTopicModerator"
+            },
+            "n": [
+              1,
+              256
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
     "GroupDeliveryV1Extension": {
       "fields": [
         {
@@ -6974,7 +7070,9 @@
                 "21": "GroupArgsRestrictionSet",
                 "22": "GroupArgsRestrictionLift",
                 "23": "GroupArgsSlowModeSet",
-                "24": "GroupArgsDeliverySet"
+                "24": "GroupArgsDeliverySet",
+                "25": "GroupArgsTopicModerator",
+                "26": "GroupArgsTopicModerator"
               },
               "default": "opaque_map"
             }
@@ -15221,6 +15319,17 @@
       "wave": "W1",
       "adr": "ADR-0420",
       "note": "the Beacon whose queue delivers the group. Absent for direct delivery. A device that does not know it refuses the state"
+    },
+    {
+      "name": "om.critical.group-topic-moderators.v1",
+      "object": "GroupControlState",
+      "critical": true,
+      "value": {
+        "ref": "GroupTopicModeratorsV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0434",
+      "note": "who moderates one topic. Absent when nobody does. A device that does not know it refuses the state"
     },
     {
       "name": "om.critical.group-link-request.v1",

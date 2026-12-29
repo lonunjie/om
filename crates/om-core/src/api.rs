@@ -1197,6 +1197,11 @@ pub enum SyncedKey {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    /// A topic of a group that the person follows or has muted (ADR-0434); its value is `follow` or `mute`.
+    Topic {
+        conversation_id: ConversationId,
+        topic_id: String,
+    },
     /// A folder of chats; its value is its name.
     Folder {
         folder_id: String,

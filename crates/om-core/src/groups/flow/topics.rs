@@ -7,6 +7,7 @@
 //! a second device lands on the same topics.
 
 use super::*;
+use crate::groups::topic_moderation;
 use crate::room_topics::{Mode, RoomTopics, TopicError};
 
 const K_TOPIC_CREATE: u64 = 11;
@@ -73,6 +74,19 @@ fn clock(ev: &events::Event) -> u64 {
         .physical_ms
         .saturating_mul(65536)
         .saturating_add(u64::from(ev.clock.logical.min(0xffff)))
+}
+
+/// Whether `caps` moderate the topic `topic` (hex; ADR-0434).
+pub(super) fn moderates(caps: &BTreeSet<String>, topic: &str) -> bool {
+    h16(topic).is_some_and(|t| caps.contains(&topic_moderation::mark(&t)))
+}
+
+/// A topic's moderator manages that one: the record about it carries the capability, so a replay says the same.
+fn manage_in(rec_caps: &mut Vec<String>, caps: &BTreeSet<String>, topic: Option<&str>) {
+    let manage = crate::room_topics::MANAGE_TOPICS;
+    if topic.is_some_and(|t| moderates(caps, t)) && !rec_caps.iter().any(|c| c == manage) {
+        rec_caps.push(manage.to_string());
+    }
 }
 
 fn h16(s: &str) -> Option<[u8; 16]> {
@@ -235,8 +249,13 @@ impl AppState {
                 ) else {
                     return Applied::Refused("unsupported_event");
                 };
+                let topic = hex(&topic);
+                let mut base = base;
+                if ev.kind == K_TOPIC_UPDATE {
+                    manage_in(&mut base.caps, &author.caps, Some(&topic));
+                }
                 GroupTopicRec {
-                    topic: Some(hex(&topic)),
+                    topic: Some(topic),
                     title: Some(title.to_string()),
                     ..base
                 }
@@ -259,8 +278,11 @@ impl AppState {
                 if unchanged {
                     return Applied::Nothing;
                 }
+                let topic = hex(&topic);
+                let mut base = base;
+                manage_in(&mut base.caps, &author.caps, Some(&topic));
                 GroupTopicRec {
-                    topic: Some(hex(&topic)),
+                    topic: Some(topic),
                     status: Some(status as u8),
                     ..base
                 }
@@ -312,6 +334,10 @@ impl AppState {
                         return Applied::Refused(why);
                     }
                 }
+                // A topic's moderator moves what was sent into that topic, wherever it has been moved since.
+                let sent = self.group_sent_topic(conv, &message);
+                let mut base = base;
+                manage_in(&mut base.caps, &author.caps, sent.as_deref());
                 let accepted = self.group_topic_accept(
                     conv,
                     GroupTopicRec {
@@ -388,6 +414,25 @@ impl AppState {
         }
     }
 
+    /// The topic a message was sent into: what a topic's moderator may act on (ADR-0434). Where it was moved later
+    /// says nothing, so that no move widens what a moderator reaches and every device answers alike.
+    pub(super) fn group_sent_topic(&self, conv: &[u8], message: &str) -> Option<String> {
+        let sent = (self.group_topic_log.get(&h(conv))).and_then(|l| {
+            l.iter()
+                .find(|r| r.kind == events::K_CREATE && r.event == message)
+        });
+        match sent {
+            Some(r) => r.topic.clone(),
+            None => self
+                .group_msgs
+                .get(&h(conv))?
+                .iter()
+                .find(|m| m.id == message)?
+                .topic
+                .clone(),
+        }
+    }
+
     /// The Room's topics, oldest first.
     pub(super) fn group_topics(&self, conv: &[u8], me: &str) -> Vec<GroupTopicView> {
         let Some(log) = self.group_topic_log.get(&h(conv)) else {
@@ -398,13 +443,19 @@ impl AppState {
             .ok()
             .map(|g| g.capabilities_of(&Principal::account(unhex(me).unwrap_or_default())))
             .unwrap_or_default();
+        let moderators = self
+            .group_state(conv)
+            .map(|g| g.topic_moderators())
+            .unwrap_or_default();
         let t = rebuild(log);
         let mut out: Vec<(crate::room_topics::Stamp, GroupTopicView)> = t
             .topics()
             .map(|(id, topic)| {
                 let created_by = String::from_utf8_lossy(&topic.created_by).into_owned();
-                let can_manage =
-                    created_by == me || me_caps.contains(crate::room_topics::MANAGE_TOPICS);
+                let moderating = me_caps.contains(&topic_moderation::mark(id));
+                let can_manage = created_by == me
+                    || me_caps.contains(crate::room_topics::MANAGE_TOPICS)
+                    || moderating;
                 (
                     topic.created,
                     GroupTopicView {
@@ -413,6 +464,12 @@ impl AppState {
                         status: topic.status as u8,
                         created_by,
                         can_manage,
+                        moderators: moderators
+                            .iter()
+                            .filter(|x| x.topic == *id)
+                            .map(|x| hex(&x.who.id))
+                            .collect(),
+                        moderating,
                     },
                 )
             })
@@ -534,7 +591,10 @@ impl AppState {
         };
         let g = self.group_state(conv)?;
         let caps = g.capabilities_of(&Principal::account(ctx.my_account.clone()));
-        if !((mine && caps.contains(CAP_POST)) || caps.contains(crate::room_topics::MANAGE_TOPICS))
+        let sent = self.group_sent_topic(conv, message);
+        if !((mine && caps.contains(CAP_POST))
+            || caps.contains(crate::room_topics::MANAGE_TOPICS)
+            || sent.is_some_and(|t| moderates(&caps, &t)))
         {
             return err("not_authorized");
         }

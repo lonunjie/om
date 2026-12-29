@@ -56,12 +56,13 @@ const nameOf = (key: SyncedKey): string => {
     case "folderChat": return `folderChat\n${key.folderId}\n${key.conversationId}`;
     case "look": return `look\n${key.name}`;
     case "star": return `star\n${key.conversationId}\n${key.messageId}`;
+    case "topic": return `topic\n${key.conversationId}\n${key.topicId}`;
     default: return `${key.kind}\n${key.conversationId}`;
   }
 };
 
 /** A folder is there before chats are put in it. */
-const ORDER: Record<SyncedKey["kind"], number> = { folder: 0, folderChat: 1, mute: 2, archive: 2, pin: 2, star: 2, draft: 2, look: 2 };
+const ORDER: Record<SyncedKey["kind"], number> = { folder: 0, folderChat: 1, mute: 2, archive: 2, pin: 2, star: 2, topic: 2, draft: 2, look: 2 };
 
 export function createSyncedPrefs({ base, versions, client, ctx, display, localDrafts }: SyncedDeps): SyncedPrefs {
   const listeners = new Set<(drafts: ReadonlyMap<ConversationId, string>) => void>();
@@ -139,6 +140,10 @@ export function createSyncedPrefs({ base, versions, client, ctx, display, localD
         base.saveStarred?.(starKey(key.conversationId, asMessageId(key.messageId)), value !== null);
         return true;
       }
+      case "topic": {
+        base.saveTopicAttention?.(key.conversationId, key.topicId, value === "follow" || value === "mute" ? value : null);
+        return true;
+      }
       case "folder": {
         const has = folders.some((f) => f.id === key.folderId);
         const next = value === null ? removeFolder(folders, key.folderId)
@@ -214,6 +219,12 @@ export function createSyncedPrefs({ base, versions, client, ctx, display, localD
         base.saveStarred?.(stored, on);
         const star = readStarKey(stored);
         if (star !== null) record([{ key: { kind: "star", conversationId: star.chat, messageId: star.message }, value: on ? "1" : null }]);
+      },
+    }),
+    ...(base.saveTopicAttention === undefined ? {} : {
+      saveTopicAttention: (conversationId: ConversationId, topicId: string, value: "follow" | "mute" | null) => {
+        base.saveTopicAttention?.(conversationId, topicId, value);
+        record([{ key: { kind: "topic", conversationId, topicId }, value }]);
       },
     }),
     ...(base.saveFolders === undefined ? {} : { saveFolders: (next: readonly ChatFolder[]) => { base.saveFolders?.(next); foldersChanged(next); } }),

@@ -6537,3 +6537,230 @@ fn a_member_the_maker_removes_stays_out_until_added_back() {
     assert_eq!(communities(&devs[1]).len(), 1);
     assert!(!communities(&devs[0])[0].people[0].removed);
 }
+
+/// Make `devs[who]` a moderator of `topic`, or no longer one.
+fn moderator(devs: &mut [Dev], conv: &[u8], topic: &str, who: usize, on: bool) {
+    let setting = moderator_setting(&devs[who], topic, on);
+    set_room(devs, 0, conv, setting, false);
+}
+
+fn moderator_setting(d: &Dev, topic: &str, on: bool) -> Setting {
+    Setting::TopicModerator {
+        topic: topic.into(),
+        account: om_core::crypto::hex(&d.account),
+        on,
+    }
+}
+
+#[test]
+fn a_topics_moderator_runs_that_topic_and_nothing_else() {
+    let (mut devs, conv) = room();
+    for title in ["Plans", "Photos"] {
+        go(
+            &mut devs,
+            0,
+            GroupIntent::CreateTopic {
+                conversation_id: conv.clone(),
+                title: title.into(),
+            },
+        );
+    }
+    let ids: Vec<String> = topics(&devs[0], &conv).into_iter().map(|t| t.id).collect();
+    let (plans, photos) = (ids[0].clone(), ids[1].clone());
+    let send = |devs: &mut [Dev], conv: &[u8], topic: &str, text: &str| {
+        go(
+            devs,
+            3,
+            GroupIntent::SendInTopic {
+                conversation_id: conv.to_vec(),
+                topic_id: topic.into(),
+                text: text.into(),
+                reply_to: None,
+                mentions: vec![],
+            },
+        );
+        msgs(&devs[3], conv).last().unwrap().id.clone()
+    };
+    let in_plans = send(&mut devs, &conv, &plans, "one");
+    let in_photos = send(&mut devs, &conv, &photos, "two");
+    let loose = say(&mut devs, 3, &conv, "three", None);
+    let redact = |devs: &mut [Dev], conv: &[u8], id: &str| {
+        try_do(
+            devs,
+            1,
+            GroupIntent::Redact {
+                conversation_id: conv.to_vec(),
+                message_id: id.into(),
+            },
+        )
+    };
+    let gone = |devs: &[Dev], conv: &[u8], id: &str| {
+        devs.iter()
+            .all(|d| msgs(d, conv).iter().any(|m| m.id == id && m.redacted))
+    };
+    assert!(redact(&mut devs, &conv, &in_plans).is_err());
+    // nobody without the right to hand out both rights appoints
+    let asked = moderator_setting(&devs[1], &plans, true);
+    assert!(
+        try_do(
+            &mut devs,
+            1,
+            GroupIntent::RoomSetting {
+                conversation_id: conv.clone(),
+                setting: asked,
+                confirmed: false,
+            }
+        )
+        .is_err()
+    );
+    let appoints = |d: &Dev| match d.app.group_query_as(
+        &d.account,
+        GroupQuery::Group {
+            conversation_id: conv.clone(),
+        },
+    ) {
+        Ok(GroupView::Group(g)) => g.can_appoint_moderators,
+        _ => unreachable!(),
+    };
+    assert!(appoints(&devs[0]) && !appoints(&devs[1]));
+    moderator(&mut devs, &conv, &plans, 1, true);
+    let account = om_core::crypto::hex(&devs[1].account);
+    for d in &devs {
+        assert_eq!(topics(d, &conv)[0].moderators, vec![account.clone()]);
+        assert!(topics(d, &conv)[1].moderators.is_empty());
+    }
+    let seen = topics_as(&devs[1], &conv);
+    assert!(seen[0].can_manage && seen[0].moderating);
+    assert!(!seen[1].can_manage && !seen[1].moderating);
+    let Ok(GroupView::Messages(mine)) = devs[1].app.group_query_as(
+        &devs[1].account,
+        GroupQuery::Messages {
+            conversation_id: conv.clone(),
+        },
+    ) else {
+        unreachable!()
+    };
+    let marked: Vec<bool> = mine
+        .iter()
+        .filter(|m| m.moderated_here)
+        .map(|m| m.id == in_plans)
+        .collect();
+    assert_eq!(marked, vec![true]);
+
+    go(
+        &mut devs,
+        1,
+        GroupIntent::RenameTopic {
+            conversation_id: conv.clone(),
+            topic_id: plans.clone(),
+            title: "Plans for May".into(),
+        },
+    );
+    for d in &devs {
+        assert_eq!(topics(d, &conv)[0].title, "Plans for May");
+    }
+    assert!(
+        try_do(
+            &mut devs,
+            1,
+            GroupIntent::RenameTopic {
+                conversation_id: conv.clone(),
+                topic_id: photos.clone(),
+                title: "Mine".into(),
+            }
+        )
+        .is_err()
+    );
+    // another topic and the rest of the group stay closed, and moving a message in gives no hold on it
+    assert!(redact(&mut devs, &conv, &in_photos).is_err());
+    assert!(redact(&mut devs, &conv, &loose).is_err());
+    go(
+        &mut devs,
+        0,
+        GroupIntent::MoveToTopic {
+            conversation_id: conv.clone(),
+            message_id: loose.clone(),
+            topic_id: Some(plans.clone()),
+        },
+    );
+    assert!(redact(&mut devs, &conv, &loose).is_err());
+    // what was sent into the topic stays theirs wherever it is moved
+    go(
+        &mut devs,
+        1,
+        GroupIntent::MoveToTopic {
+            conversation_id: conv.clone(),
+            message_id: in_plans.clone(),
+            topic_id: Some(photos.clone()),
+        },
+    );
+    for d in &devs {
+        let m = msgs(d, &conv);
+        let moved = m.iter().find(|m| m.id == in_plans).unwrap();
+        assert_eq!(moved.topic.as_deref(), Some(photos.as_str()));
+    }
+    redact(&mut devs, &conv, &in_plans).unwrap();
+    assert!(gone(&devs, &conv, &in_plans));
+
+    // taken back: nothing of it is left
+    let later = send(&mut devs, &conv, &plans, "four");
+    moderator(&mut devs, &conv, &plans, 1, false);
+    for d in &devs {
+        assert!(topics(d, &conv)[0].moderators.is_empty());
+    }
+    assert!(redact(&mut devs, &conv, &later).is_err());
+
+    // and it goes with the membership
+    moderator(&mut devs, &conv, &plans, 1, true);
+    let account = devs[1].account.clone();
+    go(
+        &mut devs,
+        0,
+        GroupIntent::Remove {
+            conversation_id: conv.clone(),
+            account,
+        },
+    );
+    let id = commit_id(&devs[0]);
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommitPublished {
+            intent_id: id.clone(),
+        },
+    );
+    go(&mut devs, 0, GroupIntent::CommitAccepted { intent_id: id });
+    assert!(topics(&devs[0], &conv)[0].moderators.is_empty());
+}
+
+#[test]
+fn a_topic_moderator_goes_when_whoever_appointed_them_can_no_longer_appoint() {
+    let (mut devs, conv) = room();
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CreateTopic {
+            conversation_id: conv.clone(),
+            title: "Plans".into(),
+        },
+    );
+    let plans = topics(&devs[0], &conv)[0].id.clone();
+    let [b, c] = [1, 2].map(|i: usize| om_core::crypto::hex(&devs[i].account));
+    let admin = |admin| {
+        let account = b.clone();
+        room_set(&conv, Setting::Admin { account, admin })
+    };
+    run(&mut devs, 0, admin(true)).unwrap();
+    let appoint = moderator_setting(&devs[2], &plans, true);
+    run(&mut devs, 1, room_set(&conv, appoint)).unwrap();
+    for d in &devs {
+        assert_eq!(topics(d, &conv)[0].moderators, vec![c.clone()]);
+    }
+    // ADR-0122 rule 2: the grant's basis goes, and it goes with it on every device, for good
+    run(&mut devs, 0, admin(false)).unwrap();
+    for d in &devs {
+        assert!(topics(d, &conv)[0].moderators.is_empty());
+    }
+    run(&mut devs, 0, admin(true)).unwrap();
+    assert!(topics(&devs[0], &conv)[0].moderators.is_empty());
+}

@@ -13,7 +13,7 @@ import type { ConversationServices } from "../conversations/services";
 import { testCopy } from "../conversations/__fixtures__/copy";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 import { GroupChat, GroupComposer } from "./GroupChat";
-import { chooseTopic } from "./Topics";
+import { chooseTopic, type TopicAttention, type TopicAttentionControl } from "./Topics";
 
 const ME = asProfileId("me");
 const ANA = asConversationId("c-ana");
@@ -27,7 +27,7 @@ const message = (id: string, text: string, topicId?: string): GroupMessageView =
   id, senderAccount: "acct-ana", outgoing: false, atMs: 1000, text, ...(topicId === undefined ? {} : { topicId }),
 }) as GroupMessageView;
 
-async function open(canCreate = true, seen?: { readonly topic: string; readonly upTo: number }) {
+async function open(canCreate = true, seen?: { readonly topic: string; readonly upTo: number }, more: { readonly canAppoint?: boolean; readonly attention?: TopicAttentionControl } = {}) {
   const h = createHarness({ env: {}, clock: () => 1000 });
   h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
   h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
@@ -35,13 +35,17 @@ async function open(canCreate = true, seen?: { readonly topic: string; readonly 
   const asked: GroupIntent[] = [];
   const base = h.groups;
   const groups: ConversationServices["client"]["groups"] = Object.assign(Object.create(base) as typeof base, {
-    get: (ctx: Parameters<typeof base.get>[0], id: GroupId) => { const d = base.get(ctx, id); return d === null ? null : { ...d, canCreateTopics: canCreate }; },
+    get: (ctx: Parameters<typeof base.get>[0], id: GroupId) => { const d = base.get(ctx, id); return d === null ? null : { ...d, canCreateTopics: canCreate, canAppointModerators: more.canAppoint === true }; },
     messages: () => state.messages,
     topics: () => state.topics,
     do: (_ctx: unknown, intent: GroupIntent) => {
       asked.push(intent);
       if (intent.kind === "create_topic") state.topics = [...state.topics, { id: `t${String(state.topics.length + 1)}`, title: intent.title, status: 1, createdBy: "acct-me", canManage: true }];
       if (intent.kind === "set_topic_status") state.topics = state.topics.map((t) => (t.id === intent.topicId ? { ...t, status: intent.status } : t));
+      if (intent.kind === "room_setting" && "topic_moderator" in intent.setting) {
+        const m = intent.setting.topic_moderator;
+        state.topics = state.topics.map((t) => (t.id === m.topic ? { ...t, moderators: m.on ? [m.account] : [] } : t));
+      }
       return Promise.resolve({ ok: true as const, events: [], out: [] });
     },
   });
@@ -55,7 +59,7 @@ async function open(canCreate = true, seen?: { readonly topic: string; readonly 
   chooseTopic(services, gid, seen?.topic ?? null);
   function Screen() {
     const [draft, setDraft] = useState("");
-    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} readUpTo={seen?.upTo}
+    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} readUpTo={seen?.upTo} topicAttention={more.attention}
       footer={<GroupComposer services={services} copy={copy} groupId={gid as GroupId} draft={draft} onDraftChange={(next) => { setDraft(next); }} attachmentCopy={testCopy.attachments} />} />;
   }
   const view = render(<Screen />);
@@ -131,6 +135,42 @@ describe("group topics", () => {
     // looking at a topic after that is the person's choice, and stays
     await userEvent.click(within(bar()).getByRole("button", { name: "Camping" }));
     expect(screen.queryByText("dinner at six")).toBeNull();
+  });
+
+  it("lets anyone follow or mute a topic for themselves, one or the other", async () => {
+    const kept = new Map<string, TopicAttention>();
+    const attention: TopicAttentionControl = { get: (t) => kept.get(t) ?? null, set: (t, v) => { if (v === null) kept.delete(t); else kept.set(t, v); } };
+    const { state, asked, services, gid } = await open(false, undefined, { attention });
+    const user = userEvent.setup();
+    state.topics = [{ id: "t1", title: "Camping", status: 1, createdBy: "acct-ana", canManage: false }];
+    chooseTopic(services, gid, "t1");
+    await user.click(await screen.findByRole("button", { name: copy.topics.view("Camping") }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.queryByRole("textbox")).toBeNull();
+    await user.click(sheet.getByRole("button", { name: copy.topics.follow }));
+    expect(kept.get("t1")).toBe("follow");
+    await user.click(sheet.getByRole("button", { name: copy.topics.mute }));
+    expect(kept.get("t1")).toBe("mute");
+    expect(sheet.getByRole("button", { name: copy.topics.mute }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(bar()).getByRole("button", { name: `${copy.topics.mutedMark}Camping` })).toBeTruthy();
+    await user.click(sheet.getByRole("button", { name: copy.topics.mute }));
+    expect(kept.has("t1")).toBe(false);
+    // nothing of it is sent
+    expect(asked).toEqual([]);
+  });
+
+  it("chooses who moderates a topic, and shows everyone who does", async () => {
+    const { state, asked, services, gid } = await open(false, undefined, { canAppoint: true });
+    const user = userEvent.setup();
+    state.topics = [{ id: "0".repeat(32), title: "Camping", status: 1, createdBy: "acct-ana", canManage: false, moderators: [] }];
+    chooseTopic(services, gid, "0".repeat(32));
+    await user.click(await screen.findByRole("button", { name: copy.topics.view("Camping") }));
+    const sheet = within(await screen.findByRole("dialog"));
+    await user.click(sheet.getByRole("button", { name: copy.topics.addModerator }));
+    await user.click(sheet.getByRole("button", { name: "Ana" }));
+    await waitFor(() => { expect(asked.at(-1)).toEqual(expect.objectContaining({ kind: "room_setting", setting: { topic_moderator: { topic: "0".repeat(32), account: expect.any(String) as string, on: true } } })); });
+    await user.click(await sheet.findByRole("button", { name: copy.topics.removeModerator("Ana") }));
+    await waitFor(() => { expect(asked.at(-1)).toEqual(expect.objectContaining({ kind: "room_setting", setting: { topic_moderator: { topic: "0".repeat(32), account: expect.any(String) as string, on: false } } })); });
   });
 
   it("opens on the topic left open when nothing is unread", async () => {

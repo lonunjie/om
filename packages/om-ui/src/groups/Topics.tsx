@@ -2,6 +2,7 @@
 import { useState, useSyncExternalStore } from "react";
 import type { GroupId, GroupTopicView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
+import { IconButton } from "../shell/primitives/IconButton";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import { Sheet } from "../shell/layout/Sheet";
@@ -85,26 +86,60 @@ export function NewTopicSheet({ services, copy, groupId, onClose }: { readonly s
   );
 }
 
+/** What this person asked of one topic for themselves (ADR-0434). It tells nobody else anything. */
+export type TopicAttention = "follow" | "mute";
+export interface TopicAttentionControl {
+  readonly get: (topicId: string) => TopicAttention | null;
+  readonly set: (topicId: string, value: TopicAttention | null) => void;
+}
+
+/** A member of the group as the topic's page names them. */
+export interface TopicPerson {
+  readonly account: string;
+  readonly name: string;
+}
+
 export interface TopicBarProps {
   readonly services: ConversationServices;
   readonly copy: GroupsCopy;
   readonly groupId: GroupId;
   readonly topics: Topics;
   readonly canCreate: boolean;
+  /** Follow and mute; without it neither is offered. */
+  readonly attention?: TopicAttentionControl | undefined;
+  readonly people: readonly TopicPerson[];
+  /** This person may choose who moderates a topic. */
+  readonly canAppoint: boolean;
   /** Read the group again after a topic changed. */
   readonly onChanged: () => void;
 }
 
 /** "All" and one button per topic, shown only once the group has a topic. */
-export function TopicBar({ services, copy, groupId, topics, canCreate, onChanged }: TopicBarProps) {
+export function TopicBar({ services, copy, groupId, topics, canCreate, attention, people, canAppoint, onChanged }: TopicBarProps) {
   const c = copy.topics;
   // The options belong to one topic: when that one is no longer open they are gone, and never those of the next one.
   const [sheet, setSheet] = useState<"new" | { readonly optionsOf: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const shown = topics.all.filter((t) => t.status !== 3);
   const open = topics.open;
   if (topics.all.length === 0) return null;
+  const moderators = open?.moderators ?? [];
+  const nameOf = (account: string): string => people.find((p) => p.account === account)?.name ?? "";
+  const asks = open === null ? null : attention?.get(open.id) ?? null;
+  // The options are worth a button when there is something in them for this person.
+  const options = open !== null && (open.canManage || attention !== undefined || canAppoint || moderators.length > 0);
+  const titleOf = (t: GroupTopicView): string => (t.canManage ? c.options(t.title) : c.view(t.title));
+  const appoint = async (topic: string, account: string, on: boolean): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const r = await runGroupAction(services, "group-room-setting", { conversationId: groupId, setting: { topic_moderator: { topic, account, on } } });
+    setBusy(false);
+    onChanged();
+    if (r.ok) setAdding(false);
+    else setProblem(copy.refused(r.refused));
+  };
   const run = async (actionId: string, params: Readonly<Record<string, unknown>>): Promise<void> => {
     setBusy(true);
     setProblem(null);
@@ -121,21 +156,53 @@ export function TopicBar({ services, copy, groupId, topics, canCreate, onChanged
         {shown.map((t) => (
           <button key={t.id} type="button" className="om-topics__chip" aria-pressed={open?.id === t.id} onClick={() => { chooseTopic(services, groupId, t.id); }}>
             {t.status === 2 ? <><Icon name="check" size={14} /><span className="om-visually-hidden">{c.resolved}</span></> : null}
+            {attention?.get(t.id) === "mute" ? <><Icon name="bellOff" size={14} /><span className="om-visually-hidden">{c.mutedMark}</span></> : null}
             <bdi>{t.title}</bdi>
           </button>
         ))}
-        {open?.canManage === true ? <button type="button" className="om-topics__chip" aria-label={c.options(open.title)} onClick={() => { setProblem(null); setSheet({ optionsOf: open.id }); }}><Icon name="more" size={16} /></button> : null}
+        {open !== null && options ? <button type="button" className="om-topics__chip" aria-label={titleOf(open)} onClick={() => { setProblem(null); setAdding(false); setSheet({ optionsOf: open.id }); }}><Icon name="more" size={16} /></button> : null}
         {canCreate ? <button type="button" className="om-topics__chip" aria-label={c.create} onClick={() => { setSheet("new"); }}><Icon name="plus" size={16} /></button> : null}
       </nav>
       {sheet === "new" ? <NewTopicSheet services={services} copy={copy} groupId={groupId} onClose={() => { setSheet(null); onChanged(); }} /> : null}
       {sheet !== null && sheet !== "new" && open !== null && sheet.optionsOf === open.id ? (
-        <Sheet title={c.options(open.title)} closeLabel={c.close} onClose={() => { setSheet(null); }}>
+        <Sheet title={titleOf(open)} closeLabel={c.close} onClose={() => { setSheet(null); }}>
+          {attention === undefined ? null : <>
+            <div className="om-topics__actions">
+              {(["follow", "mute"] as const).map((v) => (
+                <button key={v} type="button" className="om-topics__chip" aria-pressed={asks === v} onClick={() => { attention.set(open.id, asks === v ? null : v); onChanged(); }}>
+                  <Icon name={v === "follow" ? "bell" : "bellOff"} size={16} />{v === "follow" ? c.follow : c.mute}
+                </button>
+              ))}
+            </div>
+            <Text as="p" size="sm" tone="secondary">{c.followNote}</Text>
+          </>}
+          {open.canManage ? <>
           <TitleForm key={open.id} copy={copy} initial={open.title} submit={c.rename} busy={busy} onSubmit={(title) => { void run("group-rename-topic", { conversationId: groupId, topicId: open.id, title }); }} />
           <div className="om-topics__actions">
             <Button variant="secondary" disabled={busy} onClick={() => { void run("group-set-topic-status", { conversationId: groupId, topicId: open.id, status: open.status === 2 ? 1 : 2 }); }}>{open.status === 2 ? c.reopen : c.resolve}</Button>
             <Button variant="quiet" disabled={busy} onClick={() => { void run("group-set-topic-status", { conversationId: groupId, topicId: open.id, status: 3 }); }}>{c.archive}</Button>
           </div>
           <Text as="p" size="sm" tone="secondary">{c.archiveNote}</Text>
+          </> : null}
+          {moderators.length === 0 && !canAppoint ? null : <section className="om-topics__moderators" aria-label={c.moderators}>
+            <Text as="h3" size="sm">{c.moderators}</Text>
+            <ul className="om-topics__list">
+              {moderators.map((a) => (
+                <li key={a} className="om-topics__moderator">
+                  <bdi>{nameOf(a)}</bdi>
+                  {canAppoint ? <IconButton label={c.removeModerator(nameOf(a))} icon={<Icon name="close" size={16} />} disabled={busy} onClick={() => { void appoint(open.id, a, false); }} /> : null}
+                </li>
+              ))}
+            </ul>
+            <Text as="p" size="sm" tone="secondary">{c.moderatorsNote}</Text>
+            {!canAppoint ? null : adding ? (
+              <div className="om-topics__list">
+                {people.filter((p) => !moderators.includes(p.account)).map((p) => (
+                  <Button key={p.account} variant="secondary" disabled={busy} onClick={() => { void appoint(open.id, p.account, true); }}><bdi>{p.name}</bdi></Button>
+                ))}
+              </div>
+            ) : <Button variant="quiet" onClick={() => { setAdding(true); }}>{c.addModerator}</Button>}
+          </section>}
           {problem === null ? null : <p className="om-composer__notice" role="alert">{problem}</p>}
         </Sheet>
       ) : null}

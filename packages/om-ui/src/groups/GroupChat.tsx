@@ -5,7 +5,7 @@ import { isFresh } from "../conversations/fresh";
 import { RemoveConfirm } from "./RemoveConfirm";
 import { PinnedBar } from "./PinnedBar";
 import { EarlierMessages } from "./EarlierMessages";
-import { chooseTopic, MoveTopicSheet, NewTopicSheet, TopicBar, useTopics } from "./Topics";
+import { chooseTopic, MoveTopicSheet, NewTopicSheet, TopicBar, useTopics, type TopicAttentionControl } from "./Topics";
 import { openThread, threadsOf, useThread } from "./threads";
 import { RichText } from "../conversations/richtext";
 import { EVERYONE, everyoneRanges, mayMentionEveryone, picksOf, textWithMentions } from "../conversations/mentions";
@@ -99,6 +99,8 @@ export interface GroupChatProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this group on this device (ADR-0316 amendment), offered on the group's page; without it no archive is offered. */
   readonly archive?: ArchiveControl | undefined;
+  /** Follow and mute one topic for yourself (ADR-0434); without it neither is offered. */
+  readonly topicAttention?: TopicAttentionControl | undefined;
   /** Pin and mark unread on this device (ADR-0384), offered on the group's page. */
   readonly organize?: OrganizeControl | undefined;
   /** Stars messages on this device (ADR-0385). Without it no star is offered. */
@@ -121,7 +123,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo, topicAttention }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const [bump, setBump] = useState(0);
@@ -307,7 +309,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canDelete: canChange,
       canStar: stars !== undefined && m.redacted !== true && m.viewOnce === undefined,
       canPin: open && detail.canPin === true,
-      canRemove: open && !mine && detail.canRedact === true,
+      canRemove: open && !mine && (detail.canRedact === true || m.moderatedHere === true),
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
       // As in a chat: words and files, no card or poll, and nothing that disappears (ADR-0315, ADR-0368, ADR-0412).
       canForward: forwardCopy !== undefined && m.redacted !== true && m.notSent !== true && m.poll === undefined && m.expiresAt === undefined
@@ -316,7 +318,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   };
   // Its author puts a message in a topic, or whoever runs topics (Core checks each as every member will).
   const mayMove = (m: GroupMessageView): boolean => detail.canSend && m.redacted !== true && rootId === null && !inThread.has(m.id) && topics.all.some((t) => t.status !== 3)
-    && ((names.isYou(m.senderAccount) && mayPost) || detail.canCreateTopics === true);
+    && ((names.isYou(m.senderAccount) && mayPost) || detail.canCreateTopics === true || m.moderatedHere === true);
   const select = (id?: string): void => {
     setEditing(null); setDeleting(null); setRemoving(null); setForwarding(null); setPicking(null);
     setSelected(new Set(id === undefined ? [] : [id]));
@@ -385,7 +387,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {failed === null ? null : <p className="om-conv-view__relationship" role="status">{failed}</p>}
       {forwardSaid === null ? null : <p className="om-conv-view__relationship" role="status">{forwardSaid}</p>}
       {root !== undefined ? null : <>
-        <TopicBar services={services} copy={copy} groupId={groupId} topics={topics} canCreate={detail.canCreateTopics === true && detail.canSend} onChanged={() => { setBump((n) => n + 1); }} />
+        <TopicBar services={services} copy={copy} groupId={groupId} topics={topics} canCreate={detail.canCreateTopics === true && detail.canSend} attention={topicAttention} canAppoint={detail.canAppointModerators === true}
+          people={detail.people.map((p) => ({ account: p.account, name: names.isYou(p.account) ? copy.members.you : p.display ?? copy.members.someone(names.unnamedNumber(p.account)) }))} onChanged={() => { setBump((n) => n + 1); }} />
         <PinnedBar copy={c.pin} messages={messages} onOpen={jumpTo} />
         {freshThread === undefined ? null : (
           <button type="button" className="om-group-thread__fresh" onClick={() => { openThread(services, groupId, freshThread); }}>

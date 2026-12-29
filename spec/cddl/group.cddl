@@ -12,7 +12,7 @@ group-incarnation = bstr .size (16..32)      ; immutable membership / invite ins
 group-device-id = bstr .size (16..32)
 group-state-version = 1..18446744073709551615
 group-epoch = uint
-group-op-id = 1..24                           ; enum group_operation (key == om-room-capabilities 'control.<name>'); 17..23: ADR-0371; 24: ADR-0420
+group-op-id = 1..26                           ; enum group_operation (key == om-room-capabilities 'control.<name>'); 17..23: ADR-0371; 24: ADR-0420; 25, 26: ADR-0434
 
 group-profile = {
   0: tstr .size (1..256),                     ; name
@@ -131,6 +131,7 @@ args-restriction-set = { 0: principal-ref, 1: [1*4 group-restriction-kind], ? 2:
 args-restriction-lift = { 0: principal-ref, 1: [1*4 group-restriction-kind] }                      ; 1: set
 args-slow-mode-set = { 0: 0..86400 }          ; seconds; 0 = off
 args-delivery-set = { ? 0: tstr .size (1..256), ? 1: bstr .size 32 }   ; both: the Beacon's queue; neither: direct (ADR-0420)
+args-topic-moderator = { 0: opaque-id16, 1: principal-ref, 2: opaque-id16 }   ; topic_id, who, appointment id (ADR-0434)
 
 ; Value of the critical extension om.critical.group-moderation.v1 on GroupControlState (key 23; ADR-0371).
 ; ExtEntry carries it as key 1 with critical = true; the registry binds the id to this rule.
@@ -151,6 +152,14 @@ GroupDeliveryV1Extension = {
   1: bstr .size 32,                           ; the queue on that Beacon
 }
 
+; Value of the critical extension om.critical.group-topic-moderators.v1 on GroupControlState (key 23; ADR-0434):
+; who moderates one topic. Absent when nobody does.
+group-topic-moderator = { 0: opaque-id16, 1: principal-ref, 2: opaque-id16, 3: principal-ref }
+                                                   ; topic_id, who, appointment id, appointer (the grant's basis)
+GroupTopicModeratorsV1Extension = {
+  0: [1*256 group-topic-moderator],           ; set
+}
+
 intent-common = (
   0: 29, 1: 1,
   2: conversation-id,
@@ -166,7 +175,7 @@ GroupControlIntent = intent-member-admit / intent-member-remove / intent-member-
   intent-role-assign / intent-invite-link-issue / intent-invite-link-revoke / intent-invite-link-redeem /
   intent-admission-set / intent-security-policy-set / intent-governance-set / intent-coordinator-replace /
   intent-member-ban / intent-member-unban / intent-restriction-timeout / intent-restriction-untimeout /
-  intent-restriction-set / intent-restriction-lift / intent-slow-mode-set / intent-delivery-set
+  intent-restriction-set / intent-restriction-lift / intent-slow-mode-set / intent-delivery-set / intent-topic-moderator-add / intent-topic-moderator-remove
 intent-member-admit = { intent-common, 6: 1, 8: args-member-admit }
 intent-member-remove = { intent-common, 6: 2, 8: args-member-remove }
 intent-member-leave = { intent-common, 6: 3, 8: args-member-leave }
@@ -191,6 +200,8 @@ intent-restriction-set = { intent-common, 6: 21, 8: args-restriction-set }
 intent-restriction-lift = { intent-common, 6: 22, 8: args-restriction-lift }
 intent-slow-mode-set = { intent-common, 6: 23, 8: args-slow-mode-set }
 intent-delivery-set = { intent-common, 6: 24, 8: args-delivery-set }
+intent-topic-moderator-add = { intent-common, 6: 25, 8: args-topic-moderator }
+intent-topic-moderator-remove = { intent-common, 6: 26, 8: args-topic-moderator }
 
 GroupCommitBinding = {
   0: 30,

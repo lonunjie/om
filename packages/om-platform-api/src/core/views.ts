@@ -21,6 +21,8 @@ export interface SeenMarksView { readonly marks: Readonly<Record<string, number>
 export type SyncedKey =
   | { readonly kind: "mute" | "archive" | "pin" | "draft"; readonly conversationId: ConversationId }
   | { readonly kind: "star"; readonly conversationId: ConversationId; readonly messageId: string }
+  /** A group topic followed or muted (ADR-0434): value "follow" or "mute". */
+  | { readonly kind: "topic"; readonly conversationId: ConversationId; readonly topicId: string }
   | { readonly kind: "folder"; readonly folderId: string }
   | { readonly kind: "folderChat"; readonly folderId: string; readonly conversationId: ConversationId }
   | { readonly kind: "look"; readonly name: "appearance" | "wallpaper" };

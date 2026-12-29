@@ -193,6 +193,8 @@ export type GroupRoomSetting =
   | { readonly timeout: { readonly account: string; readonly until: number | null } }
   /** Seconds between two messages of one member, 1 to 86400; `null` off (ADR-0371). Each member's own app keeps it; nobody else can. */
   | { readonly slow_mode: number | null }
+  /** Make `account` (hex) a moderator of the topic `topic`, or no longer one (ADR-0434). */
+  | { readonly topic_moderator: { readonly topic: string; readonly account: string; readonly on: boolean } }
   /** What the member `account` (hex) may not do: exactly these, none to lift them all (ADR-0371). `until` as for `ban`. */
   | { readonly limits: { readonly account: string; readonly limits: readonly GroupLimit[]; readonly until?: number | null } }
   /**
@@ -546,6 +548,8 @@ export interface GroupDetailView {
   readonly devices?: number;
   /** This person may start a topic (ADR-0412). Missing on older Core builds. */
   readonly canCreateTopics?: boolean;
+  /** This person may choose who moderates a topic (ADR-0434). */
+  readonly canAppointModerators?: boolean;
   /** This person may change what members may do, and remove people (ADR-0369). */
   readonly canManageRoles?: boolean;
   readonly canRemoveMembers?: boolean;
@@ -679,6 +683,8 @@ export interface GroupMessageView {
   readonly edited?: boolean;
   /** A member who may moderate removed it for everyone; `text` is empty. */
   readonly redacted?: true;
+  /** A moderator of the topic it was sent into: this person may remove or move it (ADR-0434). */
+  readonly moderatedHere?: boolean;
   /** Ours, dropped from the queue because this person may no longer send it: it did not reach everyone. */
   readonly notSent?: true;
   /** Pinned for everyone: when, by the pinning device's clock (for order only). Absent when not pinned. */
@@ -709,6 +715,10 @@ export interface GroupTopicView {
   readonly createdBy: string;
   /** The person using this device may rename it or change its status. */
   readonly canManage: boolean;
+  /** Who moderates this topic (accounts, hex; ADR-0434). Missing on older Core builds. */
+  readonly moderators?: readonly string[];
+  /** The person using this device is one of them. */
+  readonly moderating?: boolean;
 }
 /** A service or bridge as a Room carries it (ADR-0303 slice 3, engineering builds only). */
 export interface GroupScopeView {

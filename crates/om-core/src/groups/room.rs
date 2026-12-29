@@ -116,6 +116,12 @@ pub enum Setting {
         #[serde(default)]
         until: Option<u64>,
     },
+    /// Make the member `account` (hex) a moderator of the topic `topic` (hex), or no longer one (ADR-0434).
+    TopicModerator {
+        topic: String,
+        account: String,
+        on: bool,
+    },
     /// Seconds between two messages of one member (1 to 86400); `None` turns it off (ADR-0371). Each member's own app
     /// keeps it; nobody else can.
     SlowMode(Option<u64>),

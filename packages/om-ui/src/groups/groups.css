@@ -101,7 +101,9 @@
 .om-topics__chip { flex: none; display: inline-flex; align-items: center; gap: var(--om-space-1); max-inline-size: 60%; min-block-size: var(--om-target-min); min-inline-size: var(--om-target-min); justify-content: center; padding: 0 var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: transparent; color: var(--om-color-text-secondary); font: inherit; font-size: var(--om-text-sm-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .om-topics__chip[aria-pressed="true"] { background: var(--om-color-bg-sunken); color: var(--om-color-text-primary); font-weight: 600; }
 .om-topics__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); margin-block: var(--om-space-4) var(--om-space-2); }
-.om-topics__list { display: grid; gap: var(--om-space-2); }
+.om-topics__list { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
+.om-topics__moderators { display: grid; gap: var(--om-space-2); margin-block-start: var(--om-space-4); }
+.om-topics__moderator { display: flex; align-items: center; justify-content: space-between; gap: var(--om-space-2); min-block-size: var(--om-target-min); overflow-wrap: anywhere; }
 .om-topics__tag { display: block; max-inline-size: 100%; margin-block-end: var(--om-space-1); padding: 0 var(--om-space-2); border: 0; background: none; color: var(--om-color-text-secondary); font: inherit; font-size: var(--om-text-sm-size); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
 
 /* Earlier messages a member shared (ADR-0431): set apart from the group's own log. */

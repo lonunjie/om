@@ -72,8 +72,11 @@ pub mod op {
     pub const SLOW_MODE_SET: u64 = 23;
     /// ADR-0420: deliver through a Beacon's group queue, or directly again.
     pub const DELIVERY_SET: u64 = 24;
+    // ADR-0434
+    pub const TOPIC_MODERATOR_ADD: u64 = 25;
+    pub const TOPIC_MODERATOR_REMOVE: u64 = 26;
 
-    pub const NAMES: [&str; 24] = [
+    pub const NAMES: [&str; 26] = [
         "member.admit",
         "member.remove",
         "member.leave",
@@ -98,6 +101,8 @@ pub mod op {
         "restriction.lift",
         "slow_mode.set",
         "delivery.set",
+        "topic_moderator.add",
+        "topic_moderator.remove",
     ];
 }
 
@@ -128,6 +133,7 @@ mod own_device;
 pub mod rejoin;
 pub mod room;
 pub mod store;
+pub mod topic_moderation;
 
 #[cfg(any(test, feature = "test-loopback"))]
 pub mod fake;
@@ -720,6 +726,9 @@ impl GroupState {
         }) {
             out.extend(flow::TOPIC_CAPS_ADMIN.iter().map(|c| c.to_string()));
         }
+        // One topic's moderator (ADR-0434): a mark no role can name, which a timeout takes like every capability.
+        out.retain(|c| !c.starts_with(topic_moderation::MARK));
+        out.extend(self.topic_marks(p));
         // A restriction wins over every grant (SCOPED_PERMISSIONS "Restrictions", ADR-0371).
         self.moderation().reduce(p, &mut out);
         out
@@ -820,6 +829,7 @@ pub fn validate_state(s: &GroupState) -> R<()> {
         return err("governance_threshold_exceeds");
     }
     moderation::validate(s)?;
+    topic_moderation::validate(s)?;
     queue::validate(s)
 }
 
@@ -889,8 +899,8 @@ impl Intent {
 /// The nine `GroupControlIntent` rules. Rule order and verdict names follow the frozen checkers.
 pub fn validate_intent(i: &Intent) -> R<()> {
     let o = i.operation;
-    let always = [2, 3, 5, 11, 16, 17, 19, 21];
-    let never = [1, 4, 6, 7, 10, 12, 18, 20, 22, 23, 24];
+    let always = [2, 3, 5, 11, 16, 17, 19, 21, 26];
+    let never = [1, 4, 6, 7, 10, 12, 18, 20, 22, 23, 24, 25];
     // reducing flag: fixed for eleven operations, a claim the receiver recomputes for the other five (T-161)
     if (always.contains(&o) && !i.reducing) || (never.contains(&o) && i.reducing) {
         return err("reducing_flag_mismatch");
@@ -903,7 +913,7 @@ pub fn validate_intent(i: &Intent) -> R<()> {
         5 => &[4],
         11 => &[1, 3],
         12 => &[5],
-        6 | 7 | 10 | 13 | 14 | 15 | 23 | 24 => &[1],
+        6 | 7 | 10 | 13 | 14 | 15 | 23..=26 => &[1],
         _ => return err("unknown_operation"),
     };
     if !allowed.contains(&kind) {
@@ -1359,6 +1369,9 @@ fn drop_member(next: &mut GroupState, who: &Principal) -> R<()> {
         return err("last_member");
     }
     next.invites.retain(|i| &i.issuer != who);
+    let mut moderators = next.topic_moderators();
+    moderators.retain(|x| &x.who != who);
+    next.set_topic_moderators(&moderators);
     next.governance.principals.retain(|p| p != who);
     if next.governance.principals.is_empty() {
         return err("governance_would_empty");
@@ -1713,6 +1726,12 @@ fn apply_with_device_evidence(
             }
             moderation::apply(parent, &mut next, o, args, actor)?;
         }
+        o if topic_moderation::is_operation(o) => {
+            if !capability {
+                return err("not_authorized");
+            }
+            topic_moderation::apply(parent, &mut next, o, args, actor)?;
+        }
         op::DELIVERY_SET => {
             if !(capability && authorized_by_capability(parent, actor, name)) {
                 return err("not_authorized");
@@ -1736,6 +1755,7 @@ fn apply_with_device_evidence(
         return err("reducing_flag_mismatch");
     }
     prune_links(&mut next);
+    topic_moderation::lapse(&mut next);
     next.normalize();
     validate_state(&next)?;
     Ok(next)

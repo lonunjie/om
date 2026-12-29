@@ -137,6 +137,9 @@ INTENTS = {
     "restriction-lift": intent("lift", 22, M([0, PB], [1, [4]]), False, A_CAP),
     "slow-mode-set": intent("slow", 23, M([0, 86400]), False, A_CAP),
     "slow-mode-off": intent("slow-off", 23, M([0, 0]), False, A_CAP),
+    # ADR-0434
+    "topic-moderator-add": intent("topic-mod-add", 25, M([0, B(det("topic", 16))], [1, PB], [2, B(det("appt", 16))]), False, A_CAP),
+    "topic-moderator-remove": intent("topic-mod-remove", 26, M([0, B(det("topic", 16))], [1, PB], [2, B(det("appt", 16))]), True, A_CAP),
 }
 INTENT_MIN = INTENTS["admission-set"]
 
@@ -278,7 +281,7 @@ def gen():
     neg(S, "governance-threshold-zero", "value_range", mset(GCS_TYPICAL, 8, mset(GOV, 1, 0)))
     neg(S, "governance-principals-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 0, list(reversed(mget(GOV_FULL, 0))))), "valid")
     neg(S, "protected-operations-unsorted", "set_order", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [16, 15, 2])), "valid")
-    neg(S, "protected-operation-25", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [25])))
+    neg(S, "protected-operation-27", "value_range", mset(GCS_TYPICAL, 8, mset(GOV_FULL, 2, [27])))
     # ADR-0371: moderation state travels as a critical extension
     mod = lambda v, crit=True: mset(GCS_TYPICAL, 23, M([MODERATION, M([0, crit], [1, v])]))
     neg(S, "moderation-marked-noncritical", "value_range", mod(MOD_FULL, False), "valid")
@@ -290,6 +293,14 @@ def gen():
     neg(S, "moderation-slow-mode-zero", "value_range", mod(mset(MOD_FULL, 3, 0)), "valid")
     neg(S, "moderation-next-version-unknown", "unknown_critical_extension",
         mset(GCS_TYPICAL, 23, M(["om.critical.group-moderation.v2", M([0, True], [1, M([3, 5])])])), "valid")
+    # ADR-0434: topic moderators travel as a critical extension
+    tm = lambda v, crit=True: mset(GCS_TYPICAL, 23, M(["om.critical.group-topic-moderators.v1", M([0, crit], [1, v])]))
+    ONE_TM = M([0, B(det("topic", 16))], [1, PB], [2, B(det("appt", 16))], [3, PB])
+    neg(S, "topic-moderators-marked-noncritical", "value_range", tm(M([0, [ONE_TM]]), False), "valid")
+    neg(S, "topic-moderators-empty", "value_range", tm(M([0, []])), "valid")
+    neg(S, "topic-moderators-short-topic", "value_range", tm(M([0, [M([0, B(det("topic", 15))], [1, PB], [2, B(det("appt", 16))], [3, PB])]])), "valid")
+    neg(S, "topic-moderators-without-appointment-id", "missing_field", tm(M([0, [M([0, B(det("topic", 16))], [1, PB], [3, PB])]])), "valid")
+    neg(S, "topic-moderators-without-appointer", "missing_field", tm(M([0, [M([0, B(det("topic", 16))], [1, PB], [2, B(det("appt", 16))])]])), "valid")
     neg(S, "succession-empty", "value_range", mset(GCS_TYPICAL, 10, []))
     neg(S, "succession-65", "value_range", mset(GCS_TYPICAL, 10, [B(det(f"succ-{i}", 16)) for i in range(65)]))
     neg(S, "succession-device-15-bytes", "value_range", mset(GCS_TYPICAL, 10, [B(det("d", 15))]))
@@ -309,7 +320,8 @@ def gen():
     I = "GroupControlIntent"
     base = INTENTS["member-remove"]
     neg(I, "operation-0", "value_range", mset(base, 6, 0))
-    neg(I, "operation-25", "value_range", mset(base, 6, 25))
+    neg(I, "operation-27", "value_range", mset(base, 6, 27))
+    neg(I, "topic-moderator-short-topic", "value_range", mset(INTENTS["topic-moderator-add"], 8, M([0, B(det("topic", 15))], [1, PB], [2, B(det("appt", 16))])))
     neg(I, "timeout-without-until", "missing_field", mset(INTENTS["restriction-timeout"], 8, M([0, PB])))
     neg(I, "restriction-kind-0", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, [0]])))
     neg(I, "restriction-kinds-empty", "value_range", mset(INTENTS["restriction-set"], 8, M([0, PB], [1, []])))

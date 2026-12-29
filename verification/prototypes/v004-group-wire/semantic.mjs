@@ -21,6 +21,8 @@ const OPS = {
   17: { reducing: 'always', kinds: [1, 2] }, 18: { reducing: 'never', kinds: [1, 2] }, 19: { reducing: 'always', kinds: [1, 2] },
   20: { reducing: 'never', kinds: [1, 2] }, 21: { reducing: 'always', kinds: [1, 2] }, 22: { reducing: 'never', kinds: [1, 2] },
   23: { reducing: 'never', kinds: [1] },
+  // ADR-0434
+  25: { reducing: 'never', kinds: [1] }, 26: { reducing: 'always', kinds: [1] },
 };
 
 // The moderation extension (ADR-0371) as a map, or null; `who` are the principals one of its lists names.

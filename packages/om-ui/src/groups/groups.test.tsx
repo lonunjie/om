@@ -534,7 +534,7 @@ describe("groups UI on the loopback harness", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Remove for everyone/ }, { timeout: 5000 }));
     expect(await axeViolations(view.container)).toEqual([]);
     await userEvent.click(within(screen.getByRole("group", { name: "Remove this message for everyone?" })).getByRole("button", { name: "Yes, remove it" }));
-    expect(await screen.findByText("Removed by an admin")).toBeTruthy();
+    expect(await screen.findByText("Removed by a moderator")).toBeTruthy();
     expect(screen.queryByText("regrettable words")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Remove for everyone/ })).toBeNull();
     const id = h.groups.messages(services.ctx, gid)[0]?.id ?? "";

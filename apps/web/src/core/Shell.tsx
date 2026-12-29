@@ -28,13 +28,14 @@ import { useStatusArea } from "./useStatusArea";
 import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
+import { attentionPrefix, followedThroughMute, heardTimes, readAttention } from "./topicAttention";
 import { mentionTimes, mentionedChats } from "./mentionMarks";
 import { titleWithCount, useAppBadge, useUnreadCount, useWindowHidden } from "./useUnreadTitle";
 import { useFileDrop } from "./useFileDrop";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
-import { mutedAt, nextMuteEnd, type MuteControl, type MutedUntil } from "@om/ui";
+import { mutedAt, nextMuteEnd, type MuteControl, type TopicAttentionControl, type MutedUntil } from "@om/ui";
 import { BlockRow, pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
 import { MAX_NOTES, NOTES_DRAFT_ID, NotesScreen, type Note } from "@om/ui";
@@ -133,6 +134,9 @@ export interface DraftSync {
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
+  /** Group topics followed or muted (ADR-0434), as `readAttention` reads them. Without them neither is offered. */
+  readonly loadTopicAttention?: () => Promise<ReadonlySet<string>>;
+  readonly saveTopicAttention?: (conversationId: ConversationId, topicId: string, value: "follow" | "mute" | null) => void;
   /** This device's call history (ADR-0432). Without them it lasts until the app closes. */
   readonly loadCallLog?: () => Promise<CallLog>;
   readonly saveCallLog?: (log: CallLog) => void;
@@ -357,13 +361,36 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const groupEvents = useGroupEvents(services, () => { groups.refresh(); });
   const oneToOneIds = useMemo(() => (list.status === "ready" ? list.value.map((c) => c.id) : []), [list]);
   const chatDigests = useConversationDigests(services, oneToOneIds);
+  const [topicStored, setTopicStored] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    setTopicStored(null);
+    if (draftSync?.loadTopicAttention === undefined) return;
+    let live = true;
+    draftSync.loadTopicAttention().then((saved) => { if (live) setTopicStored(saved); }, () => { if (live) setTopicStored(new Set()); });
+    return () => { live = false; };
+  }, [draftSync]);
+  const topicAsked = useMemo(() => readAttention(topicStored ?? new Set()), [topicStored]);
+  const saveTopicAttention = draftSync?.saveTopicAttention;
+  const attentionFor = (id: ConversationId): TopicAttentionControl | undefined => saveTopicAttention === undefined || topicStored === null ? undefined : {
+    get: (topic) => topicAsked.get(id)?.get(topic) ?? null,
+    set: (topic, value) => {
+      saveTopicAttention(id, topic, value);
+      const prefix = attentionPrefix(id, topic);
+      setTopicStored((prev) => {
+        const next = new Set([...(prev ?? [])].filter((x) => !x.startsWith(prefix)));
+        if (value !== null) next.add(`${prefix}${value}`);
+        return next;
+      });
+    },
+  };
   // Groups sit in the same list as chats (they are conversations with more people). Their rows are read from the group views, newest first.
   const groupRows = useMemo(() => {
     const rows: ConversationSummary[] = [];
     const digs = new Map<ConversationId, ReturnType<typeof digestOfGroup>>();
     const marks = new Map<ConversationId, string>();
     const mentions = new Map<ConversationId, readonly number[]>();
-    if (groupApi === null) return { rows, digs, marks, mentions };
+    const followed = new Map<ConversationId, readonly number[]>();
+    if (groupApi === null) return { rows, digs, marks, mentions, followed };
     for (const g of groups.groups) {
       const id = asConversationId(g.conversationId);
       let messages: ReturnType<typeof groupApi.messages> = [];
@@ -371,15 +398,18 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         messages = groupApi.messages(services.ctx, g.conversationId);
         mentions.set(id, mentionTimes(groupApi.get(services.ctx, g.conversationId), messages));
       } catch { /* stale context */ }
-      const d = digestOfGroup(messages);
+      // A muted topic is not new here unless it names you; a followed one is told apart (ADR-0434).
+      const heard = heardTimes(messages, topicAsked.get(id), mentions.get(id) ?? []);
+      const d = { ...digestOfGroup(messages), incomingAt: heard.counted };
+      if (heard.followed.length > 0) followed.set(id, heard.followed);
       digs.set(id, d);
       marks.set(id, groupsCopy.list.mark(g.members));
       let addedAt: number | undefined;
       if (d.lastSentAt === null) try { addedAt = groupAddedAt(g.conversationId, groups.invites, groupApi.recentChanges?.(services.ctx, g.conversationId) ?? groupApi.notices(services.ctx, g.conversationId)); } catch { /* stale context */ }
       rows.push({ id, personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
     }
-    return { rows, digs, marks, mentions };
-  }, [groupApi, groups.groups, groups.invites, services.ctx]);
+    return { rows, digs, marks, mentions, followed };
+  }, [groupApi, groups.groups, groups.invites, services.ctx, topicAsked]);
   const digests = useMemo(() => (groupRows.digs.size === 0 ? chatDigests : new Map([...chatDigests, ...groupRows.digs])), [chatDigests, groupRows]);
   const chatRows = useMemo<readonly ConversationSummary[] | null>(() => {
     if (list.status !== "ready") return null;
@@ -553,6 +583,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     again(draftSync.loadArchived, setArchived);
     again(draftSync.loadPinned, setPinnedIds);
     again(draftSync.loadStarred, setStarred);
+    again(draftSync.loadTopicAttention, setTopicStored);
     again(draftSync.loadFolders, setFolders);
     if (remote.size > 0) showDrafts(new Map([...draftsNow.current, ...remote]));
   }), [draftSync]);
@@ -574,7 +605,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const selected = place.kind === "chats" ? (place.chat as ConversationId | null) : null;
   // The sound for a new message (ADR-0398): the quiet chats above stay silent here too.
   const quietNow = useMemo(() => (mutedUntil === null ? null : new Set(quietKey === "" ? [] : quietKey.split("\n").map(asConversationId))), [mutedUntil, quietKey]);
-  const sound = useMessageSound({ digests, quiet: quietNow, openChat: selected, alerts });
+  // A followed topic is heard through its group's mute (ADR-0434), unless group alerts are off altogether.
+  const loud = useMemo(() => followedThroughMute(digests, quietNow, groupRows.followed, notifyTypes.rooms ? mutedNow : new Set<ConversationId>()), [digests, quietNow, groupRows.followed, mutedNow, notifyTypes.rooms]);
+  const sound = useMessageSound({ digests: loud.digests, quiet: loud.quiet, openChat: selected, alerts });
   const peerAccount = selected !== null && list.status === "ready" ? list.value.find((x) => x.id === selected)?.peerAccount : undefined;
   // A chat with a disappearing timer sends no previews (ADR-0320 section 4); Core refuses one there too.
   const disappearing = selected !== null && list.status === "ready" && (list.value.find((x) => x.id === selected)?.disappearAfterS ?? 0) > 0;
@@ -869,7 +902,16 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Each place has its own tab title (never a chat name), and a change of place moves focus to the page, not to a control that left.
   const placeKey = JSON.stringify(place);
   const first = useRef(true);
-  const unreadCount = useUnreadCount(unread, quietNow, selected, digests);
+  const loudUnread = useMemo(() => {
+    if (loud.heard.size === 0) return unread;
+    const out = new Map(unread);
+    for (const [id, at] of loud.heard) {
+      const mark = seen?.get(id);
+      out.set(id, mark === undefined || id === selected ? 0 : at.filter((t) => t > mark).length);
+    }
+    return out;
+  }, [unread, loud.heard, seen, selected]);
+  const unreadCount = useUnreadCount(loudUnread, loud.quiet, selected, loud.digests);
   useAppBadge(unreadCount);
   useEffect(() => {
     document.title = titleWithCount(placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action, ...t.tabs }), unreadCount);
@@ -1527,6 +1569,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               archive={archiveFor(selected)}
               organize={organizeFor(selected)}
               stars={starsFor(selected)}
+              topicAttention={attentionFor(asConversationId(selected))}
               readUpTo={seen?.get(selected)}
             />
           ) : (

@@ -58,7 +58,7 @@ fn semantic_corpus_agrees_with_the_product_validators() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 117); // 91 before ADR-0371, plus its 8 state and 18 intent cases
+    assert_eq!(checked, 119); // 91 before ADR-0371, its 8 state and 18 intent cases, and the two of ADR-0434
 }
 
 #[test]
@@ -386,7 +386,7 @@ fn a_client_without_these_operations_refuses_them_and_the_state_that_holds_them(
         next("om.critical.group-moderation.v9"),
         "unknown_critical_extension"
     );
-    let unknown = intent(&s, 25, 1, person(4)).unwrap_err().0;
+    let unknown = intent(&s, 27, 1, person(4)).unwrap_err().0;
     assert_eq!(unknown, "value_range");
 }
 

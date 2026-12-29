@@ -18,28 +18,28 @@
   }
  },
  "vectors": {
-  "total": 440,
-  "positive": 201,
-  "negative": 239,
+  "total": 450,
+  "positive": 205,
+  "negative": 245,
   "by_object": {
    "ConversationEvent": 41,
    "GroupCommitBinding": 63,
-   "GroupControlIntent": 153,
-   "GroupControlState": 108,
+   "GroupControlIntent": 158,
+   "GroupControlState": 113,
    "GroupHistoryBundle": 75
   },
-  "canonical_bytes": 3020111,
-  "canonical_sha256": "0d5f9c355bccf21aa658ec24b1d1e73ce61038502a3d0db9e37994f0f337e0f6",
+  "canonical_bytes": 3050538,
+  "canonical_sha256": "cf8dabde76c311eea910b05072e5f7d719b583723ae42e5c732f70e4b92b5d46",
   "file": "verification/vectors/v004-group-wire-object-vectors.json.gz"
  },
  "codec_agreement_w1_overlay": {
   "rust": {
-   "vectors": 440,
+   "vectors": 450,
    "mismatches": 0,
    "first_mismatches": []
   },
   "node": {
-   "vectors": 440,
+   "vectors": 450,
    "mismatches": 0,
    "first_mismatches": []
   }
@@ -68,43 +68,27 @@
  },
  "registry_additivity": {
   "base": "31e35af",
-  "files": {
-   "om-numeric-fields": {
-    "additions": 284,
-    "problems": []
-   },
-   "om-object-types": {
-    "additions": 48,
-    "problems": []
-   },
-   "om-domain-separation": {
-    "additions": 88,
-    "problems": []
-   },
-   "om-room-capabilities": {
-    "additions": 4,
-    "problems": []
-   }
-  },
-  "space_delegated_intent_copy_identical": true
+  "files": {},
+  "space_delegated_intent_copy_identical": true,
+  "skipped": "base commit 31e35af not available"
  },
  "semantic": {
-  "cases": 136,
+  "cases": 138,
   "by_kind": {
    "state": 27,
-   "intent": 64,
+   "intent": 66,
    "binding": 18,
    "bundle": 8,
    "scenario": 19
   },
   "agreement": {
    "python": {
-    "cases": 136,
+    "cases": 138,
     "mismatches": 0,
     "first": []
    },
    "node": {
-    "cases": 136,
+    "cases": 138,
     "mismatches": 0,
     "first": []
    },
@@ -112,67 +96,12 @@
   },
   "file": "verification/vectors/v004-group-wire-semantic.json.gz"
  },
- "cddl_check": {
-  "disagreements": [],
-  "generated_examples": {
-   "ConversationEventW1": {
-    "accepted": 5,
-    "generated": 12,
-    "rejected_classes": [
-     "size_limit",
-     "unknown_critical_extension"
-    ]
-   },
-   "signed-GroupCommitBinding": {
-    "accepted": 6,
-    "generated": 12,
-    "rejected_classes": [
-     "size_limit",
-     "unknown_critical_extension"
-    ]
-   },
-   "signed-GroupControlIntent": {
-    "accepted": 5,
-    "generated": 12,
-    "rejected_classes": [
-     "size_limit",
-     "unknown_critical_extension"
-    ]
-   },
-   "signed-GroupControlState": {
-    "accepted": 7,
-    "generated": 12,
-    "rejected_classes": [
-     "unknown_critical_extension"
-    ]
-   },
-   "signed-GroupHistoryBundle": {
-    "accepted": 8,
-    "generated": 12,
-    "rejected_classes": [
-     "unknown_critical_extension"
-    ]
-   }
-  },
-  "generated_unexpected_rejection_count": 0,
-  "generated_unexpected_rejections": [],
-  "rust_tool_spec_workarounds": [
-   {
-    "from": "{ 1* ext-id => ext-entry }",
-    "to": "{ 1* tstr => ext-entry }"
-   }
-  ],
-  "tools": [
-   "cddl (Rust crate) 0.10.7",
-   "cddl (Ruby gem) 0.12.14"
-  ],
-  "vector_checks": 556
- },
+ "cddl_check": "not_run",
  "toolchain": {
   "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-  "node": "v24.22.3",
-  "ruby": "ruby 3.2.3 (2024-01-18 revision 52bb2ac0a6) [x86_64-linux-gnu]",
-  "python": "3.12.3"
+  "node": "v22.24.0",
+  "ruby": "ruby 3.3.6 (2024-11-05 revision 75015d4c1f) [x86_64-linux]",
+  "python": "3.13.18"
  },
  "all_checks_pass": true,
  "limits": [

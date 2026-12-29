@@ -3,6 +3,7 @@
 // by the identity's vault, in the same encrypted store as the chats, under a key Core ignores (it reads only "core/").
 // Locked vault = nothing can be read or written, so drafts stay in memory until the next unlock; nothing reaches the network.
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
+import { attentionPrefix } from "./topicAttention";
 import { ARCHIVED_EMPTY, EMPTY_CALL_LOG, readCallLog, type CallLog, MAX_SCHEDULED, MAX_STAGED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type ChatFolder, folderName, readNotes, type Note, MAX_FOLDER_CHATS, MAX_FOLDERS, type MutedUntil, type ScheduledFile, type ScheduledItem } from "@om/ui";
 import { EMPTY_AGENT_RECORD, readAgentRecord, type AgentRecord } from "./agent/record";
 
@@ -27,6 +28,8 @@ const UNREAD_KEY = "ui/unread";
 const MAX_FLAGGED = 4096;
 /** Starred messages on this device (ADR-0385): one sealed JSON array of "chat id\nmessage id"; never the text. */
 const STARRED_KEY = "ui/starred";
+/** Group topics followed or muted (ADR-0434): one sealed JSON array of "chat id\ntopic id\nfollow|mute". */
+const TOPICS_KEY = "ui/topics";
 /** Notes to self on this device (ADR-0397): one sealed JSON array of { id, at, text }. */
 const NOTES_KEY = "ui/notes";
 /** This device's call history (ADR-0432): one sealed JSON object. */
@@ -84,6 +87,9 @@ export interface DraftStore {
   /** Starred messages as `starKey` strings (ADR-0385). No message text, never backed up; follows the person (ADR-0429). */
   loadStarred(profileId: ProfileId): Promise<ReadonlySet<string>>;
   setStarred(profileId: ProfileId, key: string, starred: boolean): void;
+  /** Group topics followed or muted (ADR-0434); follows the person (ADR-0429). */
+  loadTopics(profileId: ProfileId): Promise<ReadonlySet<string>>;
+  setTopic(profileId: ProfileId, conversationId: ConversationId, topicId: string, value: "follow" | "mute" | null): void;
   /** Notes to self, oldest first; waits for the vault. Device-local: never synced or backed up. */
   loadNotes(profileId: ProfileId): Promise<readonly Note[]>;
   /** This device's agent connection record; waits for the vault. Device-local: never synced or backed up. */
@@ -212,8 +218,8 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
 }
 
 interface Flagged { ids: Set<ConversationId>; dirty: boolean }
-const flaggedSets = (e: Entry): readonly (readonly [string, Flagged])[] => [[PINNED_KEY, e.pinned], [UNREAD_KEY, e.unread], [STARRED_KEY, e.starred]];
-interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; /** File values of items that left the queue, to delete once the queue is written. */ deadFiles: Set<string>; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; calls: CallLog; callsDirty: boolean; synced: ReadonlyMap<string, string>; syncedDirty: boolean; agent: AgentRecord; agentDirty: boolean; loaded: Promise<void> | null }
+const flaggedSets = (e: Entry): readonly (readonly [string, Flagged])[] => [[PINNED_KEY, e.pinned], [UNREAD_KEY, e.unread], [STARRED_KEY, e.starred], [TOPICS_KEY, e.topics]];
+interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; /** File values of items that left the queue, to delete once the queue is written. */ deadFiles: Set<string>; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; topics: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; calls: CallLog; callsDirty: boolean; synced: ReadonlyMap<string, string>; syncedDirty: boolean; agent: AgentRecord; agentDirty: boolean; loaded: Promise<void> | null }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -242,7 +248,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
-    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, deadFiles: new Set(), muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, calls: EMPTY_CALL_LOG, callsDirty: false, synced: new Map(), syncedDirty: false, agent: EMPTY_AGENT_RECORD, agentDirty: false, loaded: null }; entries.set(profileId, e); }
+    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, deadFiles: new Set(), muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, topics: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, calls: EMPTY_CALL_LOG, callsDirty: false, synced: new Map(), syncedDirty: false, agent: EMPTY_AGENT_RECORD, agentDirty: false, loaded: null }; entries.set(profileId, e); }
     return e;
   };
 
@@ -311,7 +317,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const writePending = async (): Promise<void> => {
     for (const [profileId, e] of entries) {
-      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && e.deadFiles.size === 0 && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.foldersDirty && !e.notesDirty && !e.callsDirty && !e.syncedDirty && !e.agentDirty) continue;
+      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && e.deadFiles.size === 0 && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.topics.dirty && !e.foldersDirty && !e.notesDirty && !e.callsDirty && !e.syncedDirty && !e.agentDirty) continue;
       const kv = kvFor(profileId);
       for (const [key, flagged] of flaggedSets(e)) {
         if (!flagged.dirty) continue;
@@ -437,7 +443,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
     },
     flush,
     hasPending() {
-      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty || e.archivedDirty || e.pinned.dirty || e.unread.dirty || e.starred.dirty || e.foldersDirty || e.notesDirty || e.callsDirty || e.syncedDirty || e.agentDirty) return true;
+      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty || e.archivedDirty || e.pinned.dirty || e.unread.dirty || e.starred.dirty || e.topics.dirty || e.foldersDirty || e.notesDirty || e.callsDirty || e.syncedDirty || e.agentDirty) return true;
       return false;
     },
     forget(profileId) { entries.delete(profileId); },
@@ -528,6 +534,17 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
       return e.loaded.then(() => new Set<string>(e.starred.ids));
     },
     setStarred(profileId, key, starred) { setFlag(entry(profileId).starred, key as ConversationId, starred); },
+    loadTopics(profileId) {
+      const e = entry(profileId);
+      e.loaded ??= readAll(profileId, e);
+      return e.loaded.then(() => new Set<string>(e.topics.ids));
+    },
+    setTopic(profileId, conversationId, topicId, value) {
+      const topics = entry(profileId).topics;
+      const prefix = attentionPrefix(conversationId, topicId);
+      for (const stored of [...topics.ids]) if (stored.startsWith(prefix) && stored !== `${prefix}${value ?? ""}`) setFlag(topics, stored, false);
+      if (value !== null) setFlag(topics, `${prefix}${value}` as ConversationId, true);
+    },
     loadNotes(profileId) {
       const e = entry(profileId);
       e.loaded ??= readAll(profileId, e);

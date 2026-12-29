@@ -868,7 +868,7 @@ const DANGLING_TTL_MS: u64 = crate::flows::WRAPPER_TTL_S * 1000;
 const MAX_DANGLING: usize = 64;
 const MAX_DANGLING_PER_CONVERSATION: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum MutationAuth {
     Direct {
         mine: bool,
@@ -884,6 +884,9 @@ pub(crate) enum MutationAuth {
         moderate: bool,
         #[serde(default)]
         pin: bool,
+        /// The topics the sender moderated (ADR-0434), as their marks.
+        #[serde(default)]
+        topics: Vec<String>,
     },
 }
 
@@ -982,7 +985,7 @@ impl DanglingMutations {
                     }
                 })
             {
-                ready.push((ev, entry.auth));
+                ready.push((ev, entry.auth.clone()));
             }
             false
         });

@@ -300,7 +300,7 @@ test("an owner makes a member an admin with chosen rights, the new admin removes
   await expect(roomLog(bob).getByText("Alice made you an admin")).toBeVisible({ timeout: 60_000 });
   await pressMessageAction(bob.page.getByRole("button", { name: "Remove for everyone: take this down please" }));
   await bob.page.getByRole("group", { name: "Remove this message for everyone?" }).getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(roomLog(alice).getByText("Removed by an admin")).toBeVisible({ timeout: 60_000 });
+  await expect(roomLog(alice).getByText("Removed by a moderator")).toBeVisible({ timeout: 60_000 });
 
   await alice.page.getByRole("button", { name: /^People in Allotment/ }).click();
   await sheet.getByRole("button", { name: /^More controls/ }).click();

@@ -630,6 +630,16 @@ export interface GroupsCopy {
     readonly archiveNote: string;
     readonly close: string;
     readonly openTopic: (title: string) => string;
+    /** The button and sheet every member has: follow, mute, and who moderates (ADR-0434). */
+    readonly view: (title: string) => string;
+    readonly follow: string;
+    readonly mute: string;
+    readonly followNote: string;
+    readonly mutedMark: string;
+    readonly moderators: string;
+    readonly moderatorsNote: string;
+    readonly addModerator: string;
+    readonly removeModerator: (name: string) => string;
     readonly move: string;
     readonly noTopic: string;
     readonly moveFailed: string;

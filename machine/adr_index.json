@@ -4173,7 +4173,8 @@
       "index_title": "What people expect of groups",
       "amended_by": [
         "ADR-0382",
-        "ADR-0412"
+        "ADR-0412",
+        "ADR-0434"
       ]
     },
     {
@@ -4897,6 +4898,17 @@
       "path": "decisions/ADR-0433-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md",
       "amends": [
         "ADR-0429"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0434",
+      "title": "Follow or mute a group topic, and moderators for one topic",
+      "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0434-follow-or-mute-a-topic-and-topic-moderators.md",
+      "amends": [
+        "ADR-0366"
       ],
       "amended_by": []
     }

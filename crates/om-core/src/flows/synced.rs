@@ -325,6 +325,10 @@ impl crate::state::AppState {
                 conversation_id,
                 message_id,
             } => format!("s\n{}\n{}", chat(conversation_id)?, part(message_id, 128)?),
+            SyncedKey::Topic {
+                conversation_id,
+                topic_id,
+            } => format!("t\n{}\n{}", chat(conversation_id)?, part(topic_id, 64)?),
             SyncedKey::Folder { folder_id } => format!("f\n{}", part(folder_id, 64)?),
             SyncedKey::FolderChat {
                 folder_id,
@@ -367,6 +371,10 @@ impl crate::state::AppState {
             "s" => SyncedKey::Star {
                 conversation_id: self.local_chat(a)?,
                 message_id: b?.to_string(),
+            },
+            "t" => SyncedKey::Topic {
+                conversation_id: self.local_chat(a)?,
+                topic_id: b?.to_string(),
             },
             "f" => SyncedKey::Folder {
                 folder_id: a.to_string(),

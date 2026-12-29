@@ -191,6 +191,11 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
       return a !== null && typeof a === "object" && Object.keys(a).length === 2 && typeof a.account === "string" && a.account !== "" && (a.until === null || isSeconds(a.until)) ? { timeout: { account: a.account, until: a.until } } : null;
     }
     case "slow_mode": return x === null || (isSeconds(x) && x <= 86_400) ? { slow_mode: x } : null;
+    case "topic_moderator": {
+      const a = x as { readonly topic?: unknown; readonly account?: unknown; readonly on?: unknown } | null;
+      return a !== null && typeof a === "object" && Object.keys(a).length === 3 && typeof a.topic === "string" && /^[0-9a-f]{32}$/.test(a.topic) && typeof a.account === "string" && a.account !== "" && typeof a.on === "boolean"
+        ? { topic_moderator: { topic: a.topic, account: a.account, on: a.on } } : null;
+    }
     case "limits": {
       const a = x as { readonly account?: unknown; readonly limits?: unknown; readonly until?: unknown } | null;
       if (a === null || typeof a !== "object" || !exactly(a, ["account", "limits", "until"]) || typeof a.account !== "string" || a.account === "" || !Array.isArray(a.limits)) return null;

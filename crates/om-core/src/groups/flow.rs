@@ -345,6 +345,9 @@ pub struct GroupMsg {
     /// the Room shows that a moderator removed it. Engineering builds only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub redacted: bool,
+    /// Set only in the answer to a query: this person may remove it as a moderator of its topic (ADR-0434).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moderated_here: bool,
     /// Ours, and still queued when this person stopped being allowed to send it: the queued frames were dropped, so it
     /// did not reach everyone and is not tried again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -595,6 +598,10 @@ pub struct GroupTopicView {
     pub created_by: String,
     /// The person using this device may rename it or change its status.
     pub can_manage: bool,
+    /// Who moderates this topic (accounts, hex; ADR-0434).
+    pub moderators: Vec<String>,
+    /// The person using this device is one of them.
+    pub moderating: bool,
 }
 
 impl GroupPollRec {
@@ -1149,6 +1156,8 @@ pub struct GroupDetail {
     pub alerts: bool,
     /// This person holds `room.create_topic` and may post (ADR-0412).
     pub can_create_topics: bool,
+    /// This person may choose who moderates a topic (ADR-0434).
+    pub can_appoint_moderators: bool,
     /// This person holds `room.ban_member`: they may block someone who is not in the group, and lift a block. For a
     /// member see [`MemberView::can_block`].
     pub can_block: bool,
@@ -1704,7 +1713,8 @@ fn build_intent_body(
         operation,
         op::MEMBER_REMOVE | op::MEMBER_LEAVE | op::DEVICE_REMOVE_REVOKED
     ) || super::moderation::is_reduction(operation)
-        || operation == op::INVITE_LINK_REVOKE;
+        || operation == op::INVITE_LINK_REVOKE
+        || operation == op::TOPIC_MODERATOR_REMOVE;
     let mut auth = vec![(0, Value::Uint(auth_kind))];
     if let Some(hash) = acs_hash {
         auth.push((1, super::digest_value(&hash)));
@@ -1820,6 +1830,12 @@ fn carriage_capabilities(kind: u64) -> Option<V> {
         let _ = kind;
         None
     }
+}
+
+fn moderates_no_topic(caps: &BTreeSet<String>) -> bool {
+    !caps
+        .iter()
+        .any(|c| c.starts_with(super::topic_moderation::MARK))
 }
 
 /// What an event did to the Room's message log.
@@ -3523,6 +3539,35 @@ impl AppState {
                 QueueHome::parse(&args)?;
                 (g.queue_home() != want).then_some((op::DELIVERY_SET, args))
             }
+            Setting::TopicModerator { topic, account, on } => {
+                let who = Principal::account(un(account)?);
+                let topic: [u8; 16] = id16(topic)?;
+                let held = (g.topic_moderators().into_iter())
+                    .find(|x| x.topic == topic && x.who == who)
+                    .map(|x| x.instance.to_vec());
+                let args = |instance: Vec<u8>| {
+                    m(vec![
+                        (0, Value::Bytes(topic.to_vec())),
+                        (1, p_val(&who)),
+                        (2, Value::Bytes(instance)),
+                    ])
+                };
+                match (*on, held) {
+                    // Somebody who left meanwhile is not appointed. The appointment's id is made from the state it was
+                    // made at (the canonical creation digest of the design).
+                    (true, None) if g.member(&who).is_some() => {
+                        let new = crate::crypto::sha256(&[
+                            b"om-core/topic-moderator/v1",
+                            &g.hash(),
+                            &topic,
+                            &who.id,
+                        ]);
+                        Some((op::TOPIC_MODERATOR_ADD, args(new[..16].to_vec())))
+                    }
+                    (false, Some(instance)) => Some((op::TOPIC_MODERATOR_REMOVE, args(instance))),
+                    _ => None,
+                }
+            }
             Setting::SlowMode(s) => (g.moderation().slow_mode != *s)
                 .then(|| (op::SLOW_MODE_SET, m(vec![(0, Value::Uint(s.unwrap_or(0)))]))),
             Setting::Limits {
@@ -4332,7 +4377,16 @@ impl AppState {
             return err("own_message");
         }
         let body = V::M(vec![(0, V::B(id16(message_id)?.to_vec()))]);
-        self.group_emit(ctx, conv, K_REDACT, body, Some(CAP_MODERATE), rep)
+        let caps = self
+            .group_state(conv)?
+            .capabilities_of(&Principal::account(ctx.my_account.clone()));
+        // Without the right over the whole group, the message's own topic may give it (ADR-0434).
+        let need = self
+            .group_sent_topic(conv, message_id)
+            .filter(|t| !caps.contains(CAP_MODERATE) && topics::moderates(&caps, t))
+            .and_then(|t| Some(super::topic_moderation::mark(&unhex(&t).ok()?)));
+        let need = need.as_deref().unwrap_or(CAP_MODERATE);
+        self.group_emit(ctx, conv, K_REDACT, body, Some(need), rep)
     }
 
     fn group_redact_recent(
@@ -5034,6 +5088,13 @@ impl AppState {
         }
         let who = Principal::account(account.to_vec());
         let caps = g.capabilities_of(&who);
+        if ev.kind == K_REDACT
+            && (target.as_deref())
+                .and_then(|t| self.group_sent_topic(conv, t))
+                .is_some_and(|t| topics::moderates(&caps, &t))
+        {
+            needs.clear();
+        }
         needs.iter().all(|c| caps.contains(*c))
             && !(g.moderation().no_links(&who) && events::has_link(ev))
     }
@@ -5131,6 +5192,15 @@ impl AppState {
         };
         // Content that arrives already past its time is kept only as a tombstone (EVENT_MODEL "Expiry").
         let expired_on_arrival = delete_at_s != 0 && delete_at_s <= receipt_s;
+        // A topic's moderator removes what was sent into it (ADR-0434).
+        let in_moderated_topic = ev.kind == K_REDACT
+            && ev
+                .body
+                .get(0)
+                .ok()
+                .and_then(|t| t.b().ok())
+                .and_then(|t| self.group_sent_topic(conv, &hex(t)))
+                .is_some_and(|t| topics::moderates(&author.caps, &t));
         let log = self.group_msgs.entry(h(conv)).or_default();
         let target = |ev: &events::Event| -> Option<String> {
             ev.body
@@ -5523,7 +5593,7 @@ impl AppState {
                 let Some(id) = target(ev) else {
                     return Applied::Refused("unsupported_event");
                 };
-                if !author.caps.contains(CAP_MODERATE) {
+                if !author.caps.contains(CAP_MODERATE) && !in_moderated_topic {
                     return Applied::Refused("sender_not_authorized");
                 }
                 let Some(m) = log.iter_mut().find(|m| m.id == id) else {
@@ -5608,6 +5678,12 @@ impl AppState {
             let react = author.caps.contains(CAP_REACT);
             let moderate = author.caps.contains(CAP_MODERATE);
             let pin = author.caps.contains(CAP_PIN);
+            let marks: Vec<String> = author
+                .caps
+                .iter()
+                .filter(|c| c.starts_with(super::topic_moderation::MARK))
+                .cloned()
+                .collect();
             match ev.kind {
                 events::K_EDIT
                     if !ev
@@ -5625,7 +5701,10 @@ impl AppState {
                     return Applied::Refused("sender_not_authorized");
                 }
                 events::K_REACTION if !react => return Applied::Refused("sender_not_authorized"),
-                K_REDACT if !moderate => return Applied::Refused("sender_not_authorized"),
+                // which topic the message was sent into is checked when it arrives
+                K_REDACT if !moderate && marks.is_empty() => {
+                    return Applied::Refused("sender_not_authorized");
+                }
                 K_PIN if !pin => return Applied::Refused("sender_not_authorized"),
                 _ => {}
             }
@@ -5637,6 +5716,7 @@ impl AppState {
                 react,
                 moderate,
                 pin,
+                topics: marks,
             };
             self.dangling_mutations
                 .hold(&room, target, ev, proof, bytes, author.at_ms);
@@ -5662,6 +5742,7 @@ impl AppState {
                 react,
                 moderate,
                 pin,
+                topics: marks,
             } = auth
             {
                 let caps = [
@@ -5674,6 +5755,7 @@ impl AppState {
                 .into_iter()
                 .filter(|(enabled, _)| *enabled)
                 .map(|(_, cap)| cap.to_owned())
+                .chain(marks)
                 .collect();
                 let account = h(&event.author_account);
                 let author = Author {
@@ -6804,6 +6886,14 @@ impl AppState {
                         let mine = g.capabilities_of(&Principal::account(un(&me)?));
                         mine.contains(crate::room_topics::CREATE_TOPIC) && mine.contains(CAP_POST)
                     },
+                    // what `topic_moderator.add` asks, for a topic and a person not yet chosen
+                    can_appoint_moderators: {
+                        let who = Principal::account(un(&me)?);
+                        let ceiling = g.ceiling_of(&who);
+                        g.capabilities_of(&who).contains("room.manage_roles")
+                            && ceiling.contains(crate::room_topics::MANAGE_TOPICS)
+                            && ceiling.contains(CAP_MODERATE)
+                    },
                     can_pin: g
                         .capabilities_of(&Principal::account(un(&me)?))
                         .contains(CAP_PIN),
@@ -6885,6 +6975,19 @@ impl AppState {
                     .filter(|r| r.operation_id.starts_with("sched:"))
                     .filter_map(|r| r.message_id.as_deref())
                     .collect();
+                let mine = self
+                    .group_state(&conversation_id)
+                    .ok()
+                    .zip(un(&me).ok())
+                    .map(|(g, a)| g.capabilities_of(&Principal::account(a)))
+                    .unwrap_or_default();
+                if !moderates_no_topic(&mine) {
+                    for m in &mut out {
+                        m.moderated_here = self
+                            .group_sent_topic(&conversation_id, &m.id)
+                            .is_some_and(|t| topics::moderates(&mine, &t));
+                    }
+                }
                 for m in &mut out {
                     m.scheduled = scheduled.contains(m.id.as_str());
                     if let Some(a) = attachments.and_then(|attachments| attachments.get(&m.id)) {
