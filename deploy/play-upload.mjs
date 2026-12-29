@@ -10,7 +10,7 @@
 // check: signs in, opens an edit, reads the tracks and the bundles already there, then deletes the edit. Nothing changes.
 // upload: the same, then uploads the bundle, puts it on the track and commits.
 // The service account key is read from the file, used to sign one token request and never printed, copied or sent anywhere.
-// The app's first bundle must be uploaded by hand in Play Console; the API refuses an app that has none.
+// The app itself must first be created in Play Console; its first bundle can then go up through this tool.
 import { createHash, createSign } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -113,7 +113,7 @@ export const run = async ({ account, versionCode, track = "internal", upload = f
   try {
     edit = (await call(base, { token, method: "POST", json: {} })).id;
   } catch (e) {
-    if (e.status === 404) throw new PlayError(`Play has no app ${PACKAGE} that this service account can see. Create the app, upload the first bundle by hand, and give the service account access to it. (${e.message})`, 404);
+    if (e.status === 404) throw new PlayError(`Play has no app ${PACKAGE} that this service account can see. Create the app in Play Console and give the service account access to it. (${e.message})`, 404);
     if (e.status === 403) throw new PlayError(`the service account may not open this app: check its access under Users and permissions in Play Console, and that the Google Play Developer API is enabled in its Google Cloud project. (${e.message})`, 403);
     throw e;
   }

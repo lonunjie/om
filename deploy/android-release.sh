@@ -17,7 +17,7 @@
 #   --draft              leave the release as a draft for the rollout button in Play Console
 #   --out <folder>       where the signed bundle goes (default ~/om-android/<version>-<version code>)
 #   --website <checkout> website repository (default ../om.lonunjie.org, cloned if missing)
-#   --sign-only          build and sign, no upload (the first upload is by hand in Play Console)
+#   --sign-only          build and sign, no upload
 #   --dry-run            check the release, the tools and Play access, and build; sign nothing, upload nothing
 #
 # The release is verified with this checkout's verify-release.mjs, and android-sign.sh refuses to sign unless every web file in the
