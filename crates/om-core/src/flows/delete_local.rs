@@ -46,7 +46,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let now_s = self.now_s();
         let app = &mut self.st.app;
         let rel = app.relationships.get(conv).ok_or(RejectReason::NotFound)?;
-        let backup = app.relationship_backup(rel).map(|b| b.id.clone());
+        let backups: Vec<String> = app
+            .relationship_backups(rel)
+            .iter()
+            .map(|b| b.id.clone())
+            .collect();
         if let Some(ids) = ids {
             for id in ids {
                 let here = rel.messages.iter().find(|m| m.id == *id && !m.lane);
@@ -59,10 +63,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         app.relationship_history
                             .get(conv)
                             .is_some_and(|h| h.iter().any(|m| m.id == *id && !m.deleted))
-                            || backup
-                                .as_ref()
-                                .and_then(|b| app.restored.get(b))
-                                .is_some_and(|r| r.messages.iter().any(|m| m.id == *id))
+                            || id.strip_prefix("restored:").is_some_and(|raw| {
+                                backups
+                                    .iter()
+                                    .filter_map(|b| app.restored.get(b))
+                                    .any(|r| r.messages.iter().any(|m| m.id == raw))
+                            })
                     }
                 };
                 if !found {
@@ -70,8 +76,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
             }
         }
-        if let Some(restored) = backup.and_then(|b| app.restored.get_mut(&b)) {
-            restored.messages.retain(|m| !wanted(&m.id));
+        for backup in backups {
+            if let Some(restored) = app.restored.get_mut(&backup) {
+                // A restored message is named `restored:<id>` where it shows above a live chat (ADR-0438).
+                restored
+                    .messages
+                    .retain(|m| !wanted(&format!("restored:{}", m.id)));
+            }
         }
         if let Some(history) = app.relationship_history.get_mut(conv) {
             for m in history.iter_mut().filter(|m| !m.deleted && wanted(&m.id)) {

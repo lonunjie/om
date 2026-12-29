@@ -1232,3 +1232,354 @@ fn a_restore_into_the_same_account_on_its_only_device_moves_the_photo_past_later
     let (_, photo) = backup::decode_body(&body).unwrap().photo.unwrap();
     assert_eq!(photo.seq, 5 + (1 << 16));
 }
+
+// ------------------------------------------------------------------ restored history above a new chat (ADR-0438)
+
+/// An invitation from `me`, taken by `them` and accepted: a new live chat on both sides.
+fn join(
+    me: &mut Runtime,
+    a: &ProfileExecutionContext,
+    them: &mut Runtime,
+    b: &ProfileExecutionContext,
+    op: &str,
+) {
+    me.dispatch(a, op, IntentBody::CreateInvite);
+    me.flush_net(a);
+    let link = me
+        .query::<Option<InviteView>>(Query::GetInvite {
+            ctx: a.clone(),
+            operation_id: op.into(),
+        })
+        .unwrap()
+        .link;
+    them.dispatch(
+        b,
+        &format!("{op}-take"),
+        IntentBody::AcceptInvitation { link },
+    );
+    settle_all(&mut [(me, a), (them, b)]);
+    let intros: Vec<IntroductionRequest> = me.query(Query::GetIntroductions { ctx: a.clone() });
+    me.dispatch(
+        a,
+        &format!("{op}-ok"),
+        IntentBody::AcceptIntroduction {
+            request_id: intros[0].id.clone(),
+        },
+    );
+    settle_all(&mut [(me, a), (them, b)]);
+}
+
+/// Alice's old device is gone; a new install with its own account restores her backup file.
+fn restored_alice(
+    p: &mut Pair,
+    device: &str,
+) -> (Runtime, ProfileExecutionContext, Vec<u8>, String) {
+    talk(p);
+    let file = export(&mut p.alice, &p.a.clone(), &KEY);
+    let old = conv_id(&p.alice, &p.a);
+    let mut new = Runtime::new(device, &p.net);
+    let n = common::create_profile(&mut new, "pn", "Alice");
+    import(&mut new, &n, &file, &KEY).unwrap();
+    (new, n, file, old)
+}
+
+/// (text, from a backup, read-only, message id) of every line of a chat.
+fn lines(
+    rt: &Runtime,
+    ctx: &ProfileExecutionContext,
+    id: &str,
+) -> Vec<(String, bool, bool, String)> {
+    view(rt, ctx, id)
+        .timeline
+        .into_iter()
+        .map(|t| match t {
+            TimelineItem::Outgoing {
+                text,
+                from_backup,
+                read_only,
+                message_id,
+                ..
+            }
+            | TimelineItem::Incoming {
+                text,
+                from_backup,
+                read_only,
+                message_id,
+                ..
+            } => (text, from_backup, read_only, message_id),
+        })
+        .collect()
+}
+
+fn live_chat(rt: &Runtime, ctx: &ProfileExecutionContext) -> String {
+    list(rt, ctx)
+        .into_iter()
+        .find(|c| c.relationship == RelationshipStateCode::Active)
+        .expect("a live chat")
+        .id
+}
+
+const OLD: [&str; 3] = ["Hello, Bob", "Hi Alice \u{1F44B}", "Lunch tomorrow?"];
+
+#[test]
+fn after_a_new_invitation_the_restored_history_shows_above_the_new_chat_and_stays_out_of_it() {
+    let mut p = pair();
+    let (mut new, n, _, old) = restored_alice(&mut p, "alice-new");
+    let before = list(&new, &n);
+    assert_eq!(before.len(), 1);
+    assert_eq!(before[0].relationship, RelationshipStateCode::Restored);
+
+    let b = p.b.clone();
+    join(&mut new, &n, &mut p.bob, &b, "again");
+    let chats = list(&new, &n);
+    assert_eq!(chats.len(), 1, "one chat with Bob, not two");
+    assert_eq!(chats[0].relationship, RelationshipStateCode::Active);
+    let chat = chats[0].id.clone();
+    assert_ne!(chat, old);
+
+    let shown = lines(&new, &n, &chat);
+    assert_eq!(shown.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), OLD);
+    assert!(
+        shown
+            .iter()
+            .all(|(_, backup, ro, id)| *backup && *ro && id.starts_with("restored:"))
+    );
+
+    // Nothing of it is in the live chat or waiting to be sent.
+    let app = common::app_state(&new, &n);
+    let live = serde_json::to_string(&app["relationships"]).unwrap();
+    assert!(!live.contains("Lunch tomorrow?"));
+
+    let bobs = p
+        .bob
+        .query::<Vec<ConversationSummary>>(Query::GetConversationList { ctx: b.clone() });
+    new.dispatch(
+        &n,
+        "new-1",
+        IntentBody::SendMessage {
+            conversation_id: chat.clone(),
+            draft: Draft {
+                text: "Back again".into(),
+                reply_to: None,
+                topic_id: None,
+                thread_root_id: None,
+            },
+        },
+    );
+    settle_all(&mut [(&mut new, &n), (&mut p.bob, &b)]);
+    let shown = lines(&new, &n, &chat);
+    assert_eq!(shown.last().unwrap().0, "Back again");
+    assert!(!shown.last().unwrap().1);
+    assert_eq!(shown.len(), 4);
+    // Bob gets the new message and none of the old ones again.
+    let received: Vec<String> = bobs
+        .iter()
+        .flat_map(|c| lines(&p.bob, &b, &c.id))
+        .filter(|l| l.0 == "Back again" || l.0 == OLD[2])
+        .map(|l| l.0)
+        .collect();
+    assert_eq!(received.iter().filter(|t| *t == "Back again").count(), 1);
+    assert_eq!(received.iter().filter(|t| *t == OLD[2]).count(), 1);
+
+    // A restored message cannot be answered, changed, reacted to or forwarded.
+    let target = shown[0].3.clone();
+    let attempts = [
+        IntentBody::SendMessage {
+            conversation_id: chat.clone(),
+            draft: Draft {
+                text: "quoting".into(),
+                reply_to: Some(target.clone()),
+                topic_id: None,
+                thread_root_id: None,
+            },
+        },
+        IntentBody::SetReaction {
+            conversation_id: chat.clone(),
+            message_id: target.clone(),
+            reaction: "\u{1F44D}".into(),
+            present: true,
+        },
+        IntentBody::EditMessage {
+            conversation_id: chat.clone(),
+            message_id: target.clone(),
+            text: "rewritten".into(),
+        },
+        IntentBody::ForwardMessage {
+            source_conversation_id: chat.clone(),
+            message_id: target.clone(),
+            conversation_id: chat.clone(),
+            attachments: vec![],
+        },
+    ];
+    for (i, body) in attempts.into_iter().enumerate() {
+        let op = format!("no-{i}");
+        new.dispatch(&n, &op, body);
+        assert!(
+            matches!(new.outcome(&n, &op), Some(OutcomeClass::Rejected { .. })),
+            "{op}: {:?}",
+            new.outcome(&n, &op)
+        );
+    }
+    assert_eq!(lines(&new, &n, &chat), shown);
+
+    // It survives a restart, and a later backup keeps both.
+    new.restart();
+    let n = new.open("pn");
+    assert_eq!(lines(&new, &n, &chat), shown);
+    let later = export(&mut new, &n, &KEY);
+    let mut third = Runtime::new("third", &LoopbackNetwork::default());
+    let t = common::create_profile(&mut third, "pt", "Alice");
+    import(&mut third, &t, &later, &KEY).unwrap();
+    assert_eq!(list(&third, &t).len(), 2);
+}
+
+#[test]
+fn delete_for_me_and_clear_chat_reach_the_restored_history_above_the_new_chat() {
+    let mut p = pair();
+    let (mut new, n, _, _) = restored_alice(&mut p, "alice-new");
+    let b = p.b.clone();
+    join(&mut new, &n, &mut p.bob, &b, "again");
+    let chat = live_chat(&new, &n);
+    let first = lines(&new, &n, &chat)[0].3.clone();
+    new.dispatch(
+        &n,
+        "del",
+        IntentBody::DeleteForMe {
+            conversation_id: chat.clone(),
+            message_ids: vec![first],
+        },
+    );
+    assert_eq!(new.outcome(&n, "del"), Some(OutcomeClass::Committed));
+    assert_eq!(
+        lines(&new, &n, &chat)
+            .into_iter()
+            .map(|l| l.0)
+            .collect::<Vec<_>>(),
+        OLD[1..]
+    );
+    new.dispatch(
+        &n,
+        "clear",
+        IntentBody::ClearChat {
+            conversation_id: chat.clone(),
+        },
+    );
+    assert_eq!(new.outcome(&n, "clear"), Some(OutcomeClass::Committed));
+    assert!(lines(&new, &n, &chat).is_empty());
+    assert_eq!(list(&new, &n).len(), 1);
+    let app = common::app_state(&new, &n);
+    assert!(
+        !serde_json::to_string(&app["restored"])
+            .unwrap()
+            .contains("Lunch tomorrow?")
+    );
+}
+
+#[test]
+fn a_file_restored_after_the_new_chat_began_shows_there_and_two_files_of_one_contact_merge() {
+    let mut p = pair();
+    talk(&mut p);
+    let first = export(&mut p.alice, &p.a.clone(), &KEY);
+    let b = p.b.clone();
+
+    // A second install: the new chat starts first, and the file is restored afterwards.
+    let mut two = Runtime::new("alice-2", &p.net);
+    let a2 = common::create_profile(&mut two, "p2", "Alice");
+    join(&mut two, &a2, &mut p.bob, &b, "two");
+    let chat = live_chat(&two, &a2);
+    assert!(lines(&two, &a2, &chat).is_empty());
+    two.dispatch(
+        &a2,
+        "t1",
+        IntentBody::SendMessage {
+            conversation_id: chat.clone(),
+            draft: Draft {
+                text: "From the second phone".into(),
+                reply_to: None,
+                topic_id: None,
+                thread_root_id: None,
+            },
+        },
+    );
+    settle_all(&mut [(&mut two, &a2), (&mut p.bob, &b)]);
+    let second = export(&mut two, &a2, &KEY);
+
+    let mut three = Runtime::new("alice-3", &p.net);
+    let a3 = common::create_profile(&mut three, "p3", "Alice");
+    join(&mut three, &a3, &mut p.bob, &b, "three");
+    let chat = live_chat(&three, &a3);
+    // The newer file first: the messages still come out oldest first.
+    import(&mut three, &a3, &second, &KEY).unwrap();
+    import(&mut three, &a3, &first, &KEY).unwrap();
+    assert_eq!(list(&three, &a3).len(), 1);
+    assert_eq!(
+        lines(&three, &a3, &chat)
+            .into_iter()
+            .map(|l| l.0)
+            .collect::<Vec<_>>(),
+        [OLD[0], OLD[1], OLD[2], "From the second phone"]
+    );
+}
+
+#[test]
+fn restored_history_is_not_attached_to_another_account_or_to_a_blocked_chat() {
+    let mut p = pair();
+    let (mut new, n, _, old) = restored_alice(&mut p, "alice-new");
+
+    // Someone else, also called Bob: a different account, so the history stays on its own.
+    let mut other = Runtime::new("other", &p.net);
+    let o = common::create_profile(&mut other, "po", "Bob");
+    join(&mut new, &n, &mut other, &o, "other");
+    let chats = list(&new, &n);
+    assert_eq!(chats.len(), 2);
+    let stranger = live_chat(&new, &n);
+    assert!(lines(&new, &n, &stranger).is_empty());
+    assert_eq!(lines(&new, &n, &old).len(), 3);
+
+    let b = p.b.clone();
+    join(&mut new, &n, &mut p.bob, &b, "again");
+    let chats = list(&new, &n);
+    assert_eq!(chats.len(), 2);
+    let chat = chats
+        .iter()
+        .find(|c| c.id != stranger)
+        .expect("Bob's new chat")
+        .id
+        .clone();
+    assert_eq!(lines(&new, &n, &chat).len(), 3);
+
+    // A second new chat with the same account: only one of the two shows the history.
+    join(&mut new, &n, &mut p.bob, &b, "once-more");
+    let with_history = list(&new, &n)
+        .iter()
+        .filter(|c| lines(&new, &n, &c.id).iter().any(|l| l.1))
+        .count();
+    assert_eq!(with_history, 1);
+
+    // Blocked: the history is its own read-only chat again.
+    for (i, c) in list(&new, &n)
+        .into_iter()
+        .filter(|c| c.id != stranger)
+        .enumerate()
+    {
+        let person = c.person_id.clone();
+        let confirmation = common::confirmation(&mut new, &n, "BlockPerson", &person);
+        new.dispatch(
+            &n,
+            &format!("block-{i}"),
+            IntentBody::BlockPerson {
+                person_id: person,
+                scope: BlockScope::Local,
+                confirmation,
+            },
+        );
+    }
+    assert!(
+        list(&new, &n)
+            .iter()
+            .any(|c| c.id == old && c.relationship == RelationshipStateCode::Restored)
+    );
+    for c in list(&new, &n).iter().filter(|c| c.id != old) {
+        assert!(lines(&new, &n, &c.id).iter().all(|l| !l.1));
+    }
+}

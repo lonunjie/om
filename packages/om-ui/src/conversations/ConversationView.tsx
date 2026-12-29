@@ -242,7 +242,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         && !(item.direction === "outgoing" && moved?.point !== undefined && moved.until > Date.now()),
       canReact: live && settled,
       canReply: onReply !== undefined && live && settled,
-      canForward: forwardable(item) && settled,
+      // Core forwards only what a chat itself holds: not history kept beside it, such as a restored backup (ADR-0438).
+      canForward: item.readOnly !== true && forwardable(item) && settled,
       canDelete,
       // Only for a message of ours that has gone out: before that there is no sent time to tell.
       canInfo: delivery !== null && isSettled(delivery),
@@ -299,7 +300,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
     actions.push({ key: "select", label: copy.select.action, icon: "check", run: () => { select(id); } });
     // Their messages only, and never a view-once one (Core leaves it out too).
-    if (item.direction === "incoming" && item.viewOnce === undefined && item.retention !== "view_once") actions.push({ key: "report", label: copy.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(id); } });
+    if (item.direction === "incoming" && item.fromBackup !== true && item.viewOnce === undefined && item.retention !== "view_once") actions.push({ key: "report", label: copy.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(id); } });
     if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -325,7 +326,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         {callActions?.(view.summary)}
         <IconButton className="om-conv-view__contact" label={copy.contact.open(shownName(view.summary))} icon={<Icon name="user" />} onClick={() => { setContactOpen(true); }} />
       </header>
-      {view.summary.joinedByInvite !== true || view.summary.blocked === true || view.timeline.some((i) => i.direction === "outgoing") ? null : (
+      {view.summary.joinedByInvite !== true || view.summary.blocked === true || view.timeline.some((i) => i.direction === "outgoing" && i.fromBackup !== true) ? null : (
         <div className="om-conv-view__joined">
           <p className="om-conv-view__relationship" role="status">{copy.joinedByInvite(shownName(view.summary))}</p>
           <BlockRow services={services} summary={view.summary} copy={copy.contact.block} bare />
@@ -355,8 +356,11 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const delivery = item.direction === "outgoing" ? deliveryOf(item.delivery, item.readOnly === true ? undefined : ops.get(item.operationId)) : null;
               const prev = view.timeline[i - 1];
               const next = view.timeline[i + 1];
-              const joinsPrev = prev !== undefined && prev.direction === item.direction && item.sentAt - prev.sentAt < RUN_GAP_MS;
-              const lastOfRun = next === undefined || next.direction !== item.direction || next.sentAt - item.sentAt >= RUN_GAP_MS;
+              // Backup history above a live chat (ADR-0438) is set apart. A chat that is only a restored copy says so once, above.
+              const saved = item.fromBackup === true && view.summary.relationship !== "restored";
+              const edge = (other: ConversationTimelineItem) => (other.fromBackup === true) !== (item.fromBackup === true);
+              const joinsPrev = prev !== undefined && !edge(prev) && prev.direction === item.direction && item.sentAt - prev.sentAt < RUN_GAP_MS;
+              const lastOfRun = next === undefined || edge(next) || next.direction !== item.direction || next.sentAt - item.sentAt >= RUN_GAP_MS;
               // A message that is not settled (sending, waiting, refused) always says so, even in the middle of a run.
               const unsettled = delivery !== null && !isSettled(delivery);
               const timerChange = timerChangeAt(view.timeline, i);
@@ -366,7 +370,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               return (
                 <Fragment key={item.messageId}>
                 {callsBetween(prev?.sentAt, item.sentAt)}
-                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-fresh={outgoing && isFresh(item.sentAt) ? "true" : undefined} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-fresh={outgoing && isFresh(item.sentAt) ? "true" : undefined} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined} data-from-backup={saved ? "true" : undefined}>
+                  {saved && (prev === undefined || edge(prev)) ? <p className="om-conv-view__backup">{copy.view.backupStart}</p> : null}
+                  {prev?.fromBackup === true && item.fromBackup !== true ? <p className="om-conv-view__backup">{copy.view.backupEnd}</p> : null}
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
                   {firstUnread === item.messageId ? <UnreadLine label={copy.view.unread} /> : null}
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
@@ -443,6 +449,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       <time dateTime={new Date(item.sentAt).toISOString()}>{copy.view.formatTime(item.sentAt)}</time>
                       {starred ? <span className="om-conv-view__starred"><Icon name="starred" size={12} /><VisuallyHidden>{copy.star.marked}</VisuallyHidden></span> : null}
                       {item.edited === true && item.presentation?.liveLocation === undefined ? <span className="om-conv-view__edited">{copy.change.edited}</span> : null}
+                      {saved ? <span className="om-conv-view__saved">{copy.view.backupMark}</span> : null}
                       {delivery ? <DeliveryIndicator delivery={delivery} copy={copy.delivery} /> : null}
                       {delivery?.kind === "rejected" && item.readOnly !== true && view.summary.relationship !== "restored" && RETRYABLE_REASONS.has(delivery.reason)
                         ? <Button variant="quiet" disabled={retrying.current.has(item.messageId)} onClick={() => { retry(item.messageId); }}>{copy.view.retry}</Button>
@@ -453,6 +460,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                 </Fragment>
               );
             })}
+            {/* Nothing new yet: the history still ends with its own line. */}
+            {view.summary.relationship !== "restored" && view.timeline[view.timeline.length - 1]?.fromBackup === true ? <li className="om-conv-view__backup">{copy.view.backupEnd}</li> : null}
             {callsBetween(view.timeline[view.timeline.length - 1]?.sentAt, undefined)}
           </ol>
         )}

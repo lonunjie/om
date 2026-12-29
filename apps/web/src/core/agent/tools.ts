@@ -45,7 +45,10 @@ interface Line { readonly from: string; readonly at: string; readonly text: stri
 const line = (from: string, at: number, text: string, byAgent: boolean, files: number): Line =>
   ({ from, at: new Date(at).toISOString(), text, ...(byAgent ? { by_agent: true as const } : {}), ...(files === 0 ? {} : { files }) });
 
-/** The newest messages of a chat. Messages that are meant to go away stay out: view once, and anything with a disappearing timer. */
+/**
+ * The newest messages of a chat. Messages that are meant to go away stay out: view once, and anything with a disappearing timer.
+ * So does history read from a backup file: nobody verified who wrote it, and an agent was not given it (ADR-0438).
+ */
 async function readLines(ports: AgentPorts, id: ConversationId, group: boolean, limit: number): Promise<readonly Line[]> {
   if (group) {
     const room = await ports.roomTimeline(id);
@@ -56,7 +59,7 @@ async function readLines(ports: AgentPorts, id: ConversationId, group: boolean, 
   }
   const view = await ports.conversation(id);
   return view.timeline
-    .filter((m) => m.viewOnce === undefined && m.expiresAt === undefined && (m.retention === undefined || m.retention === "ordinary"))
+    .filter((m) => m.fromBackup !== true && m.viewOnce === undefined && m.expiresAt === undefined && (m.retention === undefined || m.retention === "ordinary"))
     .slice(-limit)
     .map((m) => line(m.direction === "incoming" ? "them" : "you", m.sentAt, m.text, m.byAgent === true, m.attachments?.length ?? 0));
 }

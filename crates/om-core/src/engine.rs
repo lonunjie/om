@@ -5313,9 +5313,9 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                 .map(|d| crate::crypto::hex(&d.account_id)),
                             timeline: st
                                 .app
-                                .relationship_backup(rel)
+                                .backup_messages(rel)
                                 .into_iter()
-                                .flat_map(|r| r.messages.iter().map(|m| restored_item(m, true)))
+                                .map(|m| restored_item(m, true))
                                 .chain(
                                     st.app
                                         .relationship_history
@@ -5630,9 +5630,11 @@ fn summary(r: &Relationship, app: &AppState, now_s: u64) -> ConversationSummary 
                 .map(|m| m.sent_at)
         })
         .or_else(|| {
-            app.relationship_backup(r)
-                .and_then(|backup| backup.messages.last())
+            app.relationship_backups(r)
+                .iter()
+                .filter_map(|backup| backup.messages.last())
                 .map(|m| m.sent_at)
+                .max()
         });
     ConversationSummary {
         id: r.id.clone(),
@@ -5849,6 +5851,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            from_backup: false,
             by_agent,
         },
         // A message our own other device sent (self-sync): ours, with no operation on this device behind it.
@@ -5873,6 +5876,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            from_backup: false,
             by_agent,
         },
         _ => TimelineItem::Incoming {
@@ -5892,6 +5896,7 @@ fn timeline_item(
             mentions,
             lists: m.social.lists.clone(),
             read_only,
+            from_backup: false,
             by_agent,
         },
     }
@@ -5959,6 +5964,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             mentions: vec![],
             lists: vec![],
             read_only: true,
+            from_backup: true,
             by_agent: false,
         }
     } else {
@@ -5978,6 +5984,7 @@ fn restored_item(m: &RestoredMsg, in_live_thread: bool) -> TimelineItem {
             mentions: vec![],
             lists: vec![],
             read_only: true,
+            from_backup: true,
             by_agent: false,
         }
     }
@@ -5999,7 +6006,8 @@ fn conversation_list(st: &ProfileState, now_s: u64) -> Vec<ConversationSummary> 
         .app
         .relationships
         .values()
-        .filter_map(|r| st.app.relationship_backup(r).map(|old| &old.id))
+        .flat_map(|r| st.app.relationship_backups(r))
+        .map(|old| &old.id)
         .collect();
     v.extend(
         st.app

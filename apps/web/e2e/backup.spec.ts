@@ -198,3 +198,54 @@ test("a nickname is set from the contact sheet, shows in the list, survives a re
   await expect(page2.getByRole("heading", { name: "Bob", level: 2 })).toBeVisible();
   await fresh.close();
 });
+
+test("after a new invitation, the restored history shows above the new chat with the same person, read only and never sent", async ({ page }) => {
+  await talk(page);
+  await openBackupPage(page);
+  await page.getByLabel("Choose a password").fill(PASSWORD);
+  await page.getByLabel("Type it again").fill(PASSWORD);
+  const [download] = await Promise.all([page.waitForEvent("download", SLOW), page.getByRole("button", { name: "Save backup file" }).click()]);
+  const file = join(mkdtempSync(join(tmpdir(), "om-backup-again-e2e-")), "chats.ombackup");
+  await download.saveAs(file);
+  await closeSettings(page);
+
+  // Alice starts over with a new identity, restores the file, and sends Bob a new invitation.
+  await addIdentity(page);
+  await walkSetup(page, { stopAt: "invite", name: "Carol" });
+  const link = await qrInviteLink(page);
+  await openBackupPage(page);
+  await restoreWith(page, file, PASSWORD);
+  await expect(page.getByText("Restored 1 chat with 2 messages.")).toBeVisible(SLOW);
+  await closeSettings(page);
+  await expect(page.getByRole("option")).toHaveCount(1); // the saved copy of the chat with Bob
+
+  // Bob opens the new invitation in his own app.
+  await toList(page);
+  await pickIdentity(page, "Bob");
+  await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
+  await page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
+  await page.getByRole("button", { name: /^Accept invit/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(2, { timeout: 60_000 });
+
+  // Still one chat with Bob for the new identity: the new one, with the saved history above it.
+  await toList(page);
+  await pickIdentity(page, "Carol");
+  await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
+  await page.getByRole("option").click();
+  await expect(page.getByRole("textbox", { name: /message/i })).toBeVisible({ timeout: 60_000 });
+  const log = page.getByRole("log");
+  await expect(log.getByText("From your backup file. Not verified")).toBeVisible();
+  await expect(log.getByText("hello from alice")).toBeVisible();
+  await expect(log.getByText("hi alice, this is bob")).toBeVisible();
+  await expect(log.getByText("End of backup")).toBeVisible();
+  await page.getByRole("textbox", { name: /message/i }).fill("hello again bob");
+  await page.getByRole("button", { name: /send/i }).click();
+  await expect(log.getByText("hello again bob")).toBeVisible();
+
+  // Bob gets the new message and nothing from the file.
+  await toList(page);
+  await pickIdentity(page, "Bob");
+  await page.getByRole("option", { name: /Carol/ }).click();
+  await expect(page.getByRole("log").getByText("hello again bob")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("log").getByText("hello from alice")).toHaveCount(0);
+});

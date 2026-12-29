@@ -4938,6 +4938,15 @@
       "path": "decisions/ADR-0437-group-photo-sent-inside-the-group.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0438",
+      "title": "Restored history shown above a new chat with the same person",
+      "status": "Accepted. The operator approved it (Majal, 2026-12-29, \"Yes, build it\") after being told it is display only,",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0438-restored-history-above-a-new-chat.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

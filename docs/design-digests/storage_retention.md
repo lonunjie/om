@@ -1,6 +1,6 @@
 # Design summary: storage and retention
 
-<!-- sources: 5c80be0e7964ba32a7f8bf7382df3553923d9f834b8a155d19f01884443e9f7a -->
+<!-- sources: 7571feb412542a0dd5a291096c8be518f3eace88cb9c5223099ce3209419e518 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Backup code needs the originals in full.

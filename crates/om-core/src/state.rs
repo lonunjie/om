@@ -2143,21 +2143,61 @@ impl AppState {
         })
     }
 
-    /// A matching backup is presentation only. A live, authenticated account and the snapshot's prior
-    /// conversation are both required before attaching its history to the new chat.
-    pub(crate) fn relationship_backup(&self, rel: &Relationship) -> Option<&RestoredChat> {
-        if rel.state != RelState::Active || rel.blocked {
-            return None;
+    /// Restored chats shown above a live chat with the same contact (ADR-0206 rule 3, ADR-0438). Display only: the
+    /// match is the live chat's authenticated peer AccountID, and nothing is copied into the live chat. When several
+    /// live chats hold that account, one of them shows the history: an open one before a closed one, then the newest.
+    pub(crate) fn relationship_backups(&self, rel: &Relationship) -> Vec<&RestoredChat> {
+        let eligible = |r: &Relationship| {
+            r.state == RelState::Active && !r.blocked && !r.peer_account_id.is_empty()
+        };
+        if !eligible(rel) {
+            return Vec::new();
         }
-        let candidate = self
-            .relationship_restore
-            .as_ref()?
-            .candidates
-            .get(&rel.peer_account_id)?;
-        self.restored.values().find(|r| {
-            r.peer_account_id == rel.peer_account_id
-                && r.canon_id.as_ref() == Some(&candidate.conversation_id)
-        })
+        let found: Vec<&RestoredChat> = self
+            .restored
+            .values()
+            .filter(|c| {
+                c.peer_account_id == rel.peer_account_id && !self.relationships.contains_key(&c.id)
+            })
+            .collect();
+        if found.is_empty() {
+            return found;
+        }
+        let shown_in = self
+            .relationships
+            .values()
+            .filter(|r| r.peer_account_id == rel.peer_account_id && eligible(r))
+            .max_by_key(|r| (r.peer_closed_at.is_none(), r.created_at, &r.id));
+        if shown_in.is_some_and(|r| r.id == rel.id) {
+            found
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The messages of [`Self::relationship_backups`], oldest first, without any the live chat already holds (or has
+    /// deleted) under the same id.
+    pub(crate) fn backup_messages(&self, rel: &Relationship) -> Vec<&RestoredMsg> {
+        let chats = self.relationship_backups(rel);
+        if chats.is_empty() {
+            return Vec::new();
+        }
+        let mut seen: BTreeSet<&str> = rel
+            .messages
+            .iter()
+            .chain(self.relationship_history.get(&rel.id).into_iter().flatten())
+            .map(|m| m.id.as_str())
+            .collect();
+        let mut found: Vec<&RestoredMsg> = chats
+            .iter()
+            .flat_map(|c| &c.messages)
+            .filter(|m| seen.insert(m.id.as_str()))
+            .collect();
+        // One chat keeps the order its file had; several are merged by time.
+        if chats.len() > 1 {
+            found.sort_by_key(|m| m.sent_at);
+        }
+        found
     }
 }
 

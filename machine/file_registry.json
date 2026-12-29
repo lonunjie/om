@@ -9685,6 +9685,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0438-restored-history-above-a-new-chat.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -19521,6 +19528,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/attachments.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/backupHistory.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

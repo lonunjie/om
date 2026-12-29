@@ -40,6 +40,8 @@ export interface ConversationCopy {
     readonly you: string;
     /** Marks unsent text kept for this chat in place of the preview: "Draft:". */
     readonly draft: string;
+    /** Leads the preview when the newest message of a live chat was read from a backup file (ADR-0438). */
+    readonly backup: string;
     readonly securityNotice: string;
     /** Spoken after the name of a muted chat. */
     readonly muted: string;
@@ -78,6 +80,10 @@ export interface ConversationCopy {
     readonly notHere: string;
     /** The mark on a message an AI agent sent by itself (ADR-0421). */
     readonly byAgent: string;
+    /** History from a backup file above a live chat (ADR-0438): the lines before and after it, and the mark under it. */
+    readonly backupStart: string;
+    readonly backupEnd: string;
+    readonly backupMark: string;
   };
   /** Replying to a message (`reply_to`): the quoted block in a bubble and the chip above the composer. */
   readonly reply: {

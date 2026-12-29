@@ -24,6 +24,8 @@ const timeline = [
   { direction: "incoming", messageId: "m2", text: "secret", sentAt: 2_000, viewOnce: {} },
   { direction: "incoming", messageId: "m3", text: "gone soon", sentAt: 3_000, expiresAt: 9_000 },
   { direction: "outgoing", messageId: "m4", text: "Yes", sentAt: 4_000, retention: "ordinary" },
+  // Read from a backup file (ADR-0438): never an agent's to read.
+  { direction: "incoming", messageId: "restored:m0", text: "from the file", sentAt: 500, readOnly: true, fromBackup: true },
 ];
 
 function ports(access: AgentAccess | null, options: { ready?: boolean; yes?: boolean; draft?: string; alone?: "sent" | "too_many" } = {}) {
@@ -58,7 +60,7 @@ describe("what the agent is allowed", () => {
     expect(await answerAgent(ports("read").p, { tool: "read_chat", args: { chat: "c2" } })).toEqual({ error: "You were not given this chat." });
   });
 
-  it("reads without view-once and disappearing messages, and notes it", async () => {
+  it("reads without view-once, disappearing and restored messages, and notes it", async () => {
     const x = ports("read");
     const answer = await answerAgent(x.p, { tool: "read_chat", args: { chat: "c1" } });
     expect(answer).toEqual({ result: { name: "Carol", messages: [{ from: "them", at: "1970-01-01T00:00:01.000Z", text: "Lunch on Friday?" }, { from: "you", at: "1970-01-01T00:00:04.000Z", text: "Yes" }] } });

@@ -1559,6 +1559,9 @@ pub enum TimelineItem {
         lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
+        /// Read from a backup file, so who wrote it is not verified (ADR-0184, ADR-0438). Always read-only.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_backup: bool,
         /// The person's own agent sent this without asking.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         by_agent: bool,
@@ -1595,6 +1598,9 @@ pub enum TimelineItem {
         lists: Vec<crate::lists::ListLine>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         read_only: bool,
+        /// Read from a backup file, so who wrote it is not verified (ADR-0184, ADR-0438). Always read-only.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_backup: bool,
         /// The other person's agent sent this, and their client says to mark it (ADR-0421 section 2).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         by_agent: bool,

@@ -58,6 +58,8 @@ export function useConversationView(s: ConversationServices, conversationId: Con
 export interface ConversationDigest {
   readonly lastText: string | null;
   readonly lastFromMe: boolean;
+  /** The newest message was read from a backup file (ADR-0438). History never counts as new, read or answered. */
+  readonly lastFromBackup?: boolean;
   /** The state of the newest message you sent, when it is that one. */
   readonly lastDelivery: DeliveryDisplay | null;
   readonly lastSentAt: number | null;
@@ -71,15 +73,18 @@ const MAX_DIGESTS = 100;
 
 const digestOf = (view: ConversationView): ConversationDigest => {
   const last = view.timeline[view.timeline.length - 1];
-  const mine = view.timeline.map((i) => i.direction === "outgoing" && !isScheduledOperation(i.operationId)).lastIndexOf(true);
-  const answered = view.timeline.slice(0, Math.max(mine, 0)).filter((i) => i.direction === "incoming").map((i) => i.sentAt);
+  const saved = last?.fromBackup === true && view.summary.relationship !== "restored";
+  const live = view.timeline.filter((i) => i.fromBackup !== true);
+  const mine = live.map((i) => i.direction === "outgoing" && !isScheduledOperation(i.operationId)).lastIndexOf(true);
+  const answered = live.slice(0, Math.max(mine, 0)).filter((i) => i.direction === "incoming").map((i) => i.sentAt);
   return {
     ...(answered.length === 0 ? {} : { answeredUpTo: Math.max(...answered) }),
     lastText: last === undefined ? null : plainOf(last.text).replace(/\s+/g, " ").trim(),
-    lastFromMe: last?.direction === "outgoing",
-    lastDelivery: last?.direction === "outgoing" ? deliveryOf(last.delivery) : null,
+    lastFromMe: !saved && last?.direction === "outgoing",
+    lastDelivery: !saved && last?.direction === "outgoing" ? deliveryOf(last.delivery) : null,
+    ...(saved ? { lastFromBackup: true } : {}),
     lastSentAt: last?.sentAt ?? null,
-    incomingAt: view.timeline.filter((i) => i.direction === "incoming").map((i) => i.sentAt),
+    incomingAt: live.filter((i) => i.direction === "incoming").map((i) => i.sentAt),
   };
 };
 
