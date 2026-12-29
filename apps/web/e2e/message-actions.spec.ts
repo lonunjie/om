@@ -1,5 +1,5 @@
-// Message actions on a phone-sized screen (ADR-UIUX-0021), with real touches: a tap and a press-and-hold open the message's
-// menu, a swipe replies, and the bubbles carry no buttons. Skipped where the screen can hover; this is emulation, not a phone.
+// Message actions on a phone-sized screen (ADR-UIUX-0021, ADR-UIUX-0025), with real touches: a tap and a press-and-hold lift
+// the message and open its menu, a hold selects the word held, a swipe replies or shows details, and the bubbles carry no buttons. Skipped where the screen can hover; this is emulation, not a phone.
 import { expect, test, type Page } from "@playwright/test";
 import { inviteAndChat } from "./invite-flow.ts";
 
@@ -32,6 +32,20 @@ test("on a phone, a message is tapped, held or swiped, and shows no buttons of i
   const menu = bob.getByRole("dialog", { name: "Message options" });
   await bubble.tap();
   await expect(menu.getByRole("button", { name: "Copy text" })).toBeVisible();
+  // The message is lifted into the menu, and the one under it steps aside until the menu closes.
+  await expect(menu.locator(".om-conv-view__bubble")).toContainText("hello bob");
+  await expect(bubble).toBeHidden();
+  await menu.getByRole("button", { name: "Select all" }).click();
+  await expect(menu.getByRole("button", { name: "Copy selected" })).toBeVisible();
+  expect(await bob.evaluate(() => document.getSelection()?.toString())).toBe("hello bob");
+  await menu.getByRole("button", { name: "More emoji" }).click();
+  const any = bob.getByRole("dialog", { name: "Pick an emoji" });
+  await any.getByRole("button", { name: "React with \u{1F980}" }).click();
+  await expect(any).toHaveCount(0);
+  await expect(log.getByRole("button", { name: /^\u{1F980} 1, including you/u })).toBeVisible();
+  // Used once, it is now offered on the message's menu as the person's own.
+  await bubble.tap({ position: { x: 12, y: 6 } });
+  await expect(menu.getByRole("button", { name: "React with \u{1F980}" })).toBeVisible();
   await menu.getByRole("button", { name: "Close" }).click();
   await expect(menu).toHaveCount(0);
 
@@ -53,6 +67,33 @@ test("on a phone, a message is tapped, held or swiped, and shows no buttons of i
   // The finger coming up pressed nothing in the menu that opened under it.
   await expect(bob.getByText("Replying to Alice")).toHaveCount(0);
   await menu.getByRole("button", { name: "Close" }).click();
+
+  // Held on a word, that word is selected.
+  const word = await bubble.evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
+      const at = (n.textContent ?? "").indexOf("bob");
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(n, at);
+      range.setEnd(n, at + 3);
+      const r = range.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }
+    return null;
+  });
+  if (word === null) throw new Error("no word to hold");
+  await finger(bob, word, 0, 800);
+  await expect(menu.getByRole("button", { name: "Copy selected" })).toBeVisible();
+  expect(await bob.evaluate(() => document.getSelection()?.toString())).toBe("bob");
+  await menu.getByRole("button", { name: "Close" }).click();
+
+  // The other way along the line shows the message's details.
+  await finger(bob, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, -90, 0);
+  const info = bob.getByRole("dialog", { name: "Message info" });
+  await expect(info).toContainText("Alice");
+  await info.getByRole("button", { name: "Close" }).click();
+  await expect(info).toHaveCount(0);
 
   await finger(bob, middle, 90, 0);
   await expect(bob.getByText("Replying to Alice")).toBeVisible();

@@ -59,7 +59,7 @@ export const groupsTestCopy: GroupsCopy = {
     removed: "Removed by a moderator",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "People may have copied it.", confirm: "Yes, remove it", failed: "Not removed" },
     notMember: "Not in this group", loadFailed: "Could not open",
-    reply: testCopy.reply, react: testCopy.react, change: testCopy.change, select: testCopy.select, report: testCopy.report, messageActions: testCopy.messageActions,
+    reply: testCopy.reply, react: testCopy.react, change: testCopy.change, select: testCopy.select, report: testCopy.report, messageActions: testCopy.messageActions, info: testCopy.info,
   },
   sameName: {
     of: (n, i, o) => `${n} (${String(i)} of ${String(o)})`,

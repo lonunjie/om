@@ -1,3 +1,10 @@
+# 2026-12-29 PHT — Hold a message, or swipe it (not released)
+
+- **On a phone, a swipe the other way from reply shows a message's details** ([ADR-UIUX-0025](docs/ux-design/design-decisions/ADR-UIUX-0025-message-gestures-and-the-lifted-menu.md)).
+- **Tap or hold a message and it lifts**, with reactions above and actions below. The word you held is selected, and you can copy just part of a message.
+- **Reactions offer your own recent and most used emoji**, and "More emoji" has any other. That history stays on your device.
+- Tried in tests and a headless phone-size browser, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-29 PHT — "Forwarded" on a message, if you choose (not released)
 
 - **When you forward, you can switch on "Mark as forwarded"** ([ADR-0440](decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md)). The new message then shows "Forwarded". The switch is off unless you turn it on.

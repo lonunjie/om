@@ -129,10 +129,35 @@
 .om-conv-view__bubble[data-touch] a { -webkit-touch-callout: default; }
 .om-conv-view__bubble[data-swiping] { transition: none; }
 .om-msg-swipe-cue { position: absolute; inset-inline-end: 100%; inset-block-start: 50%; translate: 0 -50%; margin-inline-end: var(--om-space-2); display: inline-flex; opacity: 0; color: var(--om-color-text-secondary); pointer-events: none; }
-.om-conv-view__bubble[data-swiping] .om-msg-swipe-cue { opacity: 0.4; }
-.om-conv-view__bubble[data-armed] .om-msg-swipe-cue { opacity: 1; color: var(--om-color-accent); }
-.om-msg-actions__reactions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--om-space-1); }
-.om-msg-actions__reactions .om-react__choice[aria-pressed="true"] { background: var(--om-color-accent-soft); }
+/* Swiped toward the start of the line, the cue for details waits past the other end. */
+.om-msg-swipe-cue[data-way="details"] { inset-inline-end: auto; inset-inline-start: 100%; margin-inline: var(--om-space-2) 0; }
+.om-conv-view__bubble[data-swiping="reply"] .om-msg-swipe-cue[data-way="reply"], .om-conv-view__bubble[data-swiping="details"] .om-msg-swipe-cue[data-way="details"] { opacity: 0.4; }
+.om-conv-view__bubble[data-armed][data-swiping="reply"] .om-msg-swipe-cue[data-way="reply"], .om-conv-view__bubble[data-armed][data-swiping="details"] .om-msg-swipe-cue[data-way="details"] { opacity: 1; color: var(--om-color-accent); }
+/* A message's menu (ADR-UIUX-0025): the message lifted over the dimmed chat, reactions above it, actions below. */
+.om-msg-menu { position: fixed; inset: 0; z-index: var(--om-z-modal); }
+.om-msg-menu__scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--om-color-bg-canvas) 70%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: om-fade-in var(--om-motion-quick) var(--om-ease-enter) backwards; }
+.om-msg-menu__panel { position: relative; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--om-space-2); block-size: 100dvh; padding-block: max(var(--om-space-2), env(safe-area-inset-top)) max(var(--om-space-2), env(safe-area-inset-bottom)); overflow: hidden; outline: none; }
+.om-msg-menu__panel > * { max-inline-size: 100%; }
+.om-msg-menu__reactions, .om-msg-menu__actions, .om-msg-menu__select { box-sizing: border-box; border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-lg); background: var(--om-color-bg-overlay); box-shadow: var(--om-elevation-3); animation: om-dialog-in var(--om-motion-quick) var(--om-ease-enter) backwards; }
+.om-msg-menu__reactions { flex: none; display: grid; gap: var(--om-space-1); padding: var(--om-space-1); }
+.om-msg-menu__row { display: flex; flex-wrap: wrap; gap: var(--om-space-1); }
+.om-msg-menu .om-react__choice { display: inline-flex; align-items: center; justify-content: center; }
+.om-msg-menu .om-react__choice[aria-pressed="true"], .om-emoji .om-react__choice[aria-pressed="true"] { background: var(--om-color-accent-soft); }
+/* The lifted copy keeps the chat's own bubble styles; only its words can be selected, never a control in it. */
+.om-conv-view.om-msg-menu__lift { flex: 0 1 auto; display: block; min-block-size: 3rem; max-block-size: 40dvh; overflow: auto; overscroll-behavior: contain; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; animation: om-lift-in var(--om-motion-standard) var(--om-ease-spatial) backwards; }
+.om-msg-menu__lift .om-conv-view__item { animation: none; margin: 0; }
+.om-msg-menu__lift .om-conv-view__bubble { max-inline-size: 100%; }
+.om-msg-menu__lift :is(a, button, input, textarea, select, audio, video, label, summary) { pointer-events: none; }
+.om-msg-menu__lift[data-selectable] .om-richtext { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+@keyframes om-lift-in { from { transform: translateY(var(--om-lift-from, 0)); } to { transform: none; } }
+.om-msg-menu__select { flex: none; display: flex; flex-wrap: wrap; gap: var(--om-space-1); padding: var(--om-space-1); }
+.om-msg-actions.om-msg-menu__actions { flex: 0 1 auto; min-block-size: 6rem; min-inline-size: min(15rem, 100%); overflow: auto; overscroll-behavior: contain; padding: var(--om-space-1); gap: 0; }
+.om-msg-menu__close.om-button { flex: none; display: inline-flex; align-items: center; gap: var(--om-space-2); }
+/* Any emoji (ADR-UIUX-0025). */
+.om-emoji { display: grid; gap: var(--om-space-2); }
+.om-emoji__input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--om-target-min); padding: 0 var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; }
+.om-emoji__head { margin: 0; font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
+.om-emoji__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--om-target-min), 1fr)); gap: var(--om-space-1); }
 .om-msg-actions { display: grid; gap: var(--om-space-1); margin: 0; padding: 0; list-style: none; }
 .om-msg-actions__row.om-button { inline-size: 100%; min-block-size: var(--om-target-min); justify-content: flex-start; gap: var(--om-space-3); }
 /* Reactions: the picker opens beside the message, the chips sit under the bubble. Targets stay at the minimum size. */

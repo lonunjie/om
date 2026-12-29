@@ -61,7 +61,7 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     const { view } = await setup();
     view();
     await tap("meet at six");
-    expect(rows()).toEqual(["Reply", "Reply in thread", "Copy text", "Pin for everyone", "Select", "Report", "Delete", "Remove for everyone"]);
+    expect(rows()).toEqual(["Reply", "Reply in thread", "Copy text", "Pin for everyone", "Info", "Select", "Report", "Delete", "Remove for everyone"]);
     fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Remove for everyone" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove it" }));
     // A removed message offers only clearing it from this device.
@@ -77,7 +77,26 @@ describe("group message actions on a touch screen (ADR-UIUX-0021, ADR-0366)", ()
     view();
     await waitFor(() => { expect(screen.getByText("meet at six")).toBeTruthy(); });
     await tap("meet at six");
-    expect(rows()).toEqual(["Copy text", "Pin for everyone", "Select", "Report", "Delete"]);
+    expect(rows()).toEqual(["Copy text", "Pin for everyone", "Info", "Select", "Report", "Delete"]);
+  });
+
+  it("a swipe toward the start shows who wrote it and when; an emoji of any kind can be picked", async () => {
+    const { view } = await setup();
+    view();
+    const el = (await screen.findByText("meet at six")).closest(".om-conv-view__bubble") as HTMLElement;
+    fireEvent.pointerDown(el, { clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(el, { clientX: 130, clientY: 100 });
+    fireEvent.pointerUp(el, { clientX: 130, clientY: 100 });
+    const info = screen.getByRole("dialog", { name: copy.chat.info.title });
+    expect(info.textContent).toContain(copy.chat.info.from);
+    expect(info.textContent).toContain(copy.chat.info.sent);
+    fireEvent.click(within(info).getByRole("button", { name: copy.chat.info.close }));
+    await tap("meet at six");
+    fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: copy.chat.react.any.more }));
+    const any = screen.getByRole("dialog", { name: copy.chat.react.any.title });
+    fireEvent.change(within(any).getByRole("textbox", { name: copy.chat.react.any.input }), { target: { value: "\u{1F980}" } });
+    expect(await screen.findByRole("button", { name: copy.chat.react.chip("\u{1F980}", 1, true) })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("Select picks messages and deletes them from this device alone", async () => {

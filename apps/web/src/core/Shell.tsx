@@ -14,10 +14,12 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, EmojiUseContext, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
   CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
-  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
+  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile, type EmojiHistory,
+} from "@om/ui";
+import { useEmojiUse } from "./useEmojiUse";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
@@ -132,6 +134,9 @@ export interface DraftSync {
   readonly loadUnread?: () => Promise<ReadonlySet<ConversationId>>;
   readonly saveUnread?: (conversationId: ConversationId, unread: boolean) => void;
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
+  /** The emoji this person reacts with (ADR-UIUX-0025). Without them only the common ones are offered. */
+  readonly loadEmoji?: () => Promise<EmojiHistory>;
+  readonly saveEmoji?: (history: EmojiHistory) => void;
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
   /** Group topics followed or muted (ADR-0434), as `readAttention` reads them. Without them neither is offered. */
@@ -221,7 +226,8 @@ export interface ShellProps {
 /** Gives every avatar under the shell its contact's photo, when they shared one (ADR-0357). */
 export function Shell(props: ShellProps) {
   const photos = usePhotoCache(props.services);
-  return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
+  const emoji = useEmojiUse(props.draftSync);
+  return <PhotoSourceContext.Provider value={photos}><EmojiUseContext.Provider value={emoji}><ShellBody {...props} /></EmojiUseContext.Provider></PhotoSourceContext.Provider>;
 }
 
 function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {

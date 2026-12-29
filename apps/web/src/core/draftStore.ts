@@ -4,7 +4,7 @@
 // Locked vault = nothing can be read or written, so drafts stay in memory until the next unlock; nothing reaches the network.
 import type { ConversationId, EncryptedKv, ProfileId } from "@om/platform-api";
 import { attentionPrefix } from "./topicAttention";
-import { ARCHIVED_EMPTY, EMPTY_CALL_LOG, readCallLog, type CallLog, MAX_SCHEDULED, MAX_STAGED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type ChatFolder, folderName, readNotes, type Note, MAX_FOLDER_CHATS, MAX_FOLDERS, type MutedUntil, type ScheduledFile, type ScheduledItem } from "@om/ui";
+import { ARCHIVED_EMPTY, EMPTY_CALL_LOG, readCallLog, type CallLog, MAX_SCHEDULED, MAX_STAGED, MAX_SCHEDULED_CHARS, MAX_SCHEDULED_ID_CHARS, MUTE_ALWAYS, type ArchivedMarks, type ChatFolder, readEmojiHistory, type EmojiHistory, folderName, readNotes, type Note, MAX_FOLDER_CHATS, MAX_FOLDERS, type MutedUntil, type ScheduledFile, type ScheduledItem } from "@om/ui";
 import { EMPTY_AGENT_RECORD, readAgentRecord, type AgentRecord } from "./agent/record";
 
 const PREFIX = "ui/draft/";
@@ -41,6 +41,8 @@ const SYNCED_KEY = "ui/synced";
 const MAX_SYNCED = 8192;
 /** This device's agent connection (ADR-0421): the connect code and the activity log, one sealed value. */
 const AGENT_KEY = "ui/agent";
+/** Which emoji this person reacts with (ADR-UIUX-0025): one sealed JSON array of { k, s, at }. */
+const EMOJI_KEY = "ui/emoji";
 const SAVE_AFTER_MS = 600;
 /** A draft this long is a pasted document, not a message; keeping it would only slow every save. */
 const MAX_DRAFT_CHARS = 20_000;
@@ -102,6 +104,9 @@ export interface DraftStore {
   /** Folders of chats (ADR-0386). Never backed up; follows the person (ADR-0429). */
   loadFolders(profileId: ProfileId): Promise<readonly ChatFolder[]>;
   setFolders(profileId: ProfileId, folders: readonly ChatFolder[]): void;
+  /** The emoji this person reacts with (ADR-UIUX-0025); waits for the vault. Device-local: never synced or backed up. */
+  loadEmoji(profileId: ProfileId): Promise<EmojiHistory>;
+  setEmoji(profileId: ProfileId, history: EmojiHistory): void;
   /** The versions of what follows the person that this store already took (ADR-0429); waits for the vault. */
   loadSynced(profileId: ProfileId): Promise<ReadonlyMap<string, string>>;
   setSynced(profileId: ProfileId, versions: ReadonlyMap<string, string>): void;
@@ -219,7 +224,7 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
 
 interface Flagged { ids: Set<ConversationId>; dirty: boolean }
 const flaggedSets = (e: Entry): readonly (readonly [string, Flagged])[] => [[PINNED_KEY, e.pinned], [UNREAD_KEY, e.unread], [STARRED_KEY, e.starred], [TOPICS_KEY, e.topics]];
-interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; /** File values of items that left the queue, to delete once the queue is written. */ deadFiles: Set<string>; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; topics: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; calls: CallLog; callsDirty: boolean; synced: ReadonlyMap<string, string>; syncedDirty: boolean; agent: AgentRecord; agentDirty: boolean; loaded: Promise<void> | null }
+interface Entry { drafts: Map<ConversationId, string>; dirty: Set<ConversationId>; seen: Map<ConversationId, number>; seenDirty: Set<ConversationId>; scheduled: readonly ScheduledItem[]; scheduledDirty: boolean; /** File values of items that left the queue, to delete once the queue is written. */ deadFiles: Set<string>; muted: Map<ConversationId, number>; mutedDirty: boolean; archived: Map<ConversationId, number>; archivedDirty: boolean; pinned: Flagged; unread: Flagged; starred: Flagged; topics: Flagged; folders: readonly ChatFolder[]; foldersDirty: boolean; notes: readonly Note[]; notesDirty: boolean; calls: CallLog; callsDirty: boolean; synced: ReadonlyMap<string, string>; syncedDirty: boolean; agent: AgentRecord; agentDirty: boolean; emoji: EmojiHistory; emojiDirty: boolean; loaded: Promise<void> | null }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -248,7 +253,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const entry = (profileId: ProfileId): Entry => {
     let e = entries.get(profileId);
-    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, deadFiles: new Set(), muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, topics: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, calls: EMPTY_CALL_LOG, callsDirty: false, synced: new Map(), syncedDirty: false, agent: EMPTY_AGENT_RECORD, agentDirty: false, loaded: null }; entries.set(profileId, e); }
+    if (e === undefined) { e = { drafts: new Map(), dirty: new Set(), seen: new Map(), seenDirty: new Set(), scheduled: [], scheduledDirty: false, deadFiles: new Set(), muted: new Map(), mutedDirty: false, archived: new Map(), archivedDirty: false, pinned: { ids: new Set(), dirty: false }, unread: { ids: new Set(), dirty: false }, starred: { ids: new Set(), dirty: false }, topics: { ids: new Set(), dirty: false }, folders: [], foldersDirty: false, notes: [], notesDirty: false, calls: EMPTY_CALL_LOG, callsDirty: false, synced: new Map(), syncedDirty: false, agent: EMPTY_AGENT_RECORD, agentDirty: false, emoji: [], emojiDirty: false, loaded: null }; entries.set(profileId, e); }
     return e;
   };
 
@@ -285,6 +290,10 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
         const got = await kv.get(AGENT_KEY);
         if (got.ok && got.value !== undefined) { try { e.agent = readAgentRecord(JSON.parse(decoder.decode(got.value))); } catch { /* not a record: none */ } }
       }
+      if (!e.emojiDirty && listed.keys.includes(EMOJI_KEY)) {
+        const got = await kv.get(EMOJI_KEY);
+        if (got.ok && got.value !== undefined) { try { e.emoji = readEmojiHistory(JSON.parse(decoder.decode(got.value))); } catch { /* not a history: none */ } }
+      }
       if (!e.foldersDirty && listed.keys.includes(FOLDERS_KEY)) {
         const got = await kv.get(FOLDERS_KEY);
         if (got.ok && got.value !== undefined) { try { e.folders = readFolders(JSON.parse(decoder.decode(got.value))); } catch { /* not a list: no folders */ } }
@@ -317,7 +326,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
 
   const writePending = async (): Promise<void> => {
     for (const [profileId, e] of entries) {
-      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && e.deadFiles.size === 0 && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.topics.dirty && !e.foldersDirty && !e.notesDirty && !e.callsDirty && !e.syncedDirty && !e.agentDirty) continue;
+      if (e.dirty.size === 0 && e.seenDirty.size === 0 && !e.scheduledDirty && e.deadFiles.size === 0 && !e.mutedDirty && !e.archivedDirty && !e.pinned.dirty && !e.unread.dirty && !e.starred.dirty && !e.topics.dirty && !e.foldersDirty && !e.notesDirty && !e.callsDirty && !e.syncedDirty && !e.agentDirty && !e.emojiDirty) continue;
       const kv = kvFor(profileId);
       for (const [key, flagged] of flaggedSets(e)) {
         if (!flagged.dirty) continue;
@@ -349,6 +358,13 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
           const text = now();
           const r = e.agent.code === null && e.agent.log.length === 0 ? await kv.delete(AGENT_KEY) : await kv.put(AGENT_KEY, encoder.encode(text));
           if ((r.ok || r.reason === "not_found") && now() === text) e.agentDirty = false;
+        } catch { /* try again on the next change */ }
+      }
+      if (e.emojiDirty) {
+        try {
+          const now = e.emoji;
+          const r = now.length === 0 ? await kv.delete(EMOJI_KEY) : await kv.put(EMOJI_KEY, encoder.encode(JSON.stringify(now)));
+          if ((r.ok || r.reason === "not_found") && e.emoji === now) e.emojiDirty = false;
         } catch { /* try again on the next change */ }
       }
       if (e.foldersDirty) {
@@ -443,7 +459,7 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
     },
     flush,
     hasPending() {
-      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty || e.archivedDirty || e.pinned.dirty || e.unread.dirty || e.starred.dirty || e.topics.dirty || e.foldersDirty || e.notesDirty || e.callsDirty || e.syncedDirty || e.agentDirty) return true;
+      for (const e of entries.values()) if (e.dirty.size > 0 || e.scheduledDirty || e.mutedDirty || e.archivedDirty || e.pinned.dirty || e.unread.dirty || e.starred.dirty || e.topics.dirty || e.foldersDirty || e.notesDirty || e.callsDirty || e.syncedDirty || e.agentDirty || e.emojiDirty) return true;
       return false;
     },
     forget(profileId) { entries.delete(profileId); },
@@ -451,6 +467,17 @@ export function createDraftStore(kvFor: (profileId: ProfileId) => EncryptedKv, a
       const e = entry(profileId);
       e.loaded ??= readAll(profileId, e);
       return e.loaded.then(() => new Map(e.seen));
+    },
+    loadEmoji(profileId) {
+      const e = entry(profileId);
+      e.loaded ??= readAll(profileId, e);
+      return e.loaded.then(() => e.emoji);
+    },
+    setEmoji(profileId, history) {
+      const e = entry(profileId);
+      e.emoji = history;
+      e.emojiDirty = true;
+      void flush();
     },
     loadScheduled(profileId) {
       const e = entry(profileId);
