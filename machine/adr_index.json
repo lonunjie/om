@@ -4809,7 +4809,9 @@
       "amends": [
         "ADR-0415"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0441"
+      ]
     },
     {
       "id": "ADR-0425",
@@ -4968,6 +4970,17 @@
       "path": "decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md",
       "amends": [
         "ADR-0315"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0441",
+      "title": "Removing a community member can also take them out of the maker's groups",
+      "status": "Accepted",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0441-removing-a-community-member-from-the-makers-groups-too.md",
+      "amends": [
+        "ADR-0424"
       ],
       "amended_by": []
     },

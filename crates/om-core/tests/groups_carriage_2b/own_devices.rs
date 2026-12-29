@@ -607,3 +607,71 @@ fn a_members_new_device_learns_the_topics_and_the_community() {
     assert_eq!((part.name.as_str(), part.member), ("Neighbours", true));
     assert_eq!(communities(&ps[phone]).len(), 1);
 }
+
+/// Out of a community and out of its group in one go (ADR-0441): both wait in the outbox together, and the news that they
+/// are out of the community still reaches them ahead of the Commit that takes them out of the only group shared with them.
+#[test]
+fn someone_removed_from_a_community_and_its_group_at_once_learns_both() {
+    let (_net, mut ps) = world("out-of-both");
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let communities = |p: &P| match p.view(GroupQuery::Communities) {
+        GroupView::Communities(c) => c,
+        _ => unreachable!(),
+    };
+    ps[0]
+        .dob(GroupIntent::CommunityCreate {
+            name: "School".into(),
+        })
+        .unwrap();
+    let space_id = communities(&ps[0])[0].id.clone();
+    ps[0]
+        .dob(GroupIntent::CommunityAdd {
+            space_id: space_id.clone(),
+            conversation_id: conv.clone(),
+            announcements: false,
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &[0, 1, 2]);
+    ps[1]
+        .dob(GroupIntent::CommunityJoin {
+            conversation_id: conv.clone(),
+        })
+        .unwrap();
+    talk_it_out(&mut ps, &[0, 1, 2]);
+    assert_eq!(communities(&ps[1]).len(), 1);
+    let account = communities(&ps[0])[0].people[0].account.clone();
+    // the account the community lists is the one the group's member list names
+    assert!(
+        ps[0]
+            .detail(&conv)
+            .people
+            .iter()
+            .any(|p| p.account == account)
+    );
+
+    ps[0]
+        .dob(GroupIntent::CommunityRemoveMember {
+            space_id,
+            account: account.clone(),
+        })
+        .unwrap();
+    ps[0]
+        .dob(GroupIntent::Remove {
+            conversation_id: conv.clone(),
+            account: om_codec::cbor::unhex(&account),
+        })
+        .unwrap();
+    a_while(&mut ps, &[0, 1, 2]);
+    assert!(communities(&ps[1]).is_empty(), "told they are out");
+    for i in [0, 2] {
+        assert!(
+            !ps[i]
+                .detail(&conv)
+                .people
+                .iter()
+                .any(|p| p.account == account),
+            "device {i}"
+        );
+    }
+    assert!(communities(&ps[0])[0].people[0].removed);
+}

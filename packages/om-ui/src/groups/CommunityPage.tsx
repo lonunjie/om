@@ -26,6 +26,19 @@ function linkState(services: ConversationServices, link: string): GroupLinkPrevi
   try { return groupApiOf(services)?.linkPreview?.(services.ctx, link)?.state ?? null; } catch { return null; }
 }
 
+/** The community's groups this person can take that account out of (ADR-0441): the ones they are in and may remove people
+ *  from. An owner of a group is left alone, as is a group someone else runs. */
+export function groupsToRemoveFrom(services: ConversationServices, community: CommunityView, account: string): readonly CommunityGroupView[] {
+  const api = groupApiOf(services);
+  return community.groups.filter((g) => {
+    if (!g.joined || api === null) return false;
+    try {
+      const d = api.get(services.ctx, g.conversationId);
+      return d?.canRemoveMembers === true && d.people.some((p) => p.account === account && p.status === "member" && !p.you && p.owner !== true);
+    } catch { return false; }
+  });
+}
+
 /** What someone who is not in a community's group sees under its name: ask by its link, the wait, or who to ask. */
 export function JoinGroup({ services, copy, group, asked, busy, onAsk }: {
   readonly services: ConversationServices;
@@ -56,6 +69,8 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
   const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | Person | null>(null);
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Off until ticked: taking someone out of a community does not change a group by itself.
+  const [alsoGroups, setAlsoGroups] = useState(false);
   const conversationId = detail.summary.conversationId;
   const all = communitiesOf(services);
   const current = detail.community === undefined ? undefined : all.find((x) => x.id === detail.community?.id);
@@ -69,6 +84,22 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     if (r.ok) onChanged(); else setProblem(copy.refused(r.refused));
     return r.ok ? r.step : null;
   };
+  // Out of the community first, while a shared group still carries the news to them; then out of each group.
+  const removePerson = async (spaceId: string, account: string, groups: readonly CommunityGroupView[]) => {
+    setBusy(true);
+    setProblem(null);
+    const r = await runGroupAction(services, "group-community-remove-member", { spaceId, account });
+    if (!r.ok) { setBusy(false); setProblem(copy.refused(r.refused)); return false; }
+    const kept: string[] = [];
+    for (const g of groups) {
+      const out = await runGroupAction(services, "group-remove-member", { conversationId: g.conversationId, account });
+      if (!out.ok) kept.push(g.name);
+    }
+    setBusy(false);
+    if (kept.length > 0) setProblem(c.stillIn(kept.join(", ")));
+    onChanged();
+    return true;
+  };
   const add = (spaceId: string) => run("group-community-add", { conversationId, spaceId, announcements });
   const create = async () => {
     const made = (await run("group-community-create", { name }))?.events.find((e) => e.kind === "community_made");
@@ -81,17 +112,24 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
   );
   const said = problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>;
   const question = ask === null ? "" : ask === "quit" ? c.leaveAsk : ask === "takeOut" ? c.takeOutAsk : c.removeAsk("account" in ask ? ask.label : ask.name);
+  const theirs = ask !== null && typeof ask === "object" && "account" in ask && current !== undefined ? groupsToRemoveFrom(services, current, ask.account) : [];
+  const also = alsoGroups && theirs.length > 0;
   const confirm = ask === null ? null : (
     <div role="group" aria-label={question} className="om-request__confirm">
       <Text as="p">{question}</Text>
-      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : ask !== "takeOut" && "account" in ask ? c.removePersonNote : c.removeNote}</Text>
+      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : ask !== "takeOut" && "account" in ask ? (also ? c.removePersonAllNote : c.removePersonNote) : c.removeNote}</Text>
+      {theirs.length === 0 ? null : (
+        <label className="om-poll-form__check">
+          <input type="checkbox" checked={alsoGroups} disabled={busy} onChange={(e) => { setAlsoGroups(e.target.checked); }} /> {c.alsoRemove(theirs.map((g) => g.name).join(", "))}
+        </label>
+      )}
       <Button variant="secondary" onClick={() => { setAsk(null); }}>{c.keep}</Button>
       <Button variant="danger" disabled={busy} onClick={() => {
         const done = ask === "quit" ? run("group-community-quit", { spaceId: detail.community?.id ?? "" })
           : ask === "takeOut" ? run("group-community-leave", { conversationId })
-          : "account" in ask ? run("group-community-remove-member", { spaceId: current?.id ?? "", account: ask.account })
+          : "account" in ask ? removePerson(current?.id ?? "", ask.account, also ? theirs : [])
           : run("group-community-remove", { spaceId: current?.id ?? "", conversationId: ask.conversationId });
-        void done.then((ok) => { if (ok !== null) setAsk(null); });
+        void done.then((ok) => { if (ok !== null && ok !== false) setAsk(null); });
       }}>{ask === "quit" ? c.leave : ask === "takeOut" ? c.takeOut : c.remove}</Button>
     </div>
   );
@@ -139,7 +177,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
                     {p.removed ? <>
                       <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
                       <Button variant="quiet" disabled={busy} aria-label={c.addBackLabel(label)} onClick={() => { void run("group-community-add-back", { spaceId: current.id, account: p.account }); }}>{c.addBack}</Button>
-                    </> : <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { setAsk({ account: p.account, label }); }}>{c.remove}</Button>}
+                    </> : <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { setAlsoGroups(false); setAsk({ account: p.account, label }); }}>{c.remove}</Button>}
                   </li>
                 );
               })}

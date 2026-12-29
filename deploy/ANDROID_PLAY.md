@@ -77,7 +77,7 @@ In Play Console: **Test and release > Testing > Internal testing > Testers**, ma
 ([internal testing](https://support.google.com/googleplay/android-developer/answer/9845334)). The API can only set Google Groups
 as testers, not email addresses. Internal testing needs no finished store listing and no data safety form. Google says every app
 must give a privacy policy link in Play Console ([rule](https://support.google.com/googleplay/android-developer/answer/10144311));
-if Console asks for it here, approve the draft in step 7 first.
+if Console asks for it here, link the policy as in step 7 first.
 
 ### 6. Links that open the app
 
@@ -86,14 +86,15 @@ key (there can be three). Put them in `apps/web/public/.well-known/assetlinks.js
 [`assetlinks.template.json`](../apps/android/assetlinks.template.json). The next web release publishes it. A file added to the
 website by hand is wiped by the next staging. Until then, `omchat.app` links open in the browser.
 
-### 7. Approve the privacy policy
+### 7. Link the privacy policy
 
-Read [`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md), fill its two blanks, remove the draft line and put its GitHub address
+[`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md) was approved on 30 December 2026. Put its GitHub address
 in Play Console under **App content > Privacy policy**.
 
 ## The computer
 
-Signing keys and the service account key stay on this computer. Nothing secret goes to GitHub.
+Signing keys and the service account key never go into this repository. The maintainers can also run a release from a private
+workflow that holds the upload key as an encrypted secret.
 
 It needs Git, unzip, JDK 17 or newer, Node 24, Gradle 8.14 and the Android SDK command-line tools
 ([download](https://developer.android.com/studio)), with `ANDROID_HOME` set and:
