@@ -739,8 +739,9 @@ const SPECS: Readonly<Record<string, Spec>> = {
   } },
   "share-contact": { destructive: false, parse: (p) => {
     const person = id(p["personId"]); const scope = oneOf(p["scope"], ["name_only", "full"]); const to = id(p["conversationId"]);
-    if (person === null || scope === null || to === null) return null;
-    return { intent: (ctx, op) => ({ kind: "ShareContact", ctx, operationId: op, personId: asPersonId(person), scope, conversationId: asConversationId(to) }) };
+    const introduce = p["introduce"];
+    if (person === null || scope === null || to === null || (introduce !== undefined && typeof introduce !== "boolean")) return null;
+    return { intent: (ctx, op) => ({ kind: "ShareContact", ctx, operationId: op, personId: asPersonId(person), scope, conversationId: asConversationId(to), ...(introduce === true ? { introduce } : {}) }) };
   } },
   // Turning sharing off only takes something back, and on is off by default: neither needs a Core confirmation (ADR-0401).
   "set-contact-sharing": { destructive: false, parse: (p) => {

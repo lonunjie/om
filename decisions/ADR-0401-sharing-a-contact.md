@@ -35,7 +35,7 @@ pass on. The reference Core did not build it. This records how it is built.
 ## Not built
 
 - `ReferralAttestation` ("Introduced by Carol") and referral tokens. The request uses the public queue and the person's first-contact
-  limits.
+  limits. (The label was built later: [ADR-0435](ADR-0435-introduced-by-on-a-shared-contact.md).)
 - Sharing into a group, and sharing a card of someone who did not turn it on.
 
 ## Consequences

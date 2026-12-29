@@ -1,3 +1,8 @@
+# 2026-12-29 PHT — "Introduced by" on a shared contact (not released)
+
+- **When you share a contact, you can choose to say it is from you** ([ADR-0435](decisions/ADR-0435-introduced-by-on-a-shared-contact.md)). Their request then reads "Introduced by" and your name. The switch is off unless you turn it on.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-28 PHT — Reply threads in groups (not released)
 
 - **Reply in a thread** under a group message ([ADR-0426](decisions/ADR-0426-reply-threads-in-groups.md)). The replies stay under that message, which shows how many there are and how many are new.

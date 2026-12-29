@@ -9,10 +9,18 @@
 //! means sharing was turned off. A client that does not know kind 25 ignores it.
 use super::*;
 use crate::api::{ContactCardState, ContactCardView, TimelineItem};
+use crate::crypto::binding::{Acs, Credential};
+use crate::crypto::sig::{self, ds_hash};
 use crate::present::MAX_CONTACT_BYTES;
 
 pub(super) const KIND_CONTACT_CARD: u64 = 25;
 const VERSION: u64 = 1;
+/// Capsule digests remembered as our own: a card shared shortly before a renewal still names its sharer.
+const OWN_DIGESTS: usize = 4;
+/// Used introductions remembered, so one signed note labels one request (ADR-0435).
+const REFERRALS_SEEN: usize = 256;
+/// Not a wire registry label: what `relationship_context` is derived with (ADR-0435).
+const CONTEXT_LABEL: &str = "om-core:referral-context/v0";
 /// Contacts handed the current card per transaction.
 const PER_PASS: usize = 8;
 
@@ -23,6 +31,43 @@ pub(crate) struct Capsule {
     pub name: String,
     pub service: String,
     pub expires_at_s: u64,
+    /// `ReferralAttestation.capsule_digest`.
+    pub digest: [u8; 32],
+}
+
+/// Ties an introduction to one card and one relationship: only the two people in that chat can compute it, and it
+/// differs for every card, so it links nothing for the person who carries it.
+fn referral_context(canon_id: &[u8], capsule_digest: &[u8; 32]) -> [u8; 32] {
+    let mut b = canon_id.to_vec();
+    b.extend_from_slice(capsule_digest);
+    ds_hash(CONTEXT_LABEL, &b)
+}
+
+/// The attestation's body and its one signer, not yet verified.
+fn peek_referral(bytes: &[u8]) -> Option<(Vec<u8>, [u8; 16])> {
+    let v = cbor::decode(bytes).ok()?;
+    let [s] = v.get(2).ok()?.a().ok()? else {
+        return None;
+    };
+    let signer = s.get(0).ok()?.b().ok()?.try_into().ok()?;
+    Some((v.get(1).ok()?.b().ok()?.to_vec(), signer))
+}
+
+/// `capsule_digest` of a well-formed attestation body.
+fn referral_digest(body: &[u8]) -> Option<([u8; 32], Vec<u8>)> {
+    registry().check_body("ReferralAttestation", body).ok()?;
+    let b = cbor::decode(body).ok()?;
+    if b.get(0).ok()?.u().ok()? != intro::TYPE_REFERRAL || b.get(1).ok()?.u().ok()? != 1 {
+        return None;
+    }
+    let d = b.get(2).ok()?;
+    if d.get(0).ok()?.u().ok()? != 1 {
+        return None;
+    }
+    Some((
+        d.get(1).ok()?.b32().ok()?,
+        b.get(3).ok()?.b().ok()?.to_vec(),
+    ))
 }
 
 pub(crate) fn read_capsule(bytes: &[u8]) -> Option<Capsule> {
@@ -59,6 +104,7 @@ pub(crate) fn read_capsule(bytes: &[u8]) -> Option<Capsule> {
         name: sanitize_label(&desc.label),
         service: desc.intro_service,
         expires_at_s: desc.expires_at_s.min(b.get(7).ok()?.u().ok()?),
+        digest: ds_hash(intro::LBL_CAPSULE_HASH, &c.body_bytes),
     })
 }
 
@@ -70,6 +116,15 @@ fn card_text(c: &Capsule) -> String {
         &c.name
     };
     format!("Contact: {name}")
+}
+
+/// The introduction that came with a message's card, when it is about that card. The holder cannot check who signed
+/// it and need not: only the card's subject judges it.
+fn referral_of(m: &Msg, card: &Capsule) -> Option<Vec<u8>> {
+    let ext = cbor::decode(&unhex(m.ext.as_deref()?).ok()?).ok()?;
+    let r = present::parse_extensions(Some(&ext))?.referral?;
+    let (body, _) = peek_referral(&r)?;
+    (referral_digest(&body)?.0 == card.digest).then_some(r)
 }
 
 /// The card a message still carries: its text is the line that names the card's subject, so an edit drops the card
@@ -122,6 +177,7 @@ fn state_of(c: &Capsule, outgoing: bool, app: &AppState, now_s: u64) -> ContactC
 pub(crate) fn card_view(m: &Msg, app: &AppState, now_s: u64) -> Option<ContactCardView> {
     let c = card_of(m)?;
     Some(ContactCardView {
+        introduces: referral_of(m, &c).is_some(),
         state: state_of(&c, m.outgoing, app, now_s),
         expires_at: c.expires_at_s.saturating_mul(1000),
         name: c.name,
@@ -136,6 +192,32 @@ pub(crate) fn fill_card(item: &mut TimelineItem, m: &Msg, app: &AppState, now_s:
     let (TimelineItem::Incoming { presentation, .. } | TimelineItem::Outgoing { presentation, .. }) =
         item;
     presentation.get_or_insert_default().contact_card = Some(card);
+}
+
+/// Signed by a device of this contact that their verified account state lists as active.
+fn signed_by_contact(r: &Relationship, device: &[u8; 16], bytes: &[u8]) -> bool {
+    let Some(head) = (unhex(&r.peer_acs_body).ok()).and_then(|b| Acs::from_body(&b).ok()) else {
+        return false;
+    };
+    let cred = (r.peer_credentials.iter())
+        .filter_map(|c| Credential::from_body(&unhex(c).ok()?).ok())
+        .find(|c| {
+            c.device_id == *device
+                && c.account_id == head.account_id
+                && (head.credentials.iter()).any(|(d, h)| *d == c.device_id && *h == c.hash())
+        });
+    cred.is_some_and(|c| {
+        head.device_active(device)
+            && sig::open_envelope(
+                bytes,
+                intro::LBL_REFERRAL_SIG,
+                PROFILE_V1,
+                sig::ROLE_DEVICE,
+                device,
+                &c.signing_pk,
+            )
+            .is_ok()
+    })
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
@@ -161,6 +243,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         self.st.app.my_card = None;
         self.st.app.my_card_expires_s = 0;
+        self.st.app.my_card_digests.clear();
         self.bump_card_seq();
     }
 
@@ -306,6 +389,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             (6, V::B(descriptor)),
             (7, V::U(expires_s)),
         ]));
+        let digests = &mut self.st.app.my_card_digests;
+        digests.push(hex(&ds_hash(intro::LBL_CAPSULE_HASH, &body)));
+        if digests.len() > OWN_DIGESTS {
+            digests.remove(0);
+        }
         let capsule = intro::sign_intro(&signer, intro::LBL_CAPSULE_SIG, body, self.rng);
         self.st.app.my_card = Some(hex(&capsule));
         self.st.app.my_card_expires_s = expires_s;
@@ -432,21 +520,102 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         true
     }
 
+    /// Sign "I introduced whoever gets this card" for the contact whose chat is `subject` (CONTACT_SHARING §3).
+    fn sign_referral(&mut self, subject: &str, capsule_digest: &[u8; 32]) -> Option<Vec<u8>> {
+        let canon = unhex(
+            self.st
+                .app
+                .relationships
+                .get(subject)?
+                .canon_id
+                .as_deref()?,
+        )
+        .ok()?;
+        let body = cbor::encode(&V::M(vec![
+            (0, V::U(intro::TYPE_REFERRAL)),
+            (1, V::U(1)),
+            (2, sig::digest(capsule_digest)),
+            (3, V::B(referral_context(&canon, capsule_digest).to_vec())),
+            (4, V::U(self.now_s())),
+        ]));
+        let rnd = arr32(self.rng);
+        let d = self.st.device.as_ref()?;
+        let s = d.signer.sign_with(
+            &sig::ds_sig(
+                intro::LBL_REFERRAL_SIG,
+                PROFILE_V1,
+                sig::ROLE_DEVICE,
+                &d.device_id,
+                &body,
+            ),
+            rnd,
+        );
+        Some(sig::envelope(
+            body,
+            vec![sig::signature_entry(
+                &d.device_id,
+                PROFILE_V1,
+                sig::ROLE_DEVICE,
+                s,
+            )],
+        ))
+    }
+
+    /// The contact who introduced a requester: the note names one of our cards, its context is that of a chat with a
+    /// contact who is still one, and a device their account lists as active signed it. Anything else is no label.
+    pub(super) fn introducer(&mut self, referrals: &[Vec<u8>]) -> Option<String> {
+        for bytes in referrals {
+            let Some((body, device)) = peek_referral(bytes) else {
+                continue;
+            };
+            let Some((digest, context)) = referral_digest(&body) else {
+                continue;
+            };
+            let used = hex(&sig::ds_hash(CONTEXT_LABEL, &body));
+            if !self.st.app.my_card_digests.contains(&hex(&digest))
+                || self.st.app.referrals_seen.contains(&used)
+            {
+                continue;
+            }
+            let found = (self.st.app.relationships.values())
+                .find(|r| {
+                    r.state == RelState::Active
+                        && !r.blocked
+                        && r.peer_closed_at.is_none()
+                        && (r.canon_id.as_deref().and_then(|c| unhex(c).ok()))
+                            .is_some_and(|c| referral_context(&c, &digest)[..] == context[..])
+                })
+                .filter(|r| signed_by_contact(r, &device, bytes))
+                .map(|r| r.id.clone());
+            if let Some(conv) = found {
+                let seen = &mut self.st.app.referrals_seen;
+                seen.push(used);
+                if seen.len() > REFERRALS_SEEN {
+                    seen.remove(0);
+                }
+                return Some(conv);
+            }
+        }
+        None
+    }
+
     /// `ShareContact`: send the card a contact handed us into another 1:1 chat.
     pub(super) fn share_contact(
         &mut self,
         op: &OperationId,
         conv: &str,
         person: &str,
+        introduce: bool,
     ) -> Result<(), CoreError> {
         const KIND: &str = "ShareContact";
         let rejected = |reason| OutcomeClass::Rejected { reason };
         // Never into the subject's own chat.
         let held = (self.st.app.relationships.values())
             .find(|r| r.person_id == person && r.id != conv && !r.blocked)
-            .and_then(|r| held_card(&self.st.app, &r.id))
-            .and_then(|h| unhex(h).ok());
-        let Some((bytes, card)) = held.and_then(|b| read_capsule(&b).map(|c| (b, c))) else {
+            .and_then(|r| Some((r.id.clone(), unhex(held_card(&self.st.app, &r.id)?).ok()?)));
+        let Some((subject, bytes, card)) =
+            held.and_then(|(s, b)| read_capsule(&b).map(|c| (s, b, c)))
+        else {
             self.record(op, KIND, rejected(RejectReason::NotFound), None);
             return Ok(());
         };
@@ -456,8 +625,18 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         // The name is the subject's own, never this person's nickname for them.
         let text = card_text(&card);
+        let referral = if introduce {
+            let Some(r) = self.sign_referral(&subject, &card.digest) else {
+                self.record(op, KIND, rejected(RejectReason::Unavailable), None);
+                return Ok(());
+            };
+            Some(r)
+        } else {
+            None
+        };
         let ext = present::Extensions {
             contact: Some(bytes),
+            referral,
             ..Default::default()
         };
         self.compose(op, KIND, conv, Some(&text), vec![], Some(ext), None, &[])
@@ -478,8 +657,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .iter()
                     .find(|m| m.id == message_id && !m.outgoing)
             })
-            .and_then(card_of);
-        let Some(card) = found else {
+            .and_then(|m| card_of(m).map(|c| (referral_of(m, &c), c)));
+        let Some((referral, card)) = found else {
             return rejected(NotFound);
         };
         match state_of(&card, false, &self.st.app, self.now_s()) {
@@ -496,6 +675,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 operation_id: op.clone(),
                 share_id: hex(&card.share_id),
                 intro_digest: hex(&intro::key_digest(&card.intro_pk)),
+                referral: referral.map(|r| hex(&r)),
             },
         );
         OutcomeClass::PendingNetwork
@@ -507,6 +687,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         op: &OperationId,
         share_id: &str,
         intro_digest: &str,
+        referral: Option<String>,
         record: &[u8],
     ) -> OutcomeClass {
         use RejectReason::*;
@@ -536,6 +717,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 label: sanitize_label(&found.desc.label),
                 payload_limit: found.ticket.payload_limit,
                 accepted_invite: None,
+                referral: referral.and_then(|r| unhex(&r).ok()),
             },
         );
         let conv = (self.st.app.relationships.values())

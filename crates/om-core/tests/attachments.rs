@@ -1056,6 +1056,7 @@ fn a_card_whose_fallback_does_not_match_its_point_is_not_drawn() {
     let ext = present::extensions_value(&present::Extensions {
         pieces: None,
         contact: None,
+        referral: None,
         video: None,
         view_once: false,
         voice: None,

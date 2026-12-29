@@ -1216,6 +1216,7 @@ mod tests {
             pieces: None,
             view_once: false,
             contact: None,
+            referral: None,
             video: None,
             voice: Some(Voice {
                 attachment_index: 0,
