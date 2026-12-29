@@ -491,6 +491,12 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
 
   const isPosting = (e: Entry | undefined): e is Entry & { follow: Follow; posting: PostingChannel } => e?.follow !== undefined && e.posting !== undefined;
 
+  /** Adds one of this device's events to the open channel, read before it was uploaded or still waiting to be. */
+  async function showSigned(e: Entry & { follow: Follow; posting: PostingChannel }, event: string | null): Promise<void> {
+    if (event === null) return;
+    await takeView(e, e.follow, { view: await mirror.add(e.id, e.posting.publicKey, event), control: [] });
+  }
+
   async function writePosting(id: string, sign: () => Promise<object>): Promise<SendResult> {
     return locked(id, async (): Promise<SendResult> => {
       const e = entries.get(id);
@@ -500,11 +506,13 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         state = await readPosting(e);
         if (state.status !== "listed" && state.status !== "full") throw new ChannelError("not_listed");
         // Something signed earlier goes first.
+        const owed = state.pending;
         state = await publishPosting(e, state);
+        await showSigned(e, owed);
         const reply = (await sign()) as PostingChannel | { refused: string };
         if ("refused" in reply) throw new ChannelError(reply.refused === "rotation_needed" ? "full" : reply.refused === "refused" ? "not_listed" : refusalProblem(reply.refused));
         state = tookPosting(e, { ...reply, status: state.status });
-        if (state.pending !== null) await takeView(e, e.follow, { view: await mirror.add(id, state.publicKey, state.pending), control: [] });
+        await showSigned(e, state.pending);
       } catch (error) {
         const problem = error instanceof Stale ? "failed" : problemFrom(error);
         setProblem(e, new ChannelError(problem), e.posting.ownBeacon);
@@ -528,7 +536,9 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     const e = entries.get(id);
     if (!isPosting(e) || e.posting.pending === null) return;
     try {
-      await publishPosting(e, await readPosting(e));
+      const state = await readPosting(e);
+      await publishPosting(e, state);
+      await showSigned(e, state.pending);
       clearProblem(e);
     } catch (error) {
       setProblem(e, error instanceof Stale ? new ChannelError("failed") : error, e.posting.ownBeacon);
@@ -549,8 +559,11 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       const follow = e?.follow;
       if (e === undefined || follow === undefined) return { problem: "failed" };
       try {
-        const own = e.posting?.ownBeacon ?? (await ports.ownBeacon());
-        if (own === undefined) return { problem: "no_beacon" };
+        // Written as the owner's side will read it from the link, so the two compare equal.
+        const mine = e.posting?.ownBeacon ?? (await ports.ownBeacon());
+        if (mine === undefined) return { problem: "no_beacon" };
+        const checked = checkProviderUrl(mine, urlOptions);
+        const own = checked.ok ? checked.config.baseUrl : mine;
         if (e.posting === undefined) {
           const answer = await (await ports.beacon(own)).supported();
           if (answer !== "yes") return { problem: answer === "no" ? "beacon_old" : "offline" };
@@ -650,6 +663,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       follow = { ...follow, checkedAt: now() };
       await saveFollow(e, follow); // before asking, so a stop part way does not ask again at once
       await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage, publicKey: e.posting?.publicKey, ...others(id) }));
+      // A post still waiting stays on the page.
+      if (isPosting(e)) await showSigned(e, e.posting.pending).catch(() => undefined);
       clearProblem(e);
     } catch (error) {
       const gone = error instanceof ChannelError && error.problem === "not_found" ? new ChannelError("deleted") : error;

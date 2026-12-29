@@ -106,7 +106,8 @@ export function createMirror(core: ChannelCore): Mirror {
     await core({ kind: "close", channel: id });
   }
 
-  async function fetchLog(s: Source, log: string, done: boolean, client: PublicationClient | undefined = s.client): Promise<Fetched | null> {
+  /** `client` is the Beacon that holds this log; none: only what is kept is read. */
+  async function fetchLog(s: Source, log: string, done: boolean, client: PublicationClient | undefined): Promise<Fetched | null> {
     const pages: Uint8Array[] = [];
     const changed: number[] = [];
     let cached = await s.storage?.page(s.id, log, 0);
@@ -176,7 +177,7 @@ export function createMirror(core: ChannelCore): Mirror {
   }
 
   async function load(s: Source): Promise<Loaded> {
-    const log = await fetchLog(s, "control", false);
+    const log = await fetchLog(s, "control", false, s.client);
     if (log === null) {
       // Nothing there: an older Beacon answers the same way, so ask what it can do.
       if (s.client !== undefined && (await s.client.supported()) === "no") throw new ChannelError("beacon_old");
@@ -209,7 +210,10 @@ export function createMirror(core: ChannelCore): Mirror {
       if (poster.location === null) continue;
       const required = s.ownLog === true && ref === mine;
       try {
-        view = await segment(s, ref, poster.current, fresh, await s.peer?.(poster.location), view);
+        const client = await s.peer?.(poster.location);
+        // A held or unusable address: a log about to be written to is not guessed to be empty.
+        if (required && client === undefined) throw new ChannelError("held");
+        view = await segment(s, ref, poster.current, fresh, client, view);
       } catch (error) {
         if (required) throw error;
         // Their Beacon stops their posts only: what is kept of the log is still shown.
