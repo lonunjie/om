@@ -48,7 +48,7 @@ export interface ClearChat extends IntentBase { readonly kind: "ClearChat"; read
  * (ADR-0410). A message with a place, card, sticker or poll, or one that disappears, is refused (`invalid`). Either
  * conversation may be a group.
  */
-export interface ForwardMessage extends IntentBase { readonly kind: "ForwardMessage"; readonly sourceConversationId: ConversationId; readonly messageId: MessageId; readonly conversationId: ConversationId; readonly attachments?: readonly string[]; /** Say on the new message that it was forwarded (ADR-0440); off unless chosen. */ readonly marked?: boolean }
+export interface ForwardMessage extends IntentBase { readonly kind: "ForwardMessage"; readonly sourceConversationId: ConversationId; readonly messageId: MessageId; readonly conversationId: ConversationId; readonly attachments?: readonly string[]; /** Say on the new message that it was forwarded, and from whom (ADR-0440, ADR-0441). The screen starts it from the account's setting. */ readonly marked?: boolean }
 /** Files the host prepared with `AttachmentApi.prepare` (optionally with text). Each is uploaded first; the message goes out once every one is stored. `conversationId` may be a group (ADR-0368). */
 export interface SendAttachments extends IntentBase {
   readonly kind: "SendAttachments";

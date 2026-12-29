@@ -280,6 +280,8 @@ Topics organize a Room but do not create another membership/MLS object. Lightwei
 
 A private forward/resend is a new `message.create` authored by the forwarding account. Private source ConversationIDs/EventIDs/AccountIDs are not carried across conversation boundaries by default: forwarding converts Mention nodes to plain Text with their display label and drops the `mentions` set (ADR-0128 rule 20). Public signed Publication posts may carry public source provenance.
 
+> **Amended 2026-12-29 (operator, ADR-0441).** The new message may carry the first writer's own display name (`om.forwarded.v1`), with no source ID; a writer's `om.no-forward-name.v1` asks for it to be left out.
+
 A receiver renders a `Mention` as live only when the mentioned principal is in the latest known roster, and as plain text with its display label otherwise. This is presentation, not authorization, so the sending epoch's roster is not used; an edited message carries no mention (ADR-0174 rule 2).
 
 ## Control state is not ordinary chat content

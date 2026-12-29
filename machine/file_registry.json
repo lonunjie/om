@@ -9713,6 +9713,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0441-a-forward-names-who-wrote-it.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -19374,6 +19381,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/Forward.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/ForwardingSetting.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

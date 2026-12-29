@@ -8,6 +8,7 @@ import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
 import { forwardable, ForwardPicker } from "./Forward";
+import { ForwardingSetting } from "./ForwardingSetting";
 import { ConversationView, type ConversationServices } from "./index";
 
 afterEach(cleanup);
@@ -46,6 +47,35 @@ describe("forward", () => {
       expect(sam.timeline.map((i) => [i.direction, i.text])).toEqual([["outgoing", "Dinner at seven?"]]);
     });
     expect(container.querySelector("[aria-expanded='true']")).toBeNull();
+  });
+
+  it("names the first writer unless that is switched off, for this forward or for all of them (ADR-0441)", async () => {
+    const { h, services } = setup();
+    const source = await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: MARIA });
+    const messageId = source.timeline[0]?.messageId ?? asMessageId("?");
+    const sent = async () => (await h.query({ kind: "GetConversationView", ctx: services.ctx, conversationId: SAM })).timeline.map((i) => i.presentation);
+    const forward = async (flip: boolean) => {
+      const { unmount } = render(<ForwardPicker services={services} sourceConversationId={MARIA} messageId={messageId} copy={testCopy.forward} onClose={() => undefined} />);
+      const to = await screen.findByRole<HTMLButtonElement>("button", { name: "Forward to Sam" });
+      await waitFor(() => { expect(to.disabled).toBe(false); });
+      if (flip) await userEvent.click(screen.getByRole("switch", { name: testCopy.forward.mark }));
+      const before = (await sent()).length;
+      await userEvent.click(to);
+      await waitFor(async () => { expect((await sent()).length).toBe(before + 1); });
+      unmount();
+    };
+    await forward(false);
+    await forward(true);
+    render(<ForwardingSetting services={services} name="showSender" copy={testCopy.forwardSettings.showSender} />);
+    const setting = await screen.findByRole<HTMLInputElement>("switch", { name: testCopy.forwardSettings.showSender.label });
+    expect(setting.checked).toBe(true);
+    await userEvent.click(setting);
+    await waitFor(() => { expect(setting.checked).toBe(false); });
+    cleanup();
+    await forward(false);
+    expect(await sent()).toEqual([{ forwarded: true, forwardedFrom: "Maria" }, undefined, undefined]);
+    render(<ConversationView services={services} conversationId={SAM} copy={testCopy} />);
+    expect((await screen.findByText("Maria", { selector: "bdi" })).parentElement?.textContent).toBe("Forwarded from Maria");
   });
 
   it("does not offer a person who is blocked or who closed their identity: nothing can be sent to them", async () => {

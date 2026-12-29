@@ -168,6 +168,8 @@ interface ProfileState {
   /** The person's own privacy level (Recommended until set). The harness has no recovery timer, so it only keeps it. */
   privacyLevel: PrivacyPolicyLevel;
   readReceipts?: boolean;
+  /** The account's choices about forwarding (ADR-0441). */
+  forwarding?: Partial<Record<"showSender" | "allowMyName", "on" | "off">>;
   seenElsewhere?: Readonly<Record<string, number>>;
   presence?: boolean;
   /** The person's own profile photo as a data URL (ADR-0357); the simulator has no contact to send it to. */
@@ -372,8 +374,8 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         case "GetSeenMarks":
           return { marks: stateFor(q.ctx).seenElsewhere ?? {} };
         case "GetSynced":
-          // One simulated device: nothing arrives from another.
-          return { entries: [] };
+          // One simulated device: nothing arrives from another. The forwarding choices are read back here (ADR-0441).
+          return { entries: Object.entries(stateFor(q.ctx).forwarding ?? {}).map(([name, value]) => ({ key: { kind: "forwarding" as const, name: name as "showSender" | "allowMyName" }, value, version: value })) };
         case "GetPresence": {
           const s = stateFor(q.ctx);
           const available = s.privacyLevel === "recommended";
@@ -619,7 +621,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         const src = from?.messages.find((m) => m.messageId === intent.messageId);
         if (!to || src === undefined) return rejected("not_found");
         const files = src.attachments ?? [];
-        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote" && k !== "filePieces" && k !== "forwarded");
+        const extras = Object.keys(src.presentation ?? {}).some((k) => k !== "voiceNote" && k !== "videoNote" && k !== "filePieces" && k !== "forwarded" && k !== "forwardedFrom");
         if (extras || src.expressive !== undefined || (src.text.trim() === "" && files.length === 0)) return rejected("invalid");
         const copies = (intent.attachments ?? []).map((id) => ({ id, blob: blobs.get(id) }));
         if (copies.length !== files.length || copies.some((c) => c.blob === undefined || c.blob.owner !== intent.ctx.profileId)) return rejected("invalid");
@@ -628,10 +630,15 @@ export function createHarness(options: HarnessOptions = {}): Harness {
           ...(blob?.filename === undefined ? {} : { filename: blob.filename }),
         }));
         const messageId = asMessageId(`msg-${String(++messageSeq)}`);
-        // The mark is chosen for each forward (ADR-0440): the source's own is never passed on by itself.
+        // The mark is chosen for each forward (ADR-0440): the source's own is never passed on by itself. The name is the first
+        // author's own, never the forwarder's nickname for them (ADR-0441).
         const kept = { ...src.presentation };
         delete (kept as { forwarded?: boolean }).forwarded;
-        const presentation = { ...kept, ...(intent.marked === true ? { forwarded: true } : {}) };
+        delete (kept as { forwardedFrom?: string }).forwardedFrom;
+        const author = src.presentation?.forwarded === true ? src.presentation.forwardedFrom
+          : src.direction === "incoming" ? from?.displayName
+          : st.forwarding?.allowMyName === "off" ? undefined : st.label;
+        const presentation = { ...kept, ...(intent.marked === true ? { forwarded: true, ...(author === undefined ? {} : { forwardedFrom: author }) } : {}) };
         to.messages.push({
           messageId, operationId: intent.operationId, direction: "outgoing", text: src.text, sentAt: clock(), delivery: { state: "sent" },
           ...(attachments.length === 0 ? {} : { attachments }), ...(Object.keys(presentation).length === 0 ? {} : { presentation }),
@@ -758,6 +765,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         // The simulated contact never asks: there is nobody to tell.
         return conversationFor(intent.ctx, st, intent.conversationId) ? record(intent, { kind: "Committed" }) : rejected("not_found");
       case "SetSynced":
+        for (const { key, value } of intent.changes) if (key.kind === "forwarding" && (value === "on" || value === "off")) st.forwarding = { ...st.forwarding, [key.name]: value };
         return record(intent, { kind: "Committed" });
       case "SetDisappearingTimer": {
         const conv = conversationFor(intent.ctx, st, intent.conversationId);

@@ -111,6 +111,8 @@ Baseline behavior:
 
 A future consent-aware provenance extension may add stronger attribution for private content, but V1 does not turn private forwarding into durable cross-context tracking.
 
+> **Amended 2026-12-29 (operator, ADR-0441).** A private forward says "Forwarded from" with the first writer's own display name, unless the forwarder switches it off (the account's choice, on by default) or the writer asks not to be named. It is unproven, user-authored metadata, and still carries no source `ConversationID`, `EventID` or AccountID.
+
 ## Message editing boundary
 
 `message.edit` may update the message's editable semantic presentation: RichText content/caption and the mention set derived from it.

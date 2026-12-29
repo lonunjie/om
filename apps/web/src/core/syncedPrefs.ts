@@ -57,12 +57,13 @@ const nameOf = (key: SyncedKey): string => {
     case "look": return `look\n${key.name}`;
     case "star": return `star\n${key.conversationId}\n${key.messageId}`;
     case "topic": return `topic\n${key.conversationId}\n${key.topicId}`;
+    case "forwarding": return `forwarding\n${key.name}`;
     default: return `${key.kind}\n${key.conversationId}`;
   }
 };
 
 /** A folder is there before chats are put in it. */
-const ORDER: Record<SyncedKey["kind"], number> = { folder: 0, folderChat: 1, mute: 2, archive: 2, pin: 2, star: 2, topic: 2, draft: 2, look: 2 };
+const ORDER: Record<SyncedKey["kind"], number> = { folder: 0, folderChat: 1, mute: 2, archive: 2, pin: 2, star: 2, topic: 2, draft: 2, look: 2, forwarding: 2 };
 
 export function createSyncedPrefs({ base, versions, client, ctx, display, localDrafts }: SyncedDeps): SyncedPrefs {
   const listeners = new Set<(drafts: ReadonlyMap<ConversationId, string>) => void>();
@@ -166,6 +167,8 @@ export function createSyncedPrefs({ base, versions, client, ctx, display, localD
         drafts.set(key.conversationId, value ?? "");
         return true;
       }
+      // Core holds it; the forward list and Settings read it there (ADR-0441).
+      case "forwarding": return true;
       case "look": {
         const now = display.get();
         if (value === null) return true;

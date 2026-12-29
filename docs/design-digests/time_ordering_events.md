@@ -1,6 +1,6 @@
 # Design summary: time_ordering_events
 
-<!-- sources: 5e3b1ab234f191e934b32c56482dd16a4eb2c13b90ae5d7028628a683ee492bb -->
+<!-- sources: 56a9f957f2040fbfc21fb4a89da5bfffcf45d8764cd155bb65b19c08ba14ecb8 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the originals when you change an event kind, its materialization, encoding or expiry.
@@ -15,7 +15,7 @@
 - Order is `(physical_ms, counter, endpoint, EventID)`, endpoint equal to the authenticated one; shared registers order by `(sending epoch, EventClock)`; receivers never clamp by their own clock. [ADR-0121 §Decision]
 - Authorize at the sending epoch. Duplicate EventID with different payload rejects all; a missing target is held, never shown. Result must not depend on delivery order. [ADR-0121 §Decision; EVENT_MODEL §Gate-B exit criterion]
 - Only the author edits (while still allowed to post); a moderator uses `moderation.redact`. Delete never promises remote erasure. [EVENT_MODEL §`message.edit`; EVENT_MODEL §`moderation.redact`]
-- `reply_to` and thread root stay in the same conversation; a forward is a new message without source ids or mentions. [EVENT_MODEL §`message.create`; EVENT_MODEL §Forwarding is new authorship]
+- `reply_to` and thread root stay in the same conversation; a forward is a new message without source ids or mentions; it may carry the first writer's display name. [EVENT_MODEL §`message.create`; EVENT_MODEL §Forwarding is new authorship; ADR-0441 §Decision]
 - Envelope cap 64 KiB canonical; media is external. [EVENT_MODEL §Size/resource limits]
 
 ## Extending

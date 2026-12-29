@@ -4792,6 +4792,12 @@ impl AppState {
             },
             ctx.now_ms,
         );
+        // Every message says it while the person asks not to be named in forwards (ADR-0441).
+        let extension = if kind == events::K_CREATE && self.asks_unnamed() {
+            crate::present::ask_unnamed(extension)
+        } else {
+            extension
+        };
         let plain = events::Header {
             event_id,
             conversation_id: conv.try_into().map_err(|_| GroupError("unknown_group"))?,
@@ -5305,8 +5311,9 @@ impl AppState {
                     .as_ref()
                     .filter(|x| {
                         has_files
-                            || crate::present::parse_extensions(Some(x))
-                                .is_some_and(|x| x.link.is_some() || x.forwarded)
+                            || crate::present::parse_extensions(Some(x)).is_some_and(|x| {
+                                x.link.is_some() || x.forwarded.is_some() || x.unnamed
+                            })
                     })
                     .map(|x| hex(&cbor::encode(x)));
                 let mut files = files.into_iter();
@@ -6624,6 +6631,12 @@ impl AppState {
     /// The name this device's contact list gives an account, as the 1:1 chat shows it. An active contact wins over any other
     /// relationship that names the same account. Never derived from the Room or a wire.
     fn group_contact_name(&self, account: &str) -> Option<String> {
+        self.group_contact(account)
+            .map(|r| r.nickname.clone().unwrap_or_else(|| r.display_name.clone()))
+    }
+
+    /// The contact this device has for an account that writes in a group.
+    pub(crate) fn group_contact(&self, account: &str) -> Option<&crate::state::Relationship> {
         let mut found: Option<&crate::state::Relationship> = None;
         for r in self.relationships.values() {
             if r.peer_account_id != account || r.display_name.is_empty() {
@@ -6636,7 +6649,7 @@ impl AppState {
                 found = Some(r);
             }
         }
-        found.map(|r| r.nickname.clone().unwrap_or_else(|| r.display_name.clone()))
+        found
     }
 
     /// Answer a typed query. Without the caller's own account no member is marked `you`; hosts use [`Self::group_query_as`].
@@ -7054,7 +7067,9 @@ impl AppState {
                             let mut shown =
                                 crate::flows::presentation_of(x, &files, &m.text, m.deleted)?;
                             // As in a chat: an edit ends the mark (EVENT_MODEL extension rule 6).
-                            shown.forwarded &= !m.edited;
+                            if m.edited {
+                                shown.end_forward();
+                            }
                             (shown != Default::default()).then_some(shown)
                         });
                         let views: Vec<_> = files
