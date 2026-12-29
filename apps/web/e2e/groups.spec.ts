@@ -18,7 +18,7 @@ test("groups: accept an invitation, talk, add and leave; create a group and its 
   // The invitation says who asked, and what joining means; nothing happens until the person answers.
   const invites = page.getByRole("region", { name: "Group invitations" });
   await expect(invites.getByText("Ana Reyes invited you to Book club")).toBeVisible();
-  await expect(invites.getByText(/only new messages/)).toBeVisible();
+  await expect(invites.getByText(/Everyone will see you joined/)).toBeVisible();
   await shot(page, "30-group-invitation");
   await invites.getByRole("button", { name: "Join" }).click();
   await expect(page.getByRole("option", { name: /Book club/ })).toBeVisible();

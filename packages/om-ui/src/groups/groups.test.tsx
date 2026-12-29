@@ -365,7 +365,8 @@ describe("groups UI on the loopback harness", () => {
     expect(res({ conversationId: "g1", setting: { protection: 2 } })).toMatchObject({ status: "group", intent: { kind: "room_setting", setting: { protection: 2 } } });
     expect(res({ conversationId: "g1", setting: { join_rule: 2 }, confirmed: true })).toMatchObject({ status: "group", intent: { confirmed: true } });
     expect(res({ conversationId: "g1", setting: { join_rule: 3 } })).toMatchObject({ status: "rejected" });
-    expect(res({ conversationId: "g1", setting: { history_policy: 3 } })).toMatchObject({ status: "rejected" });
+    expect(res({ conversationId: "g1", setting: { history_policy: 3 }, confirmed: true })).toMatchObject({ status: "group", intent: { setting: { history_policy: 3 } } });
+    expect(res({ conversationId: "g1", setting: { history_policy: 2 } })).toMatchObject({ status: "rejected" });
     expect(res({ conversationId: "g1", setting: { protection: 2, join_rule: 1 } })).toMatchObject({ status: "rejected" });
     expect(res({ conversationId: "g1", setting: { protection: 2 }, confirmed: "yes" })).toMatchObject({ status: "rejected" });
     expect(res({ conversationId: "g1", setting: { protection: 2 } }, "suggestion")).toMatchObject({ status: "rejected", code: "suggestion_cannot_confirm" });

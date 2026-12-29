@@ -138,7 +138,7 @@ const liveFix = (p: Rec): { readonly latE7: number; readonly lonE7: number; read
   return { latE7: lat, lonE7: lon, ...(acc === undefined ? {} : { accuracyM: acc }) };
 };
 
-/** One Room setting with exactly one field of the expected type. Only what a screen offers is accepted: not `open` joining, not wider history, not a timer (ADR-0189 gives no durations or widening choices). */
+/** One Room setting with exactly one field of the expected type. Only what a screen offers is accepted: not `open` joining, not the `recent_window` history (ADR-0189 gives no durations). */
 const MEMBER_RIGHTS: readonly GroupMemberRight[] = ["upload", "react", "pin", "change_info"];
 const ADMIN_RIGHTS: readonly GroupAdminRight[] = ["change_info", "delete_messages", "remove_people", "add_people", "pin", "disappearing_messages", "topics", "add_admins"];
 const GROUP_LIMIT_KINDS: readonly GroupLimit[] = ["post", "upload", "react", "links"];
@@ -154,6 +154,7 @@ function parseRoomSetting(v: unknown): GroupRoomSetting | null {
     case "join_rule": return x === 1 || x === 2 ? { join_rule: x } : null;
     case "new_device_policy": return x === 1 || x === 2 ? { new_device_policy: x } : null;
     case "members_may_invite": return typeof x === "boolean" ? { members_may_invite: x } : null;
+    case "history_policy": return x === 1 || x === 3 ? { history_policy: x } : null;
     case "profile": {
       const q = x as { readonly name?: unknown; readonly description?: unknown } | null;
       return q !== null && typeof q === "object" && Object.keys(q).length === 2 && typeof q.name === "string" && q.name.trim() !== "" && q.name.length <= 64 && typeof q.description === "string" && q.description.length <= 500
