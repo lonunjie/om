@@ -65,6 +65,11 @@ export function reportText(pack: EvidencePackage, statement: string, saved: read
 
 type Got = { readonly bytes: Uint8Array; readonly type: string } | null;
 
+/** Whether this device's share sheet takes these files. */
+function canShareFiles(files: () => File[]): boolean {
+  try { return typeof navigator.canShare === "function" && navigator.canShare({ files: files() }); } catch { return false; }
+}
+
 export function ReportSheet({ services, conversationId, messageIds, when, copy, onClose }: {
   readonly services: ConversationServices;
   readonly conversationId: ConversationId;
@@ -149,8 +154,7 @@ export function ReportSheet({ services, conversationId, messageIds, when, copy, 
     onClose(copy.saved);
   };
   const asFiles = (): File[] => parts().map((p) => new File([p.bytes as Uint8Array<ArrayBuffer>], p.name, { type: p.type }));
-  let shareable = false;
-  try { shareable = ready && typeof navigator.canShare === "function" && navigator.canShare({ files: asFiles() }); } catch { shareable = false; }
+  const shareable = ready && canShareFiles(asFiles);
   const share = (): void => {
     setFailed(false);
     // Called straight from the press: a share sheet opens only then.
