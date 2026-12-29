@@ -106,8 +106,11 @@ It needs Git, unzip, JDK 17 or newer, Node 24, Gradle 8.14 and the Android SDK c
 
 ```sh
 yes | sdkmanager --licenses
-sdkmanager "platforms;android-36" "build-tools;36.0.0"
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0"
 ```
+
+The Android Gradle Plugin (8.11.1) also asks for build-tools 35.0.0, because the app does not name a build-tools version.
+Without it the build stops with "licences have not been accepted".
 
 ## Each release after that
 
