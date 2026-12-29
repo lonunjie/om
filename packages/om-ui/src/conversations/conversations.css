@@ -440,3 +440,13 @@ ol.om-richtext__list { list-style: decimal; }
   :root[data-feel="playful"]:not([data-motion="reduced"]) .om-conv-view__item[data-fresh] .om-conv-view__bubble { animation: om-pop var(--om-motion-slow) var(--om-ease-enter) both; transform-origin: center bottom; }
   :root[data-feel="playful"]:not([data-motion="reduced"]) .om-react__chips > li[data-fresh] { animation: om-pop var(--om-motion-slow) var(--om-ease-enter) both; }
 }
+
+.om-report { display: grid; gap: var(--om-space-3); }
+.om-report p { margin: 0; overflow-wrap: anywhere; }
+.om-report__note { color: var(--om-color-text-secondary); }
+.om-report__list { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; max-block-size: 40dvh; overflow-y: auto; }
+.om-report__list p { white-space: pre-wrap; }
+.om-report__choice { display: flex; align-items: flex-start; gap: var(--om-space-2); min-block-size: var(--om-target-min); }
+.om-report__choice small { display: block; color: var(--om-color-text-secondary); }
+.om-report__statement { display: grid; gap: var(--om-space-1); }
+.om-report__statement textarea { font: inherit; padding: var(--om-space-2) var(--om-space-3); border-radius: var(--om-radius-md); border: 1px solid var(--om-color-border); background: var(--om-color-bg-surface); color: inherit; }

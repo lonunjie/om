@@ -31,6 +31,7 @@ import { useConversationView } from "./hooks";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, gistOf } from "./chatContext";
 import { isFresh } from "./fresh";
 import { ForwardPicker, forwardable } from "./Forward";
+import { ReportSheet } from "./Report";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
@@ -122,6 +123,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [deleting, setDeleting] = useState<MessageId | null>(null);
   /** Picked messages while several are being chosen; `null` outside that. */
   const [selected, setSelected] = useState<ReadonlySet<MessageId> | null>(null);
+  const [reporting, setReporting] = useState<MessageId | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
   // On a touch screen a message's actions open from the message itself; this is the one whose menu is open.
   const touch = useTouchScreen();
@@ -296,6 +298,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
     if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
     actions.push({ key: "select", label: copy.select.action, icon: "check", run: () => { select(id); } });
+    // Their messages only, and never a view-once one (Core leaves it out too).
+    if (item.direction === "incoming" && item.viewOnce === undefined && item.retention !== "view_once") actions.push({ key: "report", label: copy.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(id); } });
     if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -457,6 +461,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       <JumpToNewest state={stick} copy={copy.view.jump} />
       {selected === null ? null : (
         <SelectionBar services={services} conversationId={conversationId} copy={copy.select} forwardCopy={copy.forward} refusal={copy.attachments.refusal}
+          report={{ copy: copy.report, when: (ms) => `${copy.view.day(ms)}, ${copy.view.formatTime(ms)}` }}
           picked={view.timeline.filter((i) => selected.has(i.messageId)).map((i) => { const can = offered(i); return { messageId: i.messageId, files: i.attachments?.length ?? 0, canForward: can.canForward, canDrop: can.canDrop }; })}
           onDeleted={(ids) => { for (const id of ids) stars?.set(id, false); }}
           onDone={(said) => { setSelected(null); if (said !== null) setForwardSaid(said); }} />
@@ -464,6 +469,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {selected === null ? footer : null}
       {menuItem === undefined ? null : menu(menuItem)}
+      {reporting === null ? null : <ReportSheet services={services} conversationId={conversationId} messageIds={[reporting]} when={(ms) => `${copy.view.day(ms)}, ${copy.view.formatTime(ms)}`} copy={copy.report} onClose={(said) => { setReporting(null); if (said !== null) setForwardSaid(said); }} />}
       {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}

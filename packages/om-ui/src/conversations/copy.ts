@@ -154,6 +154,62 @@ export interface ConversationCopy {
     readonly confirm: (n: number) => string;
     readonly failed: string;
   };
+  /** The report a person builds from picked messages (ADR-0436): the sheet, and the words of the saved file. */
+  readonly report: {
+    /** In a message's menu and in the selection bar. */
+    readonly action: string;
+    readonly title: string;
+    readonly sends: string;
+    readonly proof: string;
+    readonly you: string;
+    readonly someone: string;
+    readonly idsDirect: string;
+    readonly idsGroup: string;
+    readonly files: (n: number) => string;
+    readonly filesHint: string;
+    readonly getting: string;
+    readonly filesFailed: (n: number) => string;
+    readonly disappearing: (n: number) => string;
+    readonly disappearingHint: string;
+    readonly viewOnce: string;
+    readonly unclassified: (n: number) => string;
+    readonly unavailable: (n: number) => string;
+    readonly nothing: string;
+    readonly statement: string;
+    readonly save: string;
+    readonly share: string;
+    readonly cancel: string;
+    readonly saved: string;
+    readonly failed: string;
+    readonly file: {
+      readonly title: string;
+      readonly made: (at: string) => string;
+      readonly chat: (name: string) => string;
+      readonly group: (name: string) => string;
+      readonly account: (id: string) => string;
+      readonly happened: string;
+      readonly messages: string;
+      readonly me: string;
+      readonly someone: string;
+      readonly writer: (name: string, id: string) => string;
+      readonly voice: string;
+      readonly video: string;
+      readonly location: (place: string) => string;
+      readonly contact: (name: string) => string;
+      readonly link: (url: string) => string;
+      readonly poll: (options: string) => string;
+      readonly attached: (name: string, bytes: number) => string;
+      readonly edited: string;
+      readonly agent: string;
+      readonly notSent: string;
+      readonly savedWith: (names: string) => string;
+      /** A file that came without a name. */
+      readonly fallback: string;
+      readonly privacy: string;
+      /** Above the same report written for software. */
+      readonly software: string;
+    };
+  };
   /** Reactions (`reaction.set`): the picker beside a message and the chips under it. */
   readonly react: {
     /** Accessible name of the per-message control that opens the picker. */

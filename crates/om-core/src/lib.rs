@@ -40,6 +40,7 @@ pub mod direct;
 pub mod discovery;
 pub mod engine;
 pub mod events;
+pub mod evidence;
 pub mod expressive;
 mod flows;
 pub mod groups;

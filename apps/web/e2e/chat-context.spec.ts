@@ -180,3 +180,30 @@ test("a typed list arrives as a list, and a new line carries it on", async ({ br
   await alice.getByRole("button", { name: /send/i }).click();
   for (const page of [alice, bob]) await expect(page.getByRole("log").locator("ul.om-richtext__list > li")).toHaveText(["eggs", "milk"], { timeout: 60_000 });
 });
+
+test("a report holds the picked messages and the person's words, and is saved as a file on this device", async ({ browser }) => {
+  const { bob } = await inviteAndChat(browser, BASE);
+
+  await bob.getByRole("button", { name: "About Alice" }).click();
+  await bob.getByRole("button", { name: "Select messages" }).click();
+  await bob.getByRole("checkbox", { name: "Select: hello bob" }).check();
+  await bob.getByRole("button", { name: "Report", exact: true }).click();
+  const sheet = bob.getByRole("dialog", { name: "Report messages" });
+  await expect(sheet.getByRole("listitem")).toHaveCount(1);
+  await expect(sheet.getByRole("listitem")).toContainText("hello bob");
+  await expect(sheet).toContainText("OM sends nothing");
+  await sheet.getByRole("textbox", { name: "What happened (optional)" }).fill("They threatened me");
+
+  const download = bob.waitForEvent("download");
+  await sheet.getByRole("button", { name: "Save report" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("om-report.txt");
+  const chunks: Buffer[] = [];
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
+  const text = Buffer.concat(chunks).toString("utf8");
+  expect(text).toContain("Chat with Alice");
+  expect(text).toContain("    hello bob");
+  expect(text).toContain("    They threatened me");
+  expect(text).not.toContain("hi alice");
+  await expect(sheet).toHaveCount(0);
+});

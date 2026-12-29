@@ -3,6 +3,7 @@ import type { AttachmentRefusal, ConversationId, MessageId } from "@om/platform-
 import { Button } from "../shell/primitives/Button";
 import type { ConversationCopy } from "./copy";
 import { ForwardPicker, type ForwardSource } from "./Forward";
+import { ReportSheet } from "./Report";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 
 /** Messages one selection holds at most. */
@@ -14,8 +15,8 @@ export const tapToPick = (toggle: () => void) => (e: MouseEvent): void => { e.pr
 /** One picked message, and what can be done with it. */
 export interface PickedMessage extends ForwardSource { readonly canForward: boolean; readonly canDrop: boolean }
 
-/** The bar under a chat while messages are picked: forward them one after another, or delete them from this device. */
-export function SelectionBar({ services, conversationId, picked, refusal, copy, forwardCopy, onDeleted, onDone }: {
+/** The bar under a chat while messages are picked: forward them one after another, delete them from this device, or report them. */
+export function SelectionBar({ services, conversationId, picked, refusal, copy, forwardCopy, report, onDeleted, onDone }: {
   readonly services: ConversationServices;
   readonly conversationId: ConversationId;
   /** In the order they appear in the chat. */
@@ -23,11 +24,12 @@ export function SelectionBar({ services, conversationId, picked, refusal, copy, 
   readonly refusal?: ((refusal: AttachmentRefusal) => string) | undefined;
   readonly copy: ConversationCopy["select"];
   readonly forwardCopy?: ConversationCopy["forward"] | undefined;
+  readonly report?: { readonly copy: ConversationCopy["report"]; readonly when: (ms: number) => string } | undefined;
   readonly onDeleted: (ids: readonly MessageId[]) => void;
   /** Leaves the selection; `said` is the line to announce, if any. */
   readonly onDone: (said: string | null) => void;
 }) {
-  const [asking, setAsking] = useState<"delete" | "forward" | null>(null);
+  const [asking, setAsking] = useState<"delete" | "forward" | "report" | null>(null);
   const [failed, setFailed] = useState(false);
   const [first, ...more] = picked;
   const drop = (): void => {
@@ -53,10 +55,13 @@ export function SelectionBar({ services, conversationId, picked, refusal, copy, 
         </div>
       ) : asking === "forward" && first !== undefined && forwardCopy !== undefined ? (
         <ForwardPicker services={services} sourceConversationId={conversationId} messageId={first.messageId} files={first.files} {...(first.fileMessageId === undefined ? {} : { fileMessageId: first.fileMessageId })} more={more} {...(refusal === undefined ? {} : { refusal })} copy={forwardCopy} onClose={(said) => { setAsking(null); if (said !== null) onDone(said); }} />
+      ) : asking === "report" && report !== undefined ? (
+        <ReportSheet services={services} conversationId={conversationId} messageIds={picked.map((p) => p.messageId)} when={report.when} copy={report.copy} onClose={(said) => { setAsking(null); if (said !== null) onDone(said); }} />
       ) : (
         <div className="om-select__bar">
           <span role="status">{copy.count(picked.length)}</span>
           {forwardCopy === undefined ? null : <Button disabled={picked.length === 0 || picked.some((p) => !p.canForward)} onClick={() => { setAsking("forward"); }}>{copy.forward}</Button>}
+          {report === undefined ? null : <Button disabled={picked.length === 0} onClick={() => { setAsking("report"); }}>{report.copy.action}</Button>}
           <Button disabled={picked.length === 0 || picked.some((p) => !p.canDrop)} onClick={() => { setAsking("delete"); }}>{copy.delete}</Button>
           <Button variant="quiet" onClick={() => { onDone(null); }}>{copy.cancel}</Button>
         </div>
