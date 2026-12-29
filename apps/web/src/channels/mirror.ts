@@ -12,6 +12,8 @@ export type ChannelCore = <O extends ChannelOp>(op: O) => Promise<ChannelReply<O
 /** Below this a page cannot have been followed by another: our entries (a post, a control state) are far smaller than the rest. */
 const NEXT_PAGE_POSSIBLE_OVER = PUBLICATION_PAGE_MAX_BYTES / 2;
 const EVENTS_PER_CALL = 200;
+/** No log of a channel outgrows what a Beacon keeps for it (16 MiB); someone else's Beacon is not read past that. */
+const MAX_LOG_PAGES = 256;
 
 export class ChannelError extends Error {
   constructor(readonly problem: ChannelProblem, readonly retryAfterSeconds?: number) { super(problem); }
@@ -63,8 +65,14 @@ export interface Source {
   readonly client?: PublicationClient | undefined;
   /** Where verified pages are kept; absent for a preview, which keeps nothing. */
   readonly storage?: ChannelStorage | undefined;
-  /** Own channel: the current key, which may have signed nothing yet. */
+  /** A client for a poster's Beacon (ADR-0441). Absent, or answering undefined: only what is kept of that log is shown. */
+  readonly peer?: ((location: string) => Promise<PublicationClient | undefined>) | undefined;
+  /** A poster's Beacon did not answer as it should. The channel is shown without what could not be read. */
+  readonly peerFailed?: ((location: string, error: unknown) => Promise<void>) | undefined;
+  /** The key this device signs with, which may have signed nothing yet: the owner's current one or a poster's own. */
   readonly publicKey?: string | undefined;
+  /** The log of `publicKey` must be read, whoever's Beacon it is on: its next number is about to be used. */
+  readonly ownLog?: boolean;
   /** Also ask whether a further page exists, even after a small one (the owner reading back). */
   readonly probe?: boolean;
 }
@@ -80,6 +88,8 @@ export interface Mirror {
   isOpen(id: string): boolean;
   /** Adds what this device signed (control states, one event of the current segment) to its own view, opening it if needed. */
   show(own: { readonly channel: string; readonly pin: string; readonly control: readonly string[]; readonly publicKey: string }, event: string | null): Promise<ChannelView>;
+  /** Adds one event this device signed with a poster's key to the view already loaded. */
+  add(id: string, publicKey: string, event: string): Promise<ChannelView>;
   close(id: string): Promise<void>;
 }
 
@@ -96,20 +106,20 @@ export function createMirror(core: ChannelCore): Mirror {
     await core({ kind: "close", channel: id });
   }
 
-  async function fetchLog(s: Source, log: string, done: boolean): Promise<Fetched | null> {
+  async function fetchLog(s: Source, log: string, done: boolean, client: PublicationClient | undefined = s.client): Promise<Fetched | null> {
     const pages: Uint8Array[] = [];
     const changed: number[] = [];
     let cached = await s.storage?.page(s.id, log, 0);
-    for (let n = 0; ; n++) {
+    for (let n = 0; n < MAX_LOG_PAGES; n++) {
       const next = await s.storage?.page(s.id, log, n + 1);
       let page = cached;
       if (cached === undefined || next === undefined) {
-        if (s.client === undefined || (done && cached !== undefined)) {
+        if (client === undefined || (done && cached !== undefined)) {
           if (cached === undefined) break;
           pages.push(cached);
           break;
         }
-        const r = await s.client.readPage(fromHex(s.id), log === "control" ? log : fromHex(log), n, cached === undefined ? undefined : await publicationEtag(cached));
+        const r = await client.readPage(fromHex(s.id), log === "control" ? log : fromHex(log), n, cached === undefined ? undefined : await publicationEtag(cached));
         if (!r.ok) {
           if (r.failure.kind === "home" && r.failure.name === "not_found" && cached === undefined) break;
           // A kept page that is gone: the channel was removed.
@@ -139,6 +149,32 @@ export function createMirror(core: ChannelCore): Mirror {
     for (const n of f.changed) await s.storage?.putPage(s.id, log, n, f.pages[n] as Uint8Array);
   }
 
+  /** One key's log into the open view. `ref` names the key; `current`: it may still grow. */
+  async function segment(s: Source, ref: string, current: boolean, fresh: boolean, client: PublicationClient | undefined, view: ChannelView): Promise<ChannelView> {
+    const done = !current && finished.has(s.id + ref);
+    if (done && !fresh) return view;
+    const f = await fetchLog(s, ref, done, client);
+    if (f === null) {
+      // Nothing written with this key yet: the view is told so, and the next number is zero.
+      if (current && s.publicKey !== undefined && (await sha256Hex(fromHex(s.publicKey))) === ref) {
+        return accepted<ChannelView>(await core({ kind: "accept", channel: s.id, segment: { publicKey: s.publicKey, events: [] } }));
+      }
+      return view;
+    }
+    const all = entriesOf(f.pages);
+    const publicKey = all[0];
+    if (publicKey === undefined || (await sha256Hex(fromHex(publicKey))) !== ref) return view;
+    // A view that is new takes everything; an open one only what changed, and events it has are ignored by Core.
+    const events = fresh ? all.slice(1) : entriesOf(f.changed.map((n) => f.pages[n] as Uint8Array)).filter((e) => e !== publicKey);
+    let next = view;
+    for (let at = 0; at === 0 || at < events.length; at += EVENTS_PER_CALL) {
+      next = accepted<ChannelView>(await core({ kind: "accept", channel: s.id, segment: { publicKey, events: events.slice(at, at + EVENTS_PER_CALL) } }));
+    }
+    await keep(s, ref, f);
+    if (!current && client !== undefined && s.storage !== undefined) finished.add(s.id + ref);
+    return next;
+  }
+
   async function load(s: Source): Promise<Loaded> {
     const log = await fetchLog(s, "control", false);
     if (log === null) {
@@ -161,27 +197,25 @@ export function createMirror(core: ChannelCore): Mirror {
     open.set(s.id, Math.max(given ?? 0, control.length));
     await keep(s, "control", log);
 
+    const writers = new Map(view.writers.map((w) => [w.keyRef, w]));
+    const mine = s.publicKey === undefined ? undefined : await sha256Hex(fromHex(s.publicKey));
     for (const [i, ref] of view.segments.entries()) {
-      const current = i === view.segments.length - 1;
-      const done = !current && finished.has(s.id + ref);
-      if (done && !fresh) continue;
-      const f = await fetchLog(s, ref, done);
-      if (f === null) {
-        if (current && s.publicKey !== undefined && (await sha256Hex(fromHex(s.publicKey))) === ref) {
-          view = accepted<ChannelView>(await core({ kind: "accept", channel: s.id, segment: { publicKey: s.publicKey, events: [] } }));
-        }
+      const poster = writers.get(ref);
+      if (poster === undefined) {
+        view = await segment(s, ref, i === view.segments.length - 1, fresh, s.client, view);
         continue;
       }
-      const all = entriesOf(f.pages);
-      const publicKey = all[0];
-      if (publicKey === undefined) continue;
-      // A view that is new takes everything; an open one only what changed, and events it has are ignored by Core.
-      const events = fresh ? all.slice(1) : entriesOf(f.changed.map((n) => f.pages[n] as Uint8Array)).filter((e) => e !== publicKey);
-      for (let at = 0; at === 0 || at < events.length; at += EVENTS_PER_CALL) {
-        view = accepted<ChannelView>(await core({ kind: "accept", channel: s.id, segment: { publicKey, events: events.slice(at, at + EVENTS_PER_CALL) } }));
+      // Removed before anything was read: nothing from this key is shown, so nothing is asked.
+      if (poster.location === null) continue;
+      const required = s.ownLog === true && ref === mine;
+      try {
+        view = await segment(s, ref, poster.current, fresh, await s.peer?.(poster.location), view);
+      } catch (error) {
+        if (required) throw error;
+        // Their Beacon stops their posts only: what is kept of the log is still shown.
+        await s.peerFailed?.(poster.location, error);
+        try { view = await segment(s, ref, false, fresh, undefined, view); } catch { /* what is kept does not verify either */ }
       }
-      await keep(s, ref, f);
-      if (!current && s.client !== undefined && s.storage !== undefined) finished.add(s.id + ref);
     }
     return { view, control };
   }
@@ -207,6 +241,11 @@ export function createMirror(core: ChannelCore): Mirror {
       const r = await core({ kind: "accept", channel: id, control: own.control.slice(given), ...(event === null ? {} : { segment: { publicKey: own.publicKey, events: [event] } }) });
       if ("refused" in r) await close(id);
       else open.set(id, Math.max(given, own.control.length));
+      return accepted<ChannelView>(r);
+    },
+    async add(id, publicKey, event) {
+      const r = await core({ kind: "accept", channel: id, segment: { publicKey, events: [event] } });
+      if ("refused" in r) await close(id);
       return accepted<ChannelView>(r);
     },
     close,

@@ -7,7 +7,7 @@ import { channelOfRow, useChannelSurface } from "../channels/screens";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
-import { parseChannelLink } from "../channels/link";
+import { parseChannelLink, parsePosterLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { flushSync } from "react-dom";
@@ -1057,7 +1057,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       });
     }
     // Which Beacon addresses are allowed is for the store to say; here the text only has to look like a channel link.
-    if (channels !== undefined && parseChannelLink(query, { allowLoopbackHttp: true }) !== null) {
+    if (channels !== undefined && (parseChannelLink(query, { allowLoopbackHttp: true }) !== null || parsePosterLink(query, { allowLoopbackHttp: true }) !== null)) {
       return [{ id: "use-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(query.trim()); } }];
     }
     if (ROOMS_OFFERED && parseGroupLink(query) !== null) {
@@ -1105,7 +1105,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A channel's code scanned where an invitation is expected opens the same sheet as an opened channel link.
   const scannedChannel = (text: string): boolean => {
     if (openGroupLink(text)) return true;
-    if (channels === undefined || parseChannelLink(text, { allowLoopbackHttp: true }) === null) return false;
+    if (channels === undefined || (parseChannelLink(text, { allowLoopbackHttp: true }) === null && parsePosterLink(text, { allowLoopbackHttp: true }) === null)) return false;
     setNewChat(null);
     channelSurface.openLink(text);
     return true;

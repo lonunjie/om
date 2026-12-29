@@ -23,7 +23,7 @@ const burn = (f: Fuse, changes: boolean): void => {
   if (f.left <= 0) throw new Error("the tab died");
   if (changes) f.left--;
 };
-const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "discuss", "rotate", "uploaded", "sync", "delete"]);
+const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "discuss", "rotate", "uploaded", "sync", "delete", "add_poster", "remove_poster", "join", "renew"]);
 
 interface Device {
   readonly kv: MemoryKv;
@@ -36,7 +36,8 @@ interface Device {
 }
 
 /** A fresh runtime and store over what is already stored: opening the app. Effects are counted before and after they happen. */
-async function openApp(kv: MemoryKv, beacon: FakeBeacon): Promise<Device> {
+async function openApp(kv: MemoryKv, beacon: FakeBeacon, others: readonly FakeBeacon[] = []): Promise<Device> {
+  const at = (url: string): FakeBeacon => others.find((b) => b.url === url) ?? beacon;
   const rt = await createCoreRuntime({
     core: await instantiateCore(readFileSync(wasm)), provider: createMemoryProvider(), storage: () => kv, autoDrain: false,
     home: { tier: "none", observers: ["no_third_party"], migrationAvailable: false, clientOriginChoice: ["default_origin"] },
@@ -58,7 +59,7 @@ async function openApp(kv: MemoryKv, beacon: FakeBeacon): Promise<Device> {
       put: (k, v) => around(true, () => kv.put(k, v)),
       delete: (k) => around(true, () => kv.delete(k)),
     },
-    beacon: (url) => Promise.resolve(createPublicationClient({ config: { baseUrl: url }, admission: new Uint8Array(32), fetch: (i, init) => around((init?.method ?? "GET") !== "GET", () => beacon.fetch(i, init)) })),
+    beacon: (url) => Promise.resolve(createPublicationClient({ config: { baseUrl: url }, admission: new Uint8Array(32), fetch: (i, init) => around((init?.method ?? "GET") !== "GET", () => at(url).fetch(i, init)) })),
     ownBeacon: () => Promise.resolve(beacon.url),
     origin: "https://om.example",
     now: () => d.time,
@@ -383,5 +384,139 @@ describe("the publication client's quota class", () => {
     });
     const r = await client.readPage(new Uint8Array(32), "control", 0);
     expect(r).toMatchObject({ ok: false, failure: { kind: "home", name: "quota", quotaClass: 4 } });
+  });
+});
+
+describe.skipIf(!existsSync(wasm))("several people posting, each on their own Beacon (ADR-0441)", () => {
+  /** An owner with a channel on one Beacon and Ana, who follows it, on another. */
+  async function team() {
+    const home = createFakeBeacon();
+    const hers = createFakeBeacon(undefined, "ana.example");
+    const owner = await openApp(createMemoryKv(), home, [hers]);
+    const id = await made(owner);
+    await owner.store.post(id, "from the owner");
+    const link = only(owner).link;
+    const ana = await openApp(createMemoryKv(), hers, [home]);
+    await ana.store.resume();
+    await ana.store.follow(link);
+    return { home, hers, owner, ana, id, link };
+  }
+  const letIn = async (t: Awaited<ReturnType<typeof team>>): Promise<void> => {
+    const asked = await t.ana.store.requestPost(t.id);
+    if (!("link" in asked)) throw new Error(asked.problem);
+    expect(await t.owner.store.addPoster(asked.link, "Ana")).toEqual({});
+    await t.ana.store.open(t.id);
+  };
+  const texts = (d: Device) => only(d).posts.map((p) => (p.retracted ? "(taken back)" : p.text));
+  const follower = async (t: Awaited<ReturnType<typeof team>>): Promise<Device> => {
+    const f = await openApp(createMemoryKv(), t.home, [t.hers]);
+    await f.store.resume();
+    return f;
+  };
+  const writes = (b: FakeBeacon): number => b.log.filter((l) => l.startsWith("PUT")).length;
+
+  it("lets a follower ask, be let in and post from their own Beacon, which readers collect from", async () => {
+    const t = await team();
+    const asked = await t.ana.store.requestPost(t.id);
+    expect("link" in asked && asked.link).toMatch(/#channel-poster\//);
+    expect(only(t.ana).posting).toBe("waiting");
+    expect(await t.ana.store.post(t.id, "too early")).toEqual({ kind: "refused", problem: "not_listed" });
+    expect(t.hers.pages.size).toBe(0); // asking writes nothing anywhere
+    await letIn(t);
+    expect(only(t.ana).posting).toBe("listed");
+    expect(only(t.owner).posters?.map((p) => p.label)).toEqual(["Ana"]);
+
+    const atHome = writes(t.home);
+    expect(await t.ana.store.post(t.id, "from Ana")).toEqual({ kind: "sent" });
+    expect(t.hers.pages.size).toBe(1);
+    expect(writes(t.home)).toBe(atHome); // nobody else writes to the owner's Beacon
+    expect(texts(t.ana)).toEqual(["from the owner", "from Ana"]);
+    expect(only(t.ana).posts.map((p) => p.mine)).toEqual([false, true]);
+    expect(only(t.ana).unread).toBe(0);
+    await t.owner.store.open(t.id);
+    expect(only(t.owner).posts.map((p) => [p.text, p.mine, p.by])).toEqual([["from the owner", true, undefined], ["from Ana", false, "Ana"]]);
+
+    // A preview asks the owner's Beacon alone; following asks the poster's too.
+    const f = await follower(t);
+    const before = reads(t.hers);
+    const preview = await f.store.preview(t.link);
+    expect("channel" in preview && preview.channel.posts.map((p) => p.text)).toEqual(["from the owner"]);
+    expect("channel" in preview && preview.channel.posterServices).toBe(1);
+    expect(reads(t.hers)).toBe(before);
+    await f.store.follow(t.link);
+    expect(texts(f)).toEqual(["from the owner", "from Ana"]);
+    expect(only(f).posts.every((p) => !p.mine && p.by === undefined)).toBe(true);
+
+    const mine = only(t.ana).posts[1]?.postId ?? "";
+    expect(await t.ana.store.edit(t.id, mine, "from Ana, edited")).toEqual({ kind: "sent" });
+    await f.store.open(t.id);
+    expect(texts(f)).toEqual(["from the owner", "from Ana, edited"]);
+    // The owner takes back a poster's post.
+    expect(await t.owner.store.retract(t.id, mine)).toEqual({ kind: "sent" });
+    await f.store.open(t.id);
+    expect(texts(f)).toEqual(["from the owner", "(taken back)"]);
+  });
+
+  it("keeps what was read of a removed poster and shows nothing they write afterwards", async () => {
+    const t = await team();
+    await letIn(t);
+    await t.ana.store.post(t.id, "kept");
+    await t.owner.store.open(t.id);
+    const keyRef = only(t.owner).posters?.[0]?.keyRef ?? "";
+    expect(await t.owner.store.removePoster(t.id, keyRef)).toEqual({});
+    expect(only(t.owner).posters).toEqual([]);
+    expect(await t.ana.store.post(t.id, "after")).toEqual({ kind: "refused", problem: "not_listed" });
+    expect(only(t.ana).posting).toBe("removed");
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    expect(texts(f)).toEqual(["from the owner", "kept"]);
+  });
+
+  it("shows the rest of the channel when a poster's Beacon is away, with what was already read", async () => {
+    const t = await team();
+    await letIn(t);
+    await t.ana.store.post(t.id, "from Ana");
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    t.hers.offline = true;
+    await t.owner.store.post(t.id, "still here");
+    await f.store.open(t.id);
+    expect(texts(f)).toEqual(["from the owner", "from Ana", "still here"]);
+    expect(only(f).problem).toBeUndefined();
+    const fresh = await follower(t);
+    await fresh.store.follow(t.link);
+    expect(texts(fresh)).toEqual(["from the owner", "still here"]);
+  });
+
+  it("sends a poster's post later when their Beacon refuses it, and keeps their key across unfollowing", async () => {
+    const t = await team();
+    await letIn(t);
+    t.hers.heldWrites = true;
+    expect(await t.ana.store.post(t.id, "later")).toEqual({ kind: "waiting", problem: "held" });
+    expect(only(t.ana).waiting).toBe(true);
+    t.hers.heldWrites = false;
+    const reopened = await openApp(t.ana.kv, t.hers, [t.home]);
+    reopened.time += CHANNEL_BACKOFF_MS * 2;
+    await reopened.store.resume();
+    expect(only(reopened).waiting).toBe(false);
+    expect(await reopened.store.post(t.id, "next")).toEqual({ kind: "sent" });
+    await t.owner.store.open(t.id);
+    expect(texts(t.owner)).toEqual(["from the owner", "later", "next"]);
+
+    await reopened.store.unfollow(t.id);
+    const again = await openApp(reopened.kv, t.hers, [t.home]);
+    await again.store.resume();
+    expect(again.store.getSnapshot().channels).toEqual([]); // unfollowing stays
+    await again.store.follow(t.link);
+    expect(only(again).posting).toBe("listed");
+    expect(await again.store.post(t.id, "back")).toEqual({ kind: "sent" });
+  });
+
+  it("refuses a request link for a channel this device does not own", async () => {
+    const t = await team();
+    const asked = await t.ana.store.requestPost(t.id);
+    if (!("link" in asked)) throw new Error(asked.problem);
+    expect(await t.ana.store.addPoster(asked.link, "me")).toEqual({ problem: "not_yours" });
+    expect(await t.owner.store.addPoster("not a link", "me")).toEqual({ problem: "invalid" });
   });
 });

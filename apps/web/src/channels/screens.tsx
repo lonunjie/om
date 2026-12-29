@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // The channel screens (ADR-0365): channels as rows in the chat list, the channel page and its composer, and the sheets to make,
-// open, follow, share and delete one. Everything comes from a `ChannelStore`; the shell places the pieces.
+// open, follow, share and delete one, and to ask to post in one or let someone (ADR-0441). Everything comes from a `ChannelStore`; the
+// shell places the pieces.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
 import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
-import { CHANNEL_TEXT_MAX_LENGTH } from "./link";
-import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot } from "./types";
+import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
+import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster } from "./types";
 import "./screens.css";
 
 const ROW_PREFIX = "channel:";
@@ -50,6 +51,8 @@ type Open =
   | { readonly kind: "share"; readonly id: string }
   | { readonly kind: "about"; readonly id: string }
   | { readonly kind: "discussion"; readonly id: string }
+  | { readonly kind: "ask"; readonly id: string }
+  | { readonly kind: "removePoster"; readonly id: string; readonly keyRef: string }
   | { readonly kind: "remove"; readonly id: string }
   | { readonly kind: "takeBack"; readonly id: string; readonly postId: string }
   | { readonly kind: "actions"; readonly id: string; readonly postId: string };
@@ -155,7 +158,8 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
     />
   );
   const edit = editing !== null && editing.id === id ? editing : null;
-  const composer = store === undefined || current?.own !== true || current.deleting ? undefined : (
+  const canPost = current !== undefined && (current.own || current.posting === "listed") && !current.deleting;
+  const composer = store === undefined || current === undefined || !canPost ? undefined : (
     <ChannelComposer
       key={current.id} editId={edit?.post.postId}
       text={edit?.text ?? texts.get(current.id) ?? ""}
@@ -174,12 +178,16 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
 
   // A link opened in the address bar stays held until its sheet is closed, so it is not lost if this screen is made again.
   const shown: Open | null = pendingLink === null ? open : { kind: "open", link: pendingLink };
+  // Which Beacon addresses are allowed is for the store to say; here the link only has to read as a request to post.
+  const request = shown?.kind === "open" && shown.link !== undefined ? parsePosterLink(shown.link, { allowLoopbackHttp: true }) : null;
   const close = (): void => { setOpen(null); if (pendingLink !== null) onPendingTaken(); };
   let sheets: ReactNode = null;
   if (store !== undefined && shown !== null) {
     const goTo = (channel: string): void => { close(); onSelect(channelRowId(channel)); };
     if (shown.kind === "create") sheets = <CreateSheet store={store} onClose={close} onCreated={goTo} />;
-    else if (shown.kind === "open") sheets = <OpenSheet key={shown.link ?? ""} store={store} link={shown.link} onClose={close} onOpened={goTo} />;
+    else if (shown.kind === "open" && shown.link !== undefined && request !== null) {
+      sheets = <AddPosterSheet key={shown.link} store={store} link={shown.link} channel={snapshot.channels.find((c) => c.id === request.id)} ready={snapshot.ready} onClose={close} onAdded={goTo} />;
+    } else if (shown.kind === "open") sheets = <OpenSheet key={shown.link ?? ""} store={store} link={shown.link} onRequest={(link) => { setOpen({ kind: "open", link }); }} onClose={close} onOpened={goTo} />;
     else {
       const channel = snapshot.channels.find((c) => c.id === shown.id);
       if (channel !== undefined) {
@@ -190,10 +198,16 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
               channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
               onDiscussion={() => { setOpen({ kind: "discussion", id: channel.id }); }}
               onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
+              onAsk={() => { setOpen({ kind: "ask", id: channel.id }); }}
+              onRemovePoster={(keyRef) => { setOpen({ kind: "removePoster", id: channel.id, keyRef }); }}
             />
           );
         } else if (shown.kind === "discussion") {
           if (groups !== undefined && channel.own) sheets = <DiscussionSheet store={store} channel={channel} groups={groups.list} onClose={close} />;
+        } else if (shown.kind === "ask") sheets = <AskSheet store={store} channel={channel} sharing={sharing} onClose={close} />;
+        else if (shown.kind === "removePoster") {
+          const poster = channel.posters?.find((p) => p.keyRef === shown.keyRef);
+          if (poster !== undefined) sheets = <RemovePosterSheet store={store} channel={channel} poster={poster} onClose={close} />;
         } else if (shown.kind === "remove") sheets = <RemoveSheet store={store} channel={channel} onClose={close} onRemoved={() => { close(); onBack(); }} />;
         else {
           const post = channel.posts.find((p) => p.postId === shown.postId);
@@ -203,7 +217,7 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
               <MessageActionsSheet
                 title={copy.page.actions} closeLabel={copy.close} onClose={() => { setOpen((o) => (o?.kind === "actions" ? null : o)); }}
                 actions={[
-                  { key: "edit", label: copy.page.edit, icon: "edit", run: () => { setEditing({ id: channel.id, post, text: post.text }); } },
+                  ...(post.mine ? [{ key: "edit", label: copy.page.edit, icon: "edit" as const, run: () => { setEditing({ id: channel.id, post, text: post.text }); } }] : []),
                   { key: "takeBack", label: copy.page.takeBack, icon: "trash", run: () => { setOpen({ kind: "takeBack", id: channel.id, postId: post.postId }); } },
                 ]}
               />
@@ -235,8 +249,12 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
   readonly onPostFocused: () => void;
 }) {
   const touch = useTouchScreen();
-  const stick = useStickToEnd(channel.posts.length, channel.own);
+  const stick = useStickToEnd(channel.posts.length, channel.own || channel.posting === "listed");
   const own = channel.own && !channel.deleting;
+  const posting = channel.posting === "listed";
+  // The owner takes back any post and edits their own; a poster does both to theirs, while they may post.
+  const canEdit = (post: ChannelPost): boolean => post.mine && !post.retracted && (own || posting);
+  const canTakeBack = (post: ChannelPost): boolean => !post.retracted && (own || (posting && post.mine));
   // Shown only to someone who is in the group already: the channel's ID for it lets no one in.
   const discussion = groups?.list.find((g) => g.id === channel.discussion);
   const timeline = useRef<HTMLOListElement>(null);
@@ -263,26 +281,24 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
         {channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.deleting}</p> : null}
         {channel.problem === undefined ? null : <p className="om-conv-view__relationship" role="status">{problemText(channel.problem, channel.retryAtMs)}</p>}
         {channel.waiting && !channel.deleting ? <p className="om-conv-view__relationship" role="status">{copy.page.waiting}</p> : null}
+        {channel.posting === "removed" || channel.posting === "full" ? <p className="om-conv-view__relationship" role="status">{copy.ask[channel.posting]}</p> : null}
         {discussion === undefined || channel.deleting ? null : <Button className="om-channel__discussion" onClick={() => { groups?.open(discussion.id); }}><bdi>{copy.discussion.open(groupName(discussion))}</bdi></Button>}
       </div>
       <div className="om-conv-view__log" role="log" aria-label={copy.page.log}>
         {channel.posts.length === 0 ? <p className="om-conv-view__empty">{channel.own ? copy.page.emptyOwn : copy.page.emptyFollowed}</p> : (
           <ol ref={timeline} className="om-conv-view__timeline">
             {channel.posts.map((post) => (
-              <li key={post.postId} tabIndex={-1} data-post={post.postId} className="om-conv-view__item" data-direction={channel.own ? "outgoing" : "incoming"} data-last="true">
+              <li key={post.postId} tabIndex={-1} data-post={post.postId} className="om-conv-view__item" data-direction={channel.own || post.mine ? "outgoing" : "incoming"} data-last="true">
                 <div className="om-conv-view__row">
-                  <TouchBubble className="om-conv-view__bubble" onOpenActions={own && touch && !post.retracted ? () => { onActions(post); } : undefined}>
+                  <TouchBubble className="om-conv-view__bubble" onOpenActions={touch && canTakeBack(post) ? () => { onActions(post); } : undefined}>
                     {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{linked(post.text, conversationCopy.richText.opensExternally)}</bdi></p>}
                   </TouchBubble>
-                  {own && !post.retracted ? (
-                    <>
-                      <IconButton className="om-conv-view__reply" label={copy.page.edit} icon={<Icon name="edit" />} onClick={() => { onEdit(post); }} />
-                      <IconButton className="om-conv-view__reply" label={copy.page.takeBack} icon={<Icon name="trash" />} onClick={() => { onTakeBack(post); }} />
-                    </>
-                  ) : null}
+                  {canEdit(post) ? <IconButton className="om-conv-view__reply" label={copy.page.edit} icon={<Icon name="edit" />} onClick={() => { onEdit(post); }} /> : null}
+                  {canTakeBack(post) ? <IconButton className="om-conv-view__reply" label={copy.page.takeBack} icon={<Icon name="trash" />} onClick={() => { onTakeBack(post); }} /> : null}
                 </div>
                 <span className="om-conv-view__foot">
                   <span>{formatTime(post.timeMs)}</span>
+                  {post.by === undefined ? null : <span><bdi>{copy.posters.by(post.by)}</bdi></span>}
                   {post.edited && !post.retracted ? <span className="om-conv-view__edited">{copy.page.edited}</span> : null}
                   {post.retracted ? <span>{copy.page.takenBackNote}</span> : null}
                 </span>
@@ -393,7 +409,7 @@ function CreateSheet({ store, onClose, onCreated }: { readonly store: ChannelSto
 }
 
 /** A link pasted or opened: what is there, and Follow. The link's Beacon is asked only from here. */
-function OpenSheet({ store, link, onClose, onOpened }: { readonly store: ChannelStore; readonly link: string | undefined; readonly onClose: () => void; readonly onOpened: (id: string) => void }) {
+function OpenSheet({ store, link, onRequest, onClose, onOpened }: { readonly store: ChannelStore; readonly link: string | undefined; readonly onRequest: (link: string) => void; readonly onClose: () => void; readonly onOpened: (id: string) => void }) {
   const [text, setText] = useState(link ?? "");
   const [found, setFound] = useState<{ readonly link: string; readonly channel: Channel } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -404,6 +420,7 @@ function OpenSheet({ store, link, onClose, onOpened }: { readonly store: Channel
   useEffect(() => { if (found !== null) panel.current?.focus({ preventScroll: true }); }, [found]);
   const look = async (value: string): Promise<void> => {
     if (value.trim() === "") return;
+    if (parsePosterLink(value, { allowLoopbackHttp: true }) !== null) { onRequest(value.trim()); return; }
     remember();
     setBusy(true);
     setProblem(undefined);
@@ -450,6 +467,7 @@ function OpenSheet({ store, link, onClose, onOpened }: { readonly store: Channel
             </ul>
           ) : <Text as="p">{copy.page.emptyFollowed}</Text>}
           <Text as="p" size="sm">{copy.open.privacy}</Text>
+          {found.channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.open.posterServices(found.channel.posterServices)}</Text>}
           <Text as="p" size="sm">{copy.open.noAlerts}</Text>
           {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
           <Button variant="primary" disabled={busy} onClick={() => { void follow(found); }}>{busy ? copy.open.following : copy.open.follow}</Button>
@@ -482,7 +500,7 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
   );
 }
 
-function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void }) {
+function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void }) {
   const linked = groups?.list.find((g) => g.id === channel.discussion);
   return (
     <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
@@ -493,9 +511,31 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
           <Text as="p" size="sm"><bdi>{linked === undefined ? copy.discussion.elsewhere : copy.discussion.linked(groupName(linked))}</bdi></Text>
         ) : linked === undefined ? <Text as="p" size="sm">{copy.discussion.notMember}</Text> : null}
         {groups === undefined || !channel.own ? null : <Button disabled={channel.deleting} onClick={onDiscussion}>{channel.discussion === undefined ? copy.discussion.add : copy.discussion.change}</Button>}
-        {channel.own ? <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button> : (
+        {channel.own ? (
           <>
+            <Text as="h3" size="md" weight="bold">{copy.posters.title}</Text>
+            {(channel.posters ?? []).length === 0 ? null : (
+              <ul className="om-channel__posters">
+                {(channel.posters ?? []).map((p) => {
+                  const name = p.label === "" ? copy.posters.unnamed : p.label;
+                  return (
+                    <li key={p.keyRef}>
+                      <bdi>{name}</bdi>
+                      <Button variant="quiet" disabled={channel.deleting} aria-label={copy.posters.removeOf(name)} onClick={() => { onRemovePoster(p.keyRef); }}>{copy.posters.remove}</Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <Text as="p" size="sm">{copy.posters.how}</Text>
+            <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button>
+          </>
+        ) : (
+          <>
+            {channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.about.posterServices(channel.posterServices)}</Text>}
             <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+            {channel.posting === undefined ? null : <Text as="p" size="sm">{copy.ask[channel.posting]}</Text>}
+            {channel.posting === "listed" ? <Text as="p" size="sm">{copy.ask.unfollowKeeps}</Text> : <Button onClick={onAsk}>{channel.posting === "waiting" ? copy.ask.showLink : copy.ask.open}</Button>}
             <Button onClick={onUnfollow}>{copy.about.unfollow}</Button>
           </>
         )}
@@ -583,6 +623,113 @@ function TakeBackSheet({ store, channel, post, onClose, onTakenBack }: { readonl
         <Text as="p">{copy.takeBack.body}</Text>
         {problem === undefined ? null : <Text as="p" role="alert">{copy.problems[problem]}</Text>}
         <Button variant="danger" disabled={busy} onClick={() => { void takeBack(); }}>{copy.takeBack.confirm}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A follower asks to post: what others will see, then a link for the owner. */
+function AskSheet({ store, channel, sharing, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly sharing: ChannelSharing; readonly onClose: () => void }) {
+  const [link, setLink] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | undefined>();
+  const remember = useReturnAfterBusy(busy);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (link !== undefined) panel.current?.focus({ preventScroll: true }); }, [link]);
+  const ask = async (): Promise<void> => {
+    remember();
+    setBusy(true);
+    setSaid(undefined);
+    try {
+      const r = await store.requestPost(channel.id);
+      if ("link" in r) setLink(r.link);
+      else setSaid(copy.problems[r.problem]);
+    } catch { setSaid(copy.problems.failed); }
+    setBusy(false);
+  };
+  const share = sharing.share;
+  return (
+    <Sheet title={copy.ask.title} closeLabel={copy.close} onClose={onClose}>
+      {link === undefined ? (
+        <div className="om-channel__form">
+          {copy.ask.facts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+          {said === undefined ? null : <Text as="p" role="alert">{said}</Text>}
+          <Button variant="primary" disabled={busy} onClick={() => { void ask(); }}>{busy ? copy.ask.working : copy.ask.submit}</Button>
+        </div>
+      ) : (
+        <div ref={panel} className="om-channel__form" role="group" aria-label={copy.ask.send} tabIndex={-1}>
+          <Text as="p" size="sm">{copy.ask.send}</Text>
+          <figure className="om-onb__qr" aria-label={copy.ask.qr}>{sharing.renderQr(link)}</figure>
+          <code className="om-channel__link" translate="no">{link}</code>
+          <Button onClick={() => { void sharing.copyText(link).then((ok) => { setSaid(ok ? copy.share.copied : copy.problems.failed); }); }}><Icon name="copy" size={20} />{copy.share.copy}</Button>
+          {share === undefined ? null : <Button variant="primary" onClick={() => { void share({ title: channel.name, url: link }).then((r) => { if (r === "failed") setSaid(copy.problems.failed); }, () => { setSaid(copy.problems.failed); }); }}><Icon name="share" size={20} />{copy.share.send}</Button>}
+          {said === undefined ? null : <Text as="p" role="status">{said}</Text>}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** The owner opened someone's request link. Nothing is granted until confirmed here. */
+function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { readonly store: ChannelStore; readonly link: string; readonly channel: Channel | undefined; readonly ready: boolean; readonly onClose: () => void; readonly onAdded: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const remember = useReturnAfterBusy(busy);
+  if (channel?.own !== true) {
+    return (
+      <Sheet title={copy.openLink} closeLabel={copy.close} onClose={onClose}>
+        <Text as="p">{ready ? copy.problems.not_yours : copy.open.working}</Text>
+      </Sheet>
+    );
+  }
+  const add = async (e: SyntheticEvent): Promise<void> => {
+    e.preventDefault();
+    if (busy) return;
+    remember();
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.addPoster(link, name);
+      if (r.problem === undefined) { onAdded(channel.id); return; }
+      setProblem(copy.problems[r.problem]);
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.posters.addTitle(channel.name === "" ? copy.untitled : channel.name)} closeLabel={copy.close} onClose={onClose}>
+      <form className="om-channel__form" onSubmit={(e) => { void add(e); }}>
+        {copy.posters.addFacts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+        <label className="om-onb__field">{copy.posters.name}<input className="om-onb__input om-onb__input--text" data-sheet-initial value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
+        {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? copy.posters.adding : copy.posters.add}</Button>
+      </form>
+    </Sheet>
+  );
+}
+
+function RemovePosterSheet({ store, channel, poster, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly poster: Poster; readonly onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const remember = useReturnAfterBusy(busy);
+  const name = poster.label === "" ? copy.posters.unnamed : poster.label;
+  const remove = async (): Promise<void> => {
+    remember();
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.removePoster(channel.id, poster.keyRef);
+      if (r.problem === undefined) { onClose(); return; }
+      setProblem(copy.problems[r.problem]);
+    } catch { setProblem(copy.problems.failed); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.posters.removeTitle(name)} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__form">
+        <Text as="p">{copy.posters.removeBody}</Text>
+        {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
+        <Button variant="danger" disabled={busy} onClick={() => { void remove(); }}>{busy ? copy.posters.working : copy.posters.removeConfirm}</Button>
       </div>
     </Sheet>
   );

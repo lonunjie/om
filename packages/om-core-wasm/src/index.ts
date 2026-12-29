@@ -7,7 +7,7 @@ export type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupDrive
 export type { CallDescription, CallDriver, CoreRuntimeOptions, GroupCallDriver, WasmCoreClient } from "./runtime";
 export { POOL_TARGET_COPIES, createMemoryBlobStore, joinPool, syncPool } from "./pool";
 export type { BlobStore, PoolCore, PoolFileView, PoolOp, PoolPieceView, PoolRefusal, PoolReply, PoolStoreKind, PoolStoreView, PoolSync, PoolView } from "./pool";
-export type { ChannelOp, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel } from "./channels";
+export type { ChannelOp, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel, PostingChannel } from "./channels";
 export { parseGroupCallKeys } from "./group-call-keys";
 export { BACKUP_REFUSALS, CoreCallError, CoreStorageError, backupRefusal, fromHex, toHex } from "./types";
 export type { BackupHeader, BackupKdf, BackupPlan, BackupRefusal, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, MailboxKind, NetCall, NetError, NetOp, NetResult, PerformExtra, BlobLimits, RecoveryPlace, PollTarget, Provider, RouteOffer, RoomRouteMint, RoomRouteOffer, DepositRevocation, QueueRetirement, Write } from "./types";

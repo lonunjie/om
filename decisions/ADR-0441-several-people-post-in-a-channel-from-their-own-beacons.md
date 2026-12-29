@@ -19,8 +19,8 @@
   [`SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md`](../docs/architecture/groups/SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md)
   (PUB-01 to PUB-14).
 - **Design sources read:** in full, the documents and ADRs the design gate lists for `communities_broadcast_topics`,
-  `crypto_1to1`, `identity_control_recovery`, `metadata_privacy`, `storage_retention` and
-  `ux_accessibility_personalization` (the constitution by its digest); the summaries of `client_endpoint_distribution`,
+  `client_endpoint_distribution`, `crypto_1to1`, `identity_control_recovery`, `metadata_privacy`,
+  `storage_retention` and `ux_accessibility_personalization` (the constitution by its digest); the summaries of
   `discovery_first_contact`, `relay_reachability` and `time_ordering_events`.
 
 ## Context

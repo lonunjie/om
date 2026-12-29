@@ -9,3 +9,5 @@
 .om-channel__posts { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
 .om-channel__form button, .om-channel__actions button { min-block-size: var(--om-target-min); }
 .om-channel__actions { display: grid; gap: var(--om-space-2); justify-items: stretch; }
+.om-channel__posters { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
+.om-channel__posters li { display: flex; justify-content: space-between; align-items: center; gap: var(--om-space-2); overflow-wrap: anywhere; }

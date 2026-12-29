@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// A channel link that was opened in this tab (`https://<app>/#channel/<token>`), handled like an invitation link
+// A channel link or request to post that was opened in this tab (`https://<app>/#channel/<token>`), handled like an invitation link
 // (`invite/pendingInvite.ts`): read once from the address fragment, removed from the address bar and kept for this tab only, so it
 // survives setup or unlocking. Nothing is asked of any Beacon until the channel screens open it.
 import { useSyncExternalStore } from "react";

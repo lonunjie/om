@@ -3,14 +3,17 @@
 // Owner side: Core signs, the commit is stored, then the exact bytes are uploaded, then Core is told. Everything owed is worked out again
 // from stored state, so a crash or a lost network at any step is resumed by doing it again. Follower side: nothing is asked of a Beacon
 // before the person opens a link, then a followed channel is asked when opened and otherwise at most every 15 minutes.
+// Posters (ADR-0441): their logs are read from their own Beacons, never for a preview. A poster reads the channel and their own log
+// afresh before each post, signs, then uploads to their own Beacon.
 import { decodePublicationPage } from "@om/home-wire";
 import type { PublicationClient } from "@om/provider-http";
-import { fromHex, toHex, type ChannelPost, type OwnedChannel } from "@om/core-wasm";
+import { fromHex, toHex, type ChannelPost as CorePost, type ChannelView, type OwnedChannel, type PostingChannel } from "@om/core-wasm";
 import type { EncryptedKv } from "@om/platform-api";
-import { parseChannelLink, webChannelLink } from "./link";
-import { ChannelError, accepted, createMirror, failureError, type ChannelCore, type Loaded } from "./mirror";
+import { checkProviderUrl } from "@om/provider-http";
+import { parseChannelLink, parsePosterLink, webChannelLink, webPosterLink } from "./link";
+import { ChannelError, accepted, createMirror, failureError, refusalProblem, type ChannelCore, type Loaded, type Source } from "./mirror";
 import { createChannelStorage, type FollowRecord, type OwnRecord } from "./storage";
-import type { Channel, ChannelProblem, ChannelStore, ChannelsSnapshot, Preview, SendResult } from "./types";
+import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Preview, SendResult } from "./types";
 
 export const CHANNEL_REFRESH_MS = 15 * 60_000;
 /** How long a held or limited Beacon is left alone when it does not say. */
@@ -35,7 +38,7 @@ export interface ChannelPorts {
   readonly now?: () => number;
 }
 
-type Stored<T> = T & { readonly total?: number; readonly unread?: number; readonly last?: ChannelPost };
+type Stored<T> = T & { readonly total?: number; readonly unread?: number; readonly last?: CorePost };
 type Follow = Stored<FollowRecord>;
 type Own = Stored<OwnRecord>;
 
@@ -43,7 +46,10 @@ interface Entry {
   readonly id: string;
   own?: { record: Own | undefined; state: OwnedChannel } | undefined;
   follow?: Follow | undefined;
-  posts: readonly ChannelPost[];
+  /** This device's posting key for a followed channel. */
+  posting?: PostingChannel | undefined;
+  posts: readonly CorePost[];
+  writers?: ChannelView["writers"] | undefined;
   problem?: ChannelProblem | undefined;
   retryAtMs?: number | undefined;
 }
@@ -52,8 +58,20 @@ interface Entry {
 class Stale extends Error {}
 
 const problemFrom = (e: unknown): ChannelProblem => (e instanceof ChannelError ? e.problem : "failed");
-const lastShown = (posts: readonly ChannelPost[]): ChannelPost | undefined => [...posts].reverse().find((p) => !p.retracted);
-const unreadAfter = (posts: readonly ChannelPost[], read: number): number => posts.slice(read).filter((p) => !p.retracted).length;
+const lastShown = (posts: readonly CorePost[]): CorePost | undefined => [...posts].reverse().find((p) => !p.retracted);
+
+/** The posts as the screens show them: which are this device's and, for the owner, which poster wrote one. */
+function shownPosts(e: Entry, posts: readonly CorePost[]): ChannelPost[] {
+  const where = new Map((e.writers ?? []).map((w) => [w.keyRef, w.location]));
+  const names = new Map((e.own?.state.posters ?? []).map((p) => [p.location, p.label]));
+  return posts.map((p) => {
+    const location = p.writer ? (where.get(p.writer) ?? undefined) : undefined;
+    const mine = e.own !== undefined ? !p.writer : location !== undefined && location === e.posting?.ownBeacon;
+    const by = e.own !== undefined && location !== undefined ? names.get(location) : undefined;
+    return { ...p, mine, ...(by === undefined || by === "" ? {} : { by }) };
+  });
+}
+const unreadAfter = (e: Entry, posts: readonly CorePost[], read: number): number => shownPosts(e, posts).slice(read).filter((p) => !p.retracted && !p.mine).length;
 
 export function createChannelStore(ports: ChannelPorts): ChannelStore {
   const storage = createChannelStorage(ports.kv);
@@ -78,6 +96,10 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     const loaded = e.posts.length > 0;
     const read = e.follow?.read ?? (loaded ? e.posts.length : (own?.record?.total ?? 0));
     const discussion = own !== undefined ? (own.state.discussion ?? undefined) : e.follow?.discussion;
+    const posts = shownPosts(e, e.posts);
+    const last = loaded ? lastShown(e.posts) : record?.last;
+    const services = new Set((e.writers ?? []).flatMap((w) => (w.location === null || w.location === e.posting?.ownBeacon ? [] : [w.location])));
+    const posting = own !== undefined || e.posting === undefined ? undefined : (e.posting.status ?? e.follow?.posting ?? "waiting");
     return {
       id: e.id,
       own: own !== undefined,
@@ -85,14 +107,17 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       description: own?.state.description ?? e.follow?.description ?? "",
       ...(discussion === undefined ? {} : { discussion }),
       link: beacon === "" ? "" : webChannelLink({ id: e.id, pin, beacon }, ports.origin),
-      posts: e.posts,
-      unread: own !== undefined ? 0 : loaded ? unreadAfter(e.posts, read) : (e.follow?.unread ?? 0),
+      posts,
+      unread: own !== undefined ? 0 : loaded ? unreadAfter(e, e.posts, read) : (e.follow?.unread ?? 0),
       readCount: read,
-      lastPost: loaded ? lastShown(e.posts) : record?.last,
+      lastPost: last === undefined ? undefined : shownPosts(e, [last])[0],
       problem: e.problem,
       retryAtMs: e.retryAtMs,
-      waiting: own !== undefined && own.state.pending !== null,
+      waiting: (own !== undefined && own.state.pending !== null) || (e.posting?.pending ?? null) !== null,
       deleting: own?.record?.deleting === true,
+      ...(own === undefined ? {} : { posters: own.state.posters.map((p) => ({ keyRef: p.keyRef, label: p.label })) }),
+      ...(posting === undefined ? {} : { posting }),
+      ...(services.size === 0 ? {} : { posterServices: services.size }),
     };
   }
 
@@ -115,7 +140,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
 
   async function read(): Promise<void> {
     holds = (await storage.get<Record<string, number>>("holds")) ?? {};
-    const { channels } = accepted<{ readonly channels: readonly OwnedChannel[] }>(await ports.core({ kind: "list" }));
+    const { channels, writing } = accepted<{ readonly channels: readonly OwnedChannel[]; readonly writing: readonly PostingChannel[] }>(await ports.core({ kind: "list" }));
     const creating = await storage.get<{ readonly beacon: string }>("creating");
     for (const state of channels) {
       let record = await storage.get<Own>(`own/${state.channel}`);
@@ -130,6 +155,16 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     for (const id of await storage.keys("follow/")) {
       const follow = await storage.get<Follow>(`follow/${id}`);
       if (follow !== undefined && !entries.has(id)) entries.set(id, { id, follow, posts: [] });
+    }
+    for (const posting of writing) {
+      const e = entries.get(posting.channel);
+      if (e !== undefined) e.posting = posting;
+      // A posting key and no record of the channel: restored from a backup, unless it was unfollowed here.
+      else if ((await storage.get(`left/${posting.channel}`)) === undefined) {
+        const follow: Follow = { pin: posting.pin, beacon: posting.channelBeacon, name: "", description: "", read: 0, checkedAt: 0 };
+        await storage.put(`follow/${posting.channel}`, follow);
+        entries.set(posting.channel, { id: posting.channel, follow, posting, posts: [] });
+      }
     }
     // Left over from a stop part way through removing, unfollowing or following.
     for (const id of await storage.keys("own/")) if (!entries.has(id)) await storage.delete(`own/${id}`);
@@ -164,6 +199,20 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   }
   const clearProblem = (e: Entry): void => { e.problem = undefined; e.retryAtMs = undefined; };
 
+  // ------------------------------------------------------------------------------------------ posters' Beacons
+  const urlOptions = ports.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {};
+  /** How the mirror reaches the posters of one channel. A held or unusable address is not asked. */
+  const others = (id: string): Pick<Source, "peer" | "peerFailed"> => ({
+    async peer(location) {
+      const url = checkProviderUrl(location, urlOptions);
+      return !url.ok || heldUntil("read", url.config.baseUrl, id) !== undefined ? undefined : ports.beacon(url.config.baseUrl);
+    },
+    async peerFailed(location, error) {
+      const url = checkProviderUrl(location, urlOptions);
+      if (url.ok) await backOff(error, "read", url.config.baseUrl, id);
+    },
+  });
+
   // ------------------------------------------------------------------------------------------ owner
   const ownedNow = async (id: string): Promise<OwnedChannel> => accepted<OwnedChannel>(await ports.core({ kind: "owned", channel: id }));
 
@@ -184,8 +233,14 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     return { ...next, ...(last === undefined ? {} : { last }) } as T;
   }
 
-  async function showPosts(e: Entry, posts: readonly ChannelPost[]): Promise<void> {
-    e.posts = posts;
+  function seen(e: Entry, view: ChannelView): void {
+    e.posts = view.posts;
+    e.writers = view.writers;
+  }
+
+  async function showPosts(e: Entry, view: ChannelView): Promise<void> {
+    seen(e, view);
+    const { posts } = view;
     const record = e.own?.record;
     const last = lastShown(posts);
     if (record === undefined || (record.total === posts.length && JSON.stringify(record.last) === JSON.stringify(last))) return;
@@ -273,7 +328,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     }
     const next: Own = { ...(e.own?.record ?? {}), beacon: url, sent: true };
     await saveOwn(e, next);
-    await showPosts(e, loaded.view.posts);
+    await showPosts(e, loaded.view);
     return next;
   }
 
@@ -298,17 +353,45 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     return e.own?.record ?? record;
   }
 
+  /** The owner's channel read afresh, posters' logs included. */
+  async function loadOwn(e: Entry, url: string): Promise<void> {
+    const state = await ownedNow(e.id);
+    checkHeld("read", url, e.id);
+    await mirror.close(e.id);
+    const loaded = await mirror.load({ id: e.id, pin: state.pin, client: await ports.beacon(url), storage, publicKey: state.publicKey, ...others(e.id) });
+    await showPosts(e, loaded.view);
+  }
+
+  /** Collects posters' posts for the owner, when opened and otherwise at most every 15 minutes. */
+  async function refreshOwn(id: string, opened: boolean): Promise<void> {
+    const e = entries.get(id);
+    const record = e?.own?.record;
+    if (e?.own === undefined || record === undefined || record.deleting === true) return;
+    if (e.own.state.posters.length === 0 && (e.writers?.length ?? 0) === 0) return;
+    const since = now() - (record.checkedAt ?? 0);
+    if (!opened && since >= 0 && since < CHANNEL_REFRESH_MS) return;
+    try {
+      await saveOwn(e, { ...record, checkedAt: now() });
+      await loadOwn(e, record.beacon);
+      await showOwn(e); // with the post still waiting
+    } catch (error) {
+      await backOff(error, "read", record.beacon, id);
+      setProblem(e, error, record.beacon);
+    }
+    emit();
+  }
+
   /** The owner's own view: what is kept, else what Core holds; with the post still waiting. */
   async function showOwn(e: Entry): Promise<void> {
     const state = await ownedNow(e.id);
     took(e, state);
     if (!mirror.isOpen(e.id)) {
       try {
-        e.posts = (await mirror.load({ id: e.id, pin: state.pin, storage, publicKey: state.publicKey })).view.posts;
+        seen(e, (await mirror.load({ id: e.id, pin: state.pin, storage, publicKey: state.publicKey })).view);
       } catch { /* not all of it is kept yet: the view below starts from the control log */ }
     }
     // A waiting event belongs to the current key; one made before a restore may not, and is left to the read-back.
-    if (!state.keyLost) await showPosts(e, (await mirror.show(state, state.pending)).posts);
+    if (!state.keyLost) await showPosts(e, await mirror.show(state, state.pending));
   }
 
   async function sendOwn(id: string): Promise<void> {
@@ -322,7 +405,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     }
   }
 
-  async function write(id: string, sign: (state: OwnedChannel) => Promise<object>): Promise<SendResult> {
+  /** `reading`: the change depends on what posters have written, so their logs are asked for first. */
+  async function write(id: string, sign: (state: OwnedChannel) => Promise<object>, reading = false): Promise<SendResult> {
     await init();
     return locked(id, async (): Promise<SendResult> => {
       const e = entries.get(id);
@@ -330,6 +414,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       let record: Own;
       try {
         record = await flush(e);
+        if (reading) await loadOwn(e, record.beacon);
         await showOwn(e);
         let state = await ownedNow(id);
         // A full or lost key: the next one is appointed without bothering anyone; its control state goes up before the event.
@@ -341,7 +426,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           reply = await sign(state);
         }
         state = took(e, accepted<OwnedChannel>(reply as OwnedChannel | { refused: string }));
-        await showPosts(e, (await mirror.show(state, state.pending)).posts);
+        await showPosts(e, await mirror.show(state, state.pending));
       } catch (error) {
         const problem = error instanceof Stale ? "failed" : problemFrom(error);
         setProblem(e, new ChannelError(problem), e.own.record?.beacon);
@@ -359,6 +444,149 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         return { kind: "waiting", problem: e.problem ?? "failed" };
       }
     });
+  }
+
+  // ------------------------------------------------------------------------------------------ poster
+  function tookPosting(e: Entry, state: PostingChannel): PostingChannel {
+    e.posting = state;
+    return state;
+  }
+
+  /** The channel and this device's own log, read afresh: a number the log already uses is never signed again. */
+  async function readPosting(e: Entry & { follow: Follow; posting: PostingChannel }): Promise<PostingChannel> {
+    const follow = e.follow;
+    const mine = e.posting;
+    checkHeld("read", follow.beacon, e.id);
+    await mirror.close(e.id);
+    let loaded: Loaded;
+    try {
+      loaded = await mirror.load({ id: e.id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage, publicKey: mine.publicKey, ownLog: true, probe: true, ...others(e.id) });
+    } catch (error) {
+      const gone = error instanceof ChannelError && error.problem === "not_found" ? new ChannelError("deleted") : error;
+      await backOff(gone, "read", follow.beacon, e.id);
+      throw gone;
+    }
+    await takeView(e, follow, loaded);
+    const state = tookPosting(e, accepted<PostingChannel>(await ports.core({ kind: "sync", channel: e.id, control: loaded.control }) as PostingChannel | { refused: string }));
+    if (e.follow !== undefined && e.follow.posting !== state.status) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
+    // Removed: what was signed and not yet uploaded would never be shown.
+    if (state.status === "removed" && state.pending !== null) return tookPosting(e, accepted<PostingChannel>(await ports.core({ kind: "uploaded", channel: e.id }) as PostingChannel | { refused: string }));
+    return state;
+  }
+
+  /** Sends what is signed to this device's own Beacon. */
+  async function publishPosting(e: Entry, state: PostingChannel): Promise<PostingChannel> {
+    if (state.pending === null) return state;
+    const after = await tail(e.id, state.keyRef);
+    if (after?.entries[after.entries.length - 1] !== state.pending) {
+      try {
+        await upload(e, state.ownBeacon, state.publishCap, state.keyRef, after === undefined ? [state.publicKey, state.pending] : [state.pending], after);
+      } catch (error) {
+        // Refused for space before anything of this log is there: the Beacon keeps as many channels as it can.
+        throw after === undefined && error instanceof ChannelError && error.problem === "full" ? new ChannelError("limit") : error;
+      }
+    }
+    return tookPosting(e, accepted<PostingChannel>(await ports.core({ kind: "uploaded", channel: e.id }) as PostingChannel | { refused: string }));
+  }
+
+  const isPosting = (e: Entry | undefined): e is Entry & { follow: Follow; posting: PostingChannel } => e?.follow !== undefined && e.posting !== undefined;
+
+  async function writePosting(id: string, sign: () => Promise<object>): Promise<SendResult> {
+    return locked(id, async (): Promise<SendResult> => {
+      const e = entries.get(id);
+      if (!isPosting(e)) return { kind: "refused", problem: "not_listed" };
+      let state: PostingChannel;
+      try {
+        state = await readPosting(e);
+        if (state.status !== "listed" && state.status !== "full") throw new ChannelError("not_listed");
+        // Something signed earlier goes first.
+        state = await publishPosting(e, state);
+        const reply = (await sign()) as PostingChannel | { refused: string };
+        if ("refused" in reply) throw new ChannelError(reply.refused === "rotation_needed" ? "full" : reply.refused === "refused" ? "not_listed" : refusalProblem(reply.refused));
+        state = tookPosting(e, { ...reply, status: state.status });
+        if (state.pending !== null) await takeView(e, e.follow, { view: await mirror.add(id, state.publicKey, state.pending), control: [] });
+      } catch (error) {
+        const problem = error instanceof Stale ? "failed" : problemFrom(error);
+        setProblem(e, new ChannelError(problem), e.posting.ownBeacon);
+        emit();
+        return { kind: "refused", problem };
+      }
+      try {
+        await publishPosting(e, state);
+        clearProblem(e);
+        emit();
+        return { kind: "sent" };
+      } catch (error) {
+        setProblem(e, error instanceof Stale ? new ChannelError("failed") : error, state.ownBeacon);
+        emit();
+        return { kind: "waiting", problem: e.problem ?? "failed" };
+      }
+    });
+  }
+
+  async function sendPosting(id: string): Promise<void> {
+    const e = entries.get(id);
+    if (!isPosting(e) || e.posting.pending === null) return;
+    try {
+      await publishPosting(e, await readPosting(e));
+      clearProblem(e);
+    } catch (error) {
+      setProblem(e, error instanceof Stale ? new ChannelError("failed") : error, e.posting.ownBeacon);
+    }
+    emit();
+  }
+
+  /** A post, edit or retraction goes through the owner's key or, in someone else's channel, this device's posting key. */
+  async function change(id: string, op: () => Promise<object>): Promise<SendResult> {
+    await init();
+    return entries.get(id)?.own === undefined ? writePosting(id, op) : write(id, op);
+  }
+
+  async function requestPost(id: string): Promise<Asked> {
+    await init();
+    return locked(id, async (): Promise<Asked> => {
+      const e = entries.get(id);
+      const follow = e?.follow;
+      if (e === undefined || follow === undefined) return { problem: "failed" };
+      try {
+        const own = e.posting?.ownBeacon ?? (await ports.ownBeacon());
+        if (own === undefined) return { problem: "no_beacon" };
+        if (e.posting === undefined) {
+          const answer = await (await ports.beacon(own)).supported();
+          if (answer !== "yes") return { problem: answer === "no" ? "beacon_old" : "offline" };
+        }
+        checkHeld("read", follow.beacon, id);
+        await mirror.close(id);
+        await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage, ...others(id) }));
+        let state = accepted<PostingChannel>(await ports.core({ kind: "join", channel: id, channelBeacon: follow.beacon, ownBeacon: own }));
+        // Removed or used up: a new key to ask with.
+        if (state.status === "removed" || state.status === "full") {
+          accepted<PostingChannel>(await ports.core({ kind: "renew", channel: id }));
+          state = accepted<PostingChannel>(await ports.core({ kind: "posting", channel: id }));
+        }
+        tookPosting(e, state);
+        if (e.follow !== undefined) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
+        emit();
+        return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon }, ports.origin) };
+      } catch (error) {
+        setProblem(e, error, follow.beacon);
+        emit();
+        return { problem: problemFrom(error) };
+      }
+    });
+  }
+
+  /** The owner adds or removes a poster. What posters wrote is read first: removing one records the last post seen. */
+  async function changePosters(id: string, op: () => Promise<object>): Promise<{ problem?: ChannelProblem }> {
+    const result = await write(id, async () => {
+      const r = (await op()) as OwnedChannel | { refused: string };
+      if ("refused" in r) throw new ChannelError(r.refused === "limit" ? "posters_full" : r.refused === "refused" || r.refused === "malformed" ? "cannot_add" : refusalProblem(r.refused));
+      return r;
+    }, true);
+    if (result.kind !== "refused") return {};
+    const e = entries.get(id);
+    if (e !== undefined) { clearProblem(e); emit(); }
+    return { problem: result.problem };
   }
 
   /** Forgets a channel on this device, the record first. */
@@ -400,8 +628,14 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   async function takeView(e: Entry, follow: Follow, loaded: Loaded): Promise<void> {
     const { posts, name, description, discussion } = loaded.view;
     const last = lastShown(posts);
-    e.posts = posts;
-    await saveFollow(e, withLast({ ...follow, name, description, discussion: discussion ?? undefined, total: posts.length, unread: unreadAfter(posts, follow.read) }, last));
+    seen(e, loaded.view);
+    let posting = follow.posting;
+    if (e.posting !== undefined) {
+      // Core says where the key stands while the channel is open.
+      const state = await ports.core({ kind: "posting", channel: e.id });
+      if (!("refused" in state)) posting = tookPosting(e, state).status ?? posting;
+    }
+    await saveFollow(e, withLast({ ...follow, name, description, discussion: discussion ?? undefined, total: posts.length, unread: unreadAfter(e, posts, follow.read), ...(posting === undefined ? {} : { posting }) }, last));
   }
 
   /** `opened`: the person opened the channel, so the 15 minutes do not apply. A hold always does. */
@@ -415,7 +649,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       checkHeld("read", follow.beacon, id);
       follow = { ...follow, checkedAt: now() };
       await saveFollow(e, follow); // before asking, so a stop part way does not ask again at once
-      await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage }));
+      await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage, publicKey: e.posting?.publicKey, ...others(id) }));
       clearProblem(e);
     } catch (error) {
       const gone = error instanceof ChannelError && error.problem === "not_found" ? new ChannelError("deleted") : error;
@@ -427,7 +661,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
 
   async function refreshDue(): Promise<void> {
     await init();
-    for (const e of [...entries.values()]) if (e.follow !== undefined) await locked(e.id, () => refresh(e.id, false));
+    for (const e of [...entries.values()]) await locked(e.id, () => (e.follow !== undefined ? refresh(e.id, false) : refreshOwn(e.id, false)));
   }
 
   async function canCreate(): Promise<ChannelProblem | undefined> {
@@ -449,6 +683,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     async resume() {
       await init();
       for (const e of [...entries.values()]) {
+        if ((e.posting?.pending ?? null) !== null) await locked(e.id, () => sendPosting(e.id));
         if (e.own?.record === undefined) continue; // followed, or restored: nothing is asked until it is due or opened
         await locked(e.id, async () => {
           const own = e.own;
@@ -493,9 +728,21 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       });
     },
 
-    post: (id, text) => write(id, () => ports.core({ kind: "post", channel: id, text })),
-    edit: (id, postId, text) => write(id, () => ports.core({ kind: "edit", channel: id, postId, text })),
-    retract: (id, postId) => write(id, () => ports.core({ kind: "retract", channel: id, postId })),
+    post: (id, text) => change(id, () => ports.core({ kind: "post", channel: id, text })),
+    edit: (id, postId, text) => change(id, () => ports.core({ kind: "edit", channel: id, postId, text })),
+    retract: (id, postId) => change(id, () => ports.core({ kind: "retract", channel: id, postId })),
+    requestPost,
+    async addPoster(link, name) {
+      await init();
+      const asked = parsePosterLink(link, urlOptions);
+      if (asked === null) return { problem: "invalid" };
+      if (entries.get(asked.id)?.own === undefined) return { problem: "not_yours" };
+      return changePosters(asked.id, () => ports.core({ kind: "add_poster", channel: asked.id, keyRef: asked.keyRef, location: asked.beacon, label: name.trim() }));
+    },
+    async removePoster(id, keyRef) {
+      await init();
+      return changePosters(id, () => ports.core({ kind: "remove_poster", channel: id, keyRef }));
+    },
     setDiscussion: (id, group) => write(id, () => ports.core({ kind: "discuss", channel: id, discussion: group })),
 
     async remove(id) {
@@ -515,7 +762,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           const { view } = await mirror.load({ id: at.id, pin: at.pin, client: await ports.beacon(at.beacon) });
           await mirror.close(at.id);
           const follow: Follow = { pin: at.pin, beacon: at.beacon, name: view.name, description: view.description, discussion: view.discussion ?? undefined, read: view.posts.length, checkedAt: now() };
-          return { channel: channelOf({ id: at.id, follow, posts: view.posts }), followed: false };
+          return { channel: channelOf({ id: at.id, follow, posts: view.posts, writers: view.writers }), followed: false };
         } catch (error) {
           await backOff(error, "read", at.beacon, at.id);
           return { problem: problemFrom(error), retryAtMs: heldUntil("read", at.beacon, at.id) };
@@ -532,8 +779,11 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         if ([...entries.values()].filter((e) => e.follow !== undefined).length >= MAX_FOLLOWED) return { problem: "limit" as const };
         try {
           checkHeld("read", at.beacon, at.id);
-          const loaded = await mirror.load({ id: at.id, pin: at.pin, client: await ports.beacon(at.beacon), storage });
-          const e: Entry = { id: at.id, posts: [] };
+          const loaded = await mirror.load({ id: at.id, pin: at.pin, client: await ports.beacon(at.beacon), storage, ...others(at.id) });
+          // Followed again after posting here: the key is still this device's.
+          const posting = await ports.core({ kind: "posting", channel: at.id });
+          const e: Entry = { id: at.id, posts: [], ...("refused" in posting ? {} : { posting }) };
+          await storage.delete(`left/${at.id}`);
           // What is there when following counts as read.
           await takeView(e, { pin: at.pin, beacon: at.beacon, name: "", description: "", read: loaded.view.posts.length, checkedAt: now() }, loaded);
           entries.set(at.id, e);
@@ -550,7 +800,16 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     async unfollow(id) {
       await init();
       await locked(id, async () => {
-        if (entries.get(id)?.follow === undefined) return;
+        const e = entries.get(id);
+        if (e?.follow === undefined) return;
+        if (e.posting !== undefined) {
+          if (e.problem === "deleted") {
+            // The channel is gone: so is the reason to keep its log on this device's Beacon.
+            const r = await (await ports.beacon(e.posting.ownBeacon)).remove(fromHex(id), fromHex(e.posting.publishCap)).catch(() => undefined);
+            if (r?.ok === true) await ports.core({ kind: "delete", channel: id });
+          }
+          await storage.put(`left/${id}`, true);
+        }
         await forget(id, "follow");
         emit();
       });
@@ -565,10 +824,13 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           await showOwn(e).catch(() => undefined);
           emit();
           if (e.own.record?.deleting !== true) await sendOwn(id);
-          if (e.problem === undefined) await showOwn(e).catch((error: unknown) => { setProblem(e, error, e.own?.record?.beacon); });
+          if (e.problem === undefined) {
+            await showOwn(e).catch((error: unknown) => { setProblem(e, error, e.own?.record?.beacon); });
+            await refreshOwn(id, true);
+          }
         } else if (e.follow !== undefined) {
           if (e.posts.length === 0) {
-            try { e.posts = (await mirror.load({ id, pin: e.follow.pin, storage })).view.posts; emit(); } catch { /* nothing kept that verifies: the Beacon is asked */ }
+            try { seen(e, (await mirror.load({ id, pin: e.follow.pin, storage })).view); emit(); } catch { /* nothing kept that verifies: the Beacon is asked */ }
           }
           await refresh(id, true);
         }
