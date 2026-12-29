@@ -241,3 +241,9 @@ a.om-menu__row { text-decoration: none; }
 .om-pool__list li > :first-child { overflow-wrap: anywhere; }
 .om-pool__list li > button { margin-inline-start: auto; }
 .om-pool__code { overflow-wrap: anywhere; font-size: var(--om-text-lg-size); }
+
+/* Settings > Appearance > Tabs. */
+.om-tabs-choice { list-style: none; margin: 0; padding: 0; }
+.om-tabs-choice__row { display: flex; align-items: center; gap: var(--om-space-1); min-block-size: var(--om-target-min); }
+.om-tabs-choice__row > label { flex: 1 1 auto; min-inline-size: 0; }
+.om-tabs-choice__up > * { transform: rotate(180deg); }

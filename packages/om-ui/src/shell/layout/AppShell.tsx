@@ -11,6 +11,8 @@ export interface ShellDestination {
   readonly id: string;
   readonly label: string;
   readonly icon?: ReactNode;
+  /** How many unread chats wait there, shown on its tab. */
+  readonly badge?: number;
 }
 
 export interface ShellLabels {
@@ -49,6 +51,9 @@ export const useLayoutMode = (): LayoutMode => {
   return expanded ? "expanded" : split ? "split" : "compact";
 };
 
+const Badge = ({ count }: { readonly count: number | undefined }) =>
+  count === undefined || count === 0 ? null : <span className="om-shell__dest-badge">{count > 99 ? "99+" : count}</span>;
+
 const TabBar = ({ destinations, active, onChange, label }: {
   destinations: readonly ShellDestination[]; active: string; onChange: (id: string) => void; label: string;
 }) => {
@@ -80,6 +85,7 @@ const TabBar = ({ destinations, active, onChange, label }: {
         >
           {d.icon ? <span className="om-shell__dest-icon" aria-hidden="true">{d.icon}</span> : null}
           <span>{d.label}</span>
+          <Badge count={d.badge} />
         </button>
       ))}
     </div>
@@ -101,6 +107,7 @@ const Rail = ({ destinations, active, onChange, label, footer }: {
         >
           {d.icon ? <span className="om-shell__dest-icon" aria-hidden="true">{d.icon}</span> : null}
           <span>{d.label}</span>
+          <Badge count={d.badge} />
         </button>
       ))}
     </nav>

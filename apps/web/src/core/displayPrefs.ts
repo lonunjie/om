@@ -6,12 +6,17 @@ import type { Appearance, Density, TextSize, Wallpaper } from "@om/ui";
 /** Motion: follow this device's own setting, or always less. OM never turns motion up past what the device asks for. */
 export type MotionChoice = "system" | "reduced";
 
+/** An optional destination shown as a tab after Chats (RECONCILED_INTERACTION_MODEL §2). */
+export type ExtraTab = "calls" | "people" | "files";
+
 export interface DisplayPrefs {
   readonly appearance: Appearance;
   readonly textSize: TextSize;
   readonly density: Density;
   readonly motion: MotionChoice;
   readonly wallpaper: Wallpaper;
+  /** The optional tabs shown, in the person's order. Chats is always first and is not listed. */
+  readonly tabs: readonly ExtraTab[];
 }
 
 export const APPEARANCES: readonly Appearance[] = ["auto", "light", "dark"];
@@ -19,11 +24,14 @@ export const TEXT_SIZES: readonly TextSize[] = ["default", "large", "larger", "l
 export const DENSITIES: readonly Density[] = ["comfortable", "compact"];
 export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
 export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
-export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none" };
+export const EXTRA_TABS: readonly ExtraTab[] = ["calls", "people", "files"];
+export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none", tabs: [] };
 
 const KEY = "om.display";
 
 const storage = (): Storage | undefined => { try { return globalThis.localStorage; } catch { return undefined; } };
+const tabList = (value: unknown): readonly ExtraTab[] =>
+  Array.isArray(value) ? [...new Set(value.filter((v): v is ExtraTab => (EXTRA_TABS as readonly unknown[]).includes(v)))] : DEFAULT_DISPLAY.tabs;
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
   typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 
@@ -40,6 +48,7 @@ export function parseDisplay(raw: string | null | undefined): DisplayPrefs {
     density: pick(o.density, DENSITIES, DEFAULT_DISPLAY.density),
     motion: pick(o.motion, MOTIONS, DEFAULT_DISPLAY.motion),
     wallpaper: pick(o.wallpaper, WALLPAPERS, DEFAULT_DISPLAY.wallpaper),
+    tabs: tabList(o.tabs),
   };
 }
 
@@ -50,7 +59,7 @@ export function readDisplay(): DisplayPrefs {
 /** Saves the choice; the defaults are stored as nothing at all. */
 export function writeDisplay(prefs: DisplayPrefs): void {
   try {
-    const same = (Object.keys(DEFAULT_DISPLAY) as (keyof DisplayPrefs)[]).every((k) => prefs[k] === DEFAULT_DISPLAY[k]);
+    const same = (Object.keys(DEFAULT_DISPLAY) as (keyof DisplayPrefs)[]).every((k) => String(prefs[k]) === String(DEFAULT_DISPLAY[k]));
     if (same) storage()?.removeItem(KEY);
     else storage()?.setItem(KEY, JSON.stringify(prefs));
   } catch { /* a browser that refuses storage keeps the choice for this visit only */ }

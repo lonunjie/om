@@ -1,11 +1,12 @@
 import { plainOf } from "./markup";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ConversationId, ConversationTimelineItem, ConversationView, GroupId, MessageId } from "@om/platform-api";
+import { useCallback, useMemo, useState } from "react";
+import type { ConversationId, GroupId, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
 import { Text } from "../shell/primitives/Text";
 import { useChangeFeed } from "../groups/hooks";
+import { useTimelines } from "./hooks";
 import { groupApiOf } from "../groups/services";
 import type { ConversationCopy } from "./copy";
 import { useUnexpired } from "./disappearing";
@@ -38,20 +39,8 @@ export function StarredList({ services, stars, chats, copy, onBack, onOpen, onUn
     }
     return out;
   }, [stars]);
-  const oneToOne = chats.filter((c) => !c.group && wanted.has(c.id)).map((c) => c.id).join("\u0000");
-  const [timelines, setTimelines] = useState<ReadonlyMap<ConversationId, readonly ConversationTimelineItem[]>>(() => new Map());
-  useEffect(() => {
-    let alive = true;
-    const unsubs: (() => void)[] = [];
-    const put = (id: ConversationId, timeline: ConversationView["timeline"]): void => { if (alive) setTimelines((prev) => new Map(prev).set(id, timeline)); };
-    for (const conversationId of oneToOne === "" ? [] : oneToOne.split("\u0000") as ConversationId[]) {
-      const q = { kind: "GetConversationView", ctx: services.ctx, conversationId } as const;
-      const refresh = (): void => { services.client.query(q).then((view) => { put(conversationId, view.timeline); }, () => { put(conversationId, []); }); };
-      refresh();
-      try { unsubs.push(services.client.subscribe(q, refresh)); } catch { /* a stale context after a profile switch */ }
-    }
-    return () => { alive = false; for (const u of unsubs) u(); };
-  }, [services.client, services.ctx, oneToOne]);
+  const oneToOne = chats.filter((c) => !c.group && wanted.has(c.id)).map((c) => c.id);
+  const timelines = useTimelines(services, oneToOne);
   const groups = groupApiOf(services);
   const [tick, setTick] = useState(0);
   useChangeFeed(groups ?? undefined, services.ctx.profileId, groups !== null, useCallback(() => { setTick((n) => n + 1); }, []));
@@ -80,7 +69,7 @@ export function StarredList({ services, stars, chats, copy, onBack, onOpen, onUn
     return out.sort((a, b) => b.at - a.at);
   }, [chats, wanted, timelines, groups, services.ctx, tick]);
   const shown = useUnexpired(found);
-  const loading = oneToOne !== "" && oneToOne.split("\u0000").some((id) => !timelines.has(id as ConversationId));
+  const loading = oneToOne.some((id) => !timelines.has(id));
   return (
     <section className="om-conv-archived om-starred" aria-labelledby="om-starred-h">
       <div className="om-page om-conv-archived__head">

@@ -1,6 +1,6 @@
 import { plainOf } from "./markup";
 import { useEffect, useMemo, useState } from "react";
-import type { ConversationId, ConversationSummary, ConversationView, OperationId, OutcomeClass } from "@om/platform-api";
+import type { ConversationId, ConversationSummary, ConversationTimelineItem, ConversationView, OperationId, OutcomeClass } from "@om/platform-api";
 import { deliveryOf, type DeliveryDisplay } from "./delivery";
 import { isScheduledOperation } from "./scheduledSend";
 import type { ConversationServices } from "./services";
@@ -102,4 +102,23 @@ export function useConversationDigests(s: ConversationServices, ids: readonly Co
     return () => { alive = false; for (const u of unsubs) u(); };
   }, [s.client, s.ctx, wanted]);
   return digests;
+}
+
+/** The messages of these one-to-one chats as they are now, re-read as they change; a chat is missing until its first read. */
+export function useTimelines(s: ConversationServices, ids: readonly ConversationId[]): ReadonlyMap<ConversationId, readonly ConversationTimelineItem[]> {
+  const [timelines, setTimelines] = useState<ReadonlyMap<ConversationId, readonly ConversationTimelineItem[]>>(() => new Map());
+  const key = ids.join("\u0000");
+  useEffect(() => {
+    let alive = true;
+    const unsubs: (() => void)[] = [];
+    const put = (id: ConversationId, timeline: ConversationView["timeline"]): void => { if (alive) setTimelines((prev) => new Map(prev).set(id, timeline)); };
+    for (const conversationId of key === "" ? [] : key.split("\u0000") as ConversationId[]) {
+      const q = { kind: "GetConversationView", ctx: s.ctx, conversationId } as const;
+      const refresh = (): void => { s.client.query(q).then((view) => { put(conversationId, view.timeline); }, () => { put(conversationId, []); }); };
+      refresh();
+      try { unsubs.push(s.client.subscribe(q, refresh)); } catch { /* a stale context after a profile switch */ }
+    }
+    return () => { alive = false; for (const u of unsubs) u(); };
+  }, [s.client, s.ctx, key]);
+  return timelines;
 }

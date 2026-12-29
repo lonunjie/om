@@ -46,6 +46,7 @@ export * from "./Folders";
 export * from "./OrganizeRow";
 export * from "./star";
 export * from "./StarredList";
+export * from "./Destinations";
 export * from "./Notes";
 export * from "./disappearing";
 export * from "./DisappearingRow";

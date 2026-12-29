@@ -3,9 +3,10 @@
 import type { SettingKey } from "./settingsRegistry";
 import { useSettingsPass, useShows } from "./settingsTiers";
 import { createContext, useContext, type ReactNode } from "react";
-import { Text } from "@om/ui";
+import { Icon, IconButton, Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
-import { APPEARANCES, DENSITIES, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs } from "./displayPrefs";
+import { APPEARANCES, DENSITIES, EXTRA_TABS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs, type ExtraTab } from "./displayPrefs";
+import { CALLS_ON } from "./canary";
 
 export interface DisplayServices {
   readonly value: DisplayPrefs;
@@ -40,6 +41,9 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
       <Choices id="wallpaper" setting="appearance.wallpaper" heading={c.wallpaper.heading}>
         {WALLPAPERS.map((w) => <Choice key={w} group="wallpaper" label={c.wallpaper[w]} checked={value.wallpaper === w} onPick={() => { choose("wallpaper", w); }} />)}
       </Choices>
+      <Choices id="tabs" setting="appearance.tabs" heading={c.tabs.heading} hint={c.tabs.hint}>
+        <TabChoices shown={value.tabs} set={(tabs) => { choose("tabs", tabs); }} />
+      </Choices>
     </section>
   );
 }
@@ -65,5 +69,40 @@ function Choice({ group, label, checked, onPick }: { readonly group: string; rea
       <input type="radio" name={`om-display-${group}`} checked={checked} onChange={onPick} />
       <span>{label}</span>
     </label>
+  );
+}
+
+/** The shown tabs in their order, then the hidden ones. Buttons move a tab: no dragging needed. */
+function TabChoices({ shown, set }: { readonly shown: readonly ExtraTab[]; readonly set: (next: readonly ExtraTab[]) => void }) {
+  const offered = (tab: ExtraTab): boolean => tab !== "calls" || CALLS_ON;
+  const on = shown.filter(offered);
+  const rows = [...on, ...EXTRA_TABS.filter((tab) => offered(tab) && !on.includes(tab))];
+  const swap = (at: number, by: -1 | 1): void => {
+    const next = [...on];
+    const a = next[at], b = next[at + by];
+    if (a === undefined || b === undefined) return;
+    next[at] = b; next[at + by] = a;
+    set(next);
+  };
+  return (
+    <ul className="om-tabs-choice">
+      {rows.map((tab) => {
+        const at = on.indexOf(tab);
+        return (
+          <li key={tab} className="om-tabs-choice__row">
+            <label className="om-lock__choice">
+              <input type="checkbox" checked={at >= 0} onChange={(e) => { set(e.target.checked ? [...on, tab] : on.filter((t) => t !== tab)); }} />
+              <span>{c.tabs[tab]}</span>
+            </label>
+            {at < 0 || on.length < 2 ? null : (
+              <>
+                <IconButton className="om-tabs-choice__up" label={c.tabs.earlier(c.tabs[tab])} icon={<Icon name="down" size={18} />} disabled={at === 0} onClick={() => { swap(at, -1); }} />
+                <IconButton label={c.tabs.later(c.tabs[tab])} icon={<Icon name="down" size={18} />} disabled={at === on.length - 1} onClick={() => { swap(at, 1); }} />
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

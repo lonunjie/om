@@ -6,6 +6,7 @@
 //   /requests          message requests
 //   /communities       your communities and their groups (ADR-0415)
 //   /status            statuses (ADR-0405)
+//   /calls /people /files   the optional destinations, tabs when the person shows them (ADR-0159)
 //   /qr                your QR code and the scanner
 //   /settings/<page>/more  a page's less used settings, on a screen of their own (ADR-UIUX-0024)
 //   /settings          Settings                  /settings/privacy        Settings > Privacy and safety
@@ -34,7 +35,10 @@ export type Place =
   | { readonly kind: "safety-code" }
   | { readonly kind: "requests" }
   | { readonly kind: "communities" }
-  | { readonly kind: "status" };
+  | { readonly kind: "status" }
+  | { readonly kind: "calls" }
+  | { readonly kind: "people" }
+  | { readonly kind: "files" };
 
 export const CHATS: Place = { kind: "chats", chat: null };
 const SETTINGS_PATH: Readonly<Record<SettingsPage, string>> = {
@@ -68,6 +72,9 @@ export function parsePlace(pathname: string, hash: string): Place {
   if (path === "/requests") return { kind: "requests" };
   if (path === "/communities") return { kind: "communities" };
   if (path === "/status") return { kind: "status" };
+  if (path === "/calls") return { kind: "calls" };
+  if (path === "/people") return { kind: "people" };
+  if (path === "/files") return { kind: "files" };
   if (path === "/qr") return { kind: "qr" };
   if (path === "/chats") {
     let id = "";
@@ -85,6 +92,9 @@ export function placeUrl(place: Place): string {
     case "requests": return "/requests";
     case "communities": return "/communities";
     case "status": return "/status";
+    case "calls": return "/calls";
+    case "people": return "/people";
+    case "files": return "/files";
     case "chats": return place.chat === null ? "/" : `/chats#${encodeURIComponent(place.chat)}`;
   }
 }
@@ -92,8 +102,9 @@ export function placeUrl(place: Place): string {
 export const samePlace = (a: Place, b: Place): boolean => placeUrl(a) === placeUrl(b);
 
 /** The tab title for a place. Never a chat name: titles show in task switchers and history lists. */
-export const placeTitle = (place: Place, names: { readonly app: string; readonly chats: string; readonly settings: string; readonly safetyCode: string }): string => {
-  const head = place.kind === "settings" ? names.settings : place.kind === "safety-code" ? names.safetyCode : names.chats;
+export const placeTitle = (place: Place, names: { readonly app: string; readonly chats: string; readonly settings: string; readonly safetyCode: string; readonly calls?: string; readonly people?: string; readonly files?: string }): string => {
+  const named = place.kind === "calls" || place.kind === "people" || place.kind === "files" ? names[place.kind] : undefined;
+  const head = place.kind === "settings" ? names.settings : place.kind === "safety-code" ? names.safetyCode : (named ?? names.chats);
   return `${head} · ${names.app}`;
 };
 

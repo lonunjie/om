@@ -7,7 +7,7 @@ afterEach(() => { globalThis.localStorage.clear(); });
 describe("display preference", () => {
   it("starts at the defaults, keeps a valid choice, and stores the defaults as nothing", () => {
     expect(readDisplay()).toEqual(DEFAULT_DISPLAY);
-    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced", wallpaper: "dots" } as const;
+    const chosen = { appearance: "dark", textSize: "larger", density: "compact", motion: "reduced", wallpaper: "dots", tabs: ["files", "calls"] } as const;
     writeDisplay(chosen);
     expect(readDisplay()).toEqual(chosen);
     writeDisplay(DEFAULT_DISPLAY);
@@ -17,5 +17,8 @@ describe("display preference", () => {
     for (const junk of [null, "", "{", "[]", "null", "7", "\"dark\"", "x".repeat(600)]) expect(parseDisplay(junk), String(junk)).toEqual(DEFAULT_DISPLAY);
     expect(parseDisplay(JSON.stringify({ appearance: "dark", textSize: "huge", density: 1, motion: "full", wallpaper: "url(x)", extra: "x" })))
       .toEqual({ ...DEFAULT_DISPLAY, appearance: "dark" });
+    // Only the known tabs, once each, in the order they were kept.
+    expect(parseDisplay(JSON.stringify({ tabs: ["files", "chats", "files", 3, "people"] })).tabs).toEqual(["files", "people"]);
+    expect(parseDisplay(JSON.stringify({ tabs: "calls" })).tabs).toEqual([]);
   });
 });

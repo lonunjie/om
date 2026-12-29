@@ -406,3 +406,16 @@ ol.om-richtext__list { list-style: decimal; }
 .om-select { padding: var(--om-space-2) var(--om-space-3); }
 .om-select__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--om-space-2); }
 .om-select__bar > [role="status"] { margin-inline-end: auto; }
+
+/* Calls, People and Files (RECONCILED_INTERACTION_MODEL §2): edge-to-edge rows, like the chat list. */
+.om-dest__head { padding-block: var(--om-space-2); }
+.om-dest__list { list-style: none; margin: 0; padding: 0; }
+.om-dest__row { display: flex; align-items: center; gap: var(--om-space-1); padding-inline-end: var(--om-space-2); border-block-end: 1px solid var(--om-hairline); }
+.om-dest__open { flex: 1 1 auto; min-inline-size: 0; min-block-size: 3.5rem; display: flex; align-items: center; gap: var(--om-space-3); padding: var(--om-space-2) var(--om-space-4); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+@media (hover: hover) { .om-dest__open:hover { background: var(--om-color-bg-sunken); } }
+.om-dest__open:active { background: var(--om-color-bg-sunken); }
+.om-dest__open:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: -3px; }
+.om-dest__icon { flex: none; inline-size: 2.5rem; display: inline-flex; justify-content: center; color: var(--om-color-text-secondary); }
+.om-dest__text { min-inline-size: 0; display: grid; gap: 2px; }
+.om-dest__name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--om-weight-medium); }
+.om-dest__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); }

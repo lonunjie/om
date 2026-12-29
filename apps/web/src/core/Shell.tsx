@@ -14,7 +14,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineNotice, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineNotice, CallsView, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
   CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
@@ -41,7 +41,7 @@ import { MAX_NOTES, NOTES_DRAFT_ID, NotesScreen, type Note } from "@om/ui";
 import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { QrArea } from "../qr/QrArea";
@@ -91,6 +91,8 @@ const DISCOVERY = import.meta.env.VITE_OM_DISCOVERY !== "0";
 
 const useCallSurface = CALLS_ON ? useCalls : () => undefined;
 const useGroupCallSurface = GROUP_CALLS_ON ? useGroupCall : () => undefined;
+
+const TAB_ICONS = { calls: "phone", people: "users", files: "file" } as const;
 
 /** The display-once safety code Core still holds: setup did not ask for it (ADR-0111), so the shell offers it on the user's time. */
 export interface SafetyCodeOffer {
@@ -783,7 +785,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return passes.includes("more") && !passes.includes("top");
   };
   const hasSecondScreen = (page: SettingsPageId): boolean => sectionsOf(page).some((s) => sectionOn[s] && SETTINGS_REGISTRY.some((e) => e.section === s && keyOn(e.key) && passOfTier(e.tier) === "more"));
-  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || (place.kind === "qr" && invite === undefined) || chatGone;
+  const noSuchPlace = (place.kind === "safety-code" && safetyCode === undefined) || (place.kind === "settings" && place.page !== "menu" && !pageOn(place.page)) || (place.kind === "qr" && invite === undefined) || (place.kind === "calls" && calls === undefined) || chatGone;
   // A second screen with nothing on it is its page; an old address whose section moved to the second screen goes there.
   const moved: Place | null = place.kind !== "settings" || place.page === "menu" ? null
     : place.more === true ? (hasSecondScreen(place.page) ? null : { kind: "settings", page: place.page })
@@ -842,7 +844,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const unreadCount = useUnreadCount(unread, quietNow, selected, digests);
   useAppBadge(unreadCount);
   useEffect(() => {
-    document.title = titleWithCount(placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action }), unreadCount);
+    document.title = titleWithCount(placeTitle(place, { app: t.appName, chats: t.chats, settings: t.settingsHeading, safetyCode: t.safetyCode.action, ...t.tabs }), unreadCount);
   }, [placeKey, unreadCount]);
   useEffect(() => {
     // The diagnostic log keeps which part of the app opened, never which chat.
@@ -898,6 +900,24 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       </div>
     </Sheet>
   ) : null;
+  // The optional tabs (RECONCILED_INTERACTION_MODEL §2): Chats only until the person adds some. What a tab opens is reached
+  // from the Omnibar and its address whether it is shown or not.
+  const tabs = (display?.value.tabs ?? []).filter((tab) => tab !== "calls" || calls !== undefined);
+  const destination = place.kind === "calls" || place.kind === "people" || place.kind === "files" ? place.kind : null;
+  // Back from a tab goes to Chats: the first tab opened from there is a step, moving between tabs is not.
+  const tabFromChats = useRef(false);
+  const openDestination = (id: string): void => {
+    if (id === "calls" || id === "people" || id === "files") {
+      const fromChats = place.kind === "chats" && place.chat === null;
+      if (place.kind !== id) {
+        if (fromChats) tabFromChats.current = true;
+        go({ kind: id }, destination === null ? {} : { replace: true });
+      }
+    } else if (destination !== null) {
+      if (tabFromChats.current) back(CHATS); else go(CHATS, { replace: true });
+    } else if (place.kind !== "chats" || place.chat !== null) toChatsRoot();
+  };
+  useEffect(() => { if (place.kind === "chats") tabFromChats.current = false; }, [place.kind]);
   const shortcut = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform) ? "\u2318K" : "Ctrl K";
   const omniEntries = useMemo<readonly OmniEntry[]>(() => {
     const out: OmniEntry[] = [];
@@ -927,6 +947,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     }
     if (communities.length > 0) out.push({ id: "communities", kind: "action", label: groupsCopy.community.list, run: () => { setOmniOpen(false); go({ kind: "communities" }); } });
     out.push({ id: "chats", kind: "action", label: t.omniActions.chats, keywords: t.omniKeywords.chats, run: () => { go(CHATS); } });
+    if (calls !== undefined) out.push({ id: "calls", kind: "action", label: t.tabs.calls, keywords: t.omniKeywords.calls, run: () => { setOmniOpen(false); go({ kind: "calls" }); } });
+    out.push({ id: "people", kind: "action", label: t.tabs.people, keywords: t.omniKeywords.people, run: () => { setOmniOpen(false); go({ kind: "people" }); } });
+    out.push({ id: "files", kind: "action", label: t.tabs.files, keywords: t.omniKeywords.files, run: () => { setOmniOpen(false); go({ kind: "files" }); } });
     if (notesOn) out.push({ id: "notes", kind: "action", label: conversationCopy.notes.title, run: () => { setOmniOpen(false); go(CHATS); setShowStarred(false); setShowNotes(true); } });
     if (starsOn) out.push({ id: "starred", kind: "action", label: conversationCopy.star.title, run: () => { setOmniOpen(false); go(CHATS); setShowNotes(false); setShowStarred(true); } });
     if (foldersOn) out.push({ id: "folders", kind: "action", label: conversationCopy.folders.title, run: () => { setOmniOpen(false); go(CHATS); setFolderSheet({ chat: null }); } });
@@ -948,7 +971,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (onAddProfile !== undefined) out.push({ id: "add-profile", kind: "action", label: t.addProfile, keywords: t.settingsKeywords.addProfile, run: onAddProfile });
     if (safetyCode !== undefined) out.push({ id: "safety-code", kind: "setting", label: t.safetyCode.action, keywords: t.settingsKeywords.recovery, run: () => { go({ kind: "safety-code" }); } });
     return out;
-  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openQr, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn, communities.length]);
+  }, [chatRows, contactNames, groupsOffered, services.ctx, invite, lock, display, backup, alerts, home, plugins, portability, onAddProfile, onIdentityClosed, safetyCode, go, openNew, openQr, openSettings, installState.kind, channels, channelSurface.rows, channelSurface.canCreate, starsOn, notesOn, foldersOn, communities.length, calls !== undefined]);
   // A pasted invitation link is explicit intent: it is offered first and leads to the sheet with the link already in place.
   const omniDynamic = useCallback((query: string): readonly OmniEntry[] => {
     const [command, ...words] = query.trim().toLowerCase().split(/\s+/);
@@ -997,8 +1020,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const common = {
     liveCall: hasCall ? <CallHost calls={calls} contact={callContact} name={callContact ? shownName(callContact) : callCopy.unknownContact}
       identity={profiles.length > 1 ? me?.label : undefined} /> : undefined,
-    destinations: [{ id: "chats", label: t.chats, icon: <Icon name="chat" size={20} /> }], activeDestination: settings === null && !savingCode ? "chats" : "",
-    onDestinationChange: () => { if (place.kind !== "chats" || place.chat !== null) toChatsRoot(); }, labels: shellLabels, profileControl,
+    destinations: [
+      { id: "chats", label: t.chats, icon: <Icon name="chat" size={20} />, ...(tabs.length === 0 || unreadCount === 0 ? {} : { badge: unreadCount }) },
+      ...tabs.map((id) => ({ id, label: t.tabs[id], icon: <Icon name={TAB_ICONS[id]} size={20} /> })),
+    ],
+    activeDestination: destination ?? (settings === null && !savingCode ? "chats" : ""),
+    onDestinationChange: openDestination, labels: shellLabels, profileControl,
     omnibarTrigger: trigger,
     omnibar: omniOpen ? <Omnibar entries={omniEntries} dynamic={omniDynamic} found={omniFound} copy={omnibarCopy} onClose={() => { setOmniOpen(false); }} /> : undefined,
   } as const;
@@ -1108,13 +1135,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   if (settings !== null) {
     // "Edit all settings" (ADR-UIUX-0019): it changes only how OM looks on this device; other keys show their value where it can be
     // read here and open their own page, which keeps its explanation and confirmation.
-    const displayRaw = (d: NonNullable<typeof display>, pref: keyof DisplayPrefs, choices: readonly string[]): RawValue =>
+    const displayRaw = (d: NonNullable<typeof display>, pref: Exclude<keyof DisplayPrefs, "tabs">, choices: readonly string[]): RawValue =>
       ({ value: d.value[pref], choices, set: (v: string) => { if (choices.includes(v)) d.set({ ...d.value, [pref]: v }); } });
     const rawValues: RawValues = {
       ...(display === undefined ? {} : {
         "appearance.theme": displayRaw(display, "appearance", APPEARANCES), "appearance.textSize": displayRaw(display, "textSize", TEXT_SIZES),
         "appearance.density": displayRaw(display, "density", DENSITIES), "appearance.motion": displayRaw(display, "motion", MOTIONS),
         "appearance.wallpaper": displayRaw(display, "wallpaper", WALLPAPERS),
+        "appearance.tabs": { value: display.value.tabs.join(", ") || "none" },
       }),
       "privacy.linkPreviews": { value: String(linkPreviews) },
       ...(lock === undefined ? {} : { "privacy.idleLock": { value: String(lock.idleMinutes()) } }),
@@ -1290,6 +1318,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       </>
     );
   }
+  // Every chat and group by the name its row shows, for the lists that look across them (starred, files).
+  const labelOf = (c: ConversationSummary): string => { const n = contactNames.of(c.id); return n === null ? shownName(c) : groupsCopy.sameName.of(shownName(c), n.index, n.of); };
+  const fileChats = (chatRows ?? []).map((c) => ({ id: c.id, name: labelOf(c), group: selectedIsGroup(c.id) }));
+  const people = () => (list.status === "ready" ? list.value.map((contact) => ({ contact, label: labelOf(contact) })) : []);
   const emptyInviteFirst = reconnectContacts.length === 0 && list.status === "ready" && list.value.length === 0 && groups.groups.length === 0 && groups.invites.length === 0 && heldGroups.held.invitations.length === 0 && heldGroups.held.overflow.invites === 0 && heldGroups.held.overflow.replies === 0 && invite !== undefined && incoming?.token == null && channelSurface.rows.length === 0;
   return (
     <>
@@ -1300,6 +1332,29 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         onBack={toChats}
         list={place.kind === "requests" ? (
           <RequestsPage services={services} requests={requests} contacts={requestContacts} backLabel={t.backToChats} onBack={toChats} />
+        ) : destination !== null ? (
+          <>
+            <header className="om-page-head om-page-head--row">
+              {tabs.includes(destination)
+                ? (mode === "compact" ? meControl : null)
+                : <IconButton label={t.backToChats} icon={<Icon name="back" />} onClick={toChats} />}
+              <Text as="h1" size="xl" weight="bold">{t.tabs[destination]}</Text>
+              <span className="om-page-head__actions">
+                {destination === "people" && invite !== undefined ? <IconButton label={t.newConversation.action} icon={<Icon name="userPlus" />} onClick={() => { openNew("share"); }} /> : null}
+              </span>
+            </header>
+            {list.status === "loading" ? <div className="om-page"><Text>{t.loading}</Text></div> : null}
+            {list.status === "failed" ? <div className="om-page"><Text role="alert">{t.loadFailed}</Text></div> : null}
+            {list.status !== "ready" ? null : destination === "people" ? (
+              <PeopleView people={people()} onOpen={select} copy={destinationCopy.people} />
+            ) : destination === "calls" ? (calls === undefined ? null : (
+              <CallsView notices={calls.notices} people={people()} onOpen={select} onCall={(contact, kind) => { calls.start(contact, kind); }} copy={destinationCopy.calls} />
+            )) : (
+              <FilesView services={services} copy={destinationCopy.files} chats={fileChats}
+                // Cleared first, so that asking for the same message again brings it into view again.
+                onOpen={(chat, message) => { flushSync(() => { setHitFocus(null); }); setHitFocus({ chat, messageId: message, ctx: services.ctx }); select(chat); }} />
+            )}
+          </>
         ) : place.kind === "communities" ? (
           <CommunityList services={services} copy={groupsCopy} communities={communities} backLabel={t.backToChats} onBack={toChats} onOpen={(group) => { select(asConversationId(group)); }} />
         ) : (
@@ -1394,7 +1449,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 {...(invite === undefined ? {} : { onCopyText: copyText })} onBack={() => { setShowNotes(false); }} />
             ) : split !== null && !emptyInviteFirst ? (showStarred && starsOn ? (
               <StarredList services={services} stars={starred} copy={conversationCopy} onBack={() => { setShowStarred(false); }}
-                chats={(chatRows ?? []).map((c) => { const n = contactNames.of(c.id); return { id: c.id, name: n === null ? shownName(c) : groupsCopy.sameName.of(shownName(c), n.index, n.of), group: selectedIsGroup(c.id) }; })}
+                chats={fileChats}
                 // Cleared first, so that asking for the same message again brings it into view again.
                 onOpen={(chat, message) => { flushSync(() => { setHitFocus(null); }); setHitFocus({ chat, messageId: message, ctx: services.ctx }); select(chat); }}
                 onUnstar={(chat, message) => { setStar(starKey(chat, message), false); }} />

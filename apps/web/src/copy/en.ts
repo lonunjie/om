@@ -1068,9 +1068,11 @@ export interface AppStrings {
   readonly switchProfile: { readonly title: string; readonly close: string };
   readonly omniNameCue: { readonly same: string; readonly alike: string };
   /** Omnibar results that are actions, not places. */
+  /** The optional destinations (ADR-0159). */
+  readonly tabs: { readonly calls: string; readonly people: string; readonly files: string };
   readonly omniActions: { readonly invite: string; readonly scan: string; readonly showQr: string; readonly useLink: string; readonly chats: string; readonly settings: string };
   /** Words that also find an Omnibar action (not shown). */
-  readonly omniKeywords: { readonly invite: string; readonly scan: string; readonly showQr: string; readonly useLink: string; readonly chats: string; readonly settings: string };
+  readonly omniKeywords: { readonly invite: string; readonly scan: string; readonly showQr: string; readonly useLink: string; readonly chats: string; readonly settings: string; readonly calls: string; readonly people: string; readonly files: string };
 }
 
 /**
@@ -1786,7 +1788,7 @@ export const appStrings: AppStrings = {
     alerts: "notifications push notice wake closed background badge sound",
     delivery: "relay server network connection messages",
     lock: "password passcode pin passkey fingerprint face biometric privacy security",
-    display: "dark mode light theme appearance text size font bigger larger zoom spacing compact density motion animation wallpaper chat background pattern accessibility",
+    display: "dark mode light theme appearance text size font bigger larger zoom spacing compact density motion animation wallpaper chat background pattern accessibility tabs calls people files",
     help: "bug problem issue report feedback idea suggestion feature request support github version",
     addProfile: "account second identity profile new",
     deleteIdentity: "delete remove close account identity erase leave deregister",
@@ -1808,7 +1810,7 @@ export const appStrings: AppStrings = {
     privacy: { title: "Privacy and safety", hint: "Lock, recovery and protection", words: "lock recovery protection safety code security password passkey privacy" },
     storage: { title: "Chats and storage", hint: "Backups, import and export", words: "backup file history import export archive save storage" },
     devices: { title: "Devices", hint: "Phones and computers", words: "phone computer linked add device" },
-    appearance: { title: "Appearance", hint: "Theme, text size and motion", words: "display theme dark light text size motion look" },
+    appearance: { title: "Appearance", hint: "Theme, text size and motion", words: "display theme dark light text size motion look tabs" },
     beacon: { title: "Your Beacon", hint: "Carries your locked messages", words: "beacon message delivery service relay server connection guests" },
     help: { title: "Help and about", hint: "Help, problems and version", words: "help feedback about version support bug diagnostic log made of share invite donate" },
     advanced: { title: "Advanced", hint: "Plugins and technical settings", words: "advanced plugins add-ons extensions technical expert" },
@@ -1848,6 +1850,7 @@ export const appStrings: AppStrings = {
     "appearance.density": "spacing density compact comfortable",
     "appearance.motion": "motion animation reduce",
     "appearance.wallpaper": "wallpaper chat background colour color pattern",
+    "appearance.tabs": "tabs bottom bar calls people contacts files media navigation reorder",
     "beacon.service": "beacon message delivery service address relay setup",
     "beacon.moreServices": "backup beacon move another delivery service more than one",
     "beacon.guests": "guests people using my beacon invited",
@@ -1897,6 +1900,7 @@ export const appStrings: AppStrings = {
     "appearance.density": "Spacing",
     "appearance.motion": "Motion",
     "appearance.wallpaper": "Chat wallpaper",
+    "appearance.tabs": "Tabs",
     "beacon.service": "Your Beacon",
     "beacon.moreServices": "More than one Beacon",
     "beacon.guests": "Guests",
@@ -2040,6 +2044,7 @@ export const appStrings: AppStrings = {
   newConversation: { action: "New conversation", title: "New conversation", close: "Close" },
   switchProfile: { title: "Switch profile", close: "Close" },
   omniNameCue: { same: "Same name as another contact", alike: "Name looks similar to another contact’s" },
+  tabs: { calls: "Calls", people: "People", files: "Files" },
   omniActions: {
     invite: "Invite someone to chat", scan: "Scan QR code", showQr: "Show my QR", useLink: "Use this invite link", chats: "Chats", settings: "Settings",
   },
@@ -2050,6 +2055,9 @@ export const appStrings: AppStrings = {
     useLink: "accept invitation",
     chats: "home conversations messages back",
     settings: "preferences options account",
+    calls: "missed call audio video phone history",
+    people: "contacts friends address book",
+    files: "photos videos documents media shared attachments",
   },
 };
 
@@ -3339,6 +3347,7 @@ export const displayCopy = {
   density: { heading: "Spacing", hint: "Compact fits more", comfortable: "Comfortable", compact: "Compact" },
   motion: { heading: "Motion", system: "Match this device", reduced: "Less motion" },
   wallpaper: { heading: "Chat wallpaper", none: "None", blue: "Plain blue", grey: "Plain grey", dots: "Dots", stripes: "Stripes" },
+  tabs: { heading: "Tabs", hint: "Chats is always first", calls: "Calls", people: "People", files: "Files", earlier: (tab: string) => `Move ${tab} earlier`, later: (tab: string) => `Move ${tab} later` },
 } as const;
 
 /** A Room's call line (ADR-0300). */
@@ -3453,6 +3462,16 @@ export const callCopy = {
   theirVideo: "Their video",
   outputFailed: "This speaker couldn’t be selected.",
   openApp: "Open OM to answer before the call ends.",
+};
+
+/** Calls, People and Files (ADR-0159). */
+export const destinationCopy = {
+  calls: {
+    missed: callCopy.missed, missedSeveral: callCopy.missedSeveral, missedHeading: "Missed calls", none: "No missed calls", start: "Call someone",
+    audio: callCopy.audio, video: callCopy.video, time: callCopy.time,
+  },
+  people: { empty: "No people yet" },
+  files: { empty: "No files yet", photo: "Photo", video: "Video", audio: "Audio", file: "File", time: (ms: number) => conversationCopy.view.formatTime(ms) },
 };
 
 export const expressiveCopy: ExpressiveCopy = {

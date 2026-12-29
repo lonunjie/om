@@ -98,10 +98,15 @@
   padding-block-end: env(safe-area-inset-bottom, 0);
 }
 
+/* A tab never shrinks under its name: with large text the row scrolls, and the part of the next tab shows there is more. */
+.om-shell__tabbar { overflow-x: auto; }
 .om-shell__tabbar .om-shell__dest {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   flex-direction: column;
+  position: relative;
 }
+.om-shell__dest-badge { min-inline-size: 1.25rem; box-sizing: border-box; padding-inline: var(--om-space-1); border-radius: var(--om-radius-md); background: var(--om-color-accent); color: var(--om-color-accent-text); font-size: var(--om-text-xs-size); line-height: 1.25rem; text-align: center; font-weight: var(--om-weight-bold); }
+.om-shell__tabbar .om-shell__dest-badge { position: absolute; inset-block-start: 2px; inset-inline-start: calc(50% + 0.5rem); }
 
 .om-shell__dest {
   display: inline-flex;

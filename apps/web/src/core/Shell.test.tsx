@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within, act, fireEvent } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -696,5 +697,68 @@ describe("what was typed and picked in New group stays", () => {
     expect(values(again)).toEqual({ name: "Trio", bob: true });
     await user.click(within(again).getByRole("button", { name: "Close" }));
     expect(values(await open())).toEqual({ name: "", bob: false });
+  });
+});
+
+describe("optional tabs: Calls, People and Files (ADR-0159)", () => {
+  function WithDisplay({ start, children }: { readonly start: DisplayServices["value"]; readonly children: ReactNode }) {
+    const [value, set] = useState(start);
+    return <DisplayContext.Provider value={{ value, set }}>{children}</DisplayContext.Provider>;
+  }
+  const run = (tabs: DisplayServices["value"]["tabs"], path = "/") => {
+    window.history.replaceState(null, "", path);
+    const profileId = asProfileId("me");
+    const client = createHarness({ env: {}, clock: () => 1000 });
+    client.seedProfile({ profileId, label: "Me", conversations: [contact("zoe", "Zoe", "see you"), contact("ann", "Ann", "hello")] });
+    const services = { client, registry: createActionRegistry(), ctx: client.contextFor(profileId) };
+    const store = createProfileScopedState(createMemoryKeyValue());
+    render(<WithDisplay start={{ ...DEFAULT_DISPLAY, tabs }}><ProfileProvider client={client} contexts={client} store={store} initialProfileId={profileId}><Shell services={services} /></ProfileProvider></WithDisplay>);
+    return userEvent.setup();
+  };
+
+  it("has no tab bar while Chats is the only one", async () => {
+    run([]);
+    await screen.findByRole("heading", { name: "Chats", level: 1 });
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("shows the chosen tabs after Chats in the chosen order, and People opens a chat and comes back", async () => {
+    const user = run(["files", "people"]);
+    const bar = await screen.findByRole("tablist");
+    expect(within(bar).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Chats", "Files", "People"]);
+    await user.click(within(bar).getByRole("tab", { name: "People" }));
+    expect(window.location.pathname).toBe("/people");
+    expect(await screen.findByRole("heading", { name: "People", level: 1 })).toBeTruthy();
+    const rows = await screen.findAllByRole("button", { name: /^(Ann|Zoe)$/ });
+    expect(rows.map((r) => r.querySelector("bdi")?.textContent)).toEqual(["Ann", "Zoe"]);
+    await user.click(within(screen.getByRole("tablist")).getByRole("tab", { name: "Files" }));
+    expect(await screen.findByText("No files yet")).toBeTruthy();
+    await user.click(within(screen.getByRole("tablist")).getByRole("tab", { name: "Chats" }));
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
+  });
+
+  it("reaches a destination that is not a tab by its address, with a way back to Chats", async () => {
+    const user = run([], "/people");
+    expect(await screen.findByRole("heading", { name: "People", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back to chats" }));
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
+  });
+
+  it("offers no Calls where this build makes no calls", async () => {
+    run(["calls"], "/calls");
+    await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("adds, orders and removes tabs in Appearance", async () => {
+    const user = run([], "/settings/appearance/more");
+    await user.click(await screen.findByRole("checkbox", { name: "People" }));
+    await user.click(screen.getByRole("checkbox", { name: "Files" }));
+    await user.click(screen.getByRole("button", { name: "Move Files earlier" }));
+    const boxes = () => screen.getAllByRole("checkbox").map((b) => b.closest("label")?.textContent);
+    expect(boxes().slice(0, 2)).toEqual(["Files", "People"]);
+    await user.click(screen.getByRole("checkbox", { name: "Files" }));
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
   });
 });
