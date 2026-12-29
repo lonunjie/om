@@ -505,6 +505,7 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
 
     await reopened.store.unfollow(t.id);
     const again = await openApp(reopened.kv, t.hers, [t.home]);
+    again.time += CHANNEL_BACKOFF_MS * 2; // past the hold, as the app before it was
     await again.store.resume();
     expect(again.store.getSnapshot().channels).toEqual([]); // unfollowing stays
     await again.store.follow(t.link);
