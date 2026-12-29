@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: d5a2aff0090542243f80e9c4571447d93eedfde5b34382965161b0aa1d35e972 -->
+<!-- sources: 2978abb42ac731a262503f495e17bd37064773732165bf66e5783d17dfb8a8f9 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -31,10 +31,11 @@
 - One signing key signs at most 500 events, then is retired by a control change; 64 keys give 32,000 events. [ADR-0365 §Decision]
 - A link carries Beacon address, PublicationID and a 32-byte pin of the genesis objects; a Beacon can withhold, never replace. [ADR-0365 §Decision]
 - Stored as pages of at most 64 KiB on the owner's Beacon (feature `om.publication.mirror.v1`): public GET without identifiers, owner-only PUT, delete leaves a tombstone; 10 channels, 16 MiB each. At 80% of the day's free use reads are held, at 90% writes. [ADR-0365 §Decision]
-- Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device posts; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
+- Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device signs for the owner; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
 - Following is kept per identity (at most 64), never synced or backed up; opening a link without following keeps nothing and nothing is asked before. A Beacon sees a reader's network address, time, channel and pages, held-page tag, app origin and browser; no name, cookie or follower id. [ADR-0365 §Amendment 2026-12-23: the app's host layer]
 - Core feature `publications` ships in release modules; Spaces, delegated authority and the directory stay engineering only; group topics are in every build. [ADR-0365 §Decision; ADR-0335 §Decision; ADR-0412 §Decision]
-- Not in this version: photos or files in posts, comments, several publishers, search or list, following without OM. [ADR-0365 §Not in this version]
+- Not in this version: photos or files in posts, comments, search or list, following without OM. [ADR-0365 §Not in this version]
+- The owner may let up to 16 others post: each makes their own key and keeps their log on their own Beacon; the owner lists the key and Beacon address in the non-critical extension `om.publication.writers.v1`. Readers see those addresses and which posts share a log, and posters' Beacons see them read. A poster changes only their own posts; the owner can take back any; a removed poster's log is shown only up to the post the owner recorded. [ADR-0441 §Decision; ADR-0441 §What others learn]
 - The owner may link one of their own groups as the discussion group (added later). Only its ConversationID goes into the signed state, so channel readers and its Beacon can read it; it admits no one, and a reader sees a way in only if already in that group. [ADR-0439 §Decision; ADR-0439 §What others learn]
 
 ## Topics and threads

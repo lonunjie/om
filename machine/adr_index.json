@@ -4160,7 +4160,8 @@
       "path": "decisions/ADR-0365-channels-a-publication-with-its-own-account-on-the-owners-beacon.md",
       "amends": [],
       "amended_by": [
-        "ADR-0412"
+        "ADR-0412",
+        "ADR-0441"
       ]
     },
     {
@@ -4967,6 +4968,17 @@
       "path": "decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md",
       "amends": [
         "ADR-0315"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0441",
+      "title": "Several people post in a channel, each from their own Beacon",
+      "status": "Accepted. The operator chose this form (Majal, 2026-12-29: \"Let's have it on their own beacon.\"), after",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0441-several-people-post-in-a-channel-from-their-own-beacons.md",
+      "amends": [
+        "ADR-0365"
       ],
       "amended_by": []
     }

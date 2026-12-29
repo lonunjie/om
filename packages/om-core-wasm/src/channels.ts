@@ -5,7 +5,12 @@
 export type ChannelOp =
   | { readonly kind: "create"; readonly name: string; readonly description?: string }
   | { readonly kind: "list" }
-  | { readonly kind: "owned" | "rotate" | "uploaded" | "delete" | "view" | "close"; readonly channel: string }
+  | { readonly kind: "owned" | "rotate" | "uploaded" | "delete" | "view" | "close" | "posting" | "renew"; readonly channel: string }
+  /** ADR-0441: list someone's key so they can post from their Beacon; the channel is open. */
+  | { readonly kind: "add_poster"; readonly channel: string; readonly keyRef: string; readonly location: string; readonly label?: string }
+  | { readonly kind: "remove_poster"; readonly channel: string; readonly keyRef: string }
+  /** Makes this device's key for posting in someone else's open channel. */
+  | { readonly kind: "join"; readonly channel: string; readonly channelBeacon: string; readonly ownBeacon: string }
   | { readonly kind: "post"; readonly channel: string; readonly text: string }
   | { readonly kind: "discuss"; readonly channel: string; readonly discussion: string | null }
   | { readonly kind: "edit"; readonly channel: string; readonly postId: string; readonly text: string }
@@ -33,6 +38,23 @@ export interface OwnedChannel {
   readonly keyLost: boolean;
   readonly needsRotation: boolean;
   readonly segmentEvents: number;
+  /** Others who may post (ADR-0441), with the names the owner gave them. */
+  readonly posters: readonly { readonly keyRef: string; readonly location: string | null; readonly label: string }[];
+}
+
+/** A channel this profile posts in and does not own (ADR-0441). No signing key; `publishCap` goes to `ownBeacon` only. */
+export interface PostingChannel {
+  readonly channel: string;
+  readonly pin: string;
+  readonly keyRef: string;
+  readonly publicKey: string;
+  readonly publishCap: string;
+  readonly channelBeacon: string;
+  readonly ownBeacon: string;
+  readonly pending: string | null;
+  readonly tipKnown: boolean;
+  /** Null until the channel is open. */
+  readonly status: "waiting" | "listed" | "full" | "removed" | null;
 }
 
 export interface ChannelPost {
@@ -42,6 +64,8 @@ export interface ChannelPost {
   /** Taken back by the channel; `text` is empty. */
   readonly retracted: boolean;
   readonly text: string;
+  /** The poster's key reference; null for the owner's posts. */
+  readonly writer: string | null;
 }
 
 export interface ChannelView {
@@ -51,6 +75,8 @@ export interface ChannelView {
   /** Key references, one per segment, oldest first; the last is the current one. */
   readonly segments: readonly string[];
   readonly posts: readonly ChannelPost[];
+  /** Keys that are not the owner's: where each one's log is served, and whether it may still post. */
+  readonly writers: readonly { readonly keyRef: string; readonly location: string | null; readonly current: boolean }[];
   readonly ignored?: number;
 }
 
@@ -58,15 +84,20 @@ export interface ChannelRefused { readonly refused: string }
 
 export interface ChannelReplies {
   create: OwnedChannel;
-  list: { readonly channels: readonly OwnedChannel[] };
+  list: { readonly channels: readonly OwnedChannel[]; readonly writing: readonly PostingChannel[] };
   owned: OwnedChannel;
-  post: OwnedChannel & { readonly postId: string; readonly event: string };
-  edit: OwnedChannel & { readonly postId: string; readonly event: string };
-  retract: OwnedChannel & { readonly postId: string; readonly event: string };
+  post: (OwnedChannel | PostingChannel) & { readonly postId: string; readonly event: string };
+  edit: (OwnedChannel | PostingChannel) & { readonly postId: string; readonly event: string };
+  retract: (OwnedChannel | PostingChannel) & { readonly postId: string; readonly event: string };
+  add_poster: OwnedChannel;
+  remove_poster: OwnedChannel;
+  join: PostingChannel;
+  posting: PostingChannel;
+  renew: PostingChannel;
   rotate: OwnedChannel;
-  uploaded: OwnedChannel;
+  uploaded: OwnedChannel | PostingChannel;
   discuss: OwnedChannel;
-  sync: OwnedChannel;
+  sync: OwnedChannel | PostingChannel;
   delete: { readonly done: boolean };
   open: ChannelView;
   accept: ChannelView;

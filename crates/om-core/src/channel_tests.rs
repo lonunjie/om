@@ -221,3 +221,237 @@ fn naming_a_group_never_takes_the_room_left_for_new_keys() {
     assert_eq!(o.rotate(&mut r), Err(Error::Full));
     reader(&o);
 }
+
+const OWN: &str = "https://poster.example";
+
+/// The owner and one poster listed at [`OWN`].
+fn with_poster(r: &mut InsecureTestRng) -> (Owner, Poster) {
+    let mut o = Owner::create("Team", "", r).unwrap();
+    let mut seen = reader(&o);
+    let mut p = Poster::join(&seen, "https://owner.example", OWN, r).unwrap();
+    assert_eq!(p.status(&seen), PosterStatus::Waiting);
+    assert_eq!(p.post("early", &seen, 1, r), Err(Error::Refused));
+    let key_ref: [u8; 32] = p.key_ref().try_into().unwrap();
+    o.add_writer(&key_ref, OWN, "Ana", &seen, r).unwrap();
+    seen = reader(&o);
+    assert_eq!(p.status(&seen), PosterStatus::Listed);
+    (o, p)
+}
+
+/// A reader of the owner's Beacon and the posters' logs, read in the order the app reads them.
+fn read(o: &Owner, owner_log: &[Vec<u8>], posters: &[(&Poster, &[Vec<u8>])]) -> Reader {
+    let mut seen = reader(o);
+    seen.accept_segment(o.public_key(), owner_log).unwrap();
+    for (p, log) in posters {
+        seen.accept_segment(p.public_key(), log).unwrap();
+    }
+    seen
+}
+
+fn texts(seen: &Reader) -> Vec<String> {
+    seen.posts().into_iter().map(|p| p.text).collect()
+}
+
+#[test]
+fn adr_0441_a_listed_poster_posts_from_their_own_log_and_the_channel_keeps_working() {
+    let mut r = rng(b"channel-poster");
+    let (mut o, mut p) = with_poster(&mut r);
+    let (_, mine) = o.post("from the owner", 1_000, &mut r).unwrap();
+    o.uploaded();
+    let seen = read(&o, std::slice::from_ref(&mine), &[]);
+    // The owner's key stays last, so an older build still treats it as the one in use.
+    assert_eq!(
+        seen.segments().last(),
+        Some(&sha256(&[o.public_key()]).to_vec())
+    );
+    let (id, theirs) = p.post("from Ana", &seen, 2_000, &mut r).unwrap();
+    p.uploaded();
+    let seen = read(
+        &o,
+        std::slice::from_ref(&mine),
+        &[(&p, std::slice::from_ref(&theirs))],
+    );
+    assert_eq!(texts(&seen), ["from the owner", "from Ana"]);
+    assert_eq!(seen.posts()[0].writer, None);
+    assert_eq!(seen.posts()[1].writer, Some(p.key_ref()));
+    let edit = p
+        .edit(id, "from Ana, edited", &seen, 3_000, &mut r)
+        .unwrap();
+    p.uploaded();
+    let seen = read(
+        &o,
+        std::slice::from_ref(&mine),
+        &[(&p, &[theirs.clone(), edit.clone()])],
+    );
+    assert!(seen.posts()[1].edited);
+    // A missing poster log hides their posts only.
+    assert_eq!(
+        texts(&read(&o, std::slice::from_ref(&mine), &[])),
+        ["from the owner"]
+    );
+    // Rotation and the discussion link leave the poster listed.
+    o.rotate(&mut r).unwrap();
+    o.set_discussion(Some(&[3; 32]), &mut r).unwrap();
+    assert!(!o.key_lost());
+    assert_eq!(o.posters().len(), 1);
+    assert_eq!(o.posters()[0].1, "Ana");
+    let restored = Owner::from_bytes(&o.to_bytes()).unwrap();
+    assert_eq!(restored.posters(), o.posters());
+}
+
+#[test]
+fn adr_0441_a_poster_cannot_touch_others_posts_and_the_owner_can_take_theirs_back() {
+    let mut r = rng(b"channel-poster-limits");
+    let (mut o, p) = with_poster(&mut r);
+    let (id, mine) = o.post("from the owner", 1_000, &mut r).unwrap();
+    o.uploaded();
+    let seen = read(&o, std::slice::from_ref(&mine), &[]);
+    // A poster's device that signs a retraction, an edit and a post under the owner's post id changes nothing.
+    let forge = |kind, seq, prev, text: Option<&str>, r: &mut InsecureTestRng| {
+        let at = EventAt {
+            publication_id: &p.publication_id(),
+            key: p.key_for_test(),
+            control_hash: seen.feed.head().unwrap().hash,
+            seq,
+            prev,
+        };
+        signed_event(&at, (kind, id, text), 2_000, r).unwrap()
+    };
+    let (a, h) = forge(Kind::Tombstone, 0, None, None, &mut r);
+    let (b, h) = forge(Kind::Edit, 1, Some(h), Some("taken over"), &mut r);
+    let (c, _) = forge(Kind::Post, 2, Some(h), Some("borrowed id"), &mut r);
+    let seen = read(&o, std::slice::from_ref(&mine), &[(&p, &[a, b, c])]);
+    assert_eq!(texts(&seen), ["from the owner"]);
+    assert!(!seen.posts()[0].retracted);
+
+    let (mut o, mut p) = with_poster(&mut r);
+    let seen = read(&o, &[], &[]);
+    let (id, theirs) = p.post("spam", &seen, 1, &mut r).unwrap();
+    p.uploaded();
+    let seen = read(&o, &[], &[(&p, std::slice::from_ref(&theirs))]);
+    assert_eq!(o.edit(id, "no", 2, &mut r), Err(Error::UnknownPost));
+    let gone = o.retract_any(id, &seen, 2, &mut r).unwrap();
+    o.uploaded();
+    let seen = read(
+        &o,
+        std::slice::from_ref(&gone),
+        &[(&p, std::slice::from_ref(&theirs))],
+    );
+    assert!(seen.posts()[0].retracted);
+    assert_eq!(seen.posts().len(), 1);
+    // Without the poster's log there is nothing to mark.
+    assert!(
+        read(&o, std::slice::from_ref(&gone), &[])
+            .posts()
+            .is_empty()
+    );
+
+    // Another key's event, or rubbish, in a poster's log stops that log alone.
+    let other = Owner::create("Other", "", &mut r)
+        .unwrap()
+        .post("x", 0, &mut r)
+        .unwrap()
+        .1;
+    for bad in [other, vec![1, 2, 3]] {
+        let seen = read(&o, &[], &[(&p, &[theirs.clone(), bad, theirs.clone()])]);
+        assert_eq!(texts(&seen), ["spam"]);
+    }
+}
+
+#[test]
+fn adr_0441_removing_a_poster_keeps_what_was_read_and_nothing_written_after() {
+    let mut r = rng(b"channel-poster-remove");
+    let (mut o, mut p) = with_poster(&mut r);
+    let seen = read(&o, &[], &[]);
+    let (_, one) = p.post("kept", &seen, 1, &mut r).unwrap();
+    p.uploaded();
+    let seen = read(&o, &[], &[(&p, std::slice::from_ref(&one))]);
+    let (_, later) = p.post("after", &seen, 2, &mut r).unwrap();
+    p.uploaded();
+    o.remove_writer(&p.key_ref(), &seen, &mut r).unwrap();
+    assert!(o.posters().is_empty());
+    let seen = read(&o, &[], &[(&p, &[one.clone(), later.clone()])]);
+    assert_eq!(texts(&seen), ["kept"]);
+    assert_eq!(p.status(&seen), PosterStatus::Removed);
+    assert_eq!(p.post("more", &seen, 3, &mut r), Err(Error::Refused));
+    // A log rewritten after removal no longer reaches the recorded post: nothing from it is shown.
+    let mut rewritten = Poster::from_bytes(&p.to_bytes()).unwrap();
+    rewritten.next_seq = 0;
+    rewritten.last_hash = None;
+    let forged = {
+        let at = EventAt {
+            publication_id: &rewritten.publication_id(),
+            key: rewritten.key_for_test(),
+            control_hash: seen.feed.head().unwrap().hash,
+            seq: 0,
+            prev: None,
+        };
+        signed_event(&at, (Kind::Post, [9; 16], Some("rewritten")), 1, &mut r)
+            .unwrap()
+            .0
+    };
+    assert!(read(&o, &[], &[(&p, &[forged])]).posts().is_empty());
+
+    // Removed before anything was read: nothing from the key is shown, whatever its log holds.
+    let (mut o, mut p) = with_poster(&mut r);
+    let seen = read(&o, &[], &[]);
+    let (_, one) = p.post("unseen", &seen, 1, &mut r).unwrap();
+    o.remove_writer(&p.key_ref(), &reader(&o), &mut r).unwrap();
+    assert!(read(&o, &[], &[(&p, &[one])]).posts().is_empty());
+}
+
+#[test]
+fn adr_0441_a_restored_poster_reads_its_log_first_and_a_new_key_keeps_the_old_posts() {
+    let mut r = rng(b"channel-poster-restore");
+    let (mut o, mut p) = with_poster(&mut r);
+    let backup = p.to_bytes();
+    let seen = read(&o, &[], &[]);
+    let (id, one) = p.post("one", &seen, 1, &mut r).unwrap();
+    p.uploaded();
+    let mut restored = Poster::from_bytes(&backup).unwrap();
+    assert_eq!(restored.post("x", &seen, 2, &mut r), Err(Error::TipUnknown));
+    assert_eq!(restored.sync(&reader(&o)), Err(Error::TipUnknown));
+    let seen = read(&o, &[], &[(&p, std::slice::from_ref(&one))]);
+    restored.sync(&seen).unwrap();
+    let (_, two) = restored.post("two", &seen, 2, &mut r).unwrap();
+    restored.uploaded();
+    let both = [one.clone(), two.clone()];
+    assert_eq!(texts(&read(&o, &[], &[(&restored, &both)])), ["one", "two"]);
+
+    // The owner adds the poster's new key: the old one is retired at its last post read and both logs show.
+    let old = Poster::from_bytes(&restored.to_bytes()).unwrap();
+    restored.renew(&mut r);
+    let seen = read(&o, &[], &[(&old, &both)]);
+    assert_eq!(restored.status(&seen), PosterStatus::Waiting);
+    let key_ref: [u8; 32] = restored.key_ref().try_into().unwrap();
+    o.add_writer(&key_ref, OWN, "Ana", &seen, &mut r).unwrap();
+    assert_eq!(o.posters().len(), 1);
+    let seen = read(&o, &[], &[(&old, &both)]);
+    let edit = restored.edit(id, "one, edited", &seen, 3, &mut r).unwrap();
+    restored.uploaded();
+    let seen = read(
+        &o,
+        &[],
+        &[(&old, &both), (&restored, std::slice::from_ref(&edit))],
+    );
+    assert_eq!(texts(&seen), ["one, edited", "two"]);
+}
+
+#[test]
+fn adr_0441_sixteen_posters_and_room_left_for_the_channels_own_keys() {
+    let mut r = rng(b"channel-poster-count");
+    let mut o = Owner::create("Many", "", &mut r).unwrap();
+    let seen = reader(&o);
+    for i in 0..MAX_WRITERS {
+        let location = format!("https://p{i}.example");
+        o.add_writer(&[i as u8; 32], &location, "", &seen, &mut r)
+            .unwrap();
+    }
+    assert_eq!(
+        o.add_writer(&[99; 32], "https://p99.example", "", &seen, &mut r),
+        Err(Error::Limit)
+    );
+    let restored = Owner::from_bytes(&o.to_bytes()).unwrap();
+    assert_eq!(restored.posters().len(), MAX_WRITERS);
+    reader(&o);
+}
