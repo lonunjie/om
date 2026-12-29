@@ -73,9 +73,9 @@ async function run(bot: BotRunner): Promise<void> {
 
 const [command, argument] = process.argv.slice(2);
 if (command === "init") {
-  if (argument === undefined) stop("om-bot init <beacon-url>");
+  const beacon = argument ?? stop("om-bot init <beacon-url>");
   if ((await readJson(dir, "bot.json")) !== undefined) stop(`There is already a bot in ${dir}.`);
-  const config: Config = { home: argument!, ...(process.env["OM_BOT_ADMISSION"] === undefined ? {} : { admission: process.env["OM_BOT_ADMISSION"] }) };
+  const config: Config = { home: beacon, ...(process.env["OM_BOT_ADMISSION"] === undefined ? {} : { admission: process.env["OM_BOT_ADMISSION"] }) };
   const bot = await BotRunner.create(await deps(config), randomBytes(32).toString("hex"));
   await writeJson(dir, "config.json", config);
   const { serviceId, endpointId, endpointKey } = bot.about();

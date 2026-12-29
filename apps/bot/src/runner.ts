@@ -78,6 +78,12 @@ export class BotRefused extends Error {
   }
 }
 
+/** A field Core answers with for this op; without it the answer is not usable. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new BotRefused("core_answer");
+  return value;
+}
+
 export class BotRunner {
   private constructor(
     private readonly deps: BotDeps,
@@ -107,7 +113,7 @@ export class BotRunner {
     const answer = this.core(this.saved.bot, { kind: "offer", profile });
     this.take(answer);
     await this.deps.save(this.saved);
-    return { keyPackage: answer.keyPackage!, route: answer.route! };
+    return { keyPackage: must(answer.keyPackage), route: must(answer.route) };
   }
 
   /**
@@ -127,7 +133,7 @@ export class BotRunner {
       { ciphertext: new Uint8Array(bytes) },
     );
     if (stored.result !== "bytes") throw new BotRefused(stored.result === "err" ? `card_not_stored_${stored.error.kind}` : "card_not_stored");
-    return this.core(this.saved.bot, { kind: "card_link", blobId, key, size, receipt: stored.bytes }).link!;
+    return must(this.core(this.saved.bot, { kind: "card_link", blobId, key, size, receipt: stored.bytes }).link);
   }
 
   /** Read every mailbox once and answer what was heard. */
@@ -157,7 +163,7 @@ export class BotRunner {
     this.queue(answer.out ?? []);
     await this.deps.save(this.saved);
     await this.flush();
-    return answer.id!;
+    return must(answer.id);
   }
 
   /** Renew routes near their end; `announce` also says where the bot is (on start). */
@@ -214,7 +220,7 @@ export class BotRunner {
 
   private take(answer: Answer): void {
     if (answer.state !== undefined) this.saved.bot = answer.state;
-    if (answer.offers !== undefined && answer.offers !== null) this.saved.offers = answer.offers;
+    if (answer.offers !== undefined) this.saved.offers = answer.offers;
   }
 
   private now(): number {

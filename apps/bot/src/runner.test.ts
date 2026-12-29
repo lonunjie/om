@@ -3,7 +3,7 @@ import type { NetCall, NetResult } from "@om/core-wasm";
 import { describe, expect, it } from "vitest";
 import { BotRunner, type BotDeps, type BotProvider, type Saved } from "./runner";
 
-const frame = (n: number) => ({ device: `d${n}`, wrapper: `0${n}`, entry: { relayUri: "https://home.example/", capability: `c${n}` } });
+const frame = (n: "1" | "2") => ({ device: `d${n}`, wrapper: `0${n}`, entry: { relayUri: "https://home.example/", capability: `c${n}` } });
 
 /** A Core that hears one message in every frame but "bad" (refused) and "big" (needs its blobs first). */
 const core: BotDeps["core"] = {
@@ -16,8 +16,8 @@ const core: BotDeps["core"] = {
       case "receive":
         if (op.wrapper === "bad") return { refused: "frame_invalid" };
         if (op.wrapper === "big" && !op.blobs) return { refused: "large_frame_fetch" };
-        return { state: next, heard: [{ kind: "message", conversationId: "g", id: op.wrapper, account: "a", text: "hi", atMs: 1 }], out: op.wrapper === "01" ? [frame(1)] : [] };
-      case "send": return { state: next, id: "i", out: [frame(2)] };
+        return { state: next, heard: [{ kind: "message", conversationId: "g", id: op.wrapper, account: "a", text: "hi", atMs: 1 }], out: op.wrapper === "01" ? [frame("1")] : [] };
+      case "send": return { state: next, id: "i", out: [frame("2")] };
       case "card": return { state: next, blobId: "bb", key: "kk", digest: "dd", size: 1, ciphertext: "00ff" };
       case "card_link": return { state: next, link: "om:bot/x" };
       default: return { state: next };
@@ -30,14 +30,14 @@ function harness(items: string[], answer: (call: NetCall) => NetResult) {
   const saves: Saved[] = [];
   const provider: BotProvider = {
     prepareRoomRoute: () => ({ mailbox: "m", relayUri: "https://home.example/", requestId: "q", ttlSeconds: 1 }),
-    mintRoomRoute: async () => undefined,
-    drain: async (_m, after) => ({ items: items.map((bytes, i) => ({ seq: i + 1, bytes })).filter((x) => x.seq > after), complete: true }),
-    perform: async (call) => {
-      calls.push(call.call === "ack" ? `ack ${call.seq}` : call.call);
-      return answer(call);
+    mintRoomRoute: () => Promise.resolve(undefined),
+    drain: (_m, after) => Promise.resolve({ items: items.map((bytes, i) => ({ seq: i + 1, bytes })).filter((x) => x.seq > after), complete: true }),
+    perform: (call) => {
+      calls.push(call.call === "ack" ? `ack ${String(call.seq)}` : call.call);
+      return Promise.resolve(answer(call));
     },
   };
-  const bot = BotRunner.open({ core, provider, save: async (s) => { saves.push(structuredClone(s)); calls.push("save"); } }, { bot: "", cursors: {}, queued: [], offers: [] });
+  const bot = BotRunner.open({ core, provider, save: (s) => { saves.push(structuredClone(s)); calls.push("save"); return Promise.resolve(); } }, { bot: "", cursors: {}, queued: [], offers: [] });
   return { bot, calls, saves };
 }
 
@@ -76,7 +76,7 @@ describe("om-bot runner", () => {
     let result: NetResult = { result: "err", error: { kind: "unavailable" } };
     const h = harness([], () => result);
     await h.bot.send("g", "hello");
-    expect(h.bot.saved.queued).toEqual([frame(2)]);
+    expect(h.bot.saved.queued).toEqual([frame("2")]);
     result = { result: "err", error: { kind: "rejected", reason: "revoked" } };
     await h.bot.flush();
     expect(h.bot.saved.queued).toEqual([]);

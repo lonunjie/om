@@ -64,8 +64,8 @@ describe("RoomScope (ADR-0303 slice 4, engineering build)", () => {
     const f = fake();
     const done: unknown[] = [];
     const api = (f.services.client as unknown as { groups: Record<string, unknown> }).groups;
-    api["botFromLink"] = async (_ctx: unknown, link: string) => (link === "om:bot/ok" ? { ok: true, name: "Weather bot", blob: "00ff" } : { ok: false, refused: "bot_link_invalid" });
-    api["do"] = async (_ctx: unknown, intent: unknown) => { done.push(intent); return { ok: true, events: [], out: [] }; };
+    api["botFromLink"] = (_ctx: unknown, link: string) => Promise.resolve(link === "om:bot/ok" ? { ok: true, name: "Weather bot", blob: "00ff" } : { ok: false, refused: "bot_link_invalid" });
+    api["do"] = (_ctx: unknown, intent: unknown) => { done.push(intent); return Promise.resolve({ ok: true, events: [], out: [] }); };
     const { container } = render(<RoomScope services={f.services} copy={copy} detail={admin} />);
     const input = screen.getByLabelText(copy.scope.bot.link);
     fireEvent.change(input, { target: { value: "nonsense" } });
