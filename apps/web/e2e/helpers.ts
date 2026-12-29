@@ -137,9 +137,12 @@ export async function pressMessageAction(button: Locator): Promise<void> {
   const page = button.page();
   const row = button.locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' om-conv-view__row ')][1]");
   if (!(await page.evaluate(() => matchMedia("(hover: none)").matches))) {
-    // Point at the message first: in a narrow window its buttons only take the pointer once it is pointed at.
+    // Point at the message first: in a narrow window its buttons only take the pointer once it is pointed at, and they
+    // float over the message above, so leave the last one before and after.
+    await page.mouse.move(0, 0);
     await row.locator(".om-conv-view__bubble").hover();
     await button.click();
+    await page.mouse.move(0, 0);
     return;
   }
   const action = (await button.getAttribute("aria-label"))?.split(":")[0] ?? "";
