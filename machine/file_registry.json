@@ -13108,6 +13108,13 @@
       "authority": "working_record_non_normative"
     },
     {
+      "path": "docs/reports/2026-12-29-bots-in-the-app.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/reports/README.md",
       "class": "report",
       "domain": "architecture_process",
