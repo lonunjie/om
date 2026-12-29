@@ -4913,6 +4913,15 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0435",
+      "title": "\"Introduced by\" on a shared contact",
+      "status": "Accepted by operator delegation (Majal, 2026-12-28: \"Build all the unbuilt items.\")",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0435-introduced-by-on-a-shared-contact.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0436",
       "title": "Report with the messages you pick",
       "status": "Accepted. Asked by the operator (\"Build all the unbuilt items\", Majal, 2026-12-28); the choices below are by",

@@ -18,6 +18,9 @@ pub const EXT_VIEW_ONCE: &str = "om.critical.view-once.v1";
 pub const EXT_CONTACT: &str = "om.contact-card.v1";
 /// The largest capsule carried.
 pub const MAX_CONTACT_BYTES: usize = 16 * 1024;
+/// ADR-0435: the sharer\'s signed `ReferralAttestation` beside a contact card (its registry bound is 16 KiB).
+pub const EXT_REFERRAL: &str = "om.contact-referral.v1";
+pub const MAX_REFERRAL_BYTES: usize = 16 * 1024;
 /// A video attachment recorded in the app, shown as a video message (ADR-0402). Its value is the attachment index.
 pub const EXT_VIDEO: &str = "om.video-note.v1";
 /// A large file sent as several attachments (ADR-0422). Value: {0: total plaintext size}.
@@ -115,6 +118,8 @@ pub struct Extensions {
     pub link: Option<LinkPreview>,
     pub view_once: bool,
     pub contact: Option<Vec<u8>>,
+    /// A signed `ReferralAttestation` for that card (ADR-0435).
+    pub referral: Option<Vec<u8>>,
     pub video: Option<u8>,
     /// The attachments are one file of this many bytes (ADR-0422).
     pub pieces: Option<u64>,
@@ -188,6 +193,10 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
         let value = V::M(vec![(0, V::U(1)), (1, V::B(c.clone()))]);
         m.push((EXT_CONTACT.to_string(), entry(value)));
     }
+    if let Some(r) = &ext.referral {
+        let value = V::M(vec![(0, V::U(1)), (1, V::B(r.clone()))]);
+        m.push((EXT_REFERRAL.to_string(), entry(value)));
+    }
     if let Some(i) = ext.video {
         let value = V::M(vec![(0, V::U(u64::from(i)))]);
         m.push((EXT_VIDEO.to_string(), entry(value)));
@@ -244,6 +253,14 @@ fn parse_contact(v: &V) -> Option<Vec<u8>> {
     }
     let c = v.get(1).ok()?.b().ok()?;
     (!c.is_empty() && c.len() <= MAX_CONTACT_BYTES).then(|| c.to_vec())
+}
+
+fn parse_referral(v: &V) -> Option<Vec<u8>> {
+    if v.get(0).ok()?.u().ok()? != 1 {
+        return None;
+    }
+    let c = v.get(1).ok()?.b().ok()?;
+    (!c.is_empty() && c.len() <= MAX_REFERRAL_BYTES).then(|| c.to_vec())
 }
 
 fn parse_voice(v: &V) -> Option<Voice> {
@@ -386,6 +403,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             | EXT_LOCATION
             | EXT_LINK
             | EXT_CONTACT
+            | EXT_REFERRAL
             | EXT_VIDEO
             | EXT_PIECES
             | EXT_LIVE
@@ -402,6 +420,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_LOCATION => out.location = parse_location(value),
             EXT_LINK => out.link = parse_link(value),
             EXT_CONTACT => out.contact = parse_contact(value),
+            EXT_REFERRAL => out.referral = parse_referral(value),
             EXT_LIVE => out.live = parse_live(value),
             EXT_STATUS => out.status_until_s = value.get(0).ok().and_then(|v| v.u().ok()),
             EXT_PIECES => out.pieces = value.get(0).ok().and_then(|v| v.u().ok()),
@@ -658,6 +677,7 @@ mod tests {
             pieces: None,
             view_once: false,
             contact: None,
+            referral: None,
             video: None,
             live: None,
             status_until_s: None,

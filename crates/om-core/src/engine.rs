@@ -5407,6 +5407,13 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                     .invites
                                     .get(&i.invite_operation_id)
                                     .is_some_and(|r| r.card),
+                                // Shown only while that contact is still one.
+                                introduced_by: (i.introduced_by.as_deref())
+                                    .and_then(|c| st.app.relationships.get(c))
+                                    .filter(|r| !r.blocked && r.peer_closed_at.is_none())
+                                    .map(|r| {
+                                        r.nickname.clone().unwrap_or_else(|| r.display_name.clone())
+                                    }),
                                 blocked: i.blocked,
                             })
                             .collect();

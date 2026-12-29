@@ -4223,6 +4223,34 @@
         }
       ]
     },
+    "ContactReferralV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "version",
+          "type": {
+            "uint": [
+              1,
+              1
+            ]
+          },
+          "req": true,
+          "note": "ADR-0435"
+        },
+        {
+          "key": 1,
+          "name": "referral",
+          "type": {
+            "bstr": [
+              1,
+              16384
+            ]
+          },
+          "req": true,
+          "note": "the sharer's signed-ReferralAttestation exactly as signed (CONTACT_SHARING section 3); a holder passes it on and only the card's subject judges it"
+        }
+      ]
+    },
     "ContactCardV1Extension": {
       "fields": [
         {
@@ -15341,6 +15369,17 @@
       "wave": "W1",
       "adr": "ADR-0373",
       "note": "critical: a request to join a group through its link; it is never a contact request, and a decoder that does not know it drops the payload"
+    },
+    {
+      "name": "om.contact-referral.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "ContactReferralV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0435",
+      "note": "non-critical: the sharer's signed ReferralAttestation for the card of om.contact-card.v1 in the same message.create, only when the sharer chose to be named; an app that does not know it shows the card without it"
     }
   ]
 }

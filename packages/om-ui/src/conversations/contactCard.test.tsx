@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ConversationId, MessageId } from "@om/platform-api";
+import type { ConversationId, ConversationSummary, MessageId } from "@om/platform-api";
 import { testCopy } from "./__fixtures__/copy";
 import { MessageAttachments } from "./Attachments";
+import { ShareContactRow } from "./ContactCard";
+import { MessageRequest } from "./MessageRequest";
 import type { ConversationServices } from "./index";
 
 afterEach(cleanup);
@@ -32,5 +34,31 @@ describe("shared contact cards (ADR-0401)", () => {
     show("shared");
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Ana")).toBeTruthy();
+  });
+});
+
+describe("saying who introduced someone (ADR-0435)", () => {
+  it("is a switch on the share, off until chosen", () => {
+    render(<ShareContactRow services={services} summary={{ id: "c1", personId: "p1", displayName: "Ana" } as unknown as ConversationSummary} copy={testCopy.contactCard} />);
+    fireEvent.click(screen.getByRole("button", { name: testCopy.contactCard.share }));
+    const toggle = screen.getByRole<HTMLInputElement>("switch", { name: testCopy.contactCard.introduce("Ana") });
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(true);
+    // Closing and opening starts over.
+    fireEvent.click(screen.getByRole("button", { name: testCopy.contactCard.share }));
+    fireEvent.click(screen.getByRole("button", { name: testCopy.contactCard.share }));
+    expect(screen.getByRole<HTMLInputElement>("switch").checked).toBe(false);
+  });
+
+  it("is named on the request only when Core checked it", () => {
+    const request = { id: "r1", from: "p2", displayName: "Bo", verification: "unverified", viaContactCard: true } as const;
+    const show = (introducedBy?: string) => render(<MessageRequest services={services} copy={testCopy} onIgnore={() => undefined}
+      request={{ ...request, ...(introducedBy === undefined ? {} : { introducedBy }) } as never} />);
+    show();
+    expect(screen.queryByText(testCopy.request.introducedBy("Carol"))).toBeNull();
+    cleanup();
+    show("Carol");
+    expect(screen.getByText(testCopy.request.introducedBy("Carol"))).toBeTruthy();
   });
 });

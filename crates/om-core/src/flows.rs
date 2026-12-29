@@ -216,6 +216,8 @@ struct OutgoingRequest {
     payload_limit: u64,
     /// The invite id to remember as used (an invite is accepted once); none for an address.
     accepted_invite: Option<String>,
+    /// A signed introduction to pass on to the person asked (ADR-0435).
+    referral: Option<Vec<u8>>,
 }
 
 /// An ACS chain from a peer that is not yet bound is refused above this many entries. Local resource policy, not a
@@ -1399,8 +1401,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 person_id,
                 scope: ShareScope::Full,
                 conversation_id,
+                introduce,
             } => {
-                return self.share_contact(op, conversation_id, person_id);
+                return self.share_contact(op, conversation_id, person_id, *introduce);
             }
             IntentBody::ConnectContactCard {
                 conversation_id,
@@ -4357,11 +4360,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 operation_id,
                 share_id,
                 intro_digest,
+                referral,
             } => {
                 let out = self.on_contact_card_resolved(
                     &operation_id,
                     &share_id,
                     &intro_digest,
+                    referral,
                     &bytes.unwrap_or_default(),
                 );
                 self.set_outcome(&operation_id, out);
@@ -4435,6 +4440,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 label: sanitize_label(&found.desc.label),
                 payload_limit: found.ticket.payload_limit,
                 accepted_invite: Some(invite_id.to_string()),
+                referral: None,
             },
         )
     }
@@ -4474,6 +4480,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             label,
             payload_limit,
             accepted_invite,
+            referral,
         } = req;
         let rk = request_key_digest(&pk);
         let Ok(my_signer) = self.intro_signer(&invite16) else {
@@ -4507,7 +4514,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let payload = intro::sign_intro(
             &my_signer,
             intro::LBL_PAYLOAD_SIG,
-            intro::payload_body(
+            intro::referred_payload_body(
                 &invite16,
                 &rk,
                 &my_intro_pk,
@@ -4518,6 +4525,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     expires_at_s: route_expires,
                 },
                 bootstrap_km.to_v(),
+                referral.as_deref(),
             ),
             self.rng,
         );
@@ -4926,9 +4934,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             if join.is_some() != inv.group_link.is_some() {
                 return Err(crypto::Error::Binding("not what this ticket is for"));
             }
-            Ok((signer, desc, route, reply_key, join))
+            // Referrals are a label and nothing else: a malformed list is ignored, never the request.
+            let referrals: Vec<Vec<u8>> = (b.opt(7))
+                .and_then(|r| r.a().ok())
+                .filter(|r| r.len() <= 4)
+                .map(|r| {
+                    r.iter()
+                        .filter_map(|x| x.b().ok().map(<[u8]>::to_vec))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok((signer, desc, route, reply_key, join, referrals))
         })();
-        let Ok((peer_intro_pk, desc, route, reply_key, join)) = parsed else {
+        let Ok((peer_intro_pk, desc, route, reply_key, join, referrals)) = parsed else {
             return;
         };
         let route_exp = route.expires_at;
@@ -4978,6 +4996,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let request_id = self.rand_id("req");
         let person_id = self.rand_id("person");
         let auto = !inv.reusable() && inv.auto_accept_until_ms > self.now_ms;
+        let introduced_by = inv.card.then(|| self.introducer(&referrals)).flatten();
         self.st.app.intros.insert(
             request_id.clone(),
             IntroRec {
@@ -4993,6 +5012,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 peer_route: route,
                 reply_key: pub_key(&reply_key),
                 request_digest: Some(request_digest),
+                introduced_by,
                 blocked: false,
             },
         );

@@ -496,6 +496,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 label: l.label.clone(),
                 payload_limit: l.payload_limit,
                 accepted_invite: None,
+                referral: None,
             },
         );
         if out == OutcomeClass::PendingNetwork {

@@ -22,6 +22,9 @@ pub const LBL_TICKET_SIG: &str = "OM-INTRO-TICKET-SIG-v1";
 pub const LBL_PAYLOAD_SIG: &str = "OM-MESSAGE-REQUEST-PAYLOAD-SIG-v1";
 pub const LBL_BINDING_SIG: &str = "OM-INTRO-IDENTITY-BINDING-SIG-v1";
 pub const LBL_CAPSULE_SIG: &str = "OM-CONTACT-CAPSULE-SIG-v1";
+pub const LBL_CAPSULE_HASH: &str = "OM-CONTACT-CAPSULE-HASH-v1";
+pub const LBL_REFERRAL_SIG: &str = "OM-REFERRAL-ATTESTATION-SIG-v1";
+pub const TYPE_REFERRAL: u64 = 13;
 
 /// Core-local labels (not wire registry labels; they never leave the profile except as the link digest).
 const HKDF_SALT: &[u8] = b"om-core:intro-identity/v0";
@@ -256,6 +259,32 @@ pub fn payload_body(
         reply_delivery_key,
         None,
     )
+}
+
+/// The same with the sharer's signed `ReferralAttestation` as key 7 (CONTACT_SHARING §3, ADR-0435).
+pub fn referred_payload_body(
+    ticket_id: &[u8; 16],
+    request_key_digest: &[u8; 32],
+    sender_intro_identity: &[u8],
+    sender_descriptor: &[u8],
+    reply_route: &RouteEntry<'_>,
+    reply_delivery_key: V,
+    referral: Option<&[u8]>,
+) -> Vec<u8> {
+    let body = payload_body(
+        ticket_id,
+        request_key_digest,
+        sender_intro_identity,
+        sender_descriptor,
+        reply_route,
+        reply_delivery_key,
+    );
+    let (Some(referral), Ok(V::M(mut m))) = (referral, cbor::decode(&body)) else {
+        return body;
+    };
+    m.push((7, V::A(vec![V::B(referral.to_vec())])));
+    m.sort_by_key(|(k, _)| *k);
+    cbor::encode(&V::M(m))
 }
 
 /// The same with the one critical extension that makes it something else than a contact request (ADR-0373): its id and

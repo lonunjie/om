@@ -32,6 +32,7 @@ export function ContactCard({ services, conversationId, messageId, card, copy }:
         <>
           <Text as="p" size="sm" tone="secondary">{copy.unchecked}</Text>
           {alike ? <Text as="p" size="sm" data-samename="true">{copy.sameName}</Text> : null}
+          {card.introduces === true ? <Text as="p" size="sm" tone="secondary"><bdi>{copy.introduces(card.name)}</bdi></Text> : null}
           <Button variant="secondary" disabled={op.locked} onClick={() => { void op.run("connect-contact-card", { conversationId, messageId }); }}>{copy.connect}</Button>
         </>
       ) : card.state === "shared" ? null : <Text as="p" size="sm">{copy[card.state]}</Text>}
@@ -50,9 +51,11 @@ export function ShareContactRow({ services, summary, copy }: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  // Off each time: naming yourself to them is a choice made for this share (ADR-0435).
+  const [introduce, setIntroduce] = useState(false);
   const targets = list.status === "ready" ? list.value.filter((c) => c.id !== summary.id && c.relationship === "active" && c.blocked !== true) : [];
   const send = (to: ConversationId, name: string): void => {
-    const r = resolveIntent(services, "share-contact", { personId: summary.personId, scope: "full", conversationId: to });
+    const r = resolveIntent(services, "share-contact", { personId: summary.personId, scope: "full", conversationId: to, introduce });
     if (r.status !== "intent") { setSaid(copy.shareFailed); return; }
     setBusy(true);
     const done = (line: string): void => { setBusy(false); setOpen(false); setSaid(line); };
@@ -63,9 +66,13 @@ export function ShareContactRow({ services, summary, copy }: {
   };
   return (
     <div>
-      <Button variant="quiet" aria-expanded={open} onClick={() => { setSaid(""); setOpen(!open); }}>{copy.share}</Button>
+      <Button variant="quiet" aria-expanded={open} onClick={() => { setSaid(""); setIntroduce(false); setOpen(!open); }}>{copy.share}</Button>
       {open ? (
         <div role="group" aria-label={copy.shareTo} aria-busy={busy}>
+          <label className="om-contact__calls">
+            <input type="checkbox" role="switch" checked={introduce} disabled={busy} onChange={(e) => { setIntroduce(e.target.checked); }} />
+            {" "}<Text as="span">{copy.introduce(shownName(summary))}</Text>
+          </label>
           <Text as="p">{copy.shareTo}</Text>
           {targets.length === 0 ? <Text as="p" size="sm" tone="secondary">{copy.none}</Text> : null}
           <ul className="om-forward__list">

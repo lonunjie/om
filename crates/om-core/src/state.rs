@@ -225,6 +225,9 @@ pub struct IntroRec {
     /// for a request kept from before ADR-0308: the invite's own key then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_digest: Option<Hex>,
+    /// The 1:1 chat with the contact whose signed introduction came with this request (ADR-0435).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub introduced_by: Option<String>,
     /// Blocked while pending (ADR-0362): kept until it would expire, so that unblocking can bring it back. It cannot be
     /// accepted meanwhile, and nothing was ever sent about it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1141,6 +1144,9 @@ pub enum Purpose {
         operation_id: OperationId,
         share_id: Hex,
         intro_digest: Hex,
+        /// The sharer's signed introduction that came with the card (ADR-0435).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        referral: Option<Hex>,
     },
     ResolveInvite {
         operation_id: OperationId,
@@ -1812,6 +1818,11 @@ pub struct AppState {
     pub my_card: Option<Hex>,
     #[serde(default)]
     pub my_card_expires_s: u64,
+    /// `capsule_digest` of our last few cards, and the introductions already used (ADR-0435).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub my_card_digests: Vec<Hex>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub referrals_seen: Vec<Hex>,
     #[serde(default)]
     pub card_seq: u64,
     /// The `card_seq` each contact device was handed, keyed like `photo_sent`.

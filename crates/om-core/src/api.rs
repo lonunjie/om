@@ -446,6 +446,9 @@ pub enum IntentBody {
         person_id: PersonId,
         scope: ShareScope,
         conversation_id: ConversationId,
+        /// ADR-0435: also sign that this person introduced them, which the card's subject is shown. Off unless chosen.
+        #[serde(default)]
+        introduce: bool,
     },
     SuspendDevice {
         device_id: DeviceId,
@@ -1838,6 +1841,9 @@ pub struct ContactCardView {
     pub name: String,
     pub expires_at: u64,
     pub state: ContactCardState,
+    /// The card says who shared it: its subject will see that name on a request made with it (ADR-0435).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub introduces: bool,
 }
 
 /// A sender-built link card (ADR-0320). Nothing here was fetched by this device; `host` is read from `url` itself.
@@ -1877,6 +1883,10 @@ pub struct IntroductionRequest {
     /// True when the request came through this profile's contact card, which a contact passed on (ADR-0401).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub via_contact_card: bool,
+    /// The contact who shared that card and signed that they introduced this requester, as this person shows them.
+    /// Set only when the signature checked against that contact's current devices (CONTACT_SHARING §3, ADR-0435).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub introduced_by: Option<String>,
     /// Blocked while pending (ADR-0362): not waiting for an answer, and can be unblocked until it expires.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocked: bool,

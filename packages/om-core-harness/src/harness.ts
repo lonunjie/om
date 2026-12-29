@@ -778,7 +778,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
         if (subject?.shareableContact !== true || intent.scope !== "full") return rejected("not_found");
         const to = conversationFor(intent.ctx, st, intent.conversationId);
         if (!to) return rejected("not_found");
-        to.messages.push({ messageId: asMessageId(`card-${intent.operationId}`), operationId: intent.operationId, direction: "outgoing", text: `Contact: ${subject.displayName}`, sentAt: clock(), delivery: { state: "sent" }, presentation: { contactCard: { name: subject.displayName, expiresAt: clock() + 86_400_000, state: "shared" } } });
+        to.messages.push({ messageId: asMessageId(`card-${intent.operationId}`), operationId: intent.operationId, direction: "outgoing", text: `Contact: ${subject.displayName}`, sentAt: clock(), delivery: { state: "sent" }, presentation: { contactCard: { name: subject.displayName, expiresAt: clock() + 86_400_000, state: "shared", ...(intent.introduce === true ? { introduces: true } : {}) } } });
         return record(intent, { kind: "Committed" });
       }
       case "ConnectContactCard": {

@@ -120,7 +120,7 @@ export const testCopy: ConversationCopy = {
     expired: "This card has expired. Ask for it again.",
     failed: "Could not connect. They may have turned sharing off.",
     share: "Share contact",
-    shareTo: "Share with",
+    introduce: (n) => `Tell ${n} it is from you`, introduces: (n) => `${n} will see who shared this`, shareTo: "Share with",
     to: (n) => `Share with ${n}`,
     none: "There is no other chat to share with yet.",
     sent: (n) => `Shared with ${n}`,
@@ -134,7 +134,7 @@ export const testCopy: ConversationCopy = {
   relationship: { awaiting_acceptance: "Waiting for acceptance", accepted_unbound: "Not verified yet", establishing: "Establishing", restored: "Restored from a backup file" },
   pressure: { notice: "Many requests from strangers" },
   request: {
-    heading: "Message request", unknownSender: "(not in your contacts)", hint: "Only accept if you know who this is.", unverified: "Unverified", accept: "Accept", ignore: "Ignore", block: "Block", added: "Added", undo: "Undo", addressHint: "They used your public address.", cardHint: "They used your contact card.",
+    heading: "Message request", unknownSender: "(not in your contacts)", hint: "Only accept if you know who this is.", unverified: "Unverified", accept: "Accept", ignore: "Ignore", block: "Block", added: "Added", undo: "Undo", addressHint: "They used your public address.", cardHint: "They used your contact card.", introducedBy: (n) => `Introduced by ${n}`,
     blockCancel: "Cancel", report: "Report", reportPrompt: "Report and block this sender?", reportConfirm: "Report and block", reportDone: "Blocked. Now tell us what happened.", reportLink: "Open the private report form", pending: "Pending", done: "Done", rejected: rec(REASONS, (r) => `Request rejected: ${r}`), failed: "Request failed",
   },
   notices: rec(NOTICES, (n) => `Notice: ${n}`),
