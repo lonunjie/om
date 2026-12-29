@@ -4161,7 +4161,7 @@
       "amends": [],
       "amended_by": [
         "ADR-0412",
-        "ADR-0441"
+        "ADR-0442"
       ]
     },
     {
@@ -4972,11 +4972,11 @@
       "amended_by": []
     },
     {
-      "id": "ADR-0441",
+      "id": "ADR-0442",
       "title": "Several people post in a channel, each from their own Beacon",
       "status": "Accepted. The operator chose this form (Majal, 2026-12-29: \"Let's have it on their own beacon.\"), after",
       "date": "2026-12-29",
-      "path": "decisions/ADR-0441-several-people-post-in-a-channel-from-their-own-beacons.md",
+      "path": "decisions/ADR-0442-several-people-post-in-a-channel-from-their-own-beacons.md",
       "amends": [
         "ADR-0365"
       ],

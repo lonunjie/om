@@ -117,7 +117,7 @@ fn a_channel_is_written_read_and_resumed() {
 }
 
 #[test]
-fn adr_0441_a_poster_asks_is_listed_posts_from_their_own_log_and_is_removed() {
+fn adr_0442_a_poster_asks_is_listed_posts_from_their_own_log_and_is_removed() {
     let mut owner = open(b"posters-o", BTreeMap::new());
     let made = owner.op(json!({ "kind": "create", "name": "Team" }));
     let id = made["channel"].clone();

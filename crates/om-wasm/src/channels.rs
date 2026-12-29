@@ -55,7 +55,7 @@ pub enum ChannelOp {
     Rotate {
         channel: String,
     },
-    /// Lists someone's key so they can post, from their Beacon at `location` (ADR-0441). The channel is open.
+    /// Lists someone's key so they can post, from their Beacon at `location` (ADR-0442). The channel is open.
     AddPoster {
         channel: String,
         key_ref: String,

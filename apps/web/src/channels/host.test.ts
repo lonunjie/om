@@ -387,7 +387,7 @@ describe("the publication client's quota class", () => {
   });
 });
 
-describe.skipIf(!existsSync(wasm))("several people posting, each on their own Beacon (ADR-0441)", () => {
+describe.skipIf(!existsSync(wasm))("several people posting, each on their own Beacon (ADR-0442)", () => {
   /** An owner with a channel on one Beacon and Ana, who follows it, on another. */
   async function team() {
     const home = createFakeBeacon();

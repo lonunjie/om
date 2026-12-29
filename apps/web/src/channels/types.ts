@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// What the channel screens read and call (ADR-0365, ADR-0441). States are codes, never text: the screens choose the words.
+// What the channel screens read and call (ADR-0365, ADR-0442). States are codes, never text: the screens choose the words.
 import type { ChannelPost as CorePost } from "@om/core-wasm";
 
 export type ChannelPost = CorePost & {
@@ -55,7 +55,7 @@ export interface Channel {
   readonly waiting: boolean;
   /** Own channel: deletion was asked for and the Beacon has not confirmed it. */
   readonly deleting: boolean;
-  /** Own channel: who else may post (ADR-0441). */
+  /** Own channel: who else may post (ADR-0442). */
   readonly posters?: readonly Poster[] | undefined;
   /** Followed channel: this device's standing as a poster, once it has asked. */
   readonly posting?: PostingState | undefined;

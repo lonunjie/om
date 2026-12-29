@@ -1,4 +1,4 @@
-# ADR-0441 — Several people post in a channel, each from their own Beacon
+# ADR-0442 — Several people post in a channel, each from their own Beacon
 
 - **Status:** Accepted. The operator chose this form (Majal, 2026-12-29: "Let's have it on their own beacon."), after
   being told that readers collect from every poster, that posters need their own Beacon, that readers can see each

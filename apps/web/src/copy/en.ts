@@ -4804,7 +4804,7 @@ export const channelsCopy = {
     remove: "Delete channel",
     posterServices: (n: number) => (n === 1 ? "Someone else posts here. Their delivery service sees your network address and the time of each check" : `${String(n)} others post here. Their delivery services see your network address and the time of each check`),
   },
-  /** Several people posting (ADR-0441): the person asking to post. */
+  /** Several people posting (ADR-0442): the person asking to post. */
   ask: {
     open: "Ask to post",
     title: "Ask to post here",
