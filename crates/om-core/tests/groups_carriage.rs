@@ -918,15 +918,37 @@ fn easy_path_invite_accept_welcome_over_the_lane_and_a_per_room_route() {
         .clone();
     let sealed = a.seal(&app).unwrap();
     b.open(&sealed[0].wrapper).unwrap();
-    match b.view(GroupQuery::Messages {
-        conversation_id: conv,
+    let message = match b.view(GroupQuery::Messages {
+        conversation_id: conv.clone(),
     }) {
-        GroupView::Messages(m) => assert_eq!(
-            m.iter().map(|x| x.text.clone()).collect::<Vec<_>>(),
-            vec!["hello"]
-        ),
+        GroupView::Messages(m) => {
+            assert_eq!(
+                m.iter().map(|x| x.text.clone()).collect::<Vec<_>>(),
+                vec!["hello"]
+            );
+            m[0].clone()
+        }
         _ => unreachable!(),
-    }
+    };
+    // A report of a group message names who sent it (ADR-0436); it is read, and sends nothing.
+    let report: serde_json::Value = b.rt.query(Query::GetEvidencePackage {
+        ctx: b.ctx.clone(),
+        conversation_id: hex(&conv),
+        message_ids: vec![message.id.clone()],
+        include_disappearing: false,
+    });
+    let items = report["package"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["payload"]["type"], "group");
+    assert_eq!(items[0]["payload"]["name"], "Book club");
+    assert_eq!(items[1]["payload"]["text"], "hello");
+    assert_eq!(items[1]["payload"]["from_me"], false);
+    assert_eq!(items[1]["payload"]["from_account"], message.sender_account);
+    assert_eq!(items[1]["payload"]["from_device"], message.sender_device);
+    assert_eq!(
+        items[1]["verification_context"]["independently_verifiable"],
+        false
+    );
 }
 
 #[test]

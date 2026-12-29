@@ -5370,6 +5370,19 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                 .collect(),
                         }))
                     }
+                    Query::GetEvidencePackage {
+                        conversation_id,
+                        message_ids,
+                        include_disappearing,
+                        ..
+                    } => self.evidence_package(
+                        ctx,
+                        conversation_id,
+                        message_ids,
+                        *include_disappearing,
+                        self.clock.now_ms(),
+                        st.app.groups.contains_key(conversation_id),
+                    ),
                     Query::GetIntroductions { .. } => {
                         let now_s = self.clock.now_ms() / 1000;
                         let list: Vec<IntroductionRequest> = st

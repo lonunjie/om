@@ -442,4 +442,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0433 — Block from the chat list, a block follows you to your other devices, and a lost chat says so](ADR-0433-block-from-the-chat-list-everywhere-and-say-when-a-chat-is-lost.md)
 - [ADR-0434 — Follow or mute a group topic, and moderators for one topic](ADR-0434-follow-or-mute-a-topic-and-topic-moderators.md)
 - [ADR-0435 — "Introduced by" on a shared contact](ADR-0435-introduced-by-on-a-shared-contact.md)
-- [ADR-0436 — Group photo, sent inside the group](ADR-0436-group-photo-sent-inside-the-group.md)
+- [ADR-0436 — Report with the messages you pick](ADR-0436-report-with-the-messages-you-pick.md)
+- [ADR-0437 — Group photo, sent inside the group](ADR-0437-group-photo-sent-inside-the-group.md)

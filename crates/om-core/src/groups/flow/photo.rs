@@ -1,4 +1,4 @@
-//! ADR-0436: an optional group photo. The group profile (frozen, `avatar_ref`) names the photo by the SHA-256 of its
+//! ADR-0437: an optional group photo. The group profile (frozen, `avatar_ref`) names the photo by the SHA-256 of its
 //! bytes. The bytes travel inside the group's own encryption as a Core-local application payload, never as a stored
 //! object: `{0: 28, 1: 1, 2: media_type, 3: bytes}`. A build that does not know it drops it and keeps initials.
 //!

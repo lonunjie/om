@@ -63,7 +63,7 @@ pub fn bundle(profile: u64) -> R<Bundle> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Setting {
-    /// The group's photo (ADR-0436): a small picture as for a profile photo (`media_type` and hex `data`), or neither
+    /// The group's photo (ADR-0437): a small picture as for a profile photo (`media_type` and hex `data`), or neither
     /// to remove it. It becomes [`Setting::AvatarRef`].
     Photo {
         #[serde(default)]

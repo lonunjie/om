@@ -1,4 +1,4 @@
-# ADR-0436 — Group photo, sent inside the group
+# ADR-0437 — Group photo, sent inside the group
 
 - **Status:** Accepted. The operator chose it (Majal, 2026-12-29, "Yes, the first way") from "sent inside the group: shrunk
   and encrypted like profile photos; no server storage, but someone's device has to pass it to new members". The smaller

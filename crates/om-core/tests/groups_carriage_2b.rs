@@ -4216,7 +4216,7 @@ fn group_photo(p: &P, conv: &[u8]) -> (Option<String>, Option<String>) {
     (url, p.detail(conv).summary.photo_tag)
 }
 
-/// ADR-0436: an admin's photo reaches every member inside the group, someone let in later gets it from who let them in,
+/// ADR-0437: an admin's photo reaches every member inside the group, someone let in later gets it from who let them in,
 /// a member may not set one, a new one replaces it and removing it leaves initials everywhere.
 #[test]
 fn a_group_photo_reaches_members_and_newcomers_and_only_who_may_sets_it() {

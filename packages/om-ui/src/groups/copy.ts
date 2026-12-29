@@ -207,6 +207,7 @@ export interface GroupsCopy {
     readonly react: ConversationCopy["react"];
     readonly change: ConversationCopy["change"];
     readonly select: ConversationCopy["select"];
+    readonly report: ConversationCopy["report"];
     readonly messageActions: ConversationCopy["messageActions"];
   };
   /** Two people who show the same name (GROUPS_AND_SPACES_UX section 10): calm, one line, nothing to dismiss. */
@@ -509,7 +510,7 @@ export interface GroupsCopy {
     readonly descriptionLabel: string;
     readonly save: string;
     readonly saved: string;
-    /** The group's photo (ADR-0436). */
+    /** The group's photo (ADR-0437). */
     readonly photo: PhotoPickerCopy;
   };
   /** Room settings: tighten at once, loosen only after a confirmation that names what changes. */

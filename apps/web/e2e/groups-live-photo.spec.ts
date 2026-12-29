@@ -1,4 +1,4 @@
-// The group photo (ADR-0436) on the real Core, three people in browser contexts of their own: Alice picks one, Bob sees it, Carol,
+// The group photo (ADR-0437) on the real Core, three people in browser contexts of their own: Alice picks one, Bob sees it, Carol,
 // invited afterwards, gets it from whoever let her in, and removing it leaves initials. The Home sees sealed objects only.
 import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Locator } from "@playwright/test";

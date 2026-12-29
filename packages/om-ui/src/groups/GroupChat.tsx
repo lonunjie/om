@@ -34,6 +34,7 @@ import { ScheduleForm, takeHeld, withTaken, ScheduledList, type ScheduleControl 
 import { ForwardPicker, forwardable } from "../conversations/Forward";
 import { continueList, formatShortcut, plainOf, withoutEmptyItem } from "../conversations/markup";
 import { leftAfter } from "../conversations/Composer";
+import { ReportSheet } from "../conversations/Report";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "../conversations/Selection";
 import { PhotoViewer, photosOf } from "../conversations/PhotoViewer";
 import type { MuteControl } from "../conversations/mute";
@@ -141,6 +142,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [deleting, setDeleting] = useState<string | null>(null);
   /** Picked messages while several are being chosen; `null` outside that. */
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
@@ -344,6 +346,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
     actions.push({ key: "select", label: c.select.action, icon: "check", run: () => { select(m.id); } });
+    // Other people's messages only, and never a view-once or a removed one (Core leaves them out too).
+    if (!m.outgoing && m.viewOnce === undefined && m.redacted !== true) actions.push({ key: "report", label: c.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(m.id); } });
     actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
     if (can.canRemove) actions.push({ key: "remove", label: c.remove.action, icon: "trash", run: () => { setRemoving(m.id); } });
     return (
@@ -524,11 +528,13 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {mayPost && paused === null && limitedLine !== null ? <p className="om-group-paused" role="status">{limitedLine}</p> : null}
       {selected !== null ? (
         <SelectionBar services={services} conversationId={asConversationId(groupId)} copy={c.select} {...(forwardCopy === undefined ? {} : { forwardCopy })} {...(attachmentCopy === undefined ? {} : { refusal: attachmentCopy.refusal })}
+          report={{ copy: c.report, when: (ms) => `${c.day(ms)}, ${c.formatTime(ms)}` }}
           picked={messages.filter((m) => selected.has(m.id)).map((m) => ({ messageId: asMessageId(m.id), files: m.attachments?.length ?? 0, ...(m.attachmentMessageId === undefined ? {} : { fileMessageId: m.attachmentMessageId }), canForward: offered(m).canForward, canDrop: true }))}
           onDeleted={(ids) => { for (const id of ids) stars?.set(id, false); setBump((n) => n + 1); onChanged?.(); }}
           onDone={(line) => { setSelected(null); if (line !== null) setForwardSaid(line); }} />
       ) : mayPost && paused === null ? footer : <p className="om-group-paused" role="status">{why}</p>}
       {menuMessage === undefined ? null : menu(menuMessage)}
+      {reporting === null ? null : <ReportSheet services={services} conversationId={asConversationId(groupId)} messageIds={[asMessageId(reporting)]} when={(ms) => `${c.day(ms)}, ${c.formatTime(ms)}`} copy={c.report} onClose={(said) => { setReporting(null); if (said !== null) setForwardSaid(said); }} />}
       {starting ? <NewTopicSheet services={services} copy={copy} groupId={groupId} onClose={() => { setStarting(false); setBump((n) => n + 1); }} /> : null}
       {moving === null ? null : (
         <MoveTopicSheet copy={copy} topics={topics} current={messages.find((m) => m.id === moving)?.topicId} onClose={() => { setMoving(null); }}

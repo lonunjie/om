@@ -1895,7 +1895,7 @@ pub struct AppState {
     /// ConversationID (hex) -> Room settings still to be carried out, one Commit at a time. Additive.
     #[serde(default)]
     pub group_room_queue: BTreeMap<Hex, Vec<crate::groups::room::Setting>>,
-    /// ConversationID (hex) -> the group photos this device holds, by their reference (ADR-0436). Additive.
+    /// ConversationID (hex) -> the group photos this device holds, by their reference (ADR-0437). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_photos: BTreeMap<Hex, Vec<(String, ProfilePhoto)>>,
     /// Group links this device answers or has asked to help answer, by `join_ref` (hex) (ADR-0373). Additive.

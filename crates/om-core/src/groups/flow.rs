@@ -1057,7 +1057,7 @@ pub struct GroupSummary {
     pub members: usize,
     pub invited: usize,
     pub epoch: u64,
-    /// Present while this device holds the group's photo; changes with it (ADR-0436).
+    /// Present while this device holds the group's photo; changes with it (ADR-0437).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub photo_tag: Option<String>,
 }
@@ -3193,7 +3193,7 @@ impl AppState {
                     directory,
                 }),
             });
-            // Whoever let them in passes the group's photo on (ADR-0436).
+            // Whoever let them in passes the group's photo on (ADR-0437).
             let new: Vec<String> = inv.releases.iter().map(|r| r.device.clone()).collect();
             self.group_photo_send(ctx, &conv, &new, rep);
         }
@@ -3693,7 +3693,7 @@ impl AppState {
         rep: &mut GroupReply,
     ) -> R<()> {
         // A photo is named by its hash in the group's state; the picture itself is kept here and sent once the change
-        // is made (ADR-0436). Only this conversion makes the internal form.
+        // is made (ADR-0437). Only this conversion makes the internal form.
         let mut picture = None;
         let setting = match setting {
             Setting::Photo {
