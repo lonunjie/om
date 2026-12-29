@@ -29,7 +29,7 @@ function setup() {
 describe("reporting picked messages", () => {
   it("saves a file with the picked messages and the person's words, and nothing else", async () => {
     const saved: { name: string; text: string }[] = [];
-    setFileSaver(async (f) => { saved.push({ name: f.name, text: new TextDecoder().decode(f.bytes) }); return "saved"; });
+    setFileSaver((f) => { saved.push({ name: f.name, text: new TextDecoder().decode(f.bytes) }); return Promise.resolve("saved" as const); });
     const { services } = setup();
     const { container } = render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
     await userEvent.click(await screen.findByRole("button", { name: /About|Maria/ }));

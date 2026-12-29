@@ -11,7 +11,7 @@ import type { ConversationServices } from "./services";
 type ReportCopy = ConversationCopy["report"];
 
 /** One line of a name or a label: nothing in it may start a new line of the report. */
-const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+const oneLine = (s: string): string => s.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 
 const joined = (parts: readonly Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
