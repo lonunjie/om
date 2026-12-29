@@ -52,6 +52,7 @@ export * from "./Notes";
 export * from "./disappearing";
 export * from "./DisappearingRow";
 export * from "./touchActions";
+export * from "./emojiUse";
 export * from "./liveCopy";
 export * from "./LiveLocation";
 export * from "./Status";

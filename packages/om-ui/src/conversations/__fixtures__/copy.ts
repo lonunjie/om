@@ -79,8 +79,9 @@ export const testCopy: ConversationCopy = {
     mark: "Show “Forwarded from”",
     done: (n) => `Forwarded to ${n}`, failed: "The message could not be forwarded.",
   },
-  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "The message could not be copied.", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file could not be kept." },
+  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copySelected: "Copy selected", selectAll: "Select all", copied: "Copied", copyFailed: "The message could not be copied.", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file could not be kept." },
   react: {
+    any: { more: "More emoji", title: "Pick an emoji", close: "Close", input: "Type any emoji", recent: "Recent", clear: "Clear recent emoji", groups: ["Smileys", "Hands and people", "Hearts", "Animals and nature", "Food and drink", "Activities", "Travel and places", "Objects", "Symbols"] },
     action: "React", picker: "Choose a reaction", list: "Reactions", set: (k) => `React with ${k}`,
     chip: (k, n, mine) => (mine ? `${k} ${String(n)}, including you. Remove your reaction` : `${k} ${String(n)}. Add yours`), failed: "The reaction could not be sent.",
   },
@@ -179,7 +180,7 @@ export const testCopy: ConversationCopy = {
     late: (excerpt) => `Sent late: ${excerpt}. This device was not open at the time.`, dropped: (excerpt) => `Not sent: ${excerpt}. The chat can no longer receive it.`, reply: "Reply", dismiss: "Dismiss", filesTooBig: "Too many files are waiting. Cancel one first.", filesWaiting: "Send or remove the files in the box first.", notHeld: "The files could not be kept on this device.",
   },
   folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats are not deleted.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder never deletes a chat.", "Nobody is told, and other devices keep their own."], moreLabel: "About folders" },
-  info: { action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "A receipt time is when this device got the receipt, which can be later than it happened." },
+  info: { from: "From", you: "You", edited: "Edited", disappears: "Disappears", action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "A receipt time is when this device got the receipt, which can be later than it happened." },
   notes: {
     title: "Notes to self", back: "Back to chats", onlyHere: "Only on this device", input: "Write a note", add: "Add",
     copy: (start) => `Copy note: ${start}`, copied: "Copied", copyFailed: "The note could not be copied.",

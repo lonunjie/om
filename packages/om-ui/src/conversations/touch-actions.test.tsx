@@ -8,6 +8,8 @@ import { createHarness } from "@om/core-harness";
 import { createActionRegistry } from "../actions/registry";
 import { testCopy } from "./__fixtures__/copy";
 import { Composer, ConversationView, type ConversationServices, type ReplyTarget } from "./index";
+import { EmojiUseContext } from "./emojiUse";
+import { DEFAULT_REACTIONS } from "./reactions";
 import { HOLD_MS, SWIPE_COMMIT_PX } from "./touchActions";
 
 /** jsdom has no PointerEvent: without this the events carry no pointer type, id or position. */
@@ -102,7 +104,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     render(<Screen services={services} onCopyText={() => Promise.resolve(true)} />);
     tap(await bubble("Dinner at seven?"));
     const dialog = menu() as HTMLElement;
-    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text", "Select", "Report", "Delete"]);
+    expect(rows(dialog)).toEqual(["Reply", "Forward", "Copy text", "Info", "Select", "Report", "Delete"]);
     expect(within(dialog).getByRole("group", { name: testCopy.react.picker })).toBeTruthy();
     expect(await axeViolations(dialog)).toEqual([]);
     // The buttons are still in the page for screen readers and keyboards.
@@ -184,7 +186,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
 
   it.each([
     ["too short", SWIPE_COMMIT_PX - 10, 0, 100],
-    ["the wrong way", -(SWIPE_COMMIT_PX + 20), 0, 100],
+    ["too short toward the start", -(SWIPE_COMMIT_PX - 10), 0, 100],
     ["mostly up or down", SWIPE_COMMIT_PX, SWIPE_COMMIT_PX + 40, 100],
     ["from the screen edge, which belongs to Back", SWIPE_COMMIT_PX + 20, 0, 5],
   ])("a swipe that is %s does nothing", async (_why, dx, dy, from) => {
@@ -223,5 +225,83 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     tap(await bubble("Dinner at seven?"));
     fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Copy text" }));
     await waitFor(() => { expect(screen.getByText(testCopy.messageActions.copyFailed)).toBeTruthy(); });
+  });
+
+  it("a swipe toward the start of the line shows the message's details", async () => {
+    const { services } = setup();
+    render(<Screen services={services} />);
+    const el = await bubble("Dinner at seven?");
+    fireEvent.pointerDown(el, { clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(el, { clientX: 200 - SWIPE_COMMIT_PX, clientY: 102 });
+    expect(el.style.transform).toBe(`translateX(-${String(SWIPE_COMMIT_PX)}px)`);
+    expect(el.getAttribute("data-swiping")).toBe("details");
+    fireEvent.pointerUp(el, { clientX: 200 - SWIPE_COMMIT_PX, clientY: 102 });
+    fireEvent.click(el);
+    expect(el.style.transform).toBe("");
+    const info = screen.getByRole("dialog", { name: testCopy.info.title });
+    expect(info.textContent).toContain("Maria");
+    expect(menu()).toBeNull();
+    expect(screen.queryByText("Replying to Maria")).toBeNull();
+  });
+
+  it("the lifted message cannot be pressed, the one under it is hidden, and Escape puts it back", async () => {
+    const { services } = setup();
+    render(<Screen services={services} />);
+    const el = await bubble("Dinner at seven?");
+    tap(el);
+    const lifted = (menu() as HTMLElement).querySelector(".om-conv-view__bubble") as HTMLElement;
+    expect(lifted.textContent).toContain("Dinner at seven?");
+    expect(lifted.id).toBe("");
+    expect(lifted.hasAttribute("data-touch")).toBe(false);
+    expect(el.style.visibility).toBe("hidden");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(menu()).toBeNull();
+    expect(el.style.visibility).toBe("");
+  });
+
+  it("holding a word selects it, a tap on another stretches the selection, and Copy selected copies only that", async () => {
+    // jsdom lays nothing out: each word is given a box 40px wide, in the order the words come.
+    const boxes = (range: Range): DOMRect[] => {
+      const text = range.startContainer.textContent ?? "";
+      if (range.startContainer.nodeType !== Node.TEXT_NODE || (range.startOffset === 0 && range.endOffset === text.length)) return [new DOMRect(0, 0, 1000, 20)];
+      return [new DOMRect(text.slice(0, range.startOffset).split(" ").length * 40 - 40, 0, 40, 20)];
+    };
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+    Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value(this: Range) { return boxes(this); } });
+    try {
+      const { services } = setup();
+      const copy = vi.fn<(text: string) => Promise<boolean>>(() => Promise.resolve(true));
+      render(<Screen services={services} onCopyText={copy} />);
+      const el = await bubble("Dinner at seven?");
+      vi.useFakeTimers();
+      fireEvent.pointerDown(el, { clientX: 50, clientY: 10 });
+      await act(async () => { await vi.advanceTimersByTimeAsync(HOLD_MS + 10); });
+      vi.useRealTimers();
+      expect(document.getSelection()?.toString()).toBe("at");
+      const dialog = menu() as HTMLElement;
+      expect(within(dialog).getByRole("button", { name: "Copy selected" })).toBeTruthy();
+      fireEvent.click(dialog.querySelector(".om-richtext__p") as HTMLElement, { clientX: 90, clientY: 10 });
+      expect(document.getSelection()?.toString()).toBe("at seven");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Copy selected" }));
+      expect(copy).toHaveBeenCalledWith("at seven");
+      expect(menu()).toBeNull();
+      tap(el);
+      fireEvent.click(within(menu() as HTMLElement).getByRole("button", { name: "Select all" }));
+      expect(document.getSelection()?.toString()).toBe("Dinner at seven?");
+    } finally {
+      if (had === undefined) delete (Range.prototype as { getClientRects?: unknown }).getClientRects; else Object.defineProperty(Range.prototype, "getClientRects", had);
+    }
+  });
+
+  it("the person's own emoji sit under the common ones, and a reaction is remembered", async () => {
+    const { services } = setup();
+    const record = vi.fn<(emoji: string) => void>();
+    render(<EmojiUseContext.Provider value={{ history: [{ k: "\u{1F525}", s: 3, at: 1000 }], record, clear: () => {} }}><Screen services={services} /></EmojiUseContext.Provider>);
+    tap(await bubble("Dinner at seven?"));
+    const group = within(menu() as HTMLElement).getByRole("group", { name: testCopy.react.picker });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([...DEFAULT_REACTIONS, "\u{1F525}", ""]);
+    fireEvent.click(within(group).getByRole("button", { name: testCopy.react.set("\u{1F525}") }));
+    expect(record).toHaveBeenCalledWith("\u{1F525}");
+    expect(await screen.findByRole("button", { name: testCopy.react.chip("\u{1F525}", 1, true) })).toBeTruthy();
   });
 });

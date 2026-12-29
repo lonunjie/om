@@ -224,6 +224,19 @@ export interface ConversationCopy {
   };
   /** Reactions (`reaction.set`): the picker beside a message and the chips under it. */
   readonly react: {
+    /** The picker of any emoji (ADR-UIUX-0025). */
+    readonly any: {
+      /** The control that opens it. */
+      readonly more: string;
+      readonly title: string;
+      readonly close: string;
+      /** The box the keyboard's own emoji are typed into. */
+      readonly input: string;
+      readonly recent: string;
+      readonly clear: string;
+      /** Headings of the kinds, in the order of `EMOJI_GROUPS`. */
+      readonly groups: readonly string[];
+    };
     /** Accessible name of the per-message control that opens the picker. */
     readonly action: string;
     readonly picker: string;
@@ -242,6 +255,9 @@ export interface ConversationCopy {
     readonly title: string;
     readonly close: string;
     readonly copyText: string;
+    /** Under the lifted message: copy the selected words, and select them all. */
+    readonly copySelected: string;
+    readonly selectAll: string;
     /** Keep a message's files in the person's own storage (ADR-0419), where they turned it on. */
     readonly keep: string;
     readonly kept: string;
@@ -299,8 +315,13 @@ export interface ConversationCopy {
     readonly back: string;
     readonly empty: string;
   };
-  /** What this device knows about one of our own messages (ADR-0395). A receipt's time is when it arrived here. */
+  /** A message's details (ADR-0395, ADR-UIUX-0025): for our own, what this device knows; a receipt's time is when it arrived here. */
   readonly info: {
+    readonly from: string;
+    /** Said in place of a name for our own message. */
+    readonly you: string;
+    readonly edited: string;
+    readonly disappears: string;
     readonly action: string;
     readonly title: string;
     readonly close: string;

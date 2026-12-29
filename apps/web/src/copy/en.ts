@@ -223,15 +223,19 @@ export const conversationCopy: ConversationCopy = {
     failed: "Couldn't forward the message",
   },
   folders: { label: "Folders", all: "All", edit: "Edit folders", title: "Folders", chatTitle: (chat) => `Folders for ${chat}`, newName: "New folder name", create: "Create", rename: "Rename", nameOf: (f) => `Name of ${f}`, remove: (f) => `Delete ${f}`, removeAsk: (f) => `Delete ${f}? Its chats stay.`, removeConfirm: "Delete folder", keep: "Keep", close: "Close", empty: "No chats in this folder", line: "On this device only", more: ["A chat can be in several folders.", "Deleting a folder keeps its chats.", "Nobody is told. Each device has its own."], moreLabel: "About folders" },
-  info: { action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "Times show when this device got the receipt" },
+  info: { from: "From", you: "You", edited: "Edited", disappears: "Disappears", action: "Info", title: "Message info", close: "Close", sent: "Sent", delivered: "Delivery receipt received", read: "Read receipt received", notKept: "Time not recorded", note: "Times show when this device got the receipt" },
   notes: {
     title: "Notes to self", back: "Back to chats", onlyHere: "This device only. Not sent, synced or backed up.", input: "Write a note", add: "Add",
     copy: (start) => `Copy note: ${start}`, copied: "Copied", copyFailed: "Couldn't copy the note",
     remove: (start) => `Delete note: ${start}`, deleteConfirm: "Delete", keep: "Keep", full: "Notes are full. Delete one to add more.",
   },
   star: { star: "Star", unstar: "Unstar", marked: "Starred", title: "Starred messages", back: "Back to chats", empty: "No starred messages" },
-  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copied: "Copied", copyFailed: "Couldn't copy the message", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file couldn't be kept" },
+  messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copySelected: "Copy selected", selectAll: "Select all", copied: "Copied", copyFailed: "Couldn't copy the message", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file couldn't be kept" },
   react: {
+    any: {
+      more: "More emoji", title: "Pick an emoji", close: "Close", input: "Type any emoji", recent: "Recent", clear: "Clear recent emoji",
+      groups: ["Smileys", "Hands and people", "Hearts", "Animals and nature", "Food and drink", "Activities", "Travel and places", "Objects", "Symbols"],
+    },
     action: "React",
     picker: "Choose a reaction",
     list: "Reactions",
@@ -1426,7 +1430,7 @@ export const groupsCopy: GroupsCopy = {
     removed: "Removed by a moderator",
     remove: { action: "Remove for everyone", ask: "Remove this message for everyone?", note: "Removed from the group. Someone may already have read or copied it.", confirm: "Remove", failed: "That message was not removed. Try again." },
     notMember: "You are not in this group.", loadFailed: "This group could not be opened.",
-    reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, select: conversationCopy.select, report: conversationCopy.report, messageActions: conversationCopy.messageActions,
+    reply: conversationCopy.reply, react: conversationCopy.react, change: conversationCopy.change, select: conversationCopy.select, report: conversationCopy.report, messageActions: conversationCopy.messageActions, info: conversationCopy.info,
   },
   sameName: {
     of: (name, index, of) => `${name} (${String(index)} of ${String(of)})`,

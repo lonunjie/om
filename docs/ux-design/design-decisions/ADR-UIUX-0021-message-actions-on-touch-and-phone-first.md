@@ -9,6 +9,9 @@ bindings); [`ACCESSIBILITY_AND_INPUT.md`](../../architecture/ux/ACCESSIBILITY_AN
 44 px targets); [`UI_UX_SYSTEM.md`](../../architecture/ux/UI_UX_SYSTEM.md) (accessibility section);
 [`ACTION_REGISTRY.md`](../specs/ACTION_REGISTRY.md) (`reply-message`: swipe or action button).
 
+> **Amended 2026-12-29 (operator, [ADR-UIUX-0025](ADR-UIUX-0025-message-gestures-and-the-lifted-menu.md)):** the menu lifts the message
+> instead of opening a sheet, part of a message can be selected and copied, and a swipe toward the start shows its details.
+
 ## Context
 
 On a phone-size screen every message carried its forward, reply, delete, edit and react buttons all the time, because the rule
