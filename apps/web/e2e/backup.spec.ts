@@ -212,6 +212,7 @@ test("after a new invitation, the restored history shows above the new chat with
   // Alice starts over with a new identity, restores the file, and sends Bob a new invitation.
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Carol" });
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // accepted by hand below (ADR-0361)
   const link = await qrInviteLink(page);
   await openBackupPage(page);
   await restoreWith(page, file, PASSWORD);
@@ -225,11 +226,16 @@ test("after a new invitation, the restored history shows above the new chat with
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   await page.evaluate((hash) => { location.hash = hash; }, new URL(link).hash);
   await page.getByRole("button", { name: /^Accept invit/ }).click();
+  await toList(page); // a phone opens the new chat
   await expect(page.getByRole("option")).toHaveCount(2, { timeout: 60_000 });
 
   // Still one chat with Bob for the new identity: the new one, with the saved history above it.
   await toList(page);
   await pickIdentity(page, "Carol");
+  const request = page.getByRole("region", { name: "Message request" });
+  await request.getByRole("button", { name: "Accept", exact: true }).click({ timeout: 60_000 });
+  await expect(request).toHaveCount(0);
+  await toList(page);
   await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole("option").click();
   await expect(page.getByRole("textbox", { name: /message/i })).toBeVisible({ timeout: 60_000 });
