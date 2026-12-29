@@ -5,6 +5,7 @@
 - **Decided by:** operator instruction 2026-12-28 ("build all the unbuilt items").
 - **Scope:** `groups`, `reference_client_ui`. No wire object, registry or CDDL change.
 - **Amends:** ADR-0415 "Not built" (the maker removing members).
+- **Amended by:** ADR-0441 (rule 1: the maker may also take them out of the groups the maker runs).
 
 ## Decision
 

@@ -7,6 +7,8 @@ community-wide group rules. Core has parts for engineering builds".
 have powers over its groups at all is the operator's choice. The communities work so far (ADR-0415, ADR-0424) covers
 neither half.
 
+**Chosen 2026-12-30:** option 1, built by ADR-0441. Options 2 and 3 stay unbuilt.
+
 ## Design sources read
 
 Read in full: [`SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md`](../architecture/groups/SPACES_ROOMS_COMMUNITIES_AND_PUBLICATION.md),
