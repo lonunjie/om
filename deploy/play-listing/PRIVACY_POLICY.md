@@ -1,10 +1,10 @@
 # OM privacy policy (draft, not yet in force)
 
-*Draft. The developer named on the store page must read it, fill in the two blanks and remove this line before it is linked from
+*Draft. The developer named on the store page must read it and remove this line before it is linked as the privacy policy on
 Google Play.*
 
-OM is an open-source messenger, a SeedLife project, published on Google Play by **[developer name as shown on Play]**.
-Contact: **[developer email]**, or [an issue on GitHub](https://github.com/lonunjie/om/issues) (public, so put nothing private there).
+OM is an open-source messenger, a SeedLife project, published on Google Play by **Majal Mirasol**.
+Contact: [hi@lonunjie.org](mailto:hi@lonunjie.org), or [an issue on GitHub](https://github.com/lonunjie/om/issues) (public, so put nothing private there).
 
 OM is in beta. It has not been independently audited, and we make no security claims.
 
