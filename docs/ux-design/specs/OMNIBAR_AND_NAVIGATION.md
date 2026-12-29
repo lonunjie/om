@@ -70,7 +70,7 @@ Placement customization may not obscure essential state or create unsafe control
 
 Navigation destinations are **tabs**, but OM does not hard-code that every user must keep the same set visible.
 
-**Default:** Chats is the only enabled top-level view. If exactly one tab is enabled, the compact tab strip is hidden because a one-item navigation control adds chrome without adding orientation. The strip appears when the user enables additional destinations.
+**Default:** Chats, Calls, People and Files are enabled (amended 2026-12-29, operator, ADR-0432; before that Chats alone). If exactly one tab is enabled, the compact tab strip is hidden because a one-item navigation control adds chrome without adding orientation. The strip appears when the user enables additional destinations.
 
 Potential tabs include:
 

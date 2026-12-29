@@ -1,6 +1,6 @@
 # Design summary: ux_accessibility_personalization
 
-<!-- sources: b4d8cc1148e37ee88a638b6c1854a7ecd7243d5a77d4ecdaa8cfc71dcdad35a2 -->
+<!-- sources: 5352d348e70ffe21ccc48d439c4894db69e9c719e3d0e89e15ac861bedc1431b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. UI behaviour you alter needs the originals in full.
@@ -15,7 +15,7 @@
 - Profile-bound work captures the IdentityProfile at dispatch; a result never lands in another profile. An unknown deep link with several profiles asks which one. [UI_CORE_PLATFORM_CONTRACT §IdentityProfile capture]
 
 ## Shell and navigation
-- Compact default is Chats only, with no one-item tab bar. Calls, People, Spaces, Publications and Files are optional destinations; hiding one never removes the capability. [RECONCILED_INTERACTION_MODEL §2; ADR-0159]
+- Calls, People and Files are tabs after Chats by default and can be hidden or reordered; Spaces and Publications are optional; with Chats alone there is no one-item tab bar; hiding one never removes the capability. [RECONCILED_INTERACTION_MODEL §2; ADR-0159; ADR-0432]
 - Ordinary users never choose ciphers, relays, STUN/TURN or cloud resources; infrastructure sits under Settings > Advanced as plain policies. [PRODUCT_AND_UX_PRINCIPLES §What ordinary users should never be required to do; PRODUCT_AND_UX_PRINCIPLES §Default UX]
 - Inside a chat the composer owns the lower zone; the Omnibar transforms it, never a second field; draft, reply and attachment survive. [UI_UX_SYSTEM §Conversation surface]
 - Omnibar: typing or focusing sends nothing to any provider; learned ranking is per profile, local, clearable, keeps no raw query history; exact and pinned matches stay reachable; a late result never moves under Enter; destructive actions never auto-run or become default. [NAVIGATION_AND_OMNIBAR §Local adaptive ranking; NAVIGATION_AND_OMNIBAR §Command safety; ADR-0162]

@@ -137,7 +137,7 @@ OM is not successful merely because the protocol is elegant. The first usable pr
 
 ADR-0159 integrates the standalone UI/UX design track into the canonical architecture without changing Core/protocol authority.
 
-The default compact shell is now **chat-first**: Chats is the only exposed top-level destination by default, and a one-item tab strip is omitted. Calls, People, Spaces, Publications, Files and future views are user-exposable presentation destinations, not capability boundaries. The **Omnibar** is the universal local-first find-or-do surface and remains able to reach hidden destinations/actions.
+The default compact shell is now **chat-first**: Chats is the only exposed top-level destination by default, and a one-item tab strip is omitted. Calls, People, Spaces, Publications, Files and future views are user-exposable presentation destinations, not capability boundaries. (Amended 2026-12-29 by the operator, [ADR-0432](../../decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md): Calls, People and Files are shown by default and can be hidden.) The **Omnibar** is the universal local-first find-or-do surface and remains able to reach hidden destinations/actions.
 
 The architecture may be rich while the presentation remains simple: scheduled send, Spaces/Rooms/nested Spaces, threads/Topics, Publication, polls, stickers, rich text, disappearing/view-once content, ContactCapsules/MessageRequests, reporting/evidence and privacy-aware previews remain V1 capabilities but appear contextually rather than occupying permanent navigation.
 

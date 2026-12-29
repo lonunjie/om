@@ -1,6 +1,6 @@
 import { textWithMentions } from "./mentions";
 import { DayLine, sameDay, UnreadLine, useFirstUnread } from "./dividers";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ConversationId, ConversationSummary, ConversationTimelineItem, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -69,7 +69,10 @@ export interface ConversationViewProps {
   /** Slot below the timeline, normally the Composer. */
   readonly footer?: ReactNode;
   readonly callActions?: ((contact: ConversationSummary) => ReactNode) | undefined;
-  readonly callNotices?: ReactNode;
+  /** This chat's calls, shown among the messages by time (ADR-0432). */
+  readonly calls?: readonly { readonly key: string; readonly at: number; readonly line: ReactNode }[] | undefined;
+  /** Told after "Clear chat" went through. */
+  readonly onChatCleared?: (() => void) | undefined;
   /** With it the header shows a Back control (compact screens, where the conversation replaces the list). */
   readonly onBack?: () => void;
   /** A message to bring into view and mark briefly (a search hit). Ignored if the message is not in this conversation. */
@@ -103,7 +106,7 @@ const RUN_GAP_MS = 5 * 60 * 1000;
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, callNotices, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, calls, onChatCleared, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -207,6 +210,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   if (state.status === "failed") return <div className="om-conv-view"><p role="alert">{copy.view.loadFailed}</p></div>;
   const { view: fullView, ops } = state.value;
   const view = timeline === null || timeline === fullView.timeline ? fullView : { ...fullView, timeline };
+  // A call goes before the first message sent after it.
+  const callsBetween = (after: number | undefined, upTo: number | undefined): ReactNode => calls?.filter((c) => (after === undefined || c.at > after) && (upTo === undefined || c.at <= upTo))
+    .map((c) => <li key={c.key} className="om-conv-view__call">{c.line}</li>);
   const cue = sameName ?? null;
 
   const retry = (messageId: MessageId): void => {
@@ -336,7 +342,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {view.summary.disappearAfterS === undefined || view.summary.disappearAfterS === 0 ? null : <p className="om-conv-view__relationship" data-disappearing="">{copy.contact.disappearing.on(view.summary.disappearAfterS)}</p>}
       {reactFailed ? <p className="om-conv-view__relationship" role="status">{copy.react.failed}</p> : null}
       <div role="log" aria-label={copy.view.label} className="om-conv-view__log">
-        {view.timeline.length === 0 ? <p className="om-conv-view__empty">{copy.view.empty}</p> : (
+        {view.timeline.length === 0 && (calls?.length ?? 0) === 0 ? <p className="om-conv-view__empty">{copy.view.empty}</p> : (
           <ol className="om-conv-view__timeline">
             {view.timeline.map((item, i) => {
               const outgoing = item.direction === "outgoing";
@@ -353,7 +359,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const starred = canStar && stars?.has(item.messageId) === true;
               const inTouch = selected === null && touch && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
               return (
-                <li key={item.messageId} id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <Fragment key={item.messageId}>
+                {callsBetween(prev?.sentAt, item.sentAt)}
+                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
                   {firstUnread === item.messageId ? <UnreadLine label={copy.view.unread} /> : null}
                   {timerChange === null ? null : <p className="om-conv-view__timer-change" data-timer={timerChange}>{copy.contact.disappearing.changed(timerChange)}</p>}
@@ -437,11 +445,12 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     </span>
                   ) : null}
                 </li>
+                </Fragment>
               );
             })}
+            {callsBetween(view.timeline[view.timeline.length - 1]?.sentAt, undefined)}
           </ol>
         )}
-        {callNotices}
         <div ref={stick.end} className="om-conv-view__end" aria-hidden="true" />
       </div>
       <JumpToNewest state={stick} copy={copy.view.jump} />
@@ -456,7 +465,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {menuItem === undefined ? null : menu(menuItem)}
       {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

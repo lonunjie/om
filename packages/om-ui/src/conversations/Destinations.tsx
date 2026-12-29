@@ -1,9 +1,11 @@
 // The optional destinations (RECONCILED_INTERACTION_MODEL §2; ADR-0159): Calls, People and Files. Each is another view of
 // what this device already holds. Showing one as a tab or not changes nothing it can do, and opening one sends nothing.
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import type { AttachmentView, CallNotice, ConversationId, ConversationSummary, GroupId, MessageId, PresentationView } from "@om/platform-api";
+import type { AttachmentView, ConversationId, ConversationSummary, GroupId, MessageId, PresentationView } from "@om/platform-api";
+import { callDuration, callSummary, outcomeOf, type CallEntry, type CallLogCopy } from "../calls/callLog";
 import { useChangeFeed } from "../groups/hooks";
 import { groupApiOf } from "../groups/services";
+import { Button } from "../shell/primitives/Button";
 import { Icon, type IconName } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
 import { Text } from "../shell/primitives/Text";
@@ -14,15 +16,18 @@ import type { ConversationServices } from "./services";
 import { shownName } from "./shownName";
 import type { StarredChat } from "./StarredList";
 
-export interface CallsViewCopy {
-  readonly missed: string;
-  readonly missedSeveral: string;
-  readonly missedHeading: string;
+export interface CallsViewCopy extends CallLogCopy {
   readonly none: string;
+  readonly newCall: string;
+  readonly back: string;
   readonly start: string;
+  /** What stands for voice or video on a group call's row. */
+  readonly group: string;
   readonly audio: string;
   readonly video: string;
-  readonly time: (ms: number) => string;
+  readonly clear: string;
+  readonly clearBody: string;
+  readonly cancel: string;
 }
 
 export interface PeopleViewCopy { readonly empty: string }
@@ -61,39 +66,41 @@ export function PeopleView({ people, onOpen, copy }: { readonly people: readonly
   return <ul className="om-dest__list">{byName(people).map((p) => <PersonRow key={p.contact.id} person={p} onOpen={onOpen} />)}</ul>;
 }
 
-/** Missed calls, newest first, then everyone who can be called. Core keeps no record of answered or outgoing calls. */
-export function CallsView({ notices, people, onOpen, onCall, copy }: {
-  readonly notices: readonly CallNotice[];
+/**
+ * This device's calls, newest first (ADR-0432): a row opens the chat and calls back. "New call" lists who can be called;
+ * with no history yet that list is shown straight away.
+ */
+export function CallsView({ entries, people, groups, onOpen, onCall, onClear, copy }: {
+  readonly entries: readonly CallEntry[];
   readonly people: readonly Person[];
+  /** The groups this device is in, for the group calls it joined. */
+  readonly groups: readonly StarredChat[];
   readonly onOpen: (id: ConversationId) => void;
   readonly onCall: (contact: ConversationSummary, kind: "audio" | "video") => void;
+  readonly onClear: () => void;
   readonly copy: CallsViewCopy;
 }) {
+  const [picking, setPicking] = useState(false);
+  const [asking, setAsking] = useState(false);
   const byId = new Map(people.map((p) => [p.contact.id, p]));
-  const missed = [...notices].sort((a, b) => b.atMs - a.atMs).flatMap((n) => { const p = byId.get(n.conversationId); return p === undefined ? [] : [{ notice: n, person: p }]; });
+  const groupNames = new Map(groups.map((g) => [g.id, g.name]));
+  // A call with someone no longer in the list (or a group left) is not shown.
+  const rows = entries.flatMap((entry) => {
+    const person = entry.group === true ? undefined : byId.get(entry.conversationId);
+    const name = entry.group === true ? groupNames.get(entry.conversationId) : person?.label;
+    return name === undefined ? [] : [{ entry, person, name }];
+  });
   // The same rule the call buttons in a chat use: only a contact Core lets this device call.
   const callable = byName(people.filter((p) => p.contact.allowCalls !== undefined));
+  const choose = picking || rows.length === 0;
   return (
     <>
-      {missed.length === 0 ? <div className="om-page"><Text as="p" tone="secondary">{copy.none}</Text></div> : (
-        <section aria-labelledby="om-calls-missed-h">
-          <div className="om-page om-dest__head"><Text as="h2" size="md" weight="bold" id="om-calls-missed-h">{copy.missedHeading}</Text></div>
-          <ul className="om-dest__list">
-            {missed.map(({ notice, person }, index) => (
-              <li key={`${notice.callSessionId}-${String(index)}`} className="om-dest__row">
-                <button type="button" className="om-dest__open" onClick={() => { onOpen(person.contact.id); }}>
-                  <span className="om-dest__icon" aria-hidden="true"><Icon name="phone" size={20} /></span>
-                  <span className="om-dest__text">
-                    <bdi className="om-dest__name">{person.label}</bdi>
-                    <span className="om-dest__sub">{notice.folded ? copy.missedSeveral : copy.missed} · <time dateTime={new Date(notice.atMs).toISOString()}>{copy.time(notice.atMs)}</time></span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {rows.length === 0 ? <div className="om-page"><Text as="p" tone="secondary">{copy.none}</Text></div> : (
+        callable.length === 0 ? null : (
+          <div className="om-page"><Button variant="quiet" onClick={() => { setPicking(!picking); }}>{picking ? copy.back : copy.newCall}</Button></div>
+        )
       )}
-      {callable.length === 0 ? null : (
+      {choose ? callable.length === 0 ? null : (
         <section aria-labelledby="om-calls-start-h">
           <div className="om-page om-dest__head"><Text as="h2" size="md" weight="bold" id="om-calls-start-h">{copy.start}</Text></div>
           <ul className="om-dest__list">
@@ -105,6 +112,42 @@ export function CallsView({ notices, people, onOpen, onCall, copy }: {
             ))}
           </ul>
         </section>
+      ) : (
+        <>
+          <ul className="om-dest__list">
+            {rows.map(({ entry, person, name }) => {
+              const kind = entry.video === true ? "video" : "audio";
+              return (
+                <li key={entry.id} className="om-dest__row" data-outcome={outcomeOf(entry)}>
+                  <button type="button" className="om-dest__open" onClick={() => { onOpen(entry.conversationId); }}>
+                    <span className="om-dest__icon" aria-hidden="true"><Icon name={entry.group === true ? "users" : entry.video === true ? "video" : "phone"} size={20} /></span>
+                    <span className="om-dest__text">
+                      <bdi className="om-dest__name">{name}</bdi>
+                      <span className="om-dest__sub">
+                        {entry.group === true ? [copy.group, callDuration(entry)].filter(Boolean).join(" · ") : callSummary(entry, copy)}
+                        {" · "}<time dateTime={new Date(entry.at).toISOString()}>{copy.time(entry.at)}</time>
+                      </span>
+                    </span>
+                  </button>
+                  {person === undefined || person.contact.allowCalls === undefined ? null : (
+                    <IconButton label={`${copy[kind]}: ${name}`} icon={<Icon name={kind === "video" ? "video" : "phone"} />} onClick={() => { onCall(person.contact, kind); }} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="om-page">
+            {asking ? (
+              <div role="group" aria-label={copy.clear}>
+                <Text as="p" size="sm">{copy.clearBody}</Text>
+                <div className="om-contact__actions">
+                  <Button variant="danger" onClick={() => { setAsking(false); onClear(); }}>{copy.clear}</Button>
+                  <Button variant="quiet" autoFocus onClick={() => { setAsking(false); }}>{copy.cancel}</Button>
+                </div>
+              </div>
+            ) : <Button variant="quiet" onClick={() => { setAsking(true); }}>{copy.clear}</Button>}
+          </div>
+        </>
       )}
     </>
   );

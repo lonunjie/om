@@ -15,7 +15,7 @@ export interface DisplayPrefs {
   readonly density: Density;
   readonly motion: MotionChoice;
   readonly wallpaper: Wallpaper;
-  /** The optional tabs shown, in the person's order. Chats is always first and is not listed. */
+  /** The tabs shown after Chats, in the person's order (all of them until changed, ADR-0432). Chats is always first and is not listed. */
   readonly tabs: readonly ExtraTab[];
 }
 
@@ -25,7 +25,7 @@ export const DENSITIES: readonly Density[] = ["comfortable", "compact"];
 export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
 export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
 export const EXTRA_TABS: readonly ExtraTab[] = ["calls", "people", "files"];
-export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none", tabs: [] };
+export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", wallpaper: "none", tabs: EXTRA_TABS };
 
 const KEY = "om.display";
 

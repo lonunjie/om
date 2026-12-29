@@ -72,7 +72,10 @@ function failureOf(error: unknown): Failure {
   return "connection";
 }
 
-export function useCalls(services: ConversationServices, driver?: CallDriver, provider?: CallMediaProvider) {
+/** `onCall`: told every state of the current call that Core reports, for the call history. */
+export function useCalls(services: ConversationServices, driver?: CallDriver, provider?: CallMediaProvider, onCall?: (view: CallView) => void) {
+  const seen = useRef(onCall);
+  seen.current = onCall;
   const { client, ctx } = services;
   const [view, setView] = useState<CallView | null>(null);
   const [notices, setNotices] = useState<readonly CallNotice[]>([]);
@@ -124,6 +127,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
       if (!life.current) return;
       if (current.current !== next) {
         current.current = next;
+        if (next !== null) seen.current?.(next);
         setView(next?.callSessionId === dismissed.current ? null : next);
       }
       const call = selected.current;

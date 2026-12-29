@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { focusLost } from "../shell/primitives/focus";
-import type { CallNotice, CallReason, CallState, CallView as CoreCallView } from "@om/platform-api";
+import type { CallReason, CallState, CallView as CoreCallView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import { useReducedMotion } from "../shell/theme/useReducedMotion";
+import { callSummary, outcomeOf, type CallEntry, type CallLogCopy } from "./callLog";
 import "./calls.css";
 
 export interface CallCopy {
@@ -29,9 +30,6 @@ export interface CallCopy {
   readonly cancel: string;
   readonly preparing: string;
   readonly noDirect: string;
-  readonly missed: string;
-  readonly missedSeveral: string;
-  readonly time: (ms: number) => string;
 }
 
 interface CallViewProps {
@@ -107,11 +105,13 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
   );
 }
 
-export function CallTimelineNotice({ notice, copy }: { readonly notice: CallNotice; readonly copy: CallCopy }) {
+/** One call of this chat, among its messages (ADR-0432). */
+export function CallTimelineLine({ entry, copy }: { readonly entry: CallEntry; readonly copy: CallLogCopy }) {
   return (
-    <li className="om-call__notice">
-      <span>{notice.folded ? copy.missedSeveral : copy.missed}</span>
-      <time dateTime={new Date(notice.atMs).toISOString()}>{copy.time(notice.atMs)}</time>
-    </li>
+    <div className="om-call__notice" data-outcome={outcomeOf(entry)}>
+      <Icon name={entry.video === true ? "video" : "phone"} size={16} />
+      <span>{callSummary(entry, copy)}</span>
+      <time dateTime={new Date(entry.at).toISOString()}>{copy.time(entry.at)}</time>
+    </div>
   );
 }

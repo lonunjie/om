@@ -9,6 +9,8 @@
 > [`OMNIBAR_AND_NAVIGATION.md`](../../ux-design/specs/OMNIBAR_AND_NAVIGATION.md)). "Conversation-first" below means the
 > same thing: no mandatory multi-destination tab bar. Where wording differs, ADR-0159 governs presentation and this
 > document governs Omnibar privacy/safety.
+>
+> **Amended 2026-12-29 (operator, [ADR-0432](../../../decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md)):** Calls, People and Files are shown by default, and can be hidden.
 
 ## Principle
 

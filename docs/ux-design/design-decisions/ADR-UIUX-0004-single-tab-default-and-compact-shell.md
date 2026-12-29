@@ -2,6 +2,7 @@
 
 **Status:** Accepted for prototype validation  
 **Date:** 2026-09-28
+**Amended:** 2026-12-29, operator ruling (ADR-0432): Calls, People and Files are shown by default; point 1 below is history.
 
 ## Context
 

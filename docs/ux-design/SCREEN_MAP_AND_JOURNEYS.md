@@ -23,7 +23,7 @@ AppShell
     └── future capability views
 ```
 
-If only Chats is exposed, the destination bar is omitted. Capability remains reachable through Omnibar/context even when its tab is hidden.
+Calls, People and Files are exposed by default (operator, ADR-0432) and can be hidden. If only Chats is exposed, the destination bar is omitted. Capability remains reachable through Omnibar/context even when its tab is hidden.
 │   └── Conversation details / media
 ├── Secondary surfaces (Omnibar/context/optional user pin)
 │   ├── Call history / active call

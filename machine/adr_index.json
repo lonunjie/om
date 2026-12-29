@@ -1779,7 +1779,8 @@
       "path": "decisions/ADR-0159-reconcile-uiux-interaction-model-into-v1-reference-client.md",
       "amends": [],
       "amended_by": [
-        "ADR-0179"
+        "ADR-0179",
+        "ADR-0432"
       ]
     },
     {
@@ -4873,6 +4874,17 @@
       "date": "2026-12-29",
       "path": "decisions/ADR-0431-earlier-messages-for-new-group-members.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0432",
+      "title": "Calls, People and Files are shown, and every call is kept on the device",
+      "status": "Accepted. Decided by the operator (Majal, 2026-12-29): \"Yes add all calls ... Why are calls optional? They",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0432-calls-people-and-files-shown-and-every-call-kept.md",
+      "amends": [
+        "ADR-0159"
+      ],
       "amended_by": []
     }
   ]
