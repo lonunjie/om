@@ -100,10 +100,11 @@ function Floating({ title, closeLabel, onClose, actions, origin, direction, vers
   const [own] = useState(() => (use === null ? [] : ownEmoji(use.history, OWN_ON_ROW, Date.now(), DEFAULT_REACTIONS)));
   const selectable = select !== undefined;
   useModalFocus(panel, onClose);
-  // Keys land on the first action; otherwise on the menu itself, so that typing does not go on into the writing box behind it.
+  // Keys land on the first action, a mouse on the menu itself, so that typing does not go on into the writing box behind it.
+  // A finger's menu takes no focus, which could drop the word selected under it.
   useEffect(() => {
-    const box = panel.current;
-    (origin.via === "keys" ? box?.querySelector<HTMLElement>(".om-msg-menu__actions button") : box)?.focus({ preventScroll: true });
+    if (origin.via === "keys") panel.current?.querySelector<HTMLElement>(".om-msg-menu__actions button")?.focus({ preventScroll: true });
+    else if (origin.via === "mouse") panel.current?.focus({ preventScroll: true });
   }, []);
   const arrows = (e: KeyboardEvent<HTMLDivElement>): void => {
     const by = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;

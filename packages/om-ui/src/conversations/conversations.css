@@ -493,6 +493,7 @@ ol.om-richtext__list { list-style: decimal; }
 .om-conv-list__row { touch-action: pan-y pinch-zoom; }
 @media (any-pointer: coarse) { .om-conv-list__row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 .om-conv-list__row[data-swiping] { position: relative; }
+.om-conv-list:has([data-swiping]) { overflow-x: clip; }
 .om-conv-list__cue { position: absolute; inset-block-start: 50%; translate: 0 -50%; display: inline-flex; opacity: 0.4; color: var(--om-color-text-secondary); pointer-events: none; }
 .om-conv-list__cue[data-way="pin"] { inset-inline-end: calc(100% + var(--om-space-3)); }
 .om-conv-list__cue[data-way="archive"] { inset-inline-start: calc(100% + var(--om-space-3)); }
