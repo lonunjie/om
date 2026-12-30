@@ -4910,9 +4910,10 @@ export const channelsCopy = {
     off: "Off",
     warn: "Your Beacon will check for new posts while OM is closed. If the owner or a poster altered their Beacon, they could learn your Beacon's web address, which may include your name",
     turnOn: "Turn on",
+    warnPhone: "Your phone will check for new posts about every half hour while OM is closed. The channel's service sees your network address each time",
     keepOff: "Keep off",
     notificationsOff: "Turn on notifications in Settings to get these",
-    none: "These need your own updated Beacon and OM in a browser. The Android app can't yet",
+    none: "These need your own updated Beacon",
   },
   showName: {
     label: "Show my name to the owner",

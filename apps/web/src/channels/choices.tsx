@@ -3,6 +3,7 @@
 // three-way choice in each channel. Alerts for a followed channel are turned on only after saying what that can show.
 import { useId, useState, useSyncExternalStore } from "react";
 import { Button, Text } from "@om/ui";
+import { hostBridge } from "@om/web-platform";
 import { channelsCopy as copy } from "../copy/en";
 import { channelPrefs, type ChannelPrefs } from "./prefs";
 
@@ -11,7 +12,8 @@ export const useChannelPrefs = (): ChannelPrefs => useSyncExternalStore(channelP
 function Warning({ onAccept, onRefuse }: { readonly onAccept: () => void; readonly onRefuse: () => void }) {
   return (
     <div role="group" aria-label={copy.alerts.follow}>
-      <Text as="p" size="sm" role="alert">{copy.alerts.warn}</Text>
+      {/* The Android app looks for new posts itself (ADR-0364); a browser asks the person's Beacon to. */}
+      <Text as="p" size="sm" role="alert">{hostBridge() === undefined ? copy.alerts.warn : copy.alerts.warnPhone}</Text>
       <Button variant="primary" onClick={onAccept}>{copy.alerts.turnOn}</Button>
       <Button variant="quiet" onClick={onRefuse}>{copy.alerts.keepOff}</Button>
     </div>

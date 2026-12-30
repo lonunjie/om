@@ -66,3 +66,22 @@ Turning alerts off closes the sockets; nothing is registered at the Home, so not
 - Mailboxes made while the app was away are added when it next leaves the screen.
 - Only one identity profile, as for Web Push.
 - The foreground service type is `specialUse`; a store listing would have to justify it.
+
+## Amendment 2026-12-30: channel alerts, looked for by the phone
+
+The operator asked for channel alerts where they did not work yet ("Make alerts work", 2026-12-30). This amends decision 4 and
+the sentence "It fetches and decrypts nothing".
+
+1. **The wake service also reads channel pages.** For channels whose alerts are on (ADR-0365 amendment of the same day), the
+   page gives the host the public page addresses and the digest it last saw. About every half hour the service reads them
+   (https only, no redirects, bounded) and shows the same content-free notice when one changed. It decrypts nothing and keeps
+   only digests, in memory.
+2. **No Beacon is asked**, unlike the web app, so nobody's Beacon learns what the phone's owner follows and guests have this
+   too. The cost: the channel's service sees the phone's network address about every half hour while alerts are on, which the
+   warning says before follower alerts are turned on.
+3. **One added permission, `WAKE_LOCK`**, held a minute at most during a look.
+
+**Where did authority go?** Nowhere. The addresses are public and reading them grants nothing.
+
+**Limits.** Android may delay a look. Nothing is noticed after the process ends, until OM is opened again, as for messages. Not
+tried on a real phone.

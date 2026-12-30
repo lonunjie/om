@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package org.lonunjie.om;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -11,6 +12,8 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -24,14 +27,19 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The "persistent" wake adapter (ADR-0152, ADR-0364): while alerts are on, a foreground service holds the person's Home's
  * wake sockets (om.relay.wake.v1) and, when one says something new was stored, shows one notice with no name, count or
- * text. It fetches nothing. What it is given, per mailbox, is the address, the routing label and the authentication frame
- * the page would send itself; these stay in memory only, so after the process ends alerts resume when OM is next opened.
+ * text. What it is given, per mailbox, is the address, the routing label and the authentication frame the page would send
+ * itself; these stay in memory only, so after the process ends alerts resume when OM is next opened.
+ *
+ * <p>For channels the person asked to be alerted about, it also reads their public pages about every half hour and shows the
+ * same notice when one has changed (ADR-0364 amendment 2026-12-30). It opens nothing: only a digest of the bytes is kept.
  */
 public final class WakeService extends Service {
   private static final String SOCKETS = "sockets";
   private static final String TITLE = "title";
   private static final String BODY = "body";
   private static final String LISTENING = "listening";
+  private static final String PAGES = "pages";
+  private static final String CHECK = "org.lonunjie.om.CHECK_PAGES";
   private static final int ONGOING = 1;
   private static final int ARRIVED = 2;
   private static final int MAX_SOCKETS = 16;
@@ -43,12 +51,14 @@ public final class WakeService extends Service {
   private static final Map<String, Long> SEEN = new ConcurrentHashMap<>();
 
   private final List<WakeSocket> sockets = new ArrayList<>();
+  private final ChannelPages pages = new ChannelPages(this::changed);
   private String title = "";
   private String body = "";
 
   static Intent configure(Context context, JSONObject config) {
     return new Intent(context, WakeService.class)
         .putExtra(SOCKETS, String.valueOf(config.optJSONArray("sockets")))
+        .putExtra(PAGES, String.valueOf(config.optJSONArray("pages")))
         .putExtra(TITLE, config.optString("title"))
         .putExtra(BODY, config.optString("body"))
         .putExtra(LISTENING, config.optString("listening"));
@@ -76,6 +86,17 @@ public final class WakeService extends Service {
       stopSelf();
       return START_NOT_STICKY;
     }
+    if (CHECK.equals(intent.getAction())) {
+      // The phone may fall asleep again as soon as this returns, so it is kept awake while the pages are read, a minute at most.
+      PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "om:pages");
+      awake.setReferenceCounted(false);
+      awake.acquire(60_000L);
+      pages.check(() -> {
+        if (awake.isHeld()) awake.release();
+      });
+      schedule();
+      return START_NOT_STICKY;
+    }
     createChannels(this);
     title = intent.getStringExtra(TITLE);
     body = intent.getStringExtra(BODY);
@@ -93,7 +114,9 @@ public final class WakeService extends Service {
     } catch (JSONException e) {
       closeSockets();
     }
-    if (sockets.isEmpty()) stopSelf();
+    pages.watch(intent.getStringExtra(PAGES));
+    if (sockets.isEmpty() && pages.isEmpty()) stopSelf();
+    else schedule();
     return START_NOT_STICKY;
   }
 
@@ -104,6 +127,22 @@ public final class WakeService extends Service {
     boolean news = ready ? before != null && head > before : before == null || head > before;
     if (!news || MainActivity.visible) return;
     getSystemService(NotificationManager.class).notify(ARRIVED, notice(MESSAGES, title, body).setAutoCancel(true).build());
+  }
+
+  private void changed() {
+    if (MainActivity.visible) return;
+    getSystemService(NotificationManager.class).notify(ARRIVED, notice(MESSAGES, title, body).setAutoCancel(true).build());
+  }
+
+  private PendingIntent checkIntent() {
+    return PendingIntent.getService(this, 1, new Intent(this, WakeService.class).setAction(CHECK), PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  /** The next look. Inexact, and allowed while the phone rests; Android may make it later. */
+  private void schedule() {
+    AlarmManager alarms = getSystemService(AlarmManager.class);
+    if (pages.isEmpty()) alarms.cancel(checkIntent());
+    else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_HALF_HOUR, checkIntent());
   }
 
   private Notification.Builder notice(String channel, String heading, String text) {
@@ -124,6 +163,8 @@ public final class WakeService extends Service {
 
   @Override
   public void onDestroy() {
+    getSystemService(AlarmManager.class).cancel(checkIntent());
+    pages.close();
     closeSockets();
     super.onDestroy();
   }
