@@ -41,6 +41,14 @@ pub struct GroupMailbox {
     pub relay_uri: String,
 }
 
+/// One mailbox of [`Core::group_guest_places`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupGuestPlace {
+    pub relay_uri: String,
+    pub capability: Vec<u8>,
+    pub keep: bool,
+}
+
 /// What the host needs from Core to carry the device lane (see [`Core::group_carriage_status`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupCarriageStatus {
@@ -1613,6 +1621,56 @@ impl<R: RngCore + CryptoRng> Core<R> {
             lane_out: rec.lane_out.len(),
             lane_lost: rec.lane_out_lost,
         })
+    }
+
+    /// The mailboxes by which this device knows the people in its groups (`keep`), and those it turned down who asked by a
+    /// group link (ADR-0453). Where one is at the person's own Beacon and was made by a guest, the host keeps or ends that
+    /// guest's place. Read-only.
+    pub fn group_guest_places(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<GroupGuestPlace>, CoreError> {
+        let slot = self.slot(ctx)?;
+        let app = &slot.state.app;
+        let rec = &app.group_carriage;
+        let Some(me) = slot.state.device.as_ref() else {
+            return Ok(vec![]);
+        };
+        let me = crate::crypto::hex(&me.device_id);
+        let mut out: Vec<GroupGuestPlace> = vec![];
+        let mut add = |room: &str, device: &str, keep: bool| {
+            let Ok(device) = crate::crypto::unhex(device) else {
+                return;
+            };
+            for e in rec.peer(room, &device).map_or(vec![], |p| p.relays()) {
+                if !out.iter().any(|o| o.capability == e.capability) {
+                    out.push(GroupGuestPlace {
+                        relay_uri: e.relay_uri,
+                        capability: e.capability,
+                        keep,
+                    });
+                }
+            }
+        };
+        for (room, roster) in &app.group_devices {
+            if roster.contains_key(&me) {
+                for device in roster.keys().filter(|d| **d != me) {
+                    add(room, device, true);
+                }
+            }
+        }
+        for i in app.group_invites.values() {
+            if i.dir == crate::groups::flow::InviteDir::Outgoing
+                && i.state == crate::groups::flow::InviteState::Declined
+                && i.via_link.is_some()
+            {
+                let room = format!("invite:{}", i.id);
+                for r in &i.releases {
+                    add(&room, &r.device, false);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Drop revocation debt after the owning Home confirms the idempotent DELETE.

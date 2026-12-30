@@ -166,6 +166,8 @@ export const GUEST_LIMITS = {
   passesPerDay: 5,
   /** Passes minted and not yet redeemed, so a runaway client cannot grow the registry. */
   maxOpenPasses: 32,
+  /** A place from a group link nobody has approved stops counting, and can make nothing new, after this long (ADR-0453). */
+  unapprovedSeconds: DAY,
   maxPassSeconds: 14 * DAY,
   /** A grant lasts 30 days from redemption and is not renewable (finishing setup replaces it). */
   grantSeconds: 30 * DAY,
