@@ -106,6 +106,8 @@ export const SETTINGS_REGISTRY = [
   { key: "devices.bots", kind: "action", page: "devices", section: "bots", tier: 2, adr: "ADR-0448" },
   { key: "devices.useExisting", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0377" },
 
+  // Follows the device unless chosen; kept in this browser, read before the words are built (ADR-0462).
+  { key: "appearance.language", kind: "setting", default: "auto", page: "appearance", section: "display", tier: 2, adr: "ADR-0462" },
   { key: "appearance.theme", kind: "setting", default: "auto", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
   { key: "appearance.textSize", kind: "setting", default: "default", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },
   { key: "appearance.density", kind: "setting", default: "comfortable", page: "appearance", section: "display", tier: 2, adr: "ADR-0068" },

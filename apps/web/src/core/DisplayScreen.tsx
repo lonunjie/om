@@ -7,6 +7,7 @@ import { Icon, IconButton, Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
 import { APPEARANCES, DENSITIES, EXTRA_TABS, FEELS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs, type ExtraTab } from "./displayPrefs";
 import { CALLS_ON } from "./canary";
+import { LANGUAGES, LANGUAGE_NAMES, chooseLanguage, chosenLanguage, type Language } from "../i18n/i18n";
 
 export interface DisplayServices {
   readonly value: DisplayPrefs;
@@ -26,6 +27,10 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
     <section className="om-lock" aria-labelledby={inMore ? undefined : "om-display-h"}>
       {inMore ? null : <Text as="h1" size="xl" weight="bold" id="om-display-h">{c.heading}</Text>}
       {inMore ? null : <Text as="p" size="sm" tone="secondary">{c.hint}</Text>}
+      <Choices id="language" setting="appearance.language" heading={c.language.heading} hint={c.language.hint}>
+        <Choice group="language" label={c.language.auto} checked={chosenLanguage() === undefined} onPick={() => { pickLanguage(undefined); }} />
+        {LANGUAGES.map((l) => <Choice key={l} group="language" label={LANGUAGE_NAMES[l]} checked={chosenLanguage() === l} onPick={() => { pickLanguage(l); }} />)}
+      </Choices>
       <Choices id="appearance" setting="appearance.theme" heading={c.appearance.heading}>
         {APPEARANCES.map((a) => <Choice key={a} group="appearance" label={c.appearance[a]} checked={value.appearance === a} onPick={() => { choose("appearance", a); }} />)}
       </Choices>
@@ -49,6 +54,12 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
       </Choices>
     </section>
   );
+}
+
+/** The words are built as OM starts, so another language starts it again. */
+function pickLanguage(value: Language | undefined): void {
+  chooseLanguage(value);
+  globalThis.location.reload();
 }
 
 function Choices({ id, setting, heading, hint, children }: { readonly id: string; /** Its key in `settingsRegistry.ts`. */ readonly setting: SettingKey; readonly heading: string; readonly hint?: string; readonly children: ReactNode }) {

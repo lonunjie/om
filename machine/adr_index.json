@@ -5183,6 +5183,15 @@
       "path": "decisions/ADR-0461-review-and-tester-links.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0462",
+      "title": "Languages: English stays in the copy, translations are JSON files",
+      "status": "Accepted",
+      "date": "2026-12-31",
+      "path": "decisions/ADR-0462-languages-copy-keys-and-json-files.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }
