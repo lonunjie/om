@@ -82,6 +82,8 @@ export interface ConversationCopy {
     readonly byAgent: string;
     /** On a message its author marked as forwarded (ADR-0440). */
     readonly forwarded: string;
+    /** Before the first author's name, when the forward carries one (ADR-0442). */
+    readonly forwardedFrom: string;
     /** History from a backup file above a live chat (ADR-0438): the lines before and after it, and the mark under it. */
     readonly backupStart: string;
     readonly backupEnd: string;
@@ -143,7 +145,7 @@ export interface ConversationCopy {
     readonly cancel: string;
     /** Shown while the message's files are fetched and sealed for the other chat. */
     readonly preparing: string;
-    /** The switch that puts "Forwarded" on the new message (ADR-0440). */
+    /** The switch that puts "Forwarded from" and the name on the new message (ADR-0440, ADR-0442). */
     readonly mark: string;
     /** Said once it went: "Forwarded to Maria". */
     readonly done: (name: string) => string;
@@ -530,6 +532,8 @@ export interface ConversationCopy {
     readonly lastSeen: (epochMs: number) => string;
     readonly setting: { readonly heading: string; readonly label: string; readonly hint: string; readonly moreLabel: string; readonly more: readonly string[]; readonly unavailable: string; readonly failed: string };
   };
+  /** The account's two choices about forwarding, in Settings (ADR-0442). */
+  readonly forwardSettings: Record<"showSender" | "allowMyName", { readonly heading: string; readonly label: string; readonly hint: string; readonly moreLabel: string; readonly more: readonly string[]; readonly failed: string }>;
   /** Sharing a contact (ADR-0401). */
   readonly contactCard: ContactCardCopy;
   /** The quiet line under the timeline while the other person's typing hint is up: "Ana is typing". */

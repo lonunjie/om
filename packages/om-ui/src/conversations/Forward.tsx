@@ -4,6 +4,7 @@ import { groupApiOf } from "../groups/services";
 import { Button } from "../shell/primitives/Button";
 import { usePanelFocus } from "../shell/primitives/focus";
 import type { ConversationCopy } from "./copy";
+import { useForwardingChoice } from "./ForwardingSetting";
 import { useConversationList } from "./hooks";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 import { shownName } from "./shownName";
@@ -18,7 +19,7 @@ export const forwardable = (item: Pick<ConversationTimelineItem, "text" | "reten
   && (item.retention === undefined || item.retention === "ordinary")
   && item.viewOnce === undefined
   && (item.attachments ?? []).every((a) => a.state === "remote" || a.state === "stored_for_later")
-  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote" || k === "filePieces" || k === "forwarded");
+  && Object.keys(item.presentation ?? {}).every((k) => k === "voiceNote" || k === "videoNote" || k === "filePieces" || k === "forwarded" || k === "forwardedFrom");
 
 /** One message to forward: its id, how many files it holds and the id that opens them. */
 export interface ForwardSource { readonly messageId: MessageId; readonly files: number; readonly fileMessageId?: MessageId | undefined }
@@ -44,8 +45,11 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
 }) {
   const list = useConversationList(services);
   const [busy, setBusy] = useState(false);
-  // Off for every forward until chosen: it tells the other person something about this one (ADR-0440).
-  const [marked, setMarked] = useState(false);
+  // Each forward starts from the account's choice, on unless turned off in Settings (ADR-0442). While it cannot be read,
+  // nothing is sent; if it cannot be read at all, nothing is revealed.
+  const saved = useForwardingChoice(services, "showSender");
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const marked = chosen ?? saved === true;
   // Cancel while several are going out stops the rest; what has gone stays.
   const stopped = useRef(false);
   const isStopped = (): boolean => stopped.current; // read afresh after each wait
@@ -83,14 +87,14 @@ export function ForwardPicker({ services, sourceConversationId, messageId, files
     })().catch(() => { fail(); });
   };
   return (
-    <div ref={panel} className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading"}
+    <div ref={panel} className="om-conv-view__confirm om-forward" role="group" aria-label={copy.title} aria-busy={busy || list.status === "loading" || saved === undefined}
       onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); onClose(null); } }}>
       <p>{copy.title}</p>
       {busy && (files > 0 || (more ?? []).some((m) => m.files > 0)) ? <p role="status">{copy.preparing}</p> : null}
       {list.status === "ready" && targets.length === 0 ? <p>{copy.none}</p> : null}
-      {targets.length === 0 ? null : <label className="om-forward__mark"><input type="checkbox" role="switch" checked={marked} disabled={busy} onChange={(e) => { setMarked(e.target.checked); }} />{" "}{copy.mark}</label>}
+      {targets.length === 0 ? null : <label className="om-forward__mark"><input type="checkbox" role="switch" checked={marked} disabled={busy || saved === undefined} onChange={(e) => { setChosen(e.target.checked); }} />{" "}{copy.mark}</label>}
       <ul className="om-forward__list">
-        {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}
+        {targets.map(({ id, name }) => <li key={id}><Button variant="quiet" disabled={busy || saved === undefined} aria-label={copy.to(name)} onClick={() => { send(id, name); }}>{name}</Button></li>)}
       </ul>
       <span className="om-edit__actions"><Button variant="quiet" onClick={() => { stopped.current = true; onClose(null); }}>{copy.cancel}</Button></span>
     </div>

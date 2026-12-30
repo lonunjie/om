@@ -32,6 +32,7 @@ export * from "./TypingIndicator";
 export * from "./TypingSettings";
 export * from "./Presence";
 export * from "./ReadReceiptsSetting";
+export * from "./ForwardingSetting";
 export { ContactSharingSetting } from "./ContactCard";
 export * from "./LinkPreviewSetting";
 export * from "./linkPreviewDraft";

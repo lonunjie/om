@@ -888,6 +888,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;
     return { intent: (ctx, op) => ({ kind: "SetReadReceipts", ctx, operationId: op, on }) };
   } },
+  // One of the account's two choices about forwarding, carried to its other devices (ADR-0442).
+  "set-forwarding": { destructive: false, parse: (p) => {
+    const name = p["name"]; const on = p["on"];
+    if (!exactly(p, ["name", "on"]) || (name !== "showSender" && name !== "allowMyName") || typeof on !== "boolean") return null;
+    return { intent: (ctx, op) => ({ kind: "SetSynced", ctx, operationId: op, changes: [{ key: { kind: "forwarding", name }, value: on ? "on" : "off" }] }) };
+  } },
   "set-presence": { destructive: false, parse: (p) => {
     const on = p["on"];
     if (!exactly(p, ["on"]) || typeof on !== "boolean") return null;

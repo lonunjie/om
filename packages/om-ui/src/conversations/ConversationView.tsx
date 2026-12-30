@@ -394,7 +394,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                     onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
                     onOpenActions={inTouch ? (origin) => { setActionsFor({ id: item.messageId, origin }); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}
                     onSwipeDetails={inTouch && canInfo ? () => { setInfoFor(item.messageId); } : undefined}>
-                    {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{copy.view.forwarded}</span> : null}
+                    {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{item.presentation.forwardedFrom === undefined ? copy.view.forwarded : <>{copy.view.forwardedFrom} <bdi>{item.presentation.forwardedFrom}</bdi></>}</span> : null}
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
                       <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { if (editing.text === item.text) setEditing(null); else change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />

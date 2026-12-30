@@ -298,8 +298,9 @@ pub enum IntentBody {
         conversation_id: ConversationId,
         #[serde(default)]
         attachments: Vec<String>,
-        /// Say on the new message that it was forwarded (ADR-0440). The person chooses it for each forward; off unless
-        /// chosen, and it names no source.
+        /// Say on the new message that it was forwarded, and from whom (ADR-0440, ADR-0442). The person chooses it for
+        /// each forward, starting from their account-wide choice. The name is Core's: the one the original author chose
+        /// for themselves, left out where they asked or it is not known. It names no source chat, message or account.
         #[serde(default)]
         marked: bool,
     },
@@ -1230,6 +1231,11 @@ pub enum SyncedKey {
     Look {
         name: String,
     },
+    /// `showSender` (forwards of mine say who the words are from) or `allowMyName` (forwards of my messages may say my
+    /// name). Values `on` and `off`; nothing set reads as `on` (ADR-0442).
+    Forwarding {
+        name: String,
+    },
 }
 
 /// A change made on this device. No value clears the item. `base` is the `version` of the entry the change was made
@@ -1821,6 +1827,17 @@ pub struct PresentationView {
     /// The author marked the message as forwarded (ADR-0440). Gone once the message is edited.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub forwarded: bool,
+    /// Whose words the forwarder says these are (ADR-0442): a name they wrote into the message, never checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forwarded_from: Option<String>,
+}
+
+impl PresentationView {
+    /// The words a person marked as forwarded are no longer those once they are edited (EVENT_MODEL extension rule 6).
+    pub(crate) fn end_forward(&mut self) {
+        self.forwarded = false;
+        self.forwarded_from = None;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

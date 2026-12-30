@@ -143,8 +143,9 @@ pub(crate) fn rec_ref(rec: &AttachRec) -> Option<AttachmentRef> {
 /// bytes), bound to the immutable attachments, and for a location card to the message's current text (ADR-0155).
 pub(crate) fn presentation(m: &Msg) -> Option<PresentationView> {
     let mut out = presentation_of(m.ext.as_deref()?, &m.attachments, &m.text, m.deleted)?;
-    // The words a person marked as forwarded are no longer those once they are edited (EVENT_MODEL extension rule 6).
-    out.forwarded &= !m.social.edited;
+    if m.social.edited {
+        out.end_forward();
+    }
     if let Some(live) = &mut out.live_location {
         live.updated_at = m.clock_ms;
         live.refused = m.social.live_refused;
@@ -162,8 +163,10 @@ pub(crate) fn presentation_of(
     let ext = unhex(ext).ok()?;
     let parsed = present::parse_extensions(cbor::decode(&ext).ok().as_ref())?;
     let refs: Vec<AttachmentRef> = attachments.iter().filter_map(rec_ref).collect();
+    let forwarded = parsed.forwarded.filter(|_| !deleted);
     let mut out = PresentationView {
-        forwarded: parsed.forwarded && !deleted,
+        forwarded: forwarded.is_some(),
+        forwarded_from: forwarded.and_then(|f| f.from),
         ..Default::default()
     };
     if let Some(v) = parsed.voice
@@ -671,8 +674,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         (reply_to, topic, thread): (Option<&str>, Option<&str>, Option<&str>),
         // The intent this send answers: `SendViewOnce` alone sends view-once (ADR-0400); a forward names itself.
         kind: &str,
-        // A forward the person chose to mark as one (ADR-0440).
-        forwarded: bool,
+        // A forward the person chose to mark as one, and whose words it says they were (ADR-0440, ADR-0442).
+        forwarded: Option<present::Forwarded>,
     ) -> Result<(), CoreError> {
         let view_once = kind == "SendViewOnce";
         let reject =

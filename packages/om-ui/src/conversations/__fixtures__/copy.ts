@@ -8,7 +8,7 @@ const rec = <K extends string>(keys: readonly K[], f: (k: K) => string): Readonl
 
 export const testCopy: ConversationCopy = {
   list: { label: "Conversations", empty: "No conversations", noActivity: "No activity", joinedByInvite: "Joined with your invite", unread: (n) => `${String(n)} unread`, you: "You:", draft: "Draft:", backup: "Backup:", securityNotice: "Security notice", muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock" }, showArchived: (n) => `Archived (${String(n)})`, archivedLabel: "Archived chats", hideArchived: "Back to chats" },
-  view: { day: (ms) => `day${String(ms)}`, unread: "Unread messages", jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device", byAgent: "AI agent", forwarded: "Forwarded", backupStart: "From your backup file. Not verified", backupEnd: "End of backup", backupMark: "From backup" },
+  view: { day: (ms) => `day${String(ms)}`, unread: "Unread messages", jump: { newest: "Newest message", fresh: "New messages" }, label: "Messages", empty: "No messages", loadFailed: "Could not load", incoming: "Received:", outgoing: "Sent:", retry: "Retry sending", back: "Back to conversations", formatTime: (ms) => `t${String(ms)}`, notHere: "Not on this device", byAgent: "AI agent", forwarded: "Forwarded", forwardedFrom: "Forwarded from", backupStart: "From your backup file. Not verified", backupEnd: "End of backup", backupMark: "From backup" },
   reply: {
     action: "Reply", replyingTo: (n) => `Replying to ${n}`, replyingToSelf: "Replying to yourself", cancel: "Cancel reply",
     inReplyTo: (n) => `In reply to ${n}`, inReplyToSelf: "In reply to you", unavailable: "Original message unavailable", attachment: "Attachment", jump: "Go to the original message",
@@ -76,7 +76,7 @@ export const testCopy: ConversationCopy = {
   },
   forward: {
     action: "Forward", title: "Forward to", to: (n) => `Forward to ${n}`, none: "There is no other chat to forward to yet.", cancel: "Cancel", preparing: "Getting the files ready",
-    mark: "Mark as forwarded",
+    mark: "Show “Forwarded from”",
     done: (n) => `Forwarded to ${n}`, failed: "The message could not be forwarded.",
   },
   messageActions: { title: "Message options", close: "Close", copyText: "Copy text", copySelected: "Copy selected", selectAll: "Select all", copied: "Copied", copyFailed: "The message could not be copied.", keep: "Keep in my storage", kept: "Kept in your storage", keepFailed: "This file could not be kept." },
@@ -128,6 +128,10 @@ export const testCopy: ConversationCopy = {
     sent: (n) => `Shared with ${n}`,
     shareFailed: "The contact could not be shared.",
     setting: { heading: "Contact sharing", label: "Let contacts share my contact", hint: "A contact can pass your card to someone else, who can then send you a request. Turning this off stops every card already shared.", moreLabel: "About contact sharing", more: ["Off stops cards."], failed: "Could not change this." },
+  },
+  forwardSettings: {
+    showSender: { heading: "Forwarding", label: "Show the sender on my forwards", hint: "Change it for each forward", moreLabel: "About forwarding", more: ["The name the writer chose."], failed: "Not changed" },
+    allowMyName: { heading: "Your name on forwards", label: "Let forwards show my name", hint: "Off asks others to leave it out", moreLabel: "About your name", more: ["It is a request."], failed: "Not changed" },
   },
   readReceipts: { heading: "Read receipts", label: "Send and see read receipts", hint: "Both ways or not at all.", moreLabel: "About read receipts", more: ["They see it too."], unavailable: "Off at this protection level.", failed: "Not changed." },
   presence: { online: "Online", lastSeen: (at) => `Last seen ${String(at)}`, setting: { heading: "Online and last seen", label: "Show when I am online", hint: "Both ways or not at all.", moreLabel: "About online", more: ["Your Beacon keeps the time."], unavailable: "Off at this protection level.", failed: "Not changed." } },
