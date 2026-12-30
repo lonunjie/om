@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 // The channel store over the real app: the open identity's Core, its sealed store and the person's Beacons.
 import { createPublicationClient } from "@om/provider-http";
-import { hostBridge } from "@om/web-platform";
 import type { EncryptedKv, ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCoreClient } from "@om/core-wasm";
 import { readAdmissionFor, resolveProviderConfig, type ProviderEnv } from "../core/providerConfig";
-import { readGuest } from "../join/guest";
+import { browserGuest } from "../join/guest";
 import { createChannelStore } from "./host";
 import { publicName } from "./link";
 import { channelPrefs } from "./prefs";
@@ -28,7 +27,7 @@ export function createAppChannelStore(init: { readonly rt: WasmCoreClient; reado
     myName: () => publicName((init.myName?.() ?? "").trim()),
     watch: {
       // A browser guest has no closed-app alerts (ADR-0354 decision 5); the Android app looks for channel posts itself.
-      state: async () => (hostBridge() === undefined && readGuest() !== null ? "unfinished" : (await init.alerts?.()?.channels?.state()) ?? "none"),
+      state: async () => (browserGuest() ? "unfinished" : (await init.alerts?.()?.channels?.state()) ?? "none"),
       set: async (watches) => (await init.alerts?.()?.channels?.set(watches)) ?? false,
     },
     ...(env.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),

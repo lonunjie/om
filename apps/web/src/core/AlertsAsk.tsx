@@ -39,7 +39,8 @@ export function AlertsAsk({ alerts, ready, now = Date.now }: { readonly alerts: 
     void (async () => {
       try {
         const [availability, status] = await Promise.all([alerts.availability(), alerts.status()]);
-        if (!live.on) return;
+        // A guest has not finished setting up (ADR-0354): not asked now, and still asked afterwards.
+        if (!live.on || availability === "unfinished") return;
         if (status.on || status.permission === "denied" || (availability !== "ready" && availability !== "needs_install")) { write({ ...read(), done: true }); return; }
         setShow(availability === "ready" ? "ask" : "install");
       } catch { /* not asked this time */ }
