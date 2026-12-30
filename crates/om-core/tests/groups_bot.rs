@@ -1062,3 +1062,44 @@ fn someone_who_joins_a_group_with_a_bot_hears_it_and_is_heard_by_it() {
         assert!(last.automated);
     }
 }
+
+#[test]
+fn the_person_who_added_a_bot_withdraws_its_key_and_nobody_else_can() {
+    let (mut p, conv) = group();
+    let now = p[0].rt.clock.get();
+    let service = [0x7f; 32];
+    let mut robot = Robot::new(now, service);
+    added(&mut p, &mut robot, &conv, service);
+    let mine = |x: &Party| {
+        let GroupView::Scope(scope) =
+            x.rt.core
+                .group_query(
+                    &x.ctx,
+                    GroupQuery::Scope {
+                        conversation_id: conv.clone(),
+                    },
+                )
+                .unwrap()
+                .unwrap()
+        else {
+            panic!("scope")
+        };
+        (scope[0].mine, scope[0].usable_endpoints)
+    };
+    assert_eq!(mine(&p[0]), (true, 1));
+    assert_eq!(mine(&p[1]), (false, 1));
+    let withdraw = || GroupIntent::WithdrawBotKey {
+        conversation_id: conv.clone(),
+        id: service.to_vec(),
+    };
+    assert_eq!(p[1].dob(withdraw()).unwrap_err().0, "not_authorized");
+
+    let (out, step) = p[0].rt.core.group_do(&p[0].ctx, withdraw()).unwrap();
+    assert!(p[0].rt.settle(&step));
+    carry(&mut p, &mut robot, 0, &out.unwrap().out);
+    let out = settled(&mut p, 0);
+    assert!(removed(&carry(&mut p, &mut robot, 0, &out)));
+    assert_eq!(mine(&p[0]), (true, 0));
+    assert_eq!(mine(&p[1]), (false, 0));
+    assert_eq!(p[0].dob(withdraw()).unwrap_err().0, "already_known");
+}

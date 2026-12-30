@@ -605,6 +605,8 @@ pub struct GroupScopeView {
     pub name: Option<String>,
     /// A live installation lets this service post (ADR-0445).
     pub posts: bool,
+    /// This account controls the service's head, so it may withdraw its keys (ADR-0447).
+    pub mine: bool,
 }
 
 /// A Room topic as a member sees it.
@@ -1024,6 +1026,11 @@ pub enum GroupIntent {
         conversation_id: Vec<u8>,
         link: String,
         blob: Vec<u8>,
+    },
+    /// Withdraw every key of the bot `id` this account controls (ADR-0447): a new head revokes its endpoints.
+    WithdrawBotKey {
+        conversation_id: Vec<u8>,
+        id: Vec<u8>,
     },
     AdmitScopeMember {
         conversation_id: Vec<u8>,
@@ -2503,6 +2510,7 @@ impl AppState {
             )?,
             GroupIntent::PublishScopeHead { .. }
             | GroupIntent::AddBot { .. }
+            | GroupIntent::WithdrawBotKey { .. }
             | GroupIntent::AnnounceScopeRecord { .. }
             | GroupIntent::AdmitScopeMember { .. }
             | GroupIntent::RemoveScopeMember { .. } => {
@@ -4364,6 +4372,10 @@ impl AppState {
                 link,
                 blob,
             } => self.group_add_bot(ctx, &conversation_id, &link, &blob, rep),
+            GroupIntent::WithdrawBotKey {
+                conversation_id,
+                id,
+            } => self.group_withdraw_bot_key(ctx, &conversation_id, &id, rep),
             GroupIntent::AdmitScopeMember {
                 conversation_id,
                 object,
@@ -7254,7 +7266,7 @@ impl AppState {
             }
             GroupQuery::Scope { conversation_id } => {
                 #[cfg(feature = "services")]
-                let scope = self.group_scope(&conversation_id);
+                let scope = self.group_scope(&conversation_id, &me);
                 #[cfg(not(feature = "services"))]
                 let scope = {
                     let _ = conversation_id;

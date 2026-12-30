@@ -163,6 +163,42 @@ pub fn control_head(card: &Card, account: &[u8]) -> Vec<u8> {
     ]))
 }
 
+/// The head after `prev` that withdraws every endpoint key it lists (ADR-0447): the next version, naming `prev` by
+/// its hash, with all else as it was.
+pub fn withdrawal_head(prev: &[u8], prev_hash: &[u8; 32]) -> R<Vec<u8>> {
+    let bad = || GroupError("malformed");
+    let V::M(mut head) = cbor::decode(prev).map_err(|_| bad())? else {
+        return Err(bad());
+    };
+    let mut version = None;
+    head.retain(|(k, v)| {
+        if *k == 3 {
+            version = v.u().ok();
+        }
+        !matches!(k, 3 | 4)
+    });
+    head.push((
+        3,
+        V::U(version.and_then(|v| v.checked_add(1)).ok_or_else(bad)?),
+    ));
+    head.push((4, sig::digest(prev_hash)));
+    let (_, V::A(endpoints)) = head.iter_mut().find(|(k, _)| *k == 7).ok_or_else(bad)? else {
+        return Err(bad());
+    };
+    for e in endpoints {
+        let V::M(fields) = e else {
+            return Err(bad());
+        };
+        for (k, v) in fields {
+            if *k == 1 {
+                *v = V::U(crate::service_control::REVOKED);
+            }
+        }
+    }
+    head.sort_by_key(|(k, _)| *k);
+    Ok(cbor::encode(&V::M(head)))
+}
+
 /// The installation that lets the bot post in one group: a full member with `message.send`, created and approved by the
 /// person who added it, under the head of `head_hash`. `approved` is the card's hash.
 pub fn installation(

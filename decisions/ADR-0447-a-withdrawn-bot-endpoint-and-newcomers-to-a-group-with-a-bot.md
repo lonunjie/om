@@ -52,8 +52,9 @@ bot. And a group holding a bot took in nobody new.
 - Services only. A bridge's mapping keeps the interim rule until bridges are built (ADR-0345).
 - A head that forked is not acted on: sending stays stopped until its owner publishes one head or an admin removes the
   bot.
-- The screens cannot yet publish a withdrawing head; "Remove" is the person's control. The bot's owner tooling comes
-  with Connected services.
+- Amended 2026-12-30: whoever controls a bot (the account that added it, on its main device) can withdraw its key from
+  the group's bot list. It signs the next head with every endpoint revoked, per group; "Remove" stays the admin's
+  control. No new capability and no wire change.
 
 ## Where did authority go?
 

@@ -53,7 +53,7 @@ Many new screens have not been looked at by eye.
 |---|---|---|
 | Community powers over groups; nesting communities | L | [`docs/reports/2026-12-29-communities-inside-communities-and-group-rules.md`](../reports/2026-12-29-communities-inside-communities-and-group-rules.md) |
 | More than one community admin | M-L | Needs a design decision |
-| Bots in one-to-one chats; published bot program; screen to withdraw a bot key | M | A newer member also does not hear a bot whose adder left |
+| Bots in one-to-one chats; published bot program | M | A newer member also does not hear a bot whose adder left |
 | Follow, mute and list reply threads; schedule, polls and stickers inside a thread | M | ADR-0426 |
 | Sending a file in pieces straight to the other person (no store) | S-M | ADR-0422; Core's limit on live direct offers needs a decision |
 | Storage pool: desktop and Android devices as places that keep files, with selective sync | M-L | Needs a design decision: ADR-0419 leaves it open. Keeping from group chats is built |

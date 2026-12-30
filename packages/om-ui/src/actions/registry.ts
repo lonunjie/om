@@ -517,6 +517,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (g === null || !exactly(p, ["conversationId", "serviceId"]) || typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) return null;
     return { group: { kind: "remove_scope_member", conversationId: asGroupId(g), object: 1, id: s } };
   } },
+  // ADR-0447: the person who controls a bot withdraws its key. The screen names it and asks first.
+  "group-withdraw-bot-key": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const s = p["serviceId"];
+    if (g === null || !exactly(p, ["conversationId", "serviceId"]) || typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) return null;
+    return { group: { kind: "withdraw_bot_key", conversationId: asGroupId(g), id: s } };
+  } },
   "group-remove-member": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const a = id(p["account"]);
     if (!exactly(p, ["conversationId", "account"]) || g === null || a === null) return null;

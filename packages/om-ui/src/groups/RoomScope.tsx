@@ -101,7 +101,7 @@ function listedBots(api: ScopeApi, services: ConversationServices, copy: GroupsC
 
 /**
  * The bots in all of the person's groups, for Settings (ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE section 2 rule 7): where each is, who
- * added it and when, what it reads and can send, and Remove for whoever manages that group.
+ * added it and when, what it reads and can send, Remove for whoever manages that group and Withdraw key for whoever controls it.
  */
 export function GroupBots({ services, copy }: { readonly services: ConversationServices; readonly copy: GroupsCopy }) {
   const api = roomScopeApiOf(services);
@@ -138,30 +138,38 @@ export function GroupBots({ services, copy }: { readonly services: ConversationS
 function BotRow({ services, copy, id, bot, gone, admin, onChanged, children }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly gone: boolean; readonly admin: boolean; readonly onChanged: () => void; readonly children?: ReactNode }) {
   const c = copy.scope;
   const b = c.bot;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"remove" | "withdraw" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const name = bot.name ?? b.unnamed;
-  const remove = async (): Promise<void> => {
+  const run = async (action: "group-remove-bot" | "group-withdraw-bot-key"): Promise<void> => {
     setBusy(true);
     setProblem(null);
-    const r = await runGroupAction(services, "group-remove-bot", { conversationId: id, serviceId: bot.id });
+    const r = await runGroupAction(services, action, { conversationId: id, serviceId: bot.id });
     setBusy(false);
-    if (r.ok) { setAsking(false); onChanged(); } else setProblem(copy.refused(r.refused));
+    if (r.ok) { setAsking(null); onChanged(); } else setProblem(copy.refused(r.refused));
   };
+  // Whoever controls the bot may withdraw its key, admin or not; once no key is left there is nothing to withdraw.
+  const withdrawable = bot.mine === true && !gone && bot.usableEndpoints > 0;
   return (
     <li className="om-room-scope__row">
       <Text as="p" weight="bold"><bdi>{name}</bdi></Text>
       {children}
       {bot.frozen || bot.headVersion === null ? <Text as="p">{c.frozen}</Text> : null}
       <Text as="p" size="sm">{gone ? b.withdrawn : <>{b.reads} {bot.posts === true ? b.posts : b.silent}</>}</Text>
-      {!admin ? null : !asking ? <Button variant="quiet" onClick={() => { setAsking(true); }}>{b.remove}</Button> : (
-        <div role="group" aria-label={b.removeAsk(name)}>
-          <Text as="p">{b.removeAsk(name)}</Text>
-          <Text as="p" size="sm" tone="secondary">{b.removeNote}</Text>
+      {asking !== null ? null : (
+        <span className="om-edit__actions">
+          {withdrawable ? <Button variant="quiet" onClick={() => { setAsking("withdraw"); }}>{b.withdraw}</Button> : null}
+          {admin ? <Button variant="quiet" onClick={() => { setAsking("remove"); }}>{b.remove}</Button> : null}
+        </span>
+      )}
+      {asking === null ? null : (
+        <div role="group" aria-label={asking === "remove" ? b.removeAsk(name) : b.withdrawAsk(name)}>
+          <Text as="p">{asking === "remove" ? b.removeAsk(name) : b.withdrawAsk(name)}</Text>
+          <Text as="p" size="sm" tone="secondary">{asking === "remove" ? b.removeNote : b.withdrawNote}</Text>
           <span className="om-edit__actions">
-            <Button variant="danger" disabled={busy} onClick={() => { void remove(); }}>{b.remove}</Button>
-            <Button variant="quiet" onClick={() => { setAsking(false); setProblem(null); }}>{b.cancel}</Button>
+            <Button variant="danger" disabled={busy} onClick={() => { void run(asking === "remove" ? "group-remove-bot" : "group-withdraw-bot-key"); }}>{asking === "remove" ? b.remove : b.withdraw}</Button>
+            <Button variant="quiet" onClick={() => { setAsking(null); setProblem(null); }}>{b.cancel}</Button>
           </span>
         </div>
       )}

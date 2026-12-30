@@ -173,7 +173,7 @@ export function createGroupSim(opts: { readonly stateFor: (ctx: ProfileExecution
         // Room topics, moderator removal, services and bridges are engineering-only (ADR-0303), as in a release Core.
         case "create_topic": case "rename_topic": case "set_topic_status": case "send_in_topic": case "move_to_topic":
         case "publish_scope_head": case "announce_scope_record":
-        case "admit_scope_member": case "add_bot": case "remove_scope_member": return Promise.resolve(refuse("not_in_this_build"));
+        case "admit_scope_member": case "add_bot": case "remove_scope_member": case "withdraw_bot_key": return Promise.resolve(refuse("not_in_this_build"));
         case "create": case "create_with_protection": {
           for (const r of intent.relationshipIds) if (!opts.hasRelationship(ctx, r)) return Promise.resolve(refuse("unknown_relationship"));
           if (intent.name.trim() === "") return Promise.resolve(refuse("invalid_name"));
