@@ -107,7 +107,8 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
     selection.current = !touched.current && hasSelection(e.currentTarget);
     // A finger's hold must not start the browser's own selection, and a mouse must still select words (conversations.css).
     e.currentTarget.toggleAttribute("data-finger", touched.current);
-    typing.current = document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement;
+    // Only where typing brings up a keyboard on the screen: with real keys a tap has nothing to put away.
+    typing.current = (noHoverQuery()?.matches ?? false) && (document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement);
     if (!touched.current || !e.isPrimary || own(e.target, e.currentTarget, OWN_HOLD)) return;
     const sign = getComputedStyle(e.currentTarget).direction === "rtl" ? -1 : 1;
     const element = e.currentTarget;

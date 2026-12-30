@@ -87,7 +87,7 @@ describe("reply threads in a group", () => {
   it("starts a thread from a message's menu", async () => {
     await open([message("m1", "dinner at six", 1000)], 1000);
     const user = userEvent.setup();
-    await user.click(await screen.findByText("dinner at six"));
+    await user.pointer({ keys: "[TouchA]", target: await screen.findByText("dinner at six") }); // a finger's tap
     await user.click(screen.getByRole("button", { name: copy.chat.thread.action }));
     expect(screen.getByRole("heading", { name: copy.chat.thread.title })).toBeTruthy();
     expect(box().placeholder).toBe(copy.chat.thread.placeholder);

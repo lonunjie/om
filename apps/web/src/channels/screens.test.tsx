@@ -77,7 +77,7 @@ describe("channels at phone size (ADR-0365)", () => {
     expect(await within(log).findByText("Seeds are in")).toBeTruthy();
 
     // A tap on the post opens its actions on a screen with no hover.
-    await user.click(within(log).getByText("Seeds are in"));
+    await user.pointer({ keys: "[TouchA]", target: within(log).getByText("Seeds are in") });
     await user.click(within(screen.getByRole("dialog", { name: "Post" })).getByRole("button", { name: "Edit" }));
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "New post" });
     expect(box.value).toBe("Seeds are in");

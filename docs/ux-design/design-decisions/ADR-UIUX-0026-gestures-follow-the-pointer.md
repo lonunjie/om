@@ -17,6 +17,7 @@ shortcuts are not taken).
 1. **The pointer that makes a press decides what it does,** not the screen. A finger or a pen gets the gestures of
    ADR-UIUX-0025 on every screen, a touch laptop included. **Amends ADR-UIUX-0025** ("a screen that can hover is
    unchanged"). How a screen *looks* (whether the buttons beside a message are hidden) still follows whether it can hover.
+   A tap while typing only puts the keyboard away where nothing can hover; with real keys it opens the menu at once.
 2. **A right click on a message opens the same menu.** The browser's own menu stays for a link, a field or a player, when
    words of the message are selected, and with Shift. Details are offered for every message on every screen (**amends**
    [`ADR-0395`](../../../decisions/ADR-0395-message-info.md) decision 1).
