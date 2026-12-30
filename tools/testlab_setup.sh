@@ -44,9 +44,9 @@ try gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$SA" --
 gcloud iam workload-identity-pools describe github --location=global --project "$P" >/dev/null 2>&1 ||
   try gcloud iam workload-identity-pools create github --location=global --project "$P"
 rule="assertion.repository_id == '$REPO_ID' && assertion.ref == 'refs/heads/main' && assertion.job_workflow_ref == 'lonunjie/om/.github/workflows/android.yml@refs/heads/main'"
-verb=create-oidc
-gcloud iam workload-identity-pools providers describe om --location=global --workload-identity-pool=github --project "$P" >/dev/null 2>&1 && verb=update-oidc
-try gcloud iam workload-identity-pools providers "$verb" om --location=global --workload-identity-pool=github --project "$P" \
+verb=create-oidc   # pool and provider IDs must be 4 to 32 of a-z, 0-9 and -
+gcloud iam workload-identity-pools providers describe om-github --location=global --workload-identity-pool=github --project "$P" >/dev/null 2>&1 && verb=update-oidc
+try gcloud iam workload-identity-pools providers "$verb" om-github --location=global --workload-identity-pool=github --project "$P" \
   --issuer-uri=https://token.actions.githubusercontent.com \
   --attribute-mapping='google.subject=assertion.sub,attribute.repository_id=assertion.repository_id' \
   --attribute-condition="$rule"
@@ -54,6 +54,6 @@ try gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --ro
   --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository_id/$REPO_ID" >/dev/null
 
 echo
-echo "Done. Send back these two lines (neither is a secret):"
+echo "Done. Both of these are public, not secrets:"
 echo "  project ID:     $P"
 echo "  project number: $NUM"

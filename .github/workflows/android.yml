@@ -166,7 +166,7 @@ jobs:
       id-token: write
     env:
       GCP_PROJECT: "om-testlab-22274"
-      GCP_PROJECT_NUMBER: ""
+      GCP_PROJECT_NUMBER: "871947626707"
     steps:
       - name: Not set up yet
         if: ${{ env.GCP_PROJECT_NUMBER == '' }}
@@ -180,7 +180,7 @@ jobs:
         if: ${{ env.GCP_PROJECT_NUMBER != '' }}
         run: |
           set -eu
-          provider="projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/om"
+          provider="projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/om-github"
           gcloud iam workload-identity-pools create-cred-config "$provider" \
             --service-account="om-testlab@$GCP_PROJECT.iam.gserviceaccount.com" \
             --credential-source-url="$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://iam.googleapis.com/$provider" \
