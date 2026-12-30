@@ -1,19 +1,35 @@
 // SPDX-License-Identifier: MPL-2.0
-// What the channel screens read and call (ADR-0365). States are codes, never text: the screens choose the words.
-import type { ChannelPost } from "@om/core-wasm";
+// What the channel screens read and call (ADR-0365, ADR-0444). States are codes, never text: the screens choose the words.
+import type { ChannelPost as CorePost } from "@om/core-wasm";
 
-export type { ChannelPost };
+export type ChannelPost = CorePost & {
+  /** This device wrote it, so it can be edited and taken back here. */
+  readonly mine: boolean;
+  /** Owner's view only: the name given to the poster who wrote it. */
+  readonly by?: string | undefined;
+};
+
+/** Where this device stands as a poster in a followed channel: asked and not yet let in, let in, key used up, or removed. */
+export type PostingState = "waiting" | "listed" | "full" | "removed";
+
+export interface Poster {
+  readonly keyRef: string;
+  /** The name the owner gave; may be empty. */
+  readonly label: string;
+}
 
 /**
  * `beacon_old`: the Beacon cannot host or serve channels and needs an update. `held`: held for free use or too many reads, see
  * `retryAtMs`. `offline`: no answer. `not_found`: nothing at this link. `deleted`: it was there and is gone. `link_mismatch`: the Beacon
  * shows something else than what the link names, or changed what was already read. `not_allowed`: this device may not write to the
  * Beacon (a guest, or a Beacon it did not set up). `no_beacon`: no Beacon set up. `limit`: too many channels. `full`: the channel takes no more posts (Core's or the Beacon's size limit).
- * `too_long`, `invalid`: what was typed. `failed`: anything else.
+ * `too_long`, `invalid`: what was typed. `not_listed`: the owner has not let this device post. `not_yours`: the link asks to post in a
+ * channel this device does not own. `posters_full`: 16 posters already. `cannot_add`: the key in the link cannot be listed. `failed`: anything else.
  */
 export type ChannelProblem =
   | "beacon_old" | "held" | "offline" | "not_found" | "deleted" | "link_mismatch"
-  | "not_allowed" | "no_beacon" | "limit" | "full" | "too_long" | "invalid" | "failed";
+  | "not_allowed" | "no_beacon" | "limit" | "full" | "too_long" | "invalid" | "failed"
+  | "not_listed" | "not_yours" | "posters_full" | "cannot_add";
 
 export interface Channel {
   /** PublicationID, hex. */
@@ -39,7 +55,16 @@ export interface Channel {
   readonly waiting: boolean;
   /** Own channel: deletion was asked for and the Beacon has not confirmed it. */
   readonly deleting: boolean;
+  /** Own channel: who else may post (ADR-0444). */
+  readonly posters?: readonly Poster[] | undefined;
+  /** Followed channel: this device's standing as a poster, once it has asked. */
+  readonly posting?: PostingState | undefined;
+  /** How many other Beacons serve posts here; reading the channel asks them too. */
+  readonly posterServices?: number | undefined;
 }
+
+/** `link`: what the person sends the owner to ask to post. */
+export type Asked = { readonly link: string } | { readonly problem: ChannelProblem };
 
 export interface ChannelsSnapshot {
   /** False until the stored channels have been read. */
@@ -80,6 +105,11 @@ export interface ChannelStore {
   preview(link: string): Promise<Preview>;
   follow(link: string): Promise<Done>;
   unfollow(id: string): Promise<void>;
+  /** Makes (or gives again) this device's link asking to post in a followed channel. */
+  requestPost(id: string): Promise<Asked>;
+  /** The owner lets the person of a request link post, under a name only the owner sees. */
+  addPoster(link: string, name: string): Promise<Done>;
+  removePoster(id: string, keyRef: string): Promise<Done>;
   /** The person opened the channel: shows what is kept, then asks the Beacon (own channel: reads its logs back). */
   open(id: string): Promise<void>;
   markRead(id: string): Promise<void>;

@@ -334,7 +334,7 @@ impl AppState {
                     && m.expires_at_s == 0
                     && m.view_once.is_none()
                     && m.poll.is_none()
-                    // A bot's would arrive looking like a person's (ADR-0446).
+                    // A bot's would arrive looking like a person's (ADR-0447).
                     && !m.automated
                     && m.epoch >= since
                     && m.at_ms >= not_before_ms

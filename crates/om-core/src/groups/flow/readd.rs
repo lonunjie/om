@@ -899,7 +899,7 @@ impl AppState {
         room: &str,
     ) -> R<()> {
         let eps = mls(ctx.engine.welcome_endpoints(welcome))?;
-        // The bots' heads are those this device already holds (ADR-0446).
+        // The bots' heads are those this device already holds (ADR-0447).
         let (eps, bot_leaves) = self.group_bots_check(st, &eps, None, room, ctx.now_ms)?;
         let bound = self.group_bind(room, &eps, None)?;
         let listed = |d: &str, a: &str, pk: &str| {

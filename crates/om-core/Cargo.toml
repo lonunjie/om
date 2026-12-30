@@ -25,7 +25,7 @@ production = []
 local-delivery = []
 # Channels (ADR-0365): the pinned reader and the writer over the Publication feed. Allowed in production.
 publications = []
-# Bots as group members (`services_bots`, ADR-0447): the group side and the bot's own. Both release modules carry it.
+# Bots as group members (`services_bots`, ADR-0448): the group side and the bot's own. Both release modules carry it.
 services = []
 # Engineering-only scoped engines; unavailable in production builds.
 scope-engines = ["local-delivery", "publications", "services"]

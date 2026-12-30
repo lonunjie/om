@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
-  "description": "The program a bot runs as (ADR-0444): one endpoint of a service, a full member of the groups it was added to.",
+  "description": "The program a bot runs as (ADR-0445): one endpoint of a service, a full member of the groups it was added to.",
   "engines": { "node": ">=24" },
   "scripts": { "build": "vite build" },
   "dependencies": {

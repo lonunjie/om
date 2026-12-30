@@ -9,6 +9,8 @@ export interface FakeChannelStore extends ChannelStore {
   fail: ChannelProblem | undefined;
   /** What `preview` and `follow` find at any link. */
   linked: Channel | undefined;
+  /** Every `addPoster` and `removePoster` call. */
+  readonly posterCalls: string[];
 }
 
 export function fakeChannel(over: Partial<Channel> = {}): Channel {
@@ -33,6 +35,7 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
   const store: FakeChannelStore = {
     fail: undefined,
     linked: undefined,
+    posterCalls: [],
     set,
     getSnapshot: () => snapshot,
     subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
@@ -46,7 +49,7 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       return Promise.resolve({ id: c.id });
     },
     post: (id, text) => send(id, (c) => {
-      const post = { postId: nextId(), timeMs: Date.now(), edited: false, retracted: false, text };
+      const post = { postId: nextId(), timeMs: Date.now(), edited: false, retracted: false, text, writer: null, mine: true };
       return { ...c, posts: [...c.posts, post], lastPost: post };
     }),
     edit: (id, postId, text) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text, edited: true } : p)) })),
@@ -69,6 +72,21 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       return Promise.resolve({});
     },
     unfollow(id) { set(snapshot.channels.filter((c) => c.id !== id)); return Promise.resolve(); },
+    requestPost(id) {
+      if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
+      change(id, (c) => ({ ...c, posting: c.posting === "listed" ? "listed" : "waiting" }));
+      return Promise.resolve({ link: `${["https", "om.example"].join("://")}/#channel-poster/test` });
+    },
+    addPoster(link, name) {
+      store.posterCalls.push(`add ${link} ${name}`);
+      return Promise.resolve(store.fail === undefined ? {} : { problem: store.fail });
+    },
+    removePoster(id, keyRef) {
+      store.posterCalls.push(`remove ${keyRef}`);
+      if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
+      change(id, (c) => ({ ...c, posters: (c.posters ?? []).filter((p) => p.keyRef !== keyRef) }));
+      return Promise.resolve({});
+    },
     open: () => Promise.resolve(),
     markRead(id) { change(id, (c) => ({ ...c, unread: 0, readCount: c.posts.length })); return Promise.resolve(); },
   };

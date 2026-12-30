@@ -213,6 +213,7 @@ export interface GroupsCopy {
     readonly select: ConversationCopy["select"];
     readonly report: ConversationCopy["report"];
     readonly messageActions: ConversationCopy["messageActions"];
+    readonly info: ConversationCopy["info"];
   };
   /** Two people who show the same name (GROUPS_AND_SPACES_UX section 10): calm, one line, nothing to dismiss. */
   readonly sameName: {
@@ -574,7 +575,7 @@ export interface GroupsCopy {
     /** `whom` is null for the person using this device. */
     readonly memberAdded: (who: string, whom: string | null) => string;
     readonly memberRemoved: (who: string, whom: string | null) => string;
-    /** A bot coming or going changes who reads the group (ADR-0447). */
+    /** A bot coming or going changes who reads the group (ADR-0448). */
     readonly botAdded: (who: string) => string;
     readonly botRemoved: (who: string) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
@@ -673,12 +674,12 @@ export interface GroupsCopy {
     readonly frozen: string;
     readonly endpoints: (n: number) => string;
     readonly mappings: (n: number) => string;
-    /** Bots (ADR-0445): a member program that reads everything, added from its `om:bot/` link. */
+    /** Bots (ADR-0446): a member program that reads everything, added from its `om:bot/` link. */
     readonly bot: {
       /** Beside every message a bot wrote. */
       readonly mark: string;
       readonly unnamed: string;
-      /** The list of every bot in Settings (ADR-0447). */
+      /** The list of every bot in Settings (ADR-0448). */
       readonly listTitle: string;
       readonly listEmpty: string;
       readonly inGroup: (group: string) => string;

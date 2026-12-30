@@ -8,6 +8,9 @@
 //! being loaded from storage refuses to sign until the logs have been read back.
 //!
 //! Signature and chain rules are the frozen ones of [`crate::publication`]; nothing here adds a wire object.
+//!
+//! Others may post too (ADR-0444). The owner lists each [`Writer`]'s key as current, with the Beacon that serves its log,
+//! in the non-critical extension [`EXT_WRITERS`] of the control state. A [`Poster`] is the writing side of such a key.
 
 use crate::control;
 use crate::crypto::binding::{Acs, Credential};
@@ -34,6 +37,16 @@ pub const MAX_KEYS: usize = 64;
 const MAX_CONTROL_STATES: usize = 128;
 const MAX_OBJECT_BYTES: usize = 65536;
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
+/// Posters listed as current at one time (ADR-0444 decision 9).
+pub const MAX_WRITERS: usize = 16;
+/// A Beacon address the owner lists. Keeps a control state well inside one page.
+pub const MAX_LOCATION_BYTES: usize = 512;
+const MAX_LABEL_BYTES: usize = 256;
+pub const EXT_WRITERS: &str = "om.publication.writers.v1";
+
+#[path = "channel_poster.rs"]
+mod poster;
+pub use poster::{Poster, PosterStatus};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -136,11 +149,75 @@ pub struct Post {
     /// "Taken back by the channel". The text is dropped here; copies may remain elsewhere.
     pub retracted: bool,
     pub text: String,
+    /// The poster's key reference; `None` for the owner's own posts.
+    pub writer: Option<Vec<u8>>,
+}
+
+/// A key the owner lists for someone else (ADR-0444). Keys not listed are the owner's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Writer {
+    pub key_ref: Vec<u8>,
+    /// The Beacon that serves this key's log. `None`: nothing from this key is shown.
+    pub location: Option<String>,
+    /// For a retired key: the hash of its event at the last valid number.
+    pub head: Option<[u8; 32]>,
+}
+
+/// One event the channel's rules applied.
+struct Applied {
+    key_ref: Vec<u8>,
+    seq: u64,
+    hash: [u8; 32],
+    post_id: Vec<u8>,
+    kind: Kind,
+    time_ms: u64,
+    text: String,
+}
+
+/// The writers extension of one control state body. An unreadable extension or field reads as absent.
+fn writers_of(body: &[u8]) -> BTreeMap<Vec<u8>, Writer> {
+    let listed = || -> Option<BTreeMap<Vec<u8>, Writer>> {
+        let v = cbor::decode(body).ok()?;
+        let (_, entry) = v
+            .opt(23)?
+            .tm()
+            .ok()?
+            .iter()
+            .find(|(n, _)| n == EXT_WRITERS)?;
+        let out = entry.opt(1)?.opt(0)?.a().ok()?.iter().take(MAX_KEYS);
+        Some(
+            out.filter_map(|w| {
+                let key_ref = w.opt(0)?.b32().ok()?.to_vec();
+                let writer = Writer {
+                    key_ref: key_ref.clone(),
+                    location: w.opt(1).and_then(|l| l.t().ok()).map(String::from),
+                    head: w.opt(2).and_then(|h| h.b32().ok()),
+                };
+                Some((key_ref, writer))
+            })
+            .collect(),
+        )
+    };
+    listed().unwrap_or_default()
+}
+
+/// Applies the next control state's list. A key once listed stays a poster's: a later state that omits it hides its
+/// posts and never makes it the owner's.
+fn merge_writers(all: &mut BTreeMap<Vec<u8>, Writer>, body: &[u8]) {
+    let listed = writers_of(body);
+    for w in all.values_mut() {
+        if !listed.contains_key(&w.key_ref) {
+            w.location = None;
+            w.head = None;
+        }
+    }
+    all.extend(listed);
 }
 
 /// A verified, pinned view of a channel.
 pub struct Reader {
     id: [u8; 32],
+    pin: [u8; 32],
     account: [u8; 32],
     device: Credential,
     feed: Feed,
@@ -149,7 +226,9 @@ pub struct Reader {
     description: String,
     /// Public keys of the segments loaded so far, by key reference.
     keys: BTreeMap<Vec<u8>, Vec<u8>>,
-    posts: Vec<Post>,
+    writers: BTreeMap<Vec<u8>, Writer>,
+    /// Applied events in arrival order.
+    log: Vec<Applied>,
     /// Per key: next sequence number and hash of the last event.
     tips: BTreeMap<Vec<u8>, (u64, [u8; 32])>,
 }
@@ -186,6 +265,7 @@ impl Reader {
         let device = Credential::from_body(credential).map_err(|_| Error::Malformed)?;
         let mut reader = Reader {
             id: publication_id,
+            pin: *pin,
             account: acs.account_id,
             device,
             feed: Feed::new(publication_id),
@@ -193,7 +273,8 @@ impl Reader {
             name: String::new(),
             description: String::new(),
             keys: BTreeMap::new(),
-            posts: Vec::new(),
+            writers: BTreeMap::new(),
+            log: Vec::new(),
             tips: BTreeMap::new(),
         };
         for state in states {
@@ -223,6 +304,7 @@ impl Reader {
             Ok(publication::ControlOutcome::Accepted) => {
                 self.states += 1;
                 (self.name, self.description) = profile_of(&body)?;
+                merge_writers(&mut self.writers, &body);
                 Ok(())
             }
             // One device signs, so two competing successors mean the channel's key is misused: stop advancing.
@@ -293,25 +375,152 @@ impl Reader {
                 .and_then(events::plain_text)
                 .ok_or(Error::Malformed)?,
         };
-        let (key_ref, seq, hash) = (event.signing_key_ref.clone(), event.seq, event.hash);
-        let (post_id, kind) = (event.post_id.clone(), event.kind);
+        let applied = Applied {
+            key_ref: event.signing_key_ref.clone(),
+            seq: event.seq,
+            hash: event.hash,
+            post_id: event.post_id.clone(),
+            kind: event.kind,
+            time_ms,
+            text,
+        };
         let outcome = self.feed.accept_event(event).map_err(|_| Error::Refused)?;
         // A log is stored in order, so a held or equivocating event means the mirror changed it: not shown.
         if outcome == EventOutcome::Accepted {
-            self.tips.insert(key_ref, (seq + 1, hash));
-            let at = self.posts.iter().position(|p| p.post_id == post_id);
-            let i = at.unwrap_or_else(|| {
-                self.posts.push(Post {
-                    post_id,
-                    time_ms,
-                    edited: false,
-                    retracted: false,
-                    text: String::new(),
+            self.tips
+                .insert(applied.key_ref.clone(), (applied.seq + 1, applied.hash));
+            self.log.push(applied);
+        }
+        Ok(outcome)
+    }
+
+    /// One key's `posts` log: its public key, then its events oldest first. Returns how many events were not applied
+    /// (duplicates included). Only that key's events count in it. Whatever is wrong in a poster's log stops that log
+    /// alone (ADR-0444 decision 6).
+    pub fn accept_segment(
+        &mut self,
+        public_key: &[u8],
+        events: &[Vec<u8>],
+    ) -> Result<usize, Error> {
+        self.open_segment(public_key)?;
+        let key_ref = sha256(&[public_key]).to_vec();
+        let poster = self.writers.contains_key(&key_ref);
+        let mut ignored = 0;
+        for (i, signed) in events.iter().enumerate() {
+            let own = open(signed)
+                .and_then(|(body, _)| Event::from_body(&body).map_err(|_| Error::Malformed))
+                .and_then(|e| {
+                    if e.signing_key_ref == key_ref {
+                        Ok(())
+                    } else {
+                        Err(Error::Refused)
+                    }
                 });
-                self.posts.len() - 1
-            });
-            let post = &mut self.posts[i];
-            match kind {
+            match own.and_then(|()| self.accept_event(signed)) {
+                Ok(EventOutcome::Accepted) => {}
+                Ok(EventOutcome::Duplicate) => ignored += 1,
+                Ok(_) if !poster => ignored += 1,
+                Err(e) if !poster => return Err(e),
+                _ => return Ok(ignored + events.len() - i),
+            }
+        }
+        Ok(ignored)
+    }
+
+    /// The keys that are not the owner's, with where their logs are.
+    pub fn writers(&self) -> impl Iterator<Item = &Writer> {
+        self.writers.values()
+    }
+
+    /// True when the newest control state lists this key as one that may still sign.
+    pub fn is_current(&self, key_ref: &[u8]) -> bool {
+        self.feed
+            .head()
+            .and_then(|h| h.key(key_ref))
+            .is_some_and(|k| k.status == publication::KeyStatus::Current)
+    }
+
+    /// The posts to show. With posters in the channel they are ordered by their authors' clocks, otherwise as signed.
+    pub fn posts(&self) -> Vec<Post> {
+        // A removed poster's log is shown only when it reaches the exact event the owner recorded.
+        let reached: BTreeSet<&[u8]> = self
+            .log
+            .iter()
+            .filter(|e| {
+                self.writers.get(&e.key_ref).is_some_and(|w| {
+                    w.head == Some(e.hash)
+                        && self
+                            .feed
+                            .head()
+                            .and_then(|h| h.key(&e.key_ref))
+                            .is_some_and(|k| {
+                                k.status
+                                    == publication::KeyStatus::Revoked {
+                                        last_valid_seq: e.seq,
+                                    }
+                            })
+                })
+            })
+            .map(|e| e.key_ref.as_slice())
+            .collect();
+        let last = |key_ref: &[u8]| match self.feed.head().and_then(|h| h.key(key_ref))?.status {
+            publication::KeyStatus::Current => None,
+            publication::KeyStatus::Revoked { last_valid_seq } => Some(last_valid_seq),
+        };
+        let shown = |e: &&Applied| match self.writers.get(&e.key_ref) {
+            None => true,
+            Some(w) => {
+                w.location.is_some()
+                    && (self.is_current(&e.key_ref)
+                        || (reached.contains(e.key_ref.as_slice())
+                            && last(&e.key_ref).is_some_and(|l| e.seq <= l)))
+            }
+        };
+        let order = self.segments();
+        let mut events: Vec<&Applied> = self.log.iter().filter(shown).collect();
+        events.sort_by_key(|e| (order.iter().position(|k| *k == e.key_ref), e.seq));
+        let poster = |e: &Applied| self.writers.contains_key(&e.key_ref);
+        let author = |key_ref: &[u8]| self.writers.get(key_ref).map(|w| w.location.as_deref());
+        let mixed = !self.writers.is_empty();
+        if mixed {
+            // Posts first, the owner's before anyone's, so a borrowed post id never replaces another's post; then edits
+            // and retractions.
+            events.sort_by_key(|e| (e.kind != Kind::Post, e.kind == Kind::Post && poster(e)));
+        }
+        let mut posts: Vec<Post> = Vec::new();
+        let mut at: BTreeMap<&[u8], usize> = BTreeMap::new();
+        for e in events {
+            let writer = poster(e).then(|| e.key_ref.clone());
+            let i = match at.get(e.post_id.as_slice()) {
+                Some(&i) => {
+                    // A poster changes only their own; the owner takes back any post and edits only the owner's.
+                    let theirs = posts[i].writer.as_deref();
+                    let allowed = match &writer {
+                        Some(mine) => theirs.is_some_and(|t| author(t) == author(mine)),
+                        None => e.kind == Kind::Tombstone || theirs.is_none(),
+                    };
+                    if !allowed {
+                        continue;
+                    }
+                    i
+                }
+                // With posters, a change to a post that is not here shows nothing.
+                None if mixed && e.kind != Kind::Post => continue,
+                None => {
+                    at.insert(e.post_id.as_slice(), posts.len());
+                    posts.push(Post {
+                        post_id: e.post_id.clone(),
+                        time_ms: e.time_ms,
+                        edited: false,
+                        retracted: false,
+                        text: String::new(),
+                        writer,
+                    });
+                    posts.len() - 1
+                }
+            };
+            let post = &mut posts[i];
+            match e.kind {
                 Kind::Tombstone => {
                     post.retracted = true;
                     post.text.clear();
@@ -319,16 +528,14 @@ impl Reader {
                 _ if post.retracted => {}
                 k => {
                     post.edited |= k == Kind::Edit;
-                    post.text = text;
+                    post.text.clone_from(&e.text);
                 }
             }
         }
-        Ok(outcome)
-    }
-
-    /// Posts in the order they were first seen.
-    pub fn posts(&self) -> &[Post] {
-        &self.posts
+        if mixed {
+            posts.sort_by_key(|p| p.time_ms);
+        }
+        posts
     }
 }
 
@@ -381,6 +588,8 @@ pub struct Owner {
     pending: Option<Vec<u8>>,
     /// False after loading: the logs may be ahead of this state.
     tip_known: bool,
+    /// The names the owner gave posters, by key reference. Never published.
+    labels: BTreeMap<Vec<u8>, String>,
 }
 
 #[allow(clippy::too_many_arguments)] // the frozen PublicationControlState fields
@@ -393,7 +602,22 @@ fn state_body(
     description: &str,
     keys: &[(Vec<u8>, Option<u64>)],
     discussion: Option<&[u8]>,
+    writers: &BTreeMap<Vec<u8>, Writer>,
 ) -> Vec<u8> {
+    let listed: Vec<V> = keys
+        .iter()
+        .filter_map(|(key_ref, _)| writers.get(key_ref))
+        .map(|w| {
+            let mut m = vec![(0, V::B(w.key_ref.clone()))];
+            if let Some(l) = &w.location {
+                m.push((1, V::T(l.clone())));
+            }
+            if let Some(h) = w.head {
+                m.push((2, V::B(h.to_vec())));
+            }
+            V::M(m)
+        })
+        .collect();
     let owner = V::A(vec![V::M(vec![
         (0, V::U(PRINCIPAL_ACCOUNT)),
         (1, V::B(account_id.to_vec())),
@@ -429,6 +653,13 @@ fn state_body(
     if let Some(d) = discussion {
         m.push((8, V::B(d.to_vec())));
     }
+    if !listed.is_empty() {
+        let entry = V::M(vec![
+            (0, V::Bool(false)),
+            (1, V::M(vec![(0, V::A(listed))])),
+        ]);
+        m.push((23, V::TM(vec![(EXT_WRITERS.into(), entry)])));
+    }
     cbor::encode(&V::M(m))
 }
 
@@ -446,6 +677,119 @@ fn sign_one<R: RngCore + CryptoRng>(
         body,
         vec![sig::signature_entry(signer_id, PROFILE_V1, role, signature)],
     )
+}
+
+fn unchanged_keys(head: &ControlState) -> Vec<(Vec<u8>, Option<u64>)> {
+    head.keys
+        .iter()
+        .map(|k| match k.status {
+            publication::KeyStatus::Revoked { last_valid_seq } => {
+                (k.key_ref.clone(), Some(last_valid_seq))
+            }
+            publication::KeyStatus::Current => (k.key_ref.clone(), None),
+        })
+        .collect()
+}
+
+/// The key list of `head` with the posters' keys in `old` retired at the last post `reader` holds.
+fn retire(
+    head: &ControlState,
+    old: &BTreeSet<Vec<u8>>,
+    writers: &mut BTreeMap<Vec<u8>, Writer>,
+    reader: &Reader,
+) -> Vec<(Vec<u8>, Option<u64>)> {
+    unchanged_keys(head)
+        .into_iter()
+        .map(|(key_ref, last)| {
+            if !old.contains(&key_ref) {
+                return (key_ref, last);
+            }
+            let tip = reader.tips.get(&key_ref);
+            if let Some(w) = writers.get_mut(&key_ref) {
+                w.head = tip.map(|(_, h)| *h);
+                if tip.is_none() {
+                    w.location = None;
+                }
+            }
+            let last = tip.map_or(0, |(n, _)| n.saturating_sub(1));
+            (key_ref, Some(last))
+        })
+        .collect()
+}
+
+/// Where an event goes in its key's log.
+struct EventAt<'a> {
+    publication_id: &'a [u8; 32],
+    key: &'a SigningKey,
+    control_hash: [u8; 32],
+    seq: u64,
+    prev: Option<[u8; 32]>,
+}
+
+/// The signed bytes of one PublicationEvent and the hash the next one chains to.
+fn signed_event<R: RngCore + CryptoRng>(
+    at: &EventAt<'_>,
+    (kind, post_id, text): (Kind, [u8; 16], Option<&str>),
+    now_ms: u64,
+    rng: &mut R,
+) -> Result<(Vec<u8>, [u8; 32]), Error> {
+    if text.is_some_and(|t| t.is_empty() || t.len() > MAX_TEXT_BYTES) {
+        return Err(Error::TooLong);
+    }
+    let key_ref = at.key.key_ref();
+    let payload = match text {
+        Some(t) => vec![(0, events::rich_text(t))],
+        None => vec![],
+    };
+    let mut m = vec![
+        (0, V::U(27)),
+        (1, V::U(1)),
+        (2, V::B(at.publication_id.to_vec())),
+        (3, V::B(post_id.to_vec())),
+        (
+            4,
+            V::M(vec![
+                (0, V::U(now_ms)),
+                (1, V::U(0)),
+                (2, V::B(key_ref.clone())),
+            ]),
+        ),
+        (
+            5,
+            V::U(match kind {
+                Kind::Post => 1,
+                Kind::Edit => 2,
+                Kind::Tombstone => 3,
+            }),
+        ),
+        (6, V::M(payload)),
+        (7, V::B(key_ref.clone())),
+        (8, V::U(at.seq)),
+        (10, digest(&at.control_hash)),
+    ];
+    if let Some(h) = at.prev {
+        m.push((9, digest(&h)));
+    }
+    let body = cbor::encode(&V::M(m));
+    // What a reader will refuse is never signed.
+    Event::from_body(&body).map_err(|_| Error::Malformed)?;
+    let hash = ds_hash(publication::LBL_EVENT_HASH, &body);
+    let signed = sign_one(
+        body,
+        LBL_EVENT_SIG,
+        ROLE_PUBLICATION,
+        &key_ref,
+        &at.key.signer,
+        rng,
+    );
+    Ok((signed, hash))
+}
+
+/// The channel a stored writing state belongs to, the owner's or a poster's.
+pub fn stored_publication_id(bytes: &[u8]) -> Result<[u8; 32], Error> {
+    Owner::from_bytes(bytes)
+        .map(|o| o.publication_id())
+        .or_else(|_| Poster::from_bytes(bytes).map(|p| p.publication_id()))
 }
 
 fn valid_profile(name: &str, description: &str) -> Result<(), Error> {
@@ -504,6 +848,7 @@ impl Owner {
             description,
             &[(key.key_ref(), None)],
             None,
+            &BTreeMap::new(),
         );
         let state = sign_one(
             state,
@@ -526,6 +871,7 @@ impl Owner {
             publish_cap: arr32(rng),
             pending: None,
             tip_known: true,
+            labels: BTreeMap::new(),
         })
     }
 
@@ -608,7 +954,8 @@ impl Owner {
         let mut keys = self.key_states(&head);
         let key = SigningKey::new(DeviceSigner::generate(rng));
         keys.push((key.key_ref(), None));
-        self.push_state(&head, &keys, head.discussion.as_deref(), rng)?;
+        let writers = self.writers_listed();
+        self.push_state(&head, &keys, head.discussion.as_deref(), &writers, rng)?;
         self.key = key;
         self.next_seq = 0;
         self.last_hash = None;
@@ -640,35 +987,176 @@ impl Owner {
             return Ok(());
         }
         // The control log holds the account state and its credential before the control states.
-        let states = self.control.len() - 2;
-        if states + 1 + MAX_KEYS.saturating_sub(head.keys.len()) > MAX_CONTROL_STATES {
-            return Err(Error::Limit);
-        }
-        // A retired key keeps its last valid number; the current one stays current.
-        let keys = head
-            .keys
-            .iter()
-            .map(|k| match k.status {
-                publication::KeyStatus::Revoked { last_valid_seq } => {
-                    (k.key_ref.clone(), Some(last_valid_seq))
-                }
-                publication::KeyStatus::Current => (k.key_ref.clone(), None),
-            })
-            .collect::<Vec<_>>();
-        self.push_state(&head, &keys, discussion, rng)
+        let writers = self.writers_listed();
+        let current = self.current_writers(&head, &writers).count();
+        self.room_for_states(head.keys.len(), current)?;
+        // A retired key keeps its last valid number; the current ones stay current.
+        let keys = unchanged_keys(&head);
+        self.push_state(&head, &keys, discussion, &writers, rng)
     }
 
-    /// The key list of `head` with the current key retired at the last number it signed.
-    fn key_states(&self, head: &ControlState) -> Vec<(Vec<u8>, Option<u64>)> {
+    /// Room for one more control state, keeping one for every key still to appoint and every poster still to remove.
+    fn room_for_states(&self, keys: usize, current_writers: usize) -> Result<(), Error> {
+        // The control log holds the account state and its credential before the control states.
+        let states = self.control.len() - 2;
+        if states + 1 + MAX_KEYS.saturating_sub(keys) + current_writers > MAX_CONTROL_STATES {
+            return Err(Error::Limit);
+        }
+        Ok(())
+    }
+
+    fn writers_listed(&self) -> BTreeMap<Vec<u8>, Writer> {
+        let mut all = BTreeMap::new();
+        for signed in &self.control[2..] {
+            if let Ok((body, _)) = open(signed) {
+                merge_writers(&mut all, &body);
+            }
+        }
+        all
+    }
+
+    fn current_writers<'a>(
+        &self,
+        head: &'a ControlState,
+        writers: &'a BTreeMap<Vec<u8>, Writer>,
+    ) -> impl Iterator<Item = &'a Writer> {
         head.keys
             .iter()
-            .map(|k| match k.status {
-                publication::KeyStatus::Revoked { last_valid_seq } => {
-                    (k.key_ref.clone(), Some(last_valid_seq))
+            .filter(|k| k.status == publication::KeyStatus::Current)
+            .filter_map(|k| writers.get(&k.key_ref))
+    }
+
+    /// The posters who may post now, each with the name the owner gave them.
+    pub fn posters(&self) -> Vec<(Writer, String)> {
+        let Ok(head) = self.head() else {
+            return Vec::new();
+        };
+        let writers = self.writers_listed();
+        self.current_writers(&head, &writers)
+            .map(|w| {
+                let label = self.labels.get(&w.key_ref).cloned().unwrap_or_default();
+                (w.clone(), label)
+            })
+            .collect()
+    }
+
+    /// Lets the holder of `key_ref` post, from their Beacon at `location` (ADR-0444). `reader` is this channel as read
+    /// now: an older key at the same address is retired at its last post read, so a poster whose key is full is
+    /// appointed again. A new control state is appended; the caller uploads it.
+    pub fn add_writer<R: RngCore + CryptoRng>(
+        &mut self,
+        key_ref: &[u8; 32],
+        location: &str,
+        label: &str,
+        reader: &Reader,
+        rng: &mut R,
+    ) -> Result<(), Error> {
+        self.ready(reader)?;
+        if location.is_empty() || location.chars().any(char::is_control) {
+            return Err(Error::Malformed);
+        }
+        if location.len() > MAX_LOCATION_BYTES || label.len() > MAX_LABEL_BYTES {
+            return Err(Error::TooLong);
+        }
+        let head = self.head()?;
+        let mut writers = self.writers_listed();
+        if head.key(key_ref).is_some() {
+            let listed = self
+                .current_writers(&head, &writers)
+                .any(|w| w.key_ref == key_ref && w.location.as_deref() == Some(location));
+            if !listed {
+                return Err(Error::Refused);
+            }
+            self.labels.insert(key_ref.to_vec(), label.into());
+            return Ok(());
+        }
+        // A key whose log was not read keeps its place, so its posts are not hidden.
+        let old: BTreeSet<Vec<u8>> = self
+            .current_writers(&head, &writers)
+            .filter(|w| w.location.as_deref() == Some(location))
+            .filter(|w| reader.keys.contains_key(&w.key_ref))
+            .map(|w| w.key_ref.clone())
+            .collect();
+        let current = self.current_writers(&head, &writers).count() - old.len();
+        if current >= MAX_WRITERS {
+            return Err(Error::Limit);
+        }
+        // One place stays free for the channel's own next key.
+        if head.keys.len() + 2 > MAX_KEYS {
+            return Err(Error::Full);
+        }
+        self.room_for_states(head.keys.len() + 1, current + 1)?;
+        let mut keys = retire(&head, &old, &mut writers, reader);
+        // The channel's own current key stays last.
+        let own = keys
+            .iter()
+            .rposition(|(k, last)| last.is_none() && !writers.contains_key(k))
+            .unwrap_or(keys.len());
+        keys.insert(own, (key_ref.to_vec(), None));
+        writers.insert(
+            key_ref.to_vec(),
+            Writer {
+                key_ref: key_ref.to_vec(),
+                location: Some(location.into()),
+                head: None,
+            },
+        );
+        self.push_state(&head, &keys, head.discussion.as_deref(), &writers, rng)?;
+        self.labels.insert(key_ref.to_vec(), label.into());
+        Ok(())
+    }
+
+    /// Stops a poster: every key of theirs is retired at the last post `reader` holds, and its hash is recorded so their
+    /// log cannot be rewritten afterwards. With none read, nothing from the key is shown.
+    pub fn remove_writer<R: RngCore + CryptoRng>(
+        &mut self,
+        key_ref: &[u8],
+        reader: &Reader,
+        rng: &mut R,
+    ) -> Result<(), Error> {
+        self.ready(reader)?;
+        let head = self.head()?;
+        let mut writers = self.writers_listed();
+        let location = self
+            .current_writers(&head, &writers)
+            .find(|w| w.key_ref == key_ref)
+            .ok_or(Error::Refused)?
+            .location
+            .clone();
+        let old: BTreeSet<Vec<u8>> = self
+            .current_writers(&head, &writers)
+            .filter(|w| w.key_ref == key_ref || (location.is_some() && w.location == location))
+            .map(|w| w.key_ref.clone())
+            .collect();
+        let keys = retire(&head, &old, &mut writers, reader);
+        self.push_state(&head, &keys, head.discussion.as_deref(), &writers, rng)?;
+        self.labels.retain(|k, _| !old.contains(k));
+        Ok(())
+    }
+
+    fn ready(&self, reader: &Reader) -> Result<(), Error> {
+        if !self.tip_known {
+            return Err(Error::TipUnknown);
+        }
+        if self.pending.is_some() {
+            return Err(Error::Pending);
+        }
+        if reader.id != self.publication_id {
+            return Err(Error::Refused);
+        }
+        Ok(())
+    }
+
+    /// The key list of `head` with the channel's own current key retired at the last number it signed.
+    fn key_states(&self, head: &ControlState) -> Vec<(Vec<u8>, Option<u64>)> {
+        let writers = self.writers_listed();
+        unchanged_keys(head)
+            .into_iter()
+            .map(|(key_ref, last)| match last {
+                None if !writers.contains_key(&key_ref) => {
+                    (key_ref, Some(self.next_seq.saturating_sub(1)))
                 }
-                publication::KeyStatus::Current => {
-                    (k.key_ref.clone(), Some(self.next_seq.saturating_sub(1)))
-                }
+                last => (key_ref, last),
             })
             .collect()
     }
@@ -679,6 +1167,7 @@ impl Owner {
         head: &ControlState,
         keys: &[(Vec<u8>, Option<u64>)],
         discussion: Option<&[u8]>,
+        writers: &BTreeMap<Vec<u8>, Writer>,
         rng: &mut R,
     ) -> Result<(), Error> {
         let (body, _) = open(self.control.last().ok_or(Error::Malformed)?)?;
@@ -692,6 +1181,7 @@ impl Owner {
             &description,
             keys,
             discussion,
+            writers,
         );
         let signed = sign_one(
             next,
@@ -745,6 +1235,28 @@ impl Owner {
         Ok(signed)
     }
 
+    /// Takes back any post shown in the channel, a poster's too (ADR-0444 decision 6).
+    pub fn retract_any<R: RngCore + CryptoRng>(
+        &mut self,
+        post_id: [u8; 16],
+        reader: &Reader,
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Result<Vec<u8>, Error> {
+        if self.post_ids.contains(&post_id) {
+            return self.retract(post_id, now_ms, rng);
+        }
+        let shown = reader.id == self.publication_id
+            && reader
+                .posts()
+                .iter()
+                .any(|p| p.post_id == post_id && p.writer.is_some() && !p.retracted);
+        if !shown {
+            return Err(Error::UnknownPost);
+        }
+        self.sign_event(Kind::Tombstone, post_id, None, now_ms, rng)
+    }
+
     fn sign_event<R: RngCore + CryptoRng>(
         &mut self,
         kind: Kind,
@@ -769,55 +1281,18 @@ impl Owner {
                 Error::RotationNeeded
             });
         }
-        if text.is_some_and(|t| t.is_empty() || t.len() > MAX_TEXT_BYTES) {
-            return Err(Error::TooLong);
-        }
-        let key_ref = self.key.key_ref();
-        let payload = match text {
-            Some(t) => vec![(0, events::rich_text(t))],
-            None => vec![],
-        };
-        let mut m = vec![
-            (0, V::U(27)),
-            (1, V::U(1)),
-            (2, V::B(self.publication_id.to_vec())),
-            (3, V::B(post_id.to_vec())),
-            (
-                4,
-                V::M(vec![
-                    (0, V::U(now_ms)),
-                    (1, V::U(0)),
-                    (2, V::B(key_ref.clone())),
-                ]),
-            ),
-            (
-                5,
-                V::U(match kind {
-                    Kind::Post => 1,
-                    Kind::Edit => 2,
-                    Kind::Tombstone => 3,
-                }),
-            ),
-            (6, V::M(payload)),
-            (7, V::B(key_ref.clone())),
-            (8, V::U(self.next_seq)),
-            (10, digest(&self.head()?.hash)),
-        ];
-        if let Some(h) = self.last_hash {
-            m.push((9, digest(&h)));
-        }
-        let body = cbor::encode(&V::M(m));
-        // What a reader will refuse is never signed.
-        Event::from_body(&body).map_err(|_| Error::Malformed)?;
-        let hash = ds_hash(publication::LBL_EVENT_HASH, &body);
-        let signed = sign_one(
-            body,
-            LBL_EVENT_SIG,
-            ROLE_PUBLICATION,
-            &key_ref,
-            &self.key.signer,
+        let (signed, hash) = signed_event(
+            &EventAt {
+                publication_id: &self.publication_id,
+                key: &self.key,
+                control_hash: self.head()?.hash,
+                seq: self.next_seq,
+                prev: self.last_hash,
+            },
+            (kind, post_id, text),
+            now_ms,
             rng,
-        );
+        )?;
         self.next_seq += 1;
         self.last_hash = Some(hash);
         self.pending = Some(signed.clone());
@@ -838,7 +1313,10 @@ impl Owner {
         let current = head
             .keys
             .iter()
-            .find(|k| k.status == publication::KeyStatus::Current)
+            .find(|k| {
+                k.status == publication::KeyStatus::Current
+                    && !reader.writers.contains_key(&k.key_ref)
+            })
             .ok_or(Error::Refused)?;
         let (next_seq, last_hash) = match reader.tips.get(&current.key_ref) {
             Some((n, h)) => (*n, Some(*h)),
@@ -871,9 +1349,9 @@ impl Owner {
         }
         self.control = control.to_vec();
         self.post_ids = reader
-            .posts
+            .posts()
             .iter()
-            .filter(|p| !p.retracted)
+            .filter(|p| !p.retracted && p.writer.is_none())
             .filter_map(|p| p.post_id.as_slice().try_into().ok())
             .collect();
         self.tip_known = true;
@@ -882,9 +1360,12 @@ impl Owner {
 
     /// True when the newest key in the control log is not the one this state can sign with.
     pub fn key_lost(&self) -> bool {
+        let writers = self.writers_listed();
         self.head().is_ok_and(|h| {
             h.keys.iter().any(|k| {
-                k.status == publication::KeyStatus::Current && k.key_ref != self.key.key_ref()
+                k.status == publication::KeyStatus::Current
+                    && k.key_ref != self.key.key_ref()
+                    && !writers.contains_key(&k.key_ref)
             })
         })
     }
@@ -914,6 +1395,14 @@ impl Owner {
             m.push((10, V::B(p.clone())));
         }
         m.push((11, V::B(self.publish_cap.to_vec())));
+        if !self.labels.is_empty() {
+            let labels = self
+                .labels
+                .iter()
+                .map(|(k, l)| V::A(vec![V::B(k.clone()), V::T(l.clone())]))
+                .collect();
+            m.push((12, V::A(labels)));
+        }
         cbor::encode(&V::M(m))
     }
 
@@ -954,6 +1443,19 @@ impl Owner {
                 pending: v.opt(10).map(|p| p.b().map(<[u8]>::to_vec)).transpose()?,
                 publish_cap: v.get(11)?.b32()?,
                 tip_known: false,
+                labels: v
+                    .opt(12)
+                    .map(V::a)
+                    .transpose()?
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|l| {
+                        let [k, name] = l.a()? else {
+                            return Err(crate::crypto::Error::Binding("channel: label"));
+                        };
+                        Ok((k.b()?.to_vec(), name.t()?.to_string()))
+                    })
+                    .collect::<Result<_, _>>()?,
             })
         }
         let v = cbor::decode(bytes).map_err(|_| Error::Malformed)?;

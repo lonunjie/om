@@ -604,7 +604,7 @@ pub enum FrameBody {
         routes: Vec<DeviceEvidence>,
         /// The signed head of every account the Welcome names (ruling on D44); may be empty for a two-account Room.
         heads: Vec<AccountHead>,
-        /// What the newcomer checks the group's bots with (ADR-0446); absent in a group without one.
+        /// What the newcomer checks the group's bots with (ADR-0447); absent in a group without one.
         bots: Option<BotEvidence>,
     },
     AdmitRequest {
@@ -1206,7 +1206,7 @@ fn bytes16(v: &V) -> R<[u8; 16]> {
         .map_err(|_| crate::crypto::Error::Binding("len")))
 }
 
-/// What a newcomer needs to check the bots of the group it joins (ADR-0446; `group-bot-evidence`).
+/// What a newcomer needs to check the bots of the group it joins (ADR-0447; `group-bot-evidence`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BotEvidence {
     /// (kind 19 control head or 20 installation, object, the signed record), in the order the group holds them.
@@ -1619,7 +1619,7 @@ pub struct PeerRoute {
     /// The signed credential the route was verified against (kept as evidence for Welcomes and route updates).
     pub credential: String,
     pub expires_at: u64,
-    /// For a service endpoint, which has no `DeviceCredential` (ADR-0444): the key its control head lists, hex. Then
+    /// For a service endpoint, which has no `DeviceCredential` (ADR-0445): the key its control head lists, hex. Then
     /// `credential` is empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub endpoint_pk: String,

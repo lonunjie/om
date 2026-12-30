@@ -1,7 +1,7 @@
 # ADR-0303 — Room-scope data travels in the Room: how services, bridges and communities learn real Room state (delegated; additive)
 
 - **Status:** Accepted for engineering (delegated design decision; additive). Engineering only behind `scope-engines` (ADR-0268); nothing here reaches a release. It makes no security claim: the beta keeps saying "not independently audited; no security claims".
-- **Amended by:** [ADR-0447](ADR-0447-both-release-modules-carry-bots-in-groups.md) (both release modules carry bots in groups; bridges stay engineering only).
+- **Amended by:** [ADR-0448](ADR-0448-both-release-modules-carry-bots-in-groups.md) (both release modules carry bots in groups; bridges stay engineering only).
 - **Date:** 2026-12-12
 - **Decided by:** design agent under the operator's delegation of 2026-12-11 ("install all that's needed and minimize questions. Handle them yourself. Decide well.") and of 2026-12-12 ("Complete as many as you can autonomously. Make the best decisions to reach our goal for this messaging app.").
 - **Scope:** `communities_publications` (topics, moderation), `services_bots` (Room installations and control heads), `bridges` (Room mappings and control heads). Spaces, publications and personal-scope services are out of scope.

@@ -1,6 +1,6 @@
 # om-bot
 
-The program a bot runs as (ADR-0444): a full member of the groups it was added to, with its own keys. It needs Node 24,
+The program a bot runs as (ADR-0445): a full member of the groups it was added to, with its own keys. It needs Node 24,
 a Beacon it may use, and someone who builds it from this repository.
 
 ```
@@ -11,7 +11,7 @@ node apps/bot/dist/om-bot.mjs card "Weather bot"                  # the link tha
 node apps/bot/dist/om-bot.mjs run
 ```
 
-`card` prints an `om:bot/` link (ADR-0445). The group's creator opens the group's details and presses **Add a bot**. It adds the bot to one
+`card` prints an `om:bot/` link (ADR-0446). The group's creator opens the group's details and presses **Add a bot**. It adds the bot to one
 group, works for seven days, and whoever has it can add the bot, so give it only to the person who should.
 
 `run` writes one JSON line for each thing it hears (`joined`, `message`, `removed`) and takes

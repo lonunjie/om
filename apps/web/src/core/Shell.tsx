@@ -7,17 +7,19 @@ import { channelOfRow, useChannelSurface } from "../channels/screens";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
-import { parseChannelLink } from "../channels/link";
+import { parseChannelLink, parsePosterLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
-  AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
+  AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, EmojiUseContext, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
   CommunityList, GroupBots, roomScopeApiOf, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
-  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
+  AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile, type EmojiHistory,
+} from "@om/ui";
+import { useEmojiUse } from "./useEmojiUse";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
 import { GuestPhotoCard, photoCardDue, snoozePhotoCard, useMyPhoto, usePhotoCache } from "./photos";
@@ -132,6 +134,9 @@ export interface DraftSync {
   readonly loadUnread?: () => Promise<ReadonlySet<ConversationId>>;
   readonly saveUnread?: (conversationId: ConversationId, unread: boolean) => void;
   /** Starred messages on this device as `starKey` strings (ADR-0385). Without them no star is offered. */
+  /** The emoji this person reacts with (ADR-UIUX-0025). Without them only the common ones are offered. */
+  readonly loadEmoji?: () => Promise<EmojiHistory>;
+  readonly saveEmoji?: (history: EmojiHistory) => void;
   readonly loadStarred?: () => Promise<ReadonlySet<string>>;
   readonly saveStarred?: (key: string, starred: boolean) => void;
   /** Group topics followed or muted (ADR-0434), as `readAttention` reads them. Without them neither is offered. */
@@ -221,7 +226,8 @@ export interface ShellProps {
 /** Gives every avatar under the shell its contact's photo, when they shared one (ADR-0357). */
 export function Shell(props: ShellProps) {
   const photos = usePhotoCache(props.services);
-  return <PhotoSourceContext.Provider value={photos}><ShellBody {...props} /></PhotoSourceContext.Provider>;
+  const emoji = useEmojiUse(props.draftSync);
+  return <PhotoSourceContext.Provider value={photos}><EmojiUseContext.Provider value={emoji}><ShellBody {...props} /></EmojiUseContext.Provider></PhotoSourceContext.Provider>;
 }
 
 function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
@@ -1060,7 +1066,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       });
     }
     // Which Beacon addresses are allowed is for the store to say; here the text only has to look like a channel link.
-    if (channels !== undefined && parseChannelLink(query, { allowLoopbackHttp: true }) !== null) {
+    if (channels !== undefined && (parseChannelLink(query, { allowLoopbackHttp: true }) !== null || parsePosterLink(query, { allowLoopbackHttp: true }) !== null)) {
       return [{ id: "use-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(query.trim()); } }];
     }
     if (ROOMS_OFFERED && parseGroupLink(query) !== null) {
@@ -1108,7 +1114,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A channel's code scanned where an invitation is expected opens the same sheet as an opened channel link.
   const scannedChannel = (text: string): boolean => {
     if (openGroupLink(text)) return true;
-    if (channels === undefined || parseChannelLink(text, { allowLoopbackHttp: true }) === null) return false;
+    if (channels === undefined || (parseChannelLink(text, { allowLoopbackHttp: true }) === null && parsePosterLink(text, { allowLoopbackHttp: true }) === null)) return false;
     setNewChat(null);
     channelSurface.openLink(text);
     return true;

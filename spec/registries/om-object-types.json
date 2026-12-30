@@ -1093,7 +1093,7 @@
       },
       "hash": "OM-SERVICE-CARD-HASH-v1",
       "max_bytes": 65536,
-      "source": "ADR-0445 (CDDL: spec/cddl/service-card.cddl); additive W4 object: the signed card a bot's link leads to, signed by the endpoint key it names (signer = endpoint ID); never carried on any wire but the sealed blob the link points at",
+      "source": "ADR-0446 (CDDL: spec/cddl/service-card.cddl); additive W4 object: the signed card a bot's link leads to, signed by the endpoint key it names (signer = endpoint ID); never carried on any wire but the sealed blob the link points at",
       "logical_schema": null
     }
   ]

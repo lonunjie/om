@@ -1,4 +1,4 @@
-# ADR-0445 bot card and link vectors
+# ADR-0446 bot card and link vectors
 
 `python3 verification/prototypes/service-card-wire/gen_vectors.py` writes `vectors.json` (stdlib only). The card is
 encoded with the services-wire Python codec and replayed by the Rust codec in

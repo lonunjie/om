@@ -4,7 +4,8 @@
 
 use om_core::Core;
 use om_core::api::ProfileExecutionContext;
-use om_core::channel::{Error, Owner, Reader, SEGMENT_EVENTS};
+use om_core::backup::MAX_OWN_CHANNELS;
+use om_core::channel::{Error, Owner, Poster, PosterStatus, Reader, SEGMENT_EVENTS};
 use om_core::crypto::rng::{CryptoRng, RngCore};
 use om_core::crypto::{hex, unhex};
 use om_core::host::{Commit, CoreError};
@@ -52,6 +53,32 @@ pub enum ChannelOp {
         post_id: String,
     },
     Rotate {
+        channel: String,
+    },
+    /// Lists someone's key so they can post, from their Beacon at `location` (ADR-0444). The channel is open.
+    AddPoster {
+        channel: String,
+        key_ref: String,
+        location: String,
+        #[serde(default)]
+        label: String,
+    },
+    RemovePoster {
+        channel: String,
+        key_ref: String,
+    },
+    /// Makes this device's key for posting in someone else's open channel.
+    Join {
+        channel: String,
+        channel_beacon: String,
+        own_beacon: String,
+    },
+    /// This device's posting state for a channel, with where its key stands when the channel is open.
+    Posting {
+        channel: String,
+    },
+    /// A new posting key, to ask with again.
+    Renew {
         channel: String,
     },
     /// The discussion group's ConversationID, or null for none (ADR-0439).
@@ -148,6 +175,32 @@ fn owned(o: &Owner) -> Value {
         "keyLost": o.key_lost(),
         "needsRotation": o.needs_rotation(),
         "segmentEvents": SEGMENT_EVENTS,
+        "posters": o.posters().iter().map(|(w, label)| json!({
+            "keyRef": hex(&w.key_ref),
+            "location": w.location,
+            "label": label,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// What the app needs for a channel this device posts in and does not own. `status` is null until the channel is read.
+fn posting(p: &Poster, reader: Option<&Reader>) -> Value {
+    json!({
+        "channel": hex(&p.publication_id()),
+        "pin": hex(&p.pin()),
+        "keyRef": hex(&p.key_ref()),
+        "publicKey": hex(p.public_key()),
+        "publishCap": hex(p.publish_cap()),
+        "channelBeacon": p.channel_beacon(),
+        "ownBeacon": p.own_beacon(),
+        "pending": p.pending().map(hex),
+        "tipKnown": p.tip_known(),
+        "status": reader.map(|r| match p.status(r) {
+            PosterStatus::Waiting => "waiting",
+            PosterStatus::Listed => "listed",
+            PosterStatus::Full => "full",
+            PosterStatus::Removed => "removed",
+        }),
     })
 }
 
@@ -163,6 +216,78 @@ impl Handles {
             o.assume_synced();
         }
         Ok(o)
+    }
+
+    fn load_poster(&self, key: &Key, stored: &SecretHex) -> Result<Poster, &'static str> {
+        let mut p = Poster::from_bytes(&bytes(stored)?).map_err(code)?;
+        if self.synced.contains(key) {
+            p.assume_synced();
+        }
+        Ok(p)
+    }
+
+    /// Whether this profile posts in `channel` without owning it.
+    fn posts_in<R: RngCore + CryptoRng>(
+        &self,
+        core: &Core<R>,
+        ctx: &ProfileExecutionContext,
+        channel: &str,
+    ) -> Result<bool, CoreError> {
+        let key = (ctx.profile_id.clone(), channel.to_string());
+        Ok(core
+            .channels(ctx)?
+            .get(channel)
+            .is_some_and(|s| self.load_poster(&key, s).is_ok()))
+    }
+
+    /// [`Handles::change`] for a poster's state.
+    fn change_poster<R: RngCore + CryptoRng>(
+        &mut self,
+        core: &mut Core<R>,
+        ctx: &ProfileExecutionContext,
+        channel: &str,
+        f: impl FnOnce(&mut Poster, Option<&Reader>, &mut R, u64) -> Result<Value, &'static str>,
+    ) -> Result<Value, CoreError> {
+        let key = (ctx.profile_id.clone(), channel.to_string());
+        let reader = self.readers.remove(&key);
+        let step = core.channel_step(ctx, |map, rng, now| {
+            let mut p = self.load_poster(&key, map.get(channel).ok_or("unknown_channel")?)?;
+            let extra = f(&mut p, reader.as_ref(), rng, now)?;
+            map.insert(channel.into(), hex(&p.to_bytes()).into());
+            Ok::<_, &'static str>((p, extra))
+        });
+        let out = step.map(|(result, commit)| match result {
+            Ok((p, extra)) => {
+                if p.tip_known() {
+                    self.synced.insert(key.clone());
+                }
+                merged(posting(&p, reader.as_ref()), extra, commit)
+            }
+            Err(reason) => refused(reason),
+        });
+        if let Some(r) = reader {
+            self.readers.insert(key, r);
+        }
+        out
+    }
+
+    /// [`Handles::change`] with the channel as read at hand, which it may need.
+    fn change_reading<R: RngCore + CryptoRng>(
+        &mut self,
+        core: &mut Core<R>,
+        ctx: &ProfileExecutionContext,
+        channel: &str,
+        f: impl FnOnce(&mut Owner, Option<&Reader>, &mut R, u64) -> Result<Value, &'static str>,
+    ) -> Result<Value, CoreError> {
+        let key = (ctx.profile_id.clone(), channel.to_string());
+        let reader = self.readers.remove(&key);
+        let out = self.change(core, ctx, channel, |o, rng, now| {
+            f(o, reader.as_ref(), rng, now)
+        });
+        if let Some(r) = reader {
+            self.readers.insert(key, r);
+        }
+        out
     }
 
     /// One change to a stored channel: `{channel.., commit}`, plus what `f` returns, or `{refused}` with nothing stored.
@@ -214,20 +339,33 @@ impl Handles {
                     Err(reason) => refused(reason),
                 })
             }
-            ChannelOp::List => Ok(json!({
-                "channels": core
-                    .channels(ctx)?
-                    .iter()
-                    .filter_map(|(id, s)| self.load(&key(id), s).ok())
-                    .map(|o| owned(&o))
-                    .collect::<Vec<_>>()
-            })),
+            ChannelOp::List => {
+                let stored = core.channels(ctx)?;
+                Ok(json!({
+                    "channels": stored
+                        .iter()
+                        .filter_map(|(id, s)| self.load(&key(id), s).ok())
+                        .map(|o| owned(&o))
+                        .collect::<Vec<_>>(),
+                    "writing": stored
+                        .iter()
+                        .filter_map(|(id, s)| self.load_poster(&key(id), s).ok())
+                        .map(|p| posting(&p, self.readers.get(&key(&hex(&p.publication_id())))))
+                        .collect::<Vec<_>>(),
+                }))
+            }
             ChannelOp::Owned { channel } => Ok(core
                 .channels(ctx)?
                 .get(&channel)
                 .ok_or("unknown_channel")
                 .and_then(|s| self.load(&key(&channel), s))
                 .map_or_else(refused, |o| owned(&o))),
+            ChannelOp::Post { channel, text } if self.posts_in(core, ctx, &channel)? => self
+                .change_poster(core, ctx, &channel, |p, reader, rng, now| {
+                    let reader = reader.ok_or("not_open")?;
+                    let (id, event) = p.post(&text, reader, now, rng).map_err(code)?;
+                    Ok(json!({ "postId": hex(&id), "event": hex(&event) }))
+                }),
             ChannelOp::Post { channel, text } => self.change(core, ctx, &channel, |o, rng, now| {
                 let (id, event) = o.post(&text, now, rng).map_err(code)?;
                 Ok(json!({ "postId": hex(&id), "event": hex(&event) }))
@@ -236,14 +374,103 @@ impl Handles {
                 channel,
                 post_id,
                 text,
+            } if self.posts_in(core, ctx, &channel)? => {
+                self.change_poster(core, ctx, &channel, |p, reader, rng, now| {
+                    let reader = reader.ok_or("not_open")?;
+                    let event = p
+                        .edit(fixed(&post_id)?, &text, reader, now, rng)
+                        .map_err(code)?;
+                    Ok(json!({ "postId": post_id, "event": hex(&event) }))
+                })
+            }
+            ChannelOp::Edit {
+                channel,
+                post_id,
+                text,
             } => self.change(core, ctx, &channel, |o, rng, now| {
                 let event = o.edit(fixed(&post_id)?, &text, now, rng).map_err(code)?;
                 Ok(json!({ "postId": post_id, "event": hex(&event) }))
             }),
-            ChannelOp::Retract { channel, post_id } => {
-                self.change(core, ctx, &channel, |o, rng, now| {
-                    let event = o.retract(fixed(&post_id)?, now, rng).map_err(code)?;
+            ChannelOp::Retract { channel, post_id } if self.posts_in(core, ctx, &channel)? => self
+                .change_poster(core, ctx, &channel, |p, reader, rng, now| {
+                    let reader = reader.ok_or("not_open")?;
+                    let event = p
+                        .retract(fixed(&post_id)?, reader, now, rng)
+                        .map_err(code)?;
                     Ok(json!({ "postId": post_id, "event": hex(&event) }))
+                }),
+            ChannelOp::Retract { channel, post_id } => {
+                self.change_reading(core, ctx, &channel, |o, reader, rng, now| {
+                    let id = fixed(&post_id)?;
+                    let event = match reader {
+                        Some(r) => o.retract_any(id, r, now, rng),
+                        None => o.retract(id, now, rng),
+                    }
+                    .map_err(code)?;
+                    Ok(json!({ "postId": post_id, "event": hex(&event) }))
+                })
+            }
+            ChannelOp::AddPoster {
+                channel,
+                key_ref,
+                location,
+                label,
+            } => self.change_reading(core, ctx, &channel, |o, reader, rng, _| {
+                let reader = reader.ok_or("not_open")?;
+                o.add_writer(&fixed(&key_ref)?, &location, &label, reader, rng)
+                    .map_err(code)?;
+                Ok(json!({}))
+            }),
+            ChannelOp::RemovePoster { channel, key_ref } => {
+                self.change_reading(core, ctx, &channel, |o, reader, rng, _| {
+                    let reader = reader.ok_or("not_open")?;
+                    o.remove_writer(&bytes(&key_ref)?, reader, rng)
+                        .map_err(code)?;
+                    Ok(json!({}))
+                })
+            }
+            ChannelOp::Join {
+                channel,
+                channel_beacon,
+                own_beacon,
+            } => {
+                let Some(reader) = self.readers.get(&key(&channel)) else {
+                    return Ok(refused("not_open"));
+                };
+                let (result, commit) = core.channel_step(ctx, |map, rng, _| {
+                    // Asking again keeps the key already made.
+                    if let Some(stored) = map.get(&channel) {
+                        return self.load_poster(&key(&channel), stored);
+                    }
+                    if map.len() >= MAX_OWN_CHANNELS {
+                        return Err("limit");
+                    }
+                    let p =
+                        Poster::join(reader, &channel_beacon, &own_beacon, rng).map_err(code)?;
+                    map.insert(channel.clone(), hex(&p.to_bytes()).into());
+                    Ok(p)
+                })?;
+                Ok(match result {
+                    Ok(p) => {
+                        let state = posting(&p, self.readers.get(&key(&channel)));
+                        if p.tip_known() {
+                            self.synced.insert(key(&channel));
+                        }
+                        merged(state, json!({}), commit)
+                    }
+                    Err(reason) => refused(reason),
+                })
+            }
+            ChannelOp::Posting { channel } => Ok(core
+                .channels(ctx)?
+                .get(&channel)
+                .ok_or("unknown_channel")
+                .and_then(|s| self.load_poster(&key(&channel), s))
+                .map_or_else(refused, |p| posting(&p, self.readers.get(&key(&channel))))),
+            ChannelOp::Renew { channel } => {
+                self.change_poster(core, ctx, &channel, |p, _, rng, _| {
+                    p.renew(rng);
+                    Ok(json!({}))
                 })
             }
             ChannelOp::Rotate { channel } => self.change(core, ctx, &channel, |o, rng, _| {
@@ -258,10 +485,21 @@ impl Handles {
                 o.set_discussion(discussion.as_ref(), rng).map_err(code)?;
                 Ok(json!({}))
             }),
+            ChannelOp::Uploaded { channel } if self.posts_in(core, ctx, &channel)? => self
+                .change_poster(core, ctx, &channel, |p, _, _, _| {
+                    p.uploaded();
+                    Ok(json!({}))
+                }),
             ChannelOp::Uploaded { channel } => self.change(core, ctx, &channel, |o, _, _| {
                 o.uploaded();
                 Ok(json!({}))
             }),
+            // A poster's own log is checked against the channel as read, which `control` is already part of.
+            ChannelOp::Sync { channel, .. } if self.posts_in(core, ctx, &channel)? => self
+                .change_poster(core, ctx, &channel, |p, reader, _, _| {
+                    p.sync(reader.ok_or("not_open")?).map_err(code)?;
+                    Ok(json!({}))
+                }),
             ChannelOp::Sync { channel, control } => {
                 let Some(reader) = self.readers.remove(&key(&channel)) else {
                     return Ok(refused("not_open"));
@@ -327,7 +565,10 @@ impl Handles {
 }
 
 fn reply(o: &Owner, extra: Value, commit: Option<Commit>) -> Value {
-    let mut out = owned(o);
+    merged(owned(o), extra, commit)
+}
+
+fn merged(mut out: Value, extra: Value, commit: Option<Commit>) -> Value {
     if let (Some(out), Value::Object(extra)) = (out.as_object_mut(), extra) {
         out.extend(extra);
         out.insert("commit".into(), json!(commit));
@@ -344,18 +585,18 @@ fn accept(
     for state in control {
         reader.accept_control(&bytes(state)?).map_err(code)?;
     }
-    let mut ignored = 0;
-    if let Some(s) = segment {
-        reader.open_segment(&bytes(&s.public_key)?).map_err(code)?;
-        for event in &s.events {
-            if reader.accept_event(&bytes(event)?).map_err(code)?
-                != om_core::publication::EventOutcome::Accepted
-            {
-                ignored += 1;
-            }
-        }
-    }
-    Ok(ignored)
+    let Some(s) = segment else {
+        return Ok(0);
+    };
+    // Bytes that are not hex count as a broken event, which in a poster's log stops that log alone.
+    let events: Vec<Vec<u8>> = s
+        .events
+        .iter()
+        .map(|e| bytes(e).unwrap_or_default())
+        .collect();
+    reader
+        .accept_segment(&bytes(&s.public_key)?, &events)
+        .map_err(code)
 }
 
 fn view(reader: &Reader) -> Value {
@@ -365,12 +606,18 @@ fn view(reader: &Reader) -> Value {
         "description": description,
         "discussion": reader.discussion().map(hex),
         "segments": reader.segments().iter().map(|k| hex(k)).collect::<Vec<_>>(),
+        "writers": reader.writers().map(|w| json!({
+            "keyRef": hex(&w.key_ref),
+            "location": w.location,
+            "current": reader.is_current(&w.key_ref),
+        })).collect::<Vec<_>>(),
         "posts": reader.posts().iter().map(|p| json!({
             "postId": hex(&p.post_id),
             "timeMs": p.time_ms,
             "edited": p.edited,
             "retracted": p.retracted,
             "text": p.text,
+            "writer": p.writer.as_deref().map(hex),
         })).collect::<Vec<_>>(),
     })
 }

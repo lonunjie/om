@@ -1,4 +1,4 @@
-# ADR-0447 — Both release modules carry bots in groups (delegated; packaging)
+# ADR-0448 — Both release modules carry bots in groups (delegated; packaging)
 
 - **Status:** Accepted (delegated packaging decision, on the operator's go-ahead of 2026-12-29, "Bots can be started", for
   the four jobs of [`2026-12-29-bots-in-the-app.md`](../docs/reports/2026-12-29-bots-in-the-app.md)). No release is made
@@ -8,14 +8,14 @@
   [ADR-0309](ADR-0309-services-and-bridges-as-room-members.md) rule 14 (engineering builds only), and its "independent
   review before any release" (due in the stability phase, [ADR-0347](ADR-0347-dev-stage-maturity-gates-belong-to-the-stability-phase.md));
   [ADR-0258](ADR-0258-authorize-services-bots-engineering.md) control (b) for services that join a group.
-- **Scope:** `services_bots`, only the part ADR-0444 to ADR-0446 built: a bot that is a full member of a group.
-- **Design sources read:** as ADR-0444 to ADR-0446; ADR-0258, ADR-0340, ADR-0345 and ADR-0347.
+- **Scope:** `services_bots`, only the part ADR-0445 to ADR-0447 built: a bot that is a full member of a group.
+- **Design sources read:** as ADR-0445 to ADR-0447; ADR-0258, ADR-0340, ADR-0345 and ADR-0347.
 
 ## Decision
 
-1. **A Core feature, `services`,** holds the group side of ADR-0303, ADR-0309 and ADR-0444 to ADR-0446 and the bot
+1. **A Core feature, `services`,** holds the group side of ADR-0303, ADR-0309 and ADR-0445 to ADR-0447 and the bot
    program's own commands. Both release modules carry it. `scope-engines` includes it.
-2. **In the app,** the group's creator adds a bot from its link (ADR-0445) on the group's page, under More controls. A
+2. **In the app,** the group's creator adds a bot from its link (ADR-0446) on the group's page, under More controls. A
    group with a bot shows its bots on that page to every member, says on its first page that a bot reads everything, and
    keeps a line in the chat when one is added or removed. A person in a group without one sees nothing new unless they
    can add one.

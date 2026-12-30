@@ -49,7 +49,7 @@ local-delivery = ["om-core/local-delivery"]
 # Channels (ADR-0365) and the public feed reader. Both release modules carry it.
 publications = ["om-core/publications"]
 
-# Bots (`services_bots`, ADR-0447): adding one to a group, and the bot program's commands. Both release modules carry it.
+# Bots (`services_bots`, ADR-0448): adding one to a group, and the bot program's commands. Both release modules carry it.
 services = ["om-core/services"]
 
 # Opt-in scope commands for the separate engineering artifact. Off in every release.

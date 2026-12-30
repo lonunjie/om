@@ -61,7 +61,7 @@ offer it yet.
 - **Removing:** when you remove a file from your storage, or delete its message, OM deletes its copy in Drive the next time
   you are signed in. Removing Google Drive from OM stops OM using it, but the sealed files stay until you delete the
   "OM storage" folder. To take back the permission itself, remove OM in your
-  [Google Account](https://myaccount.google.com/connections).
+  [Google Account](https://support.google.com/accounts/answer/13533235).
 
 OM's use of information received from Google APIs follows the
 [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including its

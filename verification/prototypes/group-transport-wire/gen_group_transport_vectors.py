@@ -624,7 +624,7 @@ def struct_vectors():
     add(W, "neg/heads-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 4, []), "invalid")
     add(W, "neg/heads-is-a-map", "reject", "wrong_type", mset(BODY_WELCOME_HEADS, 4, ACCOUNT_HEAD), "invalid")
     add(W, "neg/head-credentials-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 4, [mset(ACCOUNT_HEAD, 3, [])]), "invalid")
-    # ADR-0446: what a newcomer checks the group's bots with.
+    # ADR-0447: what a newcomer checks the group's bots with.
     record = M([0, 19], [1, 1], [2, B(det("bot-head", 3600))])
     bots = M([0, [record, M([0, 20], [1, 1], [2, B(det("bot-install", 3700))])]], [1, [route_bytes(ROUTES["typical"])]])
     add(W, "with-bot-evidence", "accept", None, mset(BODY_WELCOME_HEADS, 5, bots), "valid")

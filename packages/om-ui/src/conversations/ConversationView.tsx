@@ -1,6 +1,6 @@
 import { textWithMentions } from "./mentions";
 import { DayLine, sameDay, UnreadLine, useFirstUnread } from "./dividers";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ConversationId, ConversationSummary, ConversationTimelineItem, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -35,7 +35,10 @@ import { ReportSheet } from "./Report";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
-import { MessageActionsSheet, TouchBubble, useTouchScreen, type MessageAction } from "./touchActions";
+import { TouchBubble, useTouchScreen, type MessageAction, type MessageMenuOrigin } from "./touchActions";
+import { MessageMenu } from "./MessageMenu";
+import { EmojiSheet } from "./EmojiSheet";
+import { EmojiUseContext } from "./emojiUse";
 import { useToast } from "../shell/layout/Toast";
 import { MessageInfoSheet } from "./MessageInfo";
 import { timerChangeAt, useUnexpired } from "./disappearing";
@@ -128,7 +131,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   // On a touch screen a message's actions open from the message itself; this is the one whose menu is open.
   const touch = useTouchScreen();
   const toast = useToast();
-  const [actionsFor, setActionsFor] = useState<MessageId | null>(null);
+  const [actionsFor, setActionsFor] = useState<{ readonly id: MessageId; readonly origin: MessageMenuOrigin } | null>(null);
+  const [anyEmojiFor, setAnyEmojiFor] = useState<MessageId | null>(null);
+  const emojiUse = useContext(EmojiUseContext);
   const [infoFor, setInfoFor] = useState<MessageId | null>(null);
   const [viewing, setViewing] = useState<{ readonly messageId: MessageId; readonly index: number } | null>(null);
   // Forward: the message whose chat list is open, and the one line said after (sent, copied, or not).
@@ -193,6 +198,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const react = (messageId: MessageId, reaction: string, present: boolean): void => {
     const r = resolveIntent(services, "react-message", { conversationId, messageId, reaction, present });
     if (r.status !== "intent") return;
+    if (present) emojiUse?.record(reaction);
     setReactFailed(false);
     setPicking(null);
     const fail = (): void => { setReactFailed(true); };
@@ -245,8 +251,9 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       // Core forwards only what a chat itself holds: not history kept beside it, such as a restored backup (ADR-0438).
       canForward: item.readOnly !== true && forwardable(item) && settled,
       canDelete,
-      // Only for a message of ours that has gone out: before that there is no sent time to tell.
-      canInfo: delivery !== null && isSettled(delivery),
+      // Ours once it has gone out (before that there is no sent time to tell); theirs where the screen cannot hover, where
+      // a swipe shows the same (ADR-UIUX-0025).
+      canInfo: delivery !== null ? isSettled(delivery) : touch,
       canStar: stars !== undefined && item.retention !== "view_once",
       // Words are never added to a shared place or card, or to a view-once message (ADR-0400).
       canEdit: canDelete && item.byAgent !== true && item.viewOnce === undefined && item.presentation?.liveLocation === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
@@ -283,9 +290,11 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     };
     void services.keepFile?.keep(id, count).then(said, () => { said(false); });
   };
-  const menuItem = actionsFor === null ? undefined : view.timeline.find((i) => i.messageId === actionsFor);
+  const menuItem = actionsFor === null ? undefined : view.timeline.find((i) => i.messageId === actionsFor.id);
   const infoItem = infoFor === null ? undefined : view.timeline.find((i) => i.messageId === infoFor);
-  const menu = (item: ConversationTimelineItem) => {
+  const isMine = (item: ConversationTimelineItem, key: string): boolean => item.reactions?.some((r) => r.key === key && r.mine) ?? false;
+  const anyEmojiItem = anyEmojiFor === null ? undefined : view.timeline.find((i) => i.messageId === anyEmojiFor);
+  const menu = (item: ConversationTimelineItem, origin: MessageMenuOrigin) => {
     const can = offered(item);
     const id = item.messageId;
     const actions: MessageAction[] = [];
@@ -303,10 +312,12 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     if (item.direction === "incoming" && item.fromBackup !== true && item.viewOnce === undefined && item.retention !== "view_once") actions.push({ key: "report", label: copy.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(id); } });
     if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
     return (
-      <MessageActionsSheet title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
+      <MessageMenu title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
+        origin={origin} direction={item.direction} version={`${String(item.edited === true)}\n${item.text}`}
+        select={can.canCopy ? { copyLabel: copy.messageActions.copySelected, allLabel: copy.messageActions.selectAll, onCopy: copyText } : undefined}
         react={!can.canReact ? undefined : {
-          label: copy.react.picker, set: copy.react.set, onPick: (key, present) => { react(id, key, present); },
-          isMine: (key) => item.reactions?.some((r) => r.key === key && r.mine) ?? false,
+          copy: copy.react, onPick: (key, present) => { react(id, key, present); },
+          isMine: (key) => isMine(item, key),
           more: expressive === undefined ? undefined : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setActionsFor(null); setCustomReaction(id); }}>{expressive.copy.reactions}</Button>,
         }} />
     );
@@ -381,7 +392,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(item.messageId)} aria-label={copy.select.message(messageGist(item, copy))} onChange={() => { toggle(item.messageId); }} /></label>}
                   <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
                     onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
-                    onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
+                    onOpenActions={inTouch ? (origin) => { setActionsFor({ id: item.messageId, origin }); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}
+                    onSwipeDetails={inTouch && canInfo ? () => { setInfoFor(item.messageId); } : undefined}>
                     {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{item.presentation.forwardedFrom === undefined ? copy.view.forwarded : <>{copy.view.forwardedFrom} <bdi>{item.presentation.forwardedFrom}</bdi></>}</span> : null}
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
@@ -406,7 +418,10 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
                       onToggle={() => { setPicking((p) => (p === item.messageId ? null : item.messageId)); }} onClose={() => { setPicking(null); }}
                       onPick={(key, present) => { react(item.messageId, key, present); }} isMine={(key) => item.reactions?.some((r) => r.key === key && r.mine) ?? false}
-                      custom={expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
+                      custom={expressive === undefined && !touch ? null : <>
+                        {!touch ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(item.messageId); }}>{copy.react.any.more}</Button>}
+                        {expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
+                      </>}
                     />
                   )}
                   {canEdit ? <IconButton className="om-conv-view__reply" label={`${copy.change.edit}: ${messageGist(item, copy)}`} icon={<Icon name="edit" size={18} />} onClick={() => { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); }} /> : null}
@@ -478,9 +493,13 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       )}
       {services.typing === undefined ? null : <TypingIndicator service={services.typing} conversationId={conversationId} name={shownName(view.summary)} words={copy.typingNow} />}
       {selected === null ? footer : null}
-      {menuItem === undefined ? null : menu(menuItem)}
+      {menuItem === undefined || actionsFor === null ? null : menu(menuItem, actionsFor.origin)}
+      {anyEmojiItem === undefined ? null : <EmojiSheet copy={copy.react.any} set={copy.react.set} isMine={(key) => isMine(anyEmojiItem, key)} onPick={(key, present) => { react(anyEmojiItem.messageId, key, present); }} onClose={() => { setAnyEmojiFor(null); }} />}
       {reporting === null ? null : <ReportSheet services={services} conversationId={conversationId} messageIds={[reporting]} when={(ms) => `${copy.view.day(ms)}, ${copy.view.formatTime(ms)}`} copy={copy.report} onClose={(said) => { setReporting(null); if (said !== null) setForwardSaid(said); }} />}
-      {infoItem?.direction !== "outgoing" ? null : <MessageInfoSheet item={infoItem} copy={copy} onClose={() => { setInfoFor(null); }} />}
+      {infoItem === undefined ? null : <MessageInfoSheet copy={copy.info} formatTime={copy.view.formatTime} onClose={() => { setInfoFor(null); }} details={{
+        from: infoItem.direction === "outgoing" ? copy.info.you : shownName(view.summary), sentAt: infoItem.sentAt, edited: infoItem.edited, expiresAt: infoItem.expiresAt,
+        ...(infoItem.direction === "outgoing" ? { receipts: { state: infoItem.delivery.state, deliveredAt: infoItem.deliveredAt, readAt: infoItem.readAt } } : {}),
+      }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
       {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")

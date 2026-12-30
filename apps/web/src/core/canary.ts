@@ -29,7 +29,7 @@ export const LARGE_ROOMS_ON = CANARY;
  * VITE_OM_LOCAL_DELIVERY=1. Both release Core modules carry the commands; the per-contact choice is off until the person turns it on. */
 export const LOCAL_DELIVERY_ON = CANARY || import.meta.env.VITE_OM_LOCAL_DELIVERY === "1";
 
-/** Bots in groups (`services_bots`, ADR-0447): a group's page offers "Add a bot" from the bot's link. On in production and release builds, or
+/** Bots in groups (`services_bots`, ADR-0448): a group's page offers "Add a bot" from the bot's link. On in production and release builds, or
  * in a dev bundle built with VITE_OM_BOTS=1. Both release Core modules carry the commands. */
 export const BOTS_ON = CANARY || import.meta.env.VITE_OM_BOTS === "1";
 

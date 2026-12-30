@@ -115,3 +115,72 @@ fn a_channel_is_written_read_and_resumed() {
     );
     assert_eq!(a.op(json!({ "kind": "list" }))["channels"], json!([]));
 }
+
+#[test]
+fn adr_0444_a_poster_asks_is_listed_posts_from_their_own_log_and_is_removed() {
+    let mut owner = open(b"posters-o", BTreeMap::new());
+    let made = owner.op(json!({ "kind": "create", "name": "Team" }));
+    let id = made["channel"].clone();
+    let mut ana = open(b"posters-a", BTreeMap::new());
+    let open_it = |control: &Value| json!({ "kind": "open", "channel": id, "pin": made["pin"], "control": control });
+    ana.op(open_it(&made["control"]));
+    let join = json!({ "kind": "join", "channel": id, "channelBeacon": "https://o.example",
+        "ownBeacon": "https://a.example" });
+    let mine = ana.op(join.clone());
+    assert_eq!(mine["status"], "waiting", "{mine}");
+    // Asking again gives the same key.
+    assert_eq!(ana.op(join)["keyRef"], mine["keyRef"]);
+    assert_eq!(
+        ana.op(json!({ "kind": "list" }))["writing"][0]["channel"],
+        id
+    );
+
+    owner.op(open_it(&made["control"]));
+    let listed = owner.op(
+        json!({ "kind": "add_poster", "channel": id, "keyRef": mine["keyRef"],
+        "location": "https://a.example", "label": "Ana" }),
+    );
+    assert_eq!(listed["posters"][0]["label"], "Ana", "{listed}");
+    let seen = ana.op(open_it(&listed["control"]));
+    assert_eq!(
+        seen["writers"][0]["location"], "https://a.example",
+        "{seen}"
+    );
+    assert_eq!(seen["writers"][0]["current"], true);
+    let post = ana.op(json!({ "kind": "post", "channel": id, "text": "hello" }));
+    assert!(post["commit"].is_object(), "{post}");
+    ana.op(json!({ "kind": "uploaded", "channel": id }));
+    let segment = json!({ "publicKey": mine["publicKey"], "events": [post["event"]] });
+    let seen = owner.op(json!({ "kind": "accept", "channel": id,
+        "control": [listed["control"].as_array().unwrap().last().unwrap()], "segment": segment }));
+    assert_eq!(seen["posts"][0]["text"], "hello", "{seen}");
+    assert_eq!(seen["posts"][0]["writer"], mine["keyRef"]);
+
+    // A reopened device reads its own log before it signs.
+    let mut ana = open(b"posters-a2", ana.store);
+    assert_eq!(
+        ana.op(json!({ "kind": "posting", "channel": id }))["tipKnown"],
+        false
+    );
+    ana.op(open_it(&listed["control"]));
+    ana.op(json!({ "kind": "accept", "channel": id, "segment": segment }));
+    let synced = ana.op(json!({ "kind": "sync", "channel": id, "control": listed["control"] }));
+    assert_eq!(synced["tipKnown"], true, "{synced}");
+    let edit =
+        ana.op(json!({ "kind": "edit", "channel": id, "postId": post["postId"], "text": "hi" }));
+    assert!(edit["commit"].is_object(), "{edit}");
+
+    let removed =
+        owner.op(json!({ "kind": "remove_poster", "channel": id, "keyRef": mine["keyRef"] }));
+    assert_eq!(removed["posters"], json!([]), "{removed}");
+    let seen = ana.op(open_it(&removed["control"]));
+    assert_eq!(seen["posts"], json!([]), "nothing loaded yet: {seen}");
+    assert_eq!(
+        ana.op(json!({ "kind": "posting", "channel": id }))["status"],
+        "removed"
+    );
+    assert_eq!(
+        ana.op(json!({ "kind": "delete", "channel": id }))["done"],
+        true
+    );
+}

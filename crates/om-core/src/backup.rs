@@ -669,7 +669,7 @@ fn decode_channels(v: &V) -> Result<BTreeMap<Hex, SecretHex>, BackupError> {
             return Err(BackupError::InvalidContent);
         }
         #[cfg(feature = "publications")]
-        if !crate::channel::Owner::from_bytes(state).is_ok_and(|o| o.publication_id() == id) {
+        if !crate::channel::stored_publication_id(state).is_ok_and(|own| own == id) {
             return Err(BackupError::InvalidContent);
         }
         last = Some(id);

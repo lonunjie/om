@@ -18,17 +18,17 @@ export interface FakeBeacon {
   clone(): FakeBeacon;
 }
 
-export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: Map<string, string>; gone: Set<string> }): FakeBeacon {
+export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: Map<string, string>; gone: Set<string> }, host = "beacon.example"): FakeBeacon {
   const pages = new Map(seed?.pages);
   const caps = new Map(seed?.caps);
   const gone = new Set(seed?.gone);
-  const url = ["https", "beacon.example"].join("://"); // a reserved name, never a real Beacon
+  const url = ["https", host].join("://"); // a reserved name, never a real Beacon
   const error = (name: HomeErrorName, options: ConstructorParameters<typeof HomeError>[1] = {}): Response =>
     new Response(new Uint8Array(encodeHomeError(new HomeError(name, options))), { status: HTTP_STATUS[name], headers: { "content-type": "application/cbor" } });
 
   const beacon: FakeBeacon = {
     url, pages, log: [], old: false, offline: false, heldReads: false, heldWrites: false, rateLimit: undefined,
-    clone: () => createFakeBeacon({ pages, caps, gone }),
+    clone: () => createFakeBeacon({ pages, caps, gone }, host),
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       if (beacon.offline) throw new TypeError("offline");
       const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname;

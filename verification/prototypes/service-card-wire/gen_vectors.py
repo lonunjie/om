@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Writes vectors.json for the bot's card and link (ADR-0445, spec/cddl/service-card.cddl), stdlib only.
+"""Writes vectors.json for the bot's card and link (ADR-0446, spec/cddl/service-card.cddl), stdlib only.
 
 The card body and its SignedEnvelope are encoded by the services-wire Python codec, not by the product code, and the Rust
 codec replays them (crates/om-codec/tests/service_card_vectors.rs). Signatures are structural placeholders. The link

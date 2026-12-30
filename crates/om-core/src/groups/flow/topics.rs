@@ -61,7 +61,7 @@ pub(crate) const TOPIC_CAPS_ADMIN: [&str; 2] = [
     crate::room_topics::CREATE_TOPIC,
     crate::room_topics::MANAGE_TOPICS,
 ];
-/// What a W1 creator holds beside them: installing a service (ADR-0303 slice 3, ADR-0447), and in an engineering
+/// What a W1 creator holds beside them: installing a service (ADR-0303 slice 3, ADR-0448), and in an engineering
 /// build adding a bridge (ADR-0309).
 #[cfg(all(feature = "services", not(feature = "scope-engines")))]
 pub(crate) const ADMIN_EXTRA: [&str; 1] = [crate::service_room_member::INSTALL];

@@ -482,6 +482,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
       loadPinned: () => drafts.loadPinned(activeId), savePinned: (conversation, pinned) => { drafts.setPinned(activeId, conversation, pinned); },
       loadUnread: () => drafts.loadUnread(activeId), saveUnread: (conversation, unread) => { drafts.setUnread(activeId, conversation, unread); },
       loadStarred: () => drafts.loadStarred(activeId), saveStarred: (key, starred) => { drafts.setStarred(activeId, key, starred); },
+      loadEmoji: () => drafts.loadEmoji(activeId), saveEmoji: (history) => { drafts.setEmoji(activeId, history); },
       loadTopicAttention: () => drafts.loadTopics(activeId), saveTopicAttention: (conversationId, topicId, value) => { drafts.setTopic(activeId, conversationId, topicId, value); },
       loadNotes: () => drafts.loadNotes(activeId), saveNotes: (notes) => { drafts.setNotes(activeId, notes); },
       loadCallLog: () => drafts.loadCallLog(activeId), saveCallLog: (log) => { drafts.setCallLog(activeId, log); },

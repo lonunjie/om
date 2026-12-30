@@ -8592,7 +8592,7 @@
             "ref": "GroupBotEvidence"
           },
           "req": false,
-          "note": "what a newcomer checks the group's bots with (ADR-0446); absent in a group without one"
+          "note": "what a newcomer checks the group's bots with (ADR-0447); absent in a group without one"
         }
       ]
     },
@@ -15385,6 +15385,69 @@
           "note": "POSIX seconds; a card past this is refused"
         }
       ]
+    },
+    "PublicationWriterV1": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "key_ref",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "a signing_key_ref listed in signing_key_state"
+        },
+        {
+          "key": 1,
+          "name": "location",
+          "type": {
+            "tstr": [
+              1,
+              2048
+            ]
+          },
+          "req": false,
+          "note": "https address of the Beacon that serves this key's posts log; absent: nothing from this key is shown"
+        },
+        {
+          "key": 2,
+          "name": "head",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": false,
+          "note": "for a retired key: the hash of its event at last_valid_seq; its log is shown only when it reaches that event"
+        }
+      ]
+    },
+    "PublicationWritersV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "writers",
+          "type": {
+            "array": {
+              "ref": "PublicationWriterV1"
+            },
+            "n": [
+              1,
+              64
+            ]
+          },
+          "req": true
+        }
+      ],
+      "semantic_rules": [
+        "every key_ref is listed once and is in signing_key_state; keys not listed here are the owner's",
+        "a writer's events may edit or retract only events of keys at the same location; a retraction by an owner key applies to any post",
+        "a failure in a writer's log never stops the rest of the channel from being shown"
+      ]
     }
   },
   "extensions": [
@@ -15629,6 +15692,17 @@
       "wave": "W1",
       "adr": "ADR-0442",
       "note": "non-critical: the author of this message.create asks that forwards of it not say their name; a request a client honours, not something it can be made to do; meaningful only on message.create"
+    },
+    {
+      "name": "om.publication.writers.v1",
+      "object": "PublicationControlState",
+      "critical": false,
+      "value": {
+        "ref": "PublicationWritersV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0444",
+      "note": "non-critical: which signing keys belong to other posters and which Beacon serves each one's posts; the authority to post is the key list itself; an app that does not know it finds no log for those keys on the channel's own Beacon and shows the owner's posts alone (ADR-0155)"
     }
   ]
 }

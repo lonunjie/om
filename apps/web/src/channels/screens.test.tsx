@@ -13,6 +13,7 @@ import { Shell } from "../core/Shell";
 import { channelRowId, useChannelSurface, type ChannelGroup } from "./screens";
 import { createFakeChannelStore, fakeChannel, type FakeChannelStore } from "./fake";
 import { captureChannelFromAddress, setPendingChannel } from "./pendingChannel";
+import { webPosterLink } from "./link";
 
 const scanned = vi.hoisted(() => ({ text: "" }));
 vi.mock("@om/web-platform", async (original) => ({ ...(await original<Record<string, unknown>>()), scanLoop: () => Promise.resolve(scanned.text) }));
@@ -50,7 +51,7 @@ async function newConversation(user: ReturnType<typeof userEvent.setup>, name: s
   await user.click(within(await screen.findByRole("dialog", { name: "New conversation" })).getByRole("button", { name }));
 }
 
-const post = (n: number, text: string) => ({ postId: String(n), timeMs: n * 1000, edited: false, retracted: false, text });
+const post = (n: number, text: string, mine = true) => ({ postId: String(n), timeMs: n * 1000, edited: false, retracted: false, text, writer: mine ? null : "cd".repeat(32), mine });
 
 describe("channels at phone size (ADR-0365)", () => {
   it("creates a channel after saying that posts are public, then posts, edits and takes back", async () => {
@@ -304,5 +305,67 @@ describe("a channel's discussion group (ADR-0439)", () => {
     view.rerender(<Surface store={store} list={[group]} opened={() => undefined} />);
     expect(screen.getByRole("button", { name: "Discussion: Gardeners" })).toBeTruthy();
     expect(screen.queryByText(/a discussion group you're not in/)).toBeNull();
+  });
+});
+
+describe("several people posting, at phone size (ADR-0444)", () => {
+  it("says what others will see, then gives a follower a link to send the owner", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ name: "Town hall" })]);
+    mount(store);
+    await user.click(await screen.findByRole("option", { name: /Town hall/ }));
+    await user.click(screen.getByRole("button", { name: "About this channel" }));
+    await user.click(screen.getByRole("button", { name: "Ask to post" }));
+    const sheet = screen.getByRole("dialog", { name: "Ask to post here" });
+    expect(within(sheet).getByText(/Readers can see its address and which posts came from it/)).toBeTruthy();
+    await user.click(within(sheet).getByRole("button", { name: "Make my request link" }));
+    expect((await within(sheet).findByTestId("qr")).textContent).toContain("#channel-poster/");
+    expect(within(sheet).getByText("Send this link to the channel's owner in a chat")).toBeTruthy();
+    expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it("lets the owner add someone from their link only after confirming, and remove them", async () => {
+    const id = "ab".repeat(32);
+    const link = webPosterLink({ id, keyRef: "cd".repeat(32), beacon: "https://ana.example.com" }, "https://app.example.test");
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ id, own: true, name: "Town hall", posters: [{ keyRef: "ef".repeat(32), label: "Ben" }] })]);
+    captureChannelFromAddress({ location: { hash: new URL(link).hash, pathname: "/", search: "" } as Location, history: window.history });
+    mount(store);
+    const sheet = await screen.findByRole("dialog", { name: "Let someone post in Town hall?" });
+    expect(within(sheet).getByText(/Readers can see the address of their delivery service/)).toBeTruthy();
+    expect(store.posterCalls).toEqual([]);
+    await user.type(within(sheet).getByLabelText(/^Name/), "Ana");
+    await user.click(within(sheet).getByRole("button", { name: "Let them post" }));
+    await waitFor(() => { expect(store.posterCalls).toHaveLength(1); });
+    expect(store.posterCalls[0]).toMatch(/^add om:channel-poster\/.* Ana$/);
+
+    await user.click(await screen.findByRole("button", { name: "About this channel" }));
+    await user.click(screen.getByRole("button", { name: "Remove Ben" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Remove Ben?" })).getByRole("button", { name: "Stop them posting" }));
+    await waitFor(() => { expect(store.posterCalls[1]).toBe(`remove ${"ef".repeat(32)}`); });
+  });
+
+  it("gives a poster the writing box, and changes only for their own posts", async () => {
+    const user = userEvent.setup();
+    const posts = [post(1, "Owner's words", false), post(2, "My words")];
+    mount(createFakeChannelStore([fakeChannel({ name: "Town hall", posting: "listed", posts, lastPost: posts[1] })]));
+    await user.click(await screen.findByRole("option", { name: /Town hall/ }));
+    expect(screen.getByRole("textbox", { name: "New post" })).toBeTruthy();
+    const log = screen.getByRole("log", { name: "Posts" });
+    expect(within(log).getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    expect(within(log).getAllByRole("button", { name: "Take back" })).toHaveLength(1);
+    await user.click(within(log).getByText("Owner's words"));
+    expect(screen.queryByRole("dialog", { name: "Post" })).toBeNull();
+  });
+
+  it("lets the owner take back a poster's post and not rewrite it", async () => {
+    const user = userEvent.setup();
+    const posts = [{ ...post(1, "From Ana", false), by: "Ana" }];
+    mount(createFakeChannelStore([fakeChannel({ own: true, name: "Town hall", posts, lastPost: posts[0] })]));
+    await user.click(await screen.findByRole("option", { name: /Town hall/ }));
+    const log = screen.getByRole("log", { name: "Posts" });
+    expect(within(log).getByText("Posted by Ana")).toBeTruthy();
+    expect(within(log).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(log).getByRole("button", { name: "Take back" })).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Services and bridges as Room members (ADR-0309 slice 1). Feature `services` (both release modules, ADR-0447).
+//! Services and bridges as Room members (ADR-0309 slice 1). Feature `services` (both release modules, ADR-0448).
 //!
 //! A service or bridge joins a Room through the ordinary `control.member.admit` with principal kind 2 or 3: one MLS
 //! leaf per endpoint, at most [`MAX_ENDPOINTS_PER_MEMBER`]. Each leaf is proven against the one accepted, unforked
@@ -21,7 +21,7 @@ use crate::groups::{PRINCIPAL_ACCOUNT, PRINCIPAL_SERVICE};
 /// The installation capability that lets a service post (SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md, "Command
 /// declaration never grants `message.send`").
 const CAP_SEND: &str = "message.send";
-/// The longest message a bot may post, in bytes, and how many in a minute (ADR-0444).
+/// The longest message a bot may post, in bytes, and how many in a minute (ADR-0445).
 pub(crate) const MAX_BOT_TEXT: usize = 4096;
 pub(crate) const BOT_PER_MINUTE: u32 = 30;
 
@@ -81,7 +81,7 @@ impl AppState {
             .collect()
     }
 
-    /// An application message from a leaf that is no person's device (ADR-0444). Only a bot's own `message.create`
+    /// An application message from a leaf that is no person's device (ADR-0445). Only a bot's own `message.create`
     /// with plain words is taken, and only while this Room holds an installation that lets it post; everything else an
     /// endpoint sends is dropped.
     pub(super) fn group_endpoint_app_in(
@@ -282,7 +282,7 @@ impl AppState {
         if g.queue_home().is_some() {
             return err("room_uses_queue");
         }
-        // Each endpoint's route, signed with the key its head lists (ADR-0444). None at all: the Welcome is only
+        // Each endpoint's route, signed with the key its head lists (ADR-0445). None at all: the Welcome is only
         // reported, and whoever added the service carries it there.
         if !routes.is_empty() {
             let mut routed = BTreeSet::new();
@@ -408,7 +408,7 @@ impl AppState {
         Ok(())
     }
 
-    /// What a newcomer to `g` needs to check its bots (ADR-0446): the heads and installations of the services that are
+    /// What a newcomer to `g` needs to check its bots (ADR-0447): the heads and installations of the services that are
     /// members, in the order held, and the route of each of their endpoints. `None` for a group without one.
     pub(in crate::groups) fn group_bot_evidence(&self, g: &GroupState) -> Option<cg::BotEvidence> {
         let members: Vec<&[u8]> = (g.membership.iter())
@@ -436,7 +436,7 @@ impl AppState {
         Some(cg::BotEvidence { records, routes })
     }
 
-    /// The leaves of a Welcome into `g`, the bots' proven by their heads and set apart from the people's (ADR-0446).
+    /// The leaves of a Welcome into `g`, the bots' proven by their heads and set apart from the people's (ADR-0447).
     /// With `bots`, their heads are read first; without, those already held serve. A leaf no head proves stays with the
     /// people's and fails there.
     pub(in crate::groups) fn group_bots_check(
@@ -553,7 +553,7 @@ impl AppState {
         })
     }
 
-    /// Take out the leaf of a bot endpoint that its head no longer allows (ADR-0446; ADR-0309 slice 2, ADR-0129). It
+    /// Take out the leaf of a bot endpoint that its head no longer allows (ADR-0447; ADR-0309 slice 2, ADR-0129). It
     /// needs no capability. The coordinator commits at once, any other member once the Room's `sequencing_timeout` has
     /// passed since this device saw it. A Room where the step fails is left as it was and tried again.
     pub(in crate::groups) fn group_scope_step(

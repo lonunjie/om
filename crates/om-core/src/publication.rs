@@ -162,7 +162,7 @@ impl ControlState {
         })
     }
 
-    fn key(&self, r: &[u8]) -> Option<&KeyState> {
+    pub(crate) fn key(&self, r: &[u8]) -> Option<&KeyState> {
         self.keys.iter().find(|k| k.key_ref == r)
     }
 

@@ -614,7 +614,7 @@ impl AppState {
         if own_device_rule(room, intent, account) {
             return Ok(());
         }
-        // A withdrawn bot endpoint: any member's device may take it out (ADR-0446). Who waits for the coordinator is the
+        // A withdrawn bot endpoint: any member's device may take it out (ADR-0447). Who waits for the coordinator is the
         // sender's rule; a receiver never checks the wait (ADR-0128 rule 1).
         if intent.operation == op::DEVICE_REMOVE_REVOKED
             && target_of(&intent.args)?.0.kind == crate::groups::PRINCIPAL_SERVICE
@@ -701,7 +701,7 @@ impl AppState {
         } else if intent.operation == op::DEVICE_REMOVE_REVOKED
             && target_of(&intent.args)?.0.kind == crate::groups::PRINCIPAL_SERVICE
         {
-            // ADR-0446: the head this Room holds for the service must have withdrawn that endpoint.
+            // ADR-0447: the head this Room holds for the service must have withdrawn that endpoint.
             let (target, _) = target_of(&intent.args)?;
             let device = b(req(&intent.args, 2)?)?;
             let named = u(req(&intent.args, 3)?)?;
