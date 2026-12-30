@@ -1,6 +1,6 @@
 # Design summary: ux_accessibility_personalization
 
-<!-- sources: 8b2d57b61330f610fdeb75f26c76c11f3e17c91bfa33f89f570b4c6aa0d345ee -->
+<!-- sources: 1cd85b56923cd2d00d3ba062f8f0c3e0a80e32c0e19cac6741fbece7585710cf -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. UI behaviour you alter needs the originals in full.
@@ -34,6 +34,9 @@
 - Never claim post-quantum or confidentiality more than the CryptoProfile gives; presets never change the profile. [SECURITY_PRIVACY_PROFILES §Post-quantum wording; SECURITY_PRIVACY_PROFILES §5]
 - Protection (Recommended, Hardened, Maximum Privacy, Custom) is separate from experience (Focus, Balanced, Playful); neither changes the other; no preset weakens crypto. [RECONCILED_INTERACTION_MODEL §7; ADR-0037]
 - Delete and revoke wording says the real scope: never promise erasure of data already on another device or copied public posts. [RECONCILED_INTERACTION_MODEL §10; UI_UX_SYSTEM §Groups, Spaces, Topics and Publication]
+
+## Words and delight
+- Everyday moments (first run, invites, empty lists, confirmations) sound friendly and modern; errors, warnings, security, permissions, recovery, deletion and money stay calm and exact; no full stop on headlines or buttons. A small burst of OM's own art at setup done, a new friend and a joined group, still under Less motion and Focus. [CONTENT_AND_MICROCOPY_VOICE §OM voice]
 
 ## Accessibility and motion
 - WCAG 2.2 AA at least; primary touch targets 44x44 px; full keyboard use with visible focus; no colour-only state; 320 px reflow; large text; RTL with bidi isolation of names and messages. Regressions in shared primitives block release. [ACCESSIBILITY_AND_INPUT §Mandatory baseline; ADR-0057]

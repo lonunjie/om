@@ -8,7 +8,7 @@ import type { NotifyTypes } from "./notifyPrefs";
 export function NotificationTypes({ value, onChange, groups }: { readonly value: NotifyTypes; readonly onChange: (next: NotifyTypes) => void; readonly groups: boolean }) {
   const hint = useId();
   return (
-    <section className="om-settings__group" aria-labelledby={`${hint}-h`}>
+    <section className="om-settings__group om-notify-types" aria-labelledby={`${hint}-h`}>
       <Text as="h2" size="lg" weight="bold" id={`${hint}-h`}>{c.heading}</Text>
       <Text as="p" size="sm" tone="secondary" id={hint}>{c.hint}</Text>
       <label className="om-contact__calls" data-setting="notifications.chats">

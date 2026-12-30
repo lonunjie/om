@@ -6,7 +6,7 @@ import "./mark.css";
 export interface LoaderProps {
   /** Names the wait for a screen reader ("Getting OM ready"). Always present; shown only when there is no `status`. */
   readonly label: string;
-  /** What is really happening right now ("Signing you in"). Announced politely and shown big; it changes with the real step. */
+  /** What is really happening right now ("Signing you in"). Announced politely and shown small under the waiting line; big when there are none. */
   readonly status?: string;
   /** Playful waiting lines (the theme's set). They rotate slowly with a crossfade and are hidden from screen readers. Empty or absent: none. */
   readonly lines?: readonly string[];
@@ -37,7 +37,7 @@ function Hello() {
   );
 }
 
-/** The waiting screen: the live OM mark, the real step when there is one, and one calm line that changes on its own. */
+/** The waiting screen: the live OM mark, one calm line that changes on its own (big), and the real step under it (small, ADR-UIUX-0028). */
 export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, screen = true }: LoaderProps) {
   const n = lines.length;
   const [i, setI] = useState(() => (n === 0 ? 0 : ((start % n) + n) % n));
@@ -55,8 +55,8 @@ export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, s
     <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite">
       <OmMark live size="7rem" className="om-loader__mark" />
       <Hello />
-      {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
       {n === 0 ? null : <p className="om-loader__line" aria-hidden="true" data-hidden={hidden ? "" : undefined}>{lines[i]}</p>}
+      {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
     </main>
   );
 }

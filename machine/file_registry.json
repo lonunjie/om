@@ -340,6 +340,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/ShareOut.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/android/app/src/main/java/org/lonunjie/om/SignInTab.java",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -9993,6 +10000,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0452-delete-every-beacon-and-start-new.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -15957,6 +15971,13 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0028-phone-test-fixes-fun-voice-and-the-burst.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/metadata-exposure.logical.schema.json",
       "class": "design_artifact",
       "domain": "metadata_privacy",
@@ -21613,6 +21634,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/profile/PhotoCropper.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/profile/PhotoPicker.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -21691,6 +21719,13 @@
     },
     {
       "path": "packages/om-ui/src/profile/test-support.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/profile/usePhotoChooser.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -22062,6 +22097,20 @@
     },
     {
       "path": "packages/om-ui/src/shell/primitives/announce.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/shell/primitives/celebrate.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/shell/primitives/celebrate.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

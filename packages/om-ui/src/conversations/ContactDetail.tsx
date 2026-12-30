@@ -81,7 +81,7 @@ export function ContactDetail({ services, summary, ownAccount, copy, cardCopy, o
         {summary.agents?.yours === undefined ? null : <SecurityNoticeBanner reasonCode="agent_yours" label={summary.agents.yours === "read" ? copy.agents.yours : summary.agents.yours === "send" ? copy.agents.yoursSends : copy.agents.yoursWrites} />}
         <form className="om-contact__form" onSubmit={(e) => { e.preventDefault(); if (dirty && !op.locked) void save(text); }}>
           <label htmlFor={inputId}><Text as="span" weight="bold">{copy.nicknameLabel}</Text></label>
-          <input id={inputId} data-sheet-initial="true" type="text" maxLength={64} autoComplete="off" spellCheck={false} value={text} aria-describedby={hintId} placeholder={copy.nicknamePlaceholder} onChange={(e) => { setText(e.target.value); setSaid(null); }} />
+          <input id={inputId} type="text" maxLength={64} autoComplete="off" spellCheck={false} value={text} aria-describedby={hintId} placeholder={copy.nicknamePlaceholder} onChange={(e) => { setText(e.target.value); setSaid(null); }} />
           <Text as="p" size="sm" tone="secondary" id={hintId}>{copy.nicknameHint}</Text>
           <div className="om-contact__actions">
             <Button type="submit" variant="primary" disabled={op.locked || !dirty}>{copy.save}</Button>

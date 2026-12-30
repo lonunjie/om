@@ -493,8 +493,10 @@ function OpenSheet({ store, link, onRequest, onClose, onOpened }: { readonly sto
 
 function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; readonly sharing: ChannelSharing; readonly onClose: () => void }) {
   const [said, setSaid] = useState<string | undefined>();
+  // Written out only when it cannot be copied, so it can be selected by hand.
+  const [showLink, setShowLink] = useState(false);
   const link = channel.link;
-  const copyLink = async (): Promise<void> => { setSaid((await sharing.copyText(link)) ? copy.share.copied : copy.problems.failed); };
+  const copyLink = async (): Promise<void> => { const ok = await sharing.copyText(link); setShowLink(!ok); setSaid(ok ? copy.share.copied : copy.problems.failed); };
   const share = sharing.share;
   return (
     <Sheet title={copy.share.title} closeLabel={copy.close} onClose={onClose}>
@@ -502,8 +504,8 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
         {link === "" ? <Text as="p">{copy.share.unknown}</Text> : (
           <>
             <Text as="p" size="sm">{copy.share.note}</Text>
-            <figure className="om-onb__qr" aria-label={copy.share.qr}>{sharing.renderQr(link)}</figure>
-            <code className="om-channel__link" translate="no">{link}</code>
+            <figure className="om-onb__qr" aria-label={copy.share.qr} data-channel-link={link}>{sharing.renderQr(link)}</figure>
+            {showLink ? <code className="om-channel__link" translate="no">{link}</code> : null}
             <Button onClick={() => { void copyLink(); }}><Icon name="copy" size={20} />{copy.share.copy}</Button>
             {share === undefined ? null : <Button variant="primary" onClick={() => { void share({ title: channel.name, url: link }).then((r) => { if (r === "failed") setSaid(copy.problems.failed); }, () => { setSaid(copy.problems.failed); }); }}><Icon name="share" size={20} />{copy.share.send}</Button>}
           </>
@@ -693,6 +695,7 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | undefined>();
+  const [showLink, setShowLink] = useState(false);
   const remember = useReturnAfterBusy(busy);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (link !== undefined) panel.current?.focus({ preventScroll: true }); }, [link]);
@@ -720,9 +723,9 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
       ) : (
         <div ref={panel} className="om-channel__form" role="group" aria-label={copy.ask.send} tabIndex={-1}>
           <Text as="p" size="sm">{copy.ask.send}</Text>
-          <figure className="om-onb__qr" aria-label={copy.ask.qr}>{sharing.renderQr(link)}</figure>
-          <code className="om-channel__link" translate="no">{link}</code>
-          <Button onClick={() => { void sharing.copyText(link).then((ok) => { setSaid(ok ? copy.share.copied : copy.problems.failed); }); }}><Icon name="copy" size={20} />{copy.share.copy}</Button>
+          <figure className="om-onb__qr" aria-label={copy.ask.qr} data-channel-link={link}>{sharing.renderQr(link)}</figure>
+          {showLink ? <code className="om-channel__link" translate="no">{link}</code> : null}
+          <Button onClick={() => { void sharing.copyText(link).then((ok) => { setShowLink(!ok); setSaid(ok ? copy.share.copied : copy.problems.failed); }); }}><Icon name="copy" size={20} />{copy.share.copy}</Button>
           {share === undefined ? null : <Button variant="primary" onClick={() => { void share({ title: channel.name, url: link }).then((r) => { if (r === "failed") setSaid(copy.problems.failed); }, () => { setSaid(copy.problems.failed); }); }}><Icon name="share" size={20} />{copy.share.send}</Button>}
           {said === undefined ? null : <Text as="p" role="status">{said}</Text>}
         </div>

@@ -70,6 +70,9 @@ function LinkRow({ copy, link, label, isYou, sharing, busy, group, run }: {
   const [ask, setAsk] = useState<"end" | "help" | null>(null);
   const [qr, setQr] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
+  // The link lets people in, so it is not written out; only when it cannot be copied, to select by hand.
+  const [showLink, setShowLink] = useState(false);
+  const copied = (ok: boolean): void => { setShowLink(!ok); setSaid(ok ? c.copied : c.copyFailed); };
   const answering = link.mine || link.answeredBy.some(isYou);
   const url = link.text === null ? null : sharing?.linkFor(link.text) ?? link.text;
   const share = sharing?.share;
@@ -81,10 +84,10 @@ function LinkRow({ copy, link, label, isYou, sharing, busy, group, run }: {
       {link.answeredBy.length === 0 ? null : <Text as="p" size="sm" tone="secondary"><bdi>{c.answeredBy(link.answeredBy.map((a) => (isYou(a) ? c.you : label(a))))}</bdi></Text>}
       {link.pending ? <Text as="p" role="status">{c.beingMade}</Text> : url === null ? <Text as="p" size="sm">{answering ? c.notReady : c.notHere}</Text> : (
         <>
-          <code className="om-group-links__text" translate="no">{url}</code>
+          {sharing === undefined || showLink ? <code className="om-group-links__text" translate="no">{url}</code> : null}
           {sharing === undefined ? null : (
-            <div className="om-request__actions">
-              <Button variant="secondary" onClick={() => { void sharing.copyText(url).then((ok) => { setSaid(ok ? c.copied : c.copyFailed); }, () => { setSaid(c.copyFailed); }); }}><Icon name="copy" size={20} />{c.copy}</Button>
+            <div className="om-request__actions" data-group-link={url}>
+              <Button variant="secondary" onClick={() => { void sharing.copyText(url).then(copied, () => { copied(false); }); }}><Icon name="copy" size={20} />{c.copy}</Button>
               {share === undefined ? null : <Button variant="primary" onClick={() => { void share({ title: group, url }).then((r) => { if (r === "failed") setSaid(c.copyFailed); }, () => { setSaid(c.copyFailed); }); }}><Icon name="share" size={20} />{c.share}</Button>}
               <Button variant="quiet" aria-expanded={qr} onClick={() => { setQr(!qr); }}>{qr ? c.hideQr : c.showQr}</Button>
             </div>

@@ -6,8 +6,7 @@ import { asOperationId, asProfileId, webInviteLink, type ConversationId, type Co
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
   DeviceNotices, HomeScreenFirst, JoinInvite, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
-  useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices, NOTES_DRAFT_ID,
-} from "@om/ui";
+  useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices, NOTES_DRAFT_ID, celebrate } from "@om/ui";
 import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
 import { InstallAffordance } from "../install/InstallAffordance";
@@ -367,6 +366,7 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
             setKnown((k) => [...k, pending.id]);
             setOpen((o) => new Set(o).add(pending.id));
             setPending(null);
+            if (!result.recovered) celebrate(); // setup is done: a small pop (ADR-UIUX-0028)
           }, () => { setError(true); });
         }}
       />

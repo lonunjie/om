@@ -194,3 +194,18 @@ input[type="checkbox"], input[type="radio"] {
 
 /* Buttons drawn without their own class still use the app's typeface. */
 :where(button) { font-family: inherit; }
+
+/* The burst (celebrate.ts): rings and dots from OM's mark fly out once and fade. Never in the way of a tap. */
+.om-burst { position: fixed; inset: 0; z-index: var(--om-z-security); display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.om-burst__bit { grid-area: 1 / 1; box-sizing: border-box; inline-size: var(--om-burst-size); block-size: var(--om-burst-size); border-radius: 50%; background: var(--om-color-accent); opacity: 0; animation: om-burst calc(var(--om-motion-slow) * 4) var(--om-ease-enter) both; }
+.om-burst__bit[data-tone="1"] { background: var(--om-color-success-fg); }
+.om-burst__bit[data-tone="2"] { background: var(--om-color-warning-fg); }
+.om-burst__bit[data-tone="3"] { background: var(--om-color-focus-ring); }
+.om-burst__bit[data-shape="ring"] { border: 0.2rem solid var(--om-color-accent); background: transparent; }
+@keyframes om-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  15% { opacity: 1; }
+  70% { opacity: 1; transform: translate(var(--om-burst-x), var(--om-burst-y)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--om-burst-x), calc(var(--om-burst-y) + 2rem)) scale(0.8); }
+}
+@media (prefers-reduced-motion: reduce) { .om-burst { display: none; } }

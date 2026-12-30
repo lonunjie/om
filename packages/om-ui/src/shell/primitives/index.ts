@@ -10,3 +10,4 @@ export * from "./Loader";
 export * from "./InfoMore";
 export * from "./announce";
 export * from "./focus";
+export * from "./celebrate";

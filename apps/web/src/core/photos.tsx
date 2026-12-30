@@ -2,7 +2,7 @@
 // the one gentle card that offers a guest a photo after their first message.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asConversationId, type ProfileId } from "@om/platform-api";
-import { Button, firstOutcome, photoProblemWords, preparePhoto, resolveIntent, type ConversationServices, type PhotoSource, type PreparedPhoto } from "@om/ui";
+import { Button, firstOutcome, photoProblemWords, resolveIntent, usePhotoChooser, type ConversationServices, type PhotoSource, type PreparedPhoto } from "@om/ui";
 import { appStrings as t } from "../copy/en";
 
 /** This person's own photo as a data URL (`undefined` for none), and a way to change or remove it. */
@@ -80,28 +80,22 @@ export function snoozePhotoCard(profile: ProfileId, now: number): void { write(l
 /** "Add a photo so <inviter> knows it's you": a big Add photo and a small Not now, inside the chat. */
 export function GuestPhotoCard({ inviter, onPick, onLater }: { readonly inviter: string | undefined; readonly onPick: (p: PreparedPhoto) => void; readonly onLater: () => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const c = t.photo;
+  const chooser = usePhotoChooser(c.picker.crop, onPick);
   return (
     <section className="om-photo-card" aria-label={c.cardLabel}>
       <p className="om-photo-card__title">{c.card(inviter)}</p>
-      <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{c.cardAdd}</Button>
+      <Button variant="primary" disabled={chooser.busy} onClick={() => input.current?.click()}>{c.cardAdd}</Button>
       <input
         ref={input} type="file" accept="image/*" hidden tabIndex={-1}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file === undefined) return;
-          setBusy(true);
-          void preparePhoto(file).then((r) => {
-            setBusy(false);
-            if (typeof r === "string") setProblem(photoProblemWords(r, c.picker));
-            else { setProblem(null); onPick(r); }
-          });
+          if (file !== undefined) chooser.choose(file);
         }}
       />
-      {problem === null ? null : <p role="alert" className="om-photo-picker__problem">{problem}</p>}
+      {chooser.problem === null ? null : <p role="alert" className="om-photo-picker__problem">{photoProblemWords(chooser.problem, c.picker)}</p>}
+      {chooser.sheet}
       <button type="button" className="om-photo-card__later" onClick={onLater}>{c.cardLater}</button>
     </section>
   );

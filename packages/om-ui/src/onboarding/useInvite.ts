@@ -47,6 +47,8 @@ export function useInvite({ services, platform, copy, scanQr, otherCode, shareLi
   // One way out, the one this device has (operator, 2026-12-27): the share sheet, which can copy too; else Copy. Copy also
   // appears when sharing fails.
   const [shareFailedOnce, setShareFailedOnce] = useState(false);
+  // The link is private and long: it is only written out when it could not be copied, so it can be selected by hand.
+  const [showLink, setShowLink] = useState(false);
   const mounted = useRef(true);
   const inviteRef = useRef<InviteView | null>(seed?.invite ?? null);
   /** An invite the provider has not confirmed yet (a slow Home): later clicks wait on it instead of creating another. */
@@ -165,7 +167,7 @@ export function useInvite({ services, platform, copy, scanQr, otherCode, shareLi
       const view = await ensureInvite();
       if (!view) return;
       const cap = platform.share();
-      if (cap.state === "unavailable") { await copyLink(view, copy.sharedByCopy); return; } // no share sheet here: the link is copied and shown
+      if (cap.state === "unavailable") { await copyLink(view, copy.sharedByCopy); return; } // no share sheet here: the link is copied
       const res = await cap.api.share({ title: copy.shareTitle, text: copy.shareText, url: linkOf(view) });
       if (res === "failed") { setShareFailedOnce(true); say("alert", copy.shareFailed); }
     } catch {
@@ -183,11 +185,12 @@ export function useInvite({ services, platform, copy, scanQr, otherCode, shareLi
     const clipboard = platform.clipboard();
     if (!view) return;
     const r = services.registry.resolve({ actionId: "copy-text", params: { sensitive: false }, ctx: services.ctx, origin: "direct" });
-    if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard") { say("alert", copy.copyFailed); return; }
+    const failed = (): void => { if (mounted.current) setShowLink(true); say("alert", copy.copyFailed); };
+    if (clipboard.state === "unavailable" || r.status !== "platform" || r.request.capability !== "Clipboard") { failed(); return; }
     try {
       const res = await clipboard.api.write(linkOf(view), { sensitive: false });
-      if (res === "written") say("done", done); else say("alert", copy.copyFailed);
-    } catch { say("alert", copy.copyFailed); }
+      if (res === "written") { if (mounted.current) setShowLink(false); say("done", done); } else failed();
+    } catch { failed(); }
   }
 
   async function copyClick(): Promise<void> {
@@ -218,7 +221,7 @@ export function useInvite({ services, platform, copy, scanQr, otherCode, shareLi
   const run = (fn: () => Promise<unknown>) => (): void => { remember(); void fn(); };
 
   return {
-    invite, status, busy, setBusy, say, run, pasted, setPasted, autoAdd, changeAutoAdd, shareFailedOnce,
+    invite, status, busy, setBusy, say, run, pasted, setPasted, autoAdd, changeAutoAdd, shareFailedOnce, showLink,
     linkOf, ensureInvite, acceptLink, share, copyClick, scan,
   };
 }

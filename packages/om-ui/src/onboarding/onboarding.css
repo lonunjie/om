@@ -167,3 +167,27 @@
 .om-qrscreen .om-onb__qr { margin: 0; display: flex; justify-content: center; }
 .om-invite-card { display: block; inline-size: min(100%, 19rem); block-size: auto; }
 .om-qrscreen__wait { display: grid; place-items: center; aspect-ratio: 720 / 920; inline-size: min(100%, 19rem); align-self: center; }
+
+/* The sign-in block and the account steps: room between what is read and what is pressed (operator, 2026-12-30). */
+.om-onb__easy { display: flex; flex-direction: column; gap: var(--om-space-3); }
+.om-onb__easy[data-state="existing"] { gap: var(--om-space-5); }
+.om-onb__group-actions { display: flex; flex-direction: column; gap: var(--om-space-3); }
+/* "Which Beacon?" and "which account?": one card to a row, never a bulleted list of long buttons. */
+.om-onb__accounts { display: flex; flex-direction: column; gap: var(--om-space-3); margin: 0; padding: 0; list-style: none; }
+.om-onb__accounts .om-button { inline-size: 100%; min-block-size: 3rem; overflow-wrap: anywhere; }
+.om-onb__beacon { inline-size: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: var(--om-space-1); min-block-size: 4rem; padding: var(--om-space-3) var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-raised); color: var(--om-color-text-primary); font: inherit; text-align: start; cursor: pointer; }
+.om-onb__beacon:hover { border-color: var(--om-color-accent); }
+.om-onb__beacon:focus-visible { outline: 2px solid var(--om-color-accent); outline-offset: 2px; }
+.om-onb__beacon[data-danger]:hover { border-color: var(--om-color-danger-fg); }
+.om-onb__beacon-when { font-weight: var(--om-weight-bold); }
+.om-onb__beacon-name { font-family: monospace; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); color: var(--om-color-text-secondary); overflow-wrap: anywhere; }
+.om-onb__beacon-act { font-weight: var(--om-weight-medium); color: var(--om-color-accent); }
+.om-onb__beacon[data-danger] .om-onb__beacon-act { color: var(--om-color-danger-fg); }
+.om-onb__action-hint { margin: 0; text-align: center; }
+.om-onb__beacon-names { margin: 0; padding-inline-start: var(--om-space-5); display: flex; flex-direction: column; gap: var(--om-space-2); }
+
+/* The first question gets air, and each hint stays with its own button (operator, 2026-12-30: spacing too tight). */
+.om-onb__first { gap: var(--om-space-5); }
+.om-onb__first .om-onb__choices > .om-button:not(:first-child) { margin-block-start: var(--om-space-4); }
+.om-onb__first .om-onb__choices > .om-text, .om-onb__first .om-onb__actions > .om-text { margin: 0; inline-size: 100%; text-align: center; }
+.om-onb__first .om-onb__actions { justify-content: center; }

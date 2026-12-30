@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Avatar } from "../conversations/Avatar";
-import { preparePhoto } from "./photo";
 import type { PhotoProblem, PreparedPhoto } from "./photo";
+import type { PhotoCropCopy } from "./PhotoCropper";
+import { usePhotoChooser } from "./usePhotoChooser";
 import "./profile.css";
 
 export interface PhotoPickerCopy {
@@ -14,6 +15,8 @@ export interface PhotoPickerCopy {
   /** A HEIC photo (common on newer phones) that this browser has no way to open. */
   readonly heicUnsupported: string;
   readonly tooLarge: string;
+  /** The sheet where the person chooses the part of the picture. */
+  readonly crop: PhotoCropCopy;
 }
 
 /** The words for why a picture was not taken. */
@@ -34,8 +37,8 @@ export function PhotoPicker({ name, photo, onPick, onRemove, copy, size = "lg", 
   readonly disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const chooser = usePhotoChooser(copy.crop, onPick);
+  const busy = chooser.busy;
   return (
     <div className="om-photo-picker">
       <button type="button" className="om-photo-picker__circle" data-size={size} disabled={disabled || busy} aria-label={photo === undefined ? copy.add : copy.change} onClick={() => input.current?.click()}>
@@ -47,17 +50,12 @@ export function PhotoPicker({ name, photo, onPick, onRemove, copy, size = "lg", 
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file === undefined) return;
-          setBusy(true);
-          void preparePhoto(file).then((r) => {
-            setBusy(false);
-            if (typeof r === "string") setProblem(photoProblemWords(r, copy));
-            else { setProblem(null); onPick(r); }
-          });
+          if (file !== undefined) chooser.choose(file);
         }}
       />
       {photo !== undefined && onRemove !== undefined ? <button type="button" className="om-photo-picker__remove" disabled={disabled || busy} onClick={onRemove}>{copy.remove}</button> : null}
-      {problem === null ? null : <p role="alert" className="om-photo-picker__problem">{problem}</p>}
+      {chooser.problem === null ? null : <p role="alert" className="om-photo-picker__problem">{photoProblemWords(chooser.problem, copy)}</p>}
+      {chooser.sheet}
     </div>
   );
 }

@@ -73,6 +73,21 @@ try {
   if (!await evaluate("typeof window.omHost?.postMessage === 'function'")) throw new Error("no host bridge");
   console.log("ok first screen and bridge");
 
+  // The page starts below the status bar, not under it (Android 15+ draws apps edge to edge).
+  const bounds = /class="android\.webkit\.WebView"[^>]*?bounds="\[\d+,(\d+)\]/.exec(shell("cat", "/sdcard/ui.xml"));
+  if (!bounds) throw new Error("no WebView in the view dump");
+  if (Number(bounds[1]) === 0) throw new Error("the page is under the status bar");
+  console.log(`ok page starts at ${bounds[1]}px, below the status bar`);
+
+  // The share sheet, which a WebView has none of: the host opens Android's (ADR-0364).
+  await evaluate(`window.omHost.postMessage(JSON.stringify({ v: 1, id: 900001, op: "share.send", args: { title: "OM", url: "https://omchat.app/" } }))`);
+  await until("the share sheet", () => /chooser|intentresolver/i.test(front()), 30_000);
+  await sleep(5000);
+  shot("1b-share-sheet");
+  shell("input", "keyevent", "KEYCODE_BACK");
+  await until("the app again", () => front().includes(APP), 15_000);
+  console.log("ok share sheet");
+
   await evaluate(`history.pushState({}, "", "/ci-second-page")`);
   await sleep(1000);
   shell("input", "keyevent", "KEYCODE_BACK");

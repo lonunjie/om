@@ -35,7 +35,7 @@ export interface InviteFirstProps {
 }
 
 export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherCode, shareLink, onAccepted, onSkip, onShowQr, settleTimeoutMs, focusChoice = "share", initialLink }: InviteFirstProps) {
-  const { invite, status, busy, setBusy, run, pasted, setPasted, autoAdd, changeAutoAdd, shareFailedOnce, linkOf, ensureInvite, acceptLink, share, copyClick, scan } =
+  const { invite, status, busy, setBusy, run, pasted, setPasted, autoAdd, changeAutoAdd, shareFailedOnce, showLink, linkOf, ensureInvite, acceptLink, share, copyClick, scan } =
     useInvite({ services, platform, copy, scanQr, otherCode, shareLink, onAccepted, settleTimeoutMs, initialLink });
   const [showQr, setShowQr] = useState(false);
   const figure = useRef<HTMLElement>(null);
@@ -77,8 +77,12 @@ export function InviteFirst({ services, platform, copy, renderQr, scanQr, otherC
       ) : status ? <p className="om-onb__status" role={status.kind === "alert" ? "alert" : "status"}>{status.text}</p> : null}
       {invite ? (
         <div className="om-onb__invite">
-          <Text as="p" size="sm" weight="bold" id="om-onb-invite-link-l">{copy.linkLabel}</Text>
-          <code className="om-onb__link" aria-labelledby="om-onb-invite-link-l" translate="no">{linkOf(invite)}</code>
+          {showLink ? (
+            <>
+              <Text as="p" size="sm" weight="bold" id="om-onb-invite-link-l">{copy.linkLabel}</Text>
+              <code className="om-onb__link" aria-labelledby="om-onb-invite-link-l" translate="no">{linkOf(invite)}</code>
+            </>
+          ) : null}
           <Text as="p" size="sm" tone="secondary">{copy.expires(invite.expiresAt)}</Text>
           {showQr && renderQr ? <figure ref={figure} className="om-onb__qr" aria-label={copy.qrLabel}>{renderQr(linkOf(invite))}</figure> : null}
         </div>

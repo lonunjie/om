@@ -1,4 +1,4 @@
-// "My QR code" as a screen of its own: the code, a way to hand it on (share or save the picture, copy the link) and the
+// "My QR code" as a screen of its own: the code, a way to hand it on (share or save the picture, share or copy the link) and the
 // scanner for the other person's code. The invite logic is the invite step's own (`useInvite`).
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
@@ -23,7 +23,7 @@ export interface QrScreenProps extends Omit<UseInviteOptions, "initialLink" | "s
 
 export function QrScreen({ renderCard, image, ...options }: QrScreenProps) {
   const { copy, platform, scanQr } = options;
-  const { invite, status, busy, say, run, autoAdd, changeAutoAdd, linkOf, ensureInvite, copyClick, scan } = useInvite(options);
+  const { invite, status, busy, say, run, autoAdd, changeAutoAdd, shareFailedOnce, showLink, linkOf, ensureInvite, share: sendLink, copyClick, scan } = useInvite(options);
   // Opening this screen asks for the code, so it is made at once: nothing to press first.
   const [asked, setAsked] = useState(false);
   useEffect(() => {
@@ -33,6 +33,8 @@ export function QrScreen({ renderCard, image, ...options }: QrScreenProps) {
   });
   const link = invite === null ? null : linkOf(invite);
   const canCamera = scanQr !== undefined && platform.camera().state !== "unavailable";
+  // One way out for the link, the one this device has (ADR-UIUX-0023 rule 5): the share sheet, else Copy.
+  const canSendLink = platform.share().state !== "unavailable";
 
   // A picture can travel further than the person meant (a post, a printout), so before it leaves, the first scan asks for
   // their yes again (ADR-0361 adds the first person by itself; ADR-UIUX-0024). The switch shows the change.
@@ -61,10 +63,12 @@ export function QrScreen({ renderCard, image, ...options }: QrScreenProps) {
       {status?.kind === "done" ? (
         <p className="om-onb__done" role="status"><span className="om-onb__done-mark" aria-hidden="true"><Icon name="check" size={20} /></span><VisuallyHidden>{status.text}</VisuallyHidden></p>
       ) : status ? <p className="om-onb__status" role={status.kind === "alert" ? "alert" : "status"}>{status.text}</p> : null}
+      {showLink && link !== null ? <code className="om-onb__link" aria-label={copy.linkLabel} translate="no">{link}</code> : null}
       <div className="om-onb__actions">
         {share !== undefined ? <Button variant="primary" disabled={busy || invite === null} onClick={run(shareImage)}><Icon name="share" size={20} />{copy.qrScreen.share}</Button> : null}
         <Button variant={share === undefined ? "primary" : "secondary"} disabled={busy || invite === null} onClick={run(save)}><Icon name="download" size={20} />{copy.qrScreen.save}</Button>
-        <Button variant="quiet" disabled={busy || invite === null} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button>
+        {canSendLink ? <Button variant="quiet" disabled={busy || invite === null} onClick={run(sendLink)}><Icon name="link" size={20} />{copy.share}</Button> : null}
+        {!canSendLink || shareFailedOnce ? <Button variant="quiet" disabled={busy || invite === null} onClick={run(copyClick)}><Icon name="link" size={20} />{copy.copyLink}</Button> : null}
         {canCamera ? <Button variant="quiet" disabled={busy} onClick={run(scan)}><Icon name="scan" size={20} />{copy.scan}</Button> : null}
         {status?.kind === "status" && invite === null ? <Button variant="quiet" disabled={busy} onClick={run(ensureInvite)}>{copy.qrScreen.retry}</Button> : null}
       </div>

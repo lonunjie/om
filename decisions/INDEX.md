@@ -458,3 +458,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0449 — Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon](ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md)
 - [ADR-0450 — A new, empty device links after a recovery made with the safety code alone](ADR-0450-linking-an-empty-device-after-a-recovery-with-the-code-alone.md)
 - [ADR-0451 — The recovery kit reaches another main device, reviewed by AI at the owner's direction](ADR-0451-the-recovery-kit-reaches-another-main-device-reviewed-by-ai.md)
+- [ADR-0452 — Several Beacons can be deleted together and one new one made](ADR-0452-delete-every-beacon-and-start-new.md)

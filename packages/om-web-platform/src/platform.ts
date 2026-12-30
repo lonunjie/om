@@ -205,6 +205,9 @@ const builders: Omit<Builders, "expressiveMedia" | "localDelivery"> = {
 
   share: (env) => {
     const share = env.navigator?.share;
+    // The Android app's WebView has no Web Share: its host opens the system share sheet instead.
+    const host = share === undefined ? hostBridge(env) : undefined;
+    if (host !== undefined) return available({ share: (content) => host.request("share.send", { ...content }).then(() => "shared" as const, () => "failed" as const) });
     return share === undefined
       ? unavailable("no_navigator_share")
       : available({

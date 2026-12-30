@@ -91,7 +91,7 @@ export function HomeScreen({ services, copy, refreshMs = 4000, facts, copyText, 
         {current.baseUrl === undefined ? <Text as="p">{copy.none}</Text> : (
           <>
             <div className="om-home__address">
-              <Button variant="quiet" aria-expanded={showAddress} aria-controls="om-home-address" onClick={() => { setShowAddress((v) => !v); }}>{showAddress ? copy.hideAddress : copy.showAddress}</Button>
+              <Button variant="quiet" className="om-home__address-toggle" aria-expanded={showAddress} aria-controls="om-home-address" onClick={() => { setShowAddress((v) => !v); }}>{showAddress ? copy.hideAddress : copy.showAddress}</Button>
               <Text as="p" id="om-home-address" hidden={!showAddress} className="om-settings__name">{copy.address(current.baseUrl)}</Text>
             </div>
             <Text as="p" size="sm" tone="secondary">{current.source === "chosen" ? copy.source.chosen : copy.source.default}</Text>

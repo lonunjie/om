@@ -69,7 +69,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** The account and Beacon a choice was confirmed for. No `script`: the account had several and the person has not said which yet. */
 interface Target { readonly accountId: string; readonly accountName?: string; readonly script?: string }
 /** What the person picked on "You already use OM", for which Beacon, and how far a "start over" got (`deleted`, then `done`). */
-interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly target?: Target; readonly deleted?: true; readonly done?: true }
+interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly target?: Target; readonly deleted?: true; readonly done?: true; /** "Delete all and start new" (ADR-0452): the Beacons the person was shown. */ readonly all?: readonly string[] }
 
 const readTarget = (v: unknown): Target | undefined => {
   if (typeof v !== "object" || v === null) return undefined;
@@ -146,11 +146,12 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
   const { store } = input;
   const picked = (): Picked | undefined => {
     try {
-      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown; target?: unknown; deleted?: unknown; done?: unknown } | null;
+      const p = JSON.parse(store.getItem(CHOICE) ?? "null") as { choice?: unknown; origin?: unknown; at?: unknown; target?: unknown; deleted?: unknown; done?: unknown; all?: unknown } | null;
       if (p === null || p.origin !== input.origin || typeof p.at !== "number" || Date.now() < p.at || Date.now() - p.at > SIGNIN_MAX_MS) return undefined;
       if (p.choice !== "link" && p.choice !== "recover" && p.choice !== "separate" && p.choice !== "start_over") return undefined;
       const target = readTarget(p.target);
-      return { choice: p.choice, at: p.at, ...(target === undefined ? {} : { target }), ...(p.deleted === true ? { deleted: true } : {}), ...(p.done === true ? { done: true } : {}) };
+      const all = Array.isArray(p.all) ? p.all.filter((n): n is string => typeof n === "string") : [];
+      return { choice: p.choice, at: p.at, ...(target === undefined ? {} : { target }), ...(p.deleted === true ? { deleted: true } : {}), ...(p.done === true ? { done: true } : {}), ...(all.length === 0 ? {} : { all }) };
     } catch { return undefined; }
   };
   const remember = (p: Picked): void => { try { store.setItem(CHOICE, JSON.stringify({ ...p, origin: input.origin })); } catch { /* the next sign-in asks again */ } };
@@ -193,7 +194,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     chosen,
     forgetChoice,
     decline: async () => ({ kind: "failed", reason: "not_confirmed", revokeFailed: await giveBack() }),
-    async finish(progress, accountId, scriptName, confirmed) {
+    async finish(progress, accountId, scriptName, confirmed, deleteAll) {
       if (!session.held() && accountId !== undefined) return { kind: "failed", reason: "expired", revokeFailed: false };
       const token = await session.permission(progress);
       if (typeof token !== "string") return token;
@@ -207,6 +208,12 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       try { hex = await input.prepare(); } catch { return { kind: "failed", reason: "save", revokeFailed: await giveBack() }; }
       progress("deploying");
       let pick = picked();
+      // "Delete all and start new", pressed on the list of this account's Beacons: that is what this sign-in does now.
+      if (deleteAll !== undefined && accountId !== undefined) {
+        const accountName = names.get(accountId);
+        pick = { choice: "start_over", at: Date.now(), target: { accountId, ...(accountName === undefined ? {} : { accountName }) }, all: deleteAll };
+        remember(pick);
+      }
       // The person was shown this account and this Beacon by name and said yes: from here on the choice is for it and nothing else.
       if (confirmed === true && pick !== undefined && accountId !== undefined && scriptName !== undefined && (pick.target?.accountId !== accountId || pick.target.script !== scriptName)) {
         const accountName = names.get(accountId);
@@ -223,7 +230,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
       // Pressing one of several Beacons, on a button that says what happens to it, is the yes for that one; the account must match all the same.
       const yes = target === undefined ? undefined : { accountId: target.accountId, ...((scriptName ?? target.script) === undefined ? {} : { script: scriptName ?? target.script }) };
       const replace: ReplaceBeacon | undefined = mode === undefined ? undefined : {
-        mode, ...(script === undefined ? {} : { script }), ...(yes === undefined ? {} : { confirmed: yes }),
+        mode, ...(script === undefined ? {} : { script }), ...(yes === undefined ? {} : { confirmed: yes }), ...(mode === "start_over" && pick?.all !== undefined ? { all: pick.all } : {}),
         deleting: (name) => { deleted = true; if (pick !== undefined && target !== undefined) remember({ ...pick, target: { ...target, script: name }, deleted: true }); },
       };
       const otherThan = input.otherThan?.();
@@ -234,7 +241,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
         return { kind: "choose_account", accounts: d.accounts };
       }
       const action = pick?.choice === "start_over" ? "start_over" : "recover";
-      if (d.kind === "choose_beacon") return { kind: "choose_beacon", action, accountId: d.accountId, scripts: d.scripts };
+      if (d.kind === "choose_beacon") return { kind: "choose_beacon", action, accountId: d.accountId, scripts: d.scripts, ...(d.changedAt === undefined ? {} : { changedAt: d.changedAt }) };
       if (d.kind === "confirm") {
         const accountName = d.account.name ?? names.get(d.account.id);
         if (accountName !== undefined) names.set(d.account.id, accountName);
@@ -260,7 +267,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
           if (d.status === 0 && d.step === "accounts") return { kind: "failed", reason: "blocked", revokeFailed };
           const lost = d.status === 0 || d.status >= 500;
           // "Nothing you already had was changed" must stay true.
-          const reason = deleted && (d.step === "upload" || d.step === "enable") ? "deleted_not_made"
+          const reason = d.partly === true || (deleted && (d.step === "upload" || d.step === "enable")) ? "deleted_not_made"
             : (mode === "new_secret" && (d.step === "enable" || (d.step === "upload" && lost))) || (d.step === "delete" && lost) ? "maybe_changed" : "deploy";
           return { kind: "failed", reason, revokeFailed };
         }

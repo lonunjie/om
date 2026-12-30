@@ -86,7 +86,7 @@ export async function openByGroupLink(browser: Browser, name: string, link: stri
   await page.goto(link);
   await startNew(page);
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Protect my chats" }).click();
+  await page.getByRole("button", { name: "Let's chat" }).click();
   // Not `walkSetup`: the join sheet may already cover the empty chat list, and the app restarts once for the groups files.
   await expect(page.getByRole("dialog", { name: "Join a group" })).toBeVisible({ timeout: 120_000 });
   return p;
@@ -156,7 +156,7 @@ export async function joinByLink(browser: Browser, name: string, link: string, i
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
   await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Protect my chats" }).click();
+  await page.getByRole("button", { name: "Let's chat" }).click();
   await expect(page.getByRole("heading", { name: "Accept this invite?" })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Accept invite" }).click();
   await expect(page.getByRole("heading", { name: inviter.name })).toBeVisible({ timeout: 60_000 });
@@ -233,7 +233,7 @@ export async function joinGroup(p: Person, group: string, inviter: string, admin
   if (admin !== undefined) {
     const waiting = p.page.getByText(`Waiting to join ${group}`);
     await expect(waiting).toBeVisible();
-    await expect(p.page.getByText("You joined the group.")).toHaveCount(0);
+    await expect(p.page.getByText("You\u2019re in, welcome to the group")).toHaveCount(0);
     await letIn(admin, p, group);
     await expect(waiting).toBeHidden({ timeout: 60_000 });
   }

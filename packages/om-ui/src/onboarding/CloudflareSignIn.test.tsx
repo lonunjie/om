@@ -142,11 +142,25 @@ describe("CloudflareSignIn (ADR-0349)", () => {
     expect(await press(copy.existing.separate)).toBe("separate");
   });
 
-  it("says on the button what happens to one of several Beacons", async () => {
-    const { finish } = rig({ isReturn: () => true, outcomes: [{ kind: "choose_beacon", action: "start_over", accountId: "a1", scripts: ["om-relay", "om-relay-2"] }] });
-    await userEvent.click(await screen.findByRole("button", { name: copy.existing.act.start_over("om-relay-2") }));
+  it("shows each of several Beacons as a card that says what pressing it does, the last changed first", async () => {
+    const { finish } = rig({ isReturn: () => true, outcomes: [{ kind: "choose_beacon", action: "start_over", accountId: "a1", scripts: ["om-relay", "om-relay-2"], changedAt: { "om-relay": 1, "om-relay-2": 2 } }] });
+    const cards = await screen.findAllByRole("button", { name: /om-relay/ });
+    expect(cards.map((c) => c.textContent)).toEqual([
+      `${copy.existing.choose.changed(2)} om-relay-2 ${copy.existing.choose.pick.start_over}`,
+      `${copy.existing.choose.changed(1)} om-relay ${copy.existing.choose.pick.start_over}`,
+    ]);
+    await userEvent.click(cards[0] as HTMLElement);
     expect(finish.mock.calls[1]?.slice(1)).toEqual(["a1", "om-relay-2"]);
     expect(screen.queryByText(copy.use("om-relay-2"))).toBeNull();
+  });
+
+  it("can be left without choosing a Beacon: the permission goes back and nothing changes", async () => {
+    const decline = vi.fn(() => Promise.resolve<CloudflareSetupOutcome>({ kind: "failed", reason: "not_confirmed", revokeFailed: false }));
+    const { finish } = rig({ isReturn: () => true, decline, outcomes: [{ kind: "choose_beacon", action: "recover", accountId: "a1", scripts: ["om-relay", "om-relay-2"] }] });
+    await userEvent.click(await screen.findByRole("button", { name: copy.existing.choose.back }));
+    expect(await screen.findByRole("button", { name: copy.start })).toBeTruthy();
+    expect(decline).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledTimes(1);
   });
 
   it("names both Beacons and asks again when the sign-in is for another one", async () => {

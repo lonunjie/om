@@ -17,7 +17,7 @@ export interface FirstRunChoiceProps {
  */
 export function FirstRunChoice({ copy, onStartNew, onUseExisting, onLostDevices }: FirstRunChoiceProps) {
   return (
-    <section className="om-onb__step" aria-labelledby="om-onb-choice-h">
+    <section className="om-onb__step om-onb__first" aria-labelledby="om-onb-choice-h">
       <StepHeading id="om-onb-choice-h">{copy.choiceHeading}</StepHeading>
       <div className="om-onb__choices">
         <Button onClick={onStartNew}>{copy.startNew}</Button>

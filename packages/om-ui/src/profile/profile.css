@@ -7,3 +7,13 @@
 .om-photo-picker__problem { margin: 0; font-size: var(--om-text-sm-size); }
 .om-photo-card { display: grid; gap: var(--om-space-2); justify-items: center; margin: var(--om-space-3) auto; padding: var(--om-space-4); max-inline-size: 22rem; border-radius: var(--om-radius-lg); background: var(--om-color-bg-sunken); text-align: center; }
 .om-photo-card__later { border: 0; background: none; color: var(--om-color-text-secondary); cursor: pointer; min-block-size: 44px; font: inherit; font-size: var(--om-text-sm-size); }
+/* Choosing the part of a picture (ADR-UIUX-0028): a square the finger moves, with the circle contacts will see. */
+.om-crop { display: flex; flex-direction: column; align-items: stretch; gap: var(--om-space-4); }
+.om-crop__stage { position: relative; inline-size: min(100%, 20rem, 55dvh); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: var(--om-radius-lg); background: var(--om-color-bg-sunken); touch-action: none; user-select: none; cursor: grab; }
+.om-crop__stage:active { cursor: grabbing; }
+.om-crop__stage:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; }
+.om-crop__stage canvas { display: block; inline-size: 100%; block-size: 100%; }
+/* What is outside the circle is dimmed, not hidden. */
+.om-crop__ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--om-color-bg-surface); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--om-color-text-primary) 55%, transparent); pointer-events: none; }
+.om-crop__zoom { display: flex; align-items: center; gap: var(--om-space-3); min-block-size: 44px; }
+.om-crop__zoom input { flex: 1; min-inline-size: 0; accent-color: var(--om-color-accent); }

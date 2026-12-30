@@ -5,3 +5,5 @@ export * from "./deep-link";
 export * from "./suggestion";
 export * from "./photo";
 export * from "./PhotoPicker";
+export * from "./PhotoCropper";
+export * from "./usePhotoChooser";

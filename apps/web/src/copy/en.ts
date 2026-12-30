@@ -84,9 +84,9 @@ const plural = (n: number, one: string, many: string): string => `${String(n)} $
 export const conversationCopy: ConversationCopy = {
   list: {
     label: "Conversations",
-    empty: "No chats yet",
-    noActivity: "No messages yet",
-    joinedByInvite: "Joined with your invite",
+    empty: "No chats yet, say hi to someone",
+    noActivity: "Say the first hi",
+    joinedByInvite: "Just joined with your invite",
     unread: (n) => `${String(n)} unread`,
     you: "You:",
     draft: "Draft:",
@@ -99,7 +99,7 @@ export const conversationCopy: ConversationCopy = {
   },
   view: {
     label: "Messages",
-    empty: "No messages yet. Say hello",
+    empty: "Quiet in here, say hi",
     loadFailed: "Couldn't load these messages",
     incoming: "They said:",
     outgoing: "You said:",
@@ -717,19 +717,21 @@ const PHOTO_PICKER = {
   notAPicture: "OM can\u2019t open that file. Choose a JPG, PNG or WebP",
   heicUnsupported: "HEIC photos don\u2019t open here. Use a JPG, PNG or screenshot",
   tooLarge: "Too big. Choose a picture under 60 MB",
+  crop: { title: "Move and zoom", area: "Your picture. Drag it or use the arrow keys, and plus or minus to zoom", zoom: "Zoom", use: "Use photo", cancel: "Cancel" },
 } as const;
 
 const onboardingBase: OnboardingCopy = {
   frame: { brand: "OM", beta: "Beta", step: (n, total) => `Step ${String(n)} of ${String(total)}` },
   welcome: {
     heading: "Welcome to OM",
-    body: "Private chats. Set up in seconds.",
+    body: "Private chats, ready in seconds",
     start: "Get started",
   },
   protect: {
     heading: "What should we call you?",
-    action: "Protect my chats",
-    working: "Setting up",
+    action: "Let's chat",
+    actionHint: "You may be asked to confirm next, to lock your chats",
+    working: "Setting things up",
     passkeyUser: { name: "OM", displayName: "OM" },
     defaultProfileLabel: "Me",
     name: {
@@ -810,9 +812,9 @@ const onboardingBase: OnboardingCopy = {
     shareText: "Open this to chat with me privately",
     shareFailed: "Couldn't share. Copy the link instead.",
     copyLink: "Copy link",
-    copied: "Link copied",
+    copied: "Link copied, go share it",
     copyFailed: "Couldn't copy. Select the link and copy it.",
-    sharedByCopy: "Link copied",
+    sharedByCopy: "Link copied, go share it",
     linkLabel: "Your invite link",
     autoAdd: "Add them without asking",
     autoAddHint: "First to open it, within a day. Turn off if others might see it",
@@ -820,7 +822,7 @@ const onboardingBase: OnboardingCopy = {
     showQr: "Show my QR",
     qrLabel: "QR code for your invite",
     qrScreen: {
-      title: "My QR code", making: "Making your code", share: "Share", save: "Save image",
+      title: "My QR code", making: "Making your code", share: "Share image", save: "Save image",
       askFirst: "Pictures get shared, so OM asks before adding whoever scans this", imageFailed: "That did not work. Try again", retry: "Try again",
     },
     scan: "Scan QR code",
@@ -988,7 +990,7 @@ const onboardingBase: OnboardingCopy = {
           start: "Couldn't open the sign-in page. Try again.",
         },
         revokeFailed: "OM couldn't give the permission back. Remove OM from your Cloudflare connected apps.",
-        ready: "Your Beacon is ready.",
+        ready: "Your Beacon is all set",
         continue: "Continue",
         again: "Try signing in again",
         back: "Back",
@@ -1019,7 +1021,21 @@ const onboardingBase: OnboardingCopy = {
               no: "Keep it",
             },
           },
-          which: "You have more than one Beacon here. Which one do you mean?",
+          choose: {
+            heading: "Which Beacon?",
+            body: { recover: "Your account has more than one. Pick the one to take over.", start_over: "Your account has more than one. Pick the one to delete." },
+            changed: (at: number) => `Last changed ${dayFormat.format(at)}`,
+            nth: (n: number) => `Beacon ${String(n)}`,
+            pick: { recover: "Take over this one", start_over: "Delete and start over" },
+            back: "Back, change nothing",
+            all: {
+              button: "Delete all and start new",
+              heading: "Delete all of these?",
+              body: "Everything on them is lost: undelivered messages, guests' mailboxes, channel pages and your recovery records. Devices that use them stop working. No undo.",
+              yes: "Delete all and start new",
+              no: "Keep them",
+            },
+          },
           act: { recover: (script: string) => `Take over ${script}`, start_over: (script: string) => `Delete ${script} and start over` },
           // The second sign-in is for another account or Beacon than the one confirmed: both are named, and nothing happened yet.
           other: {
@@ -1353,7 +1369,7 @@ export const groupsCopy: GroupsCopy = {
   },
   mentions: conversationCopy.mentions,
   richText: conversationCopy.richText,
-  list: { mark: (n) => `Group, ${String(n)} ${n === 1 ? "person" : "people"}`, noActivity: "No messages yet" },
+  list: { mark: (n) => `Group, ${String(n)} ${n === 1 ? "person" : "people"}`, noActivity: "Say the first hi" },
   newGroup: {
     action: "New group", close: "Close", nameLabel: "Group name (optional)", namePlaceholder: "For example, Family",
     unnamed: (names) => { const n = Array.from(names); return n.length === 0 ? "New group" : n.length === 1 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1] ?? ""}`; },
@@ -1391,7 +1407,7 @@ export const groupsCopy: GroupsCopy = {
     heading: "Group invitations",
     from: (who, group) => (who === "" ? `You are invited to ${group}` : `${who} invited you to ${group}`),
     hint: "Everyone will see you joined.",
-    join: "Join", decline: "No thanks", joining: "Joining…", declined: "Declined. Nobody was told.", joined: "You joined the group.",
+    join: "Join", decline: "No thanks", joining: "Joining…", declined: "Declined. Nobody was told.", joined: "You\u2019re in, welcome to the group",
     waiting: {
       title: (g) => `Waiting to join ${g}`, body: "It appears once you're let in",
       remove: "Remove", removeLabel: (g) => `Remove the card for ${g}`, removeAsk: "Remove this card?",
@@ -1419,7 +1435,7 @@ export const groupsCopy: GroupsCopy = {
     forwarded: "Forwarded",
     forwardedFrom: "Forwarded from",
     label: "Group messages", back: "Back to chats", people: (n) => `${String(n)} ${n === 1 ? "person" : "people"}`, openPeople: (g, count) => `People in ${g}, ${count}`,
-    empty: "No messages yet. Say hello", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
+    empty: "Quiet in here, say hi", incoming: "From someone in the group", outgoing: "You said", formatTime: (ms) => sentAt(ms),
     jump: { newest: "Go to newest message", fresh: "New messages" },
     day: (ms) => dayOf(ms),
     unread: "Unread messages",
@@ -2511,7 +2527,7 @@ export const reconnectCopy = {
   copyFailed: "Couldn’t copy the link. You can select and copy it yourself.",
   waiting: "Waiting to reconnect",
   locked: "Type your Relationship code to get your contacts back",
-  ready: "Ready to chat",
+  ready: "Ready when you are",
   open: (name: string) => `Open chat with ${name}`,
   outcome: outcomeCopy("Could not reconnect."),
 };
@@ -3617,11 +3633,11 @@ export const callLogCopy = {
 export const destinationCopy = {
   calls: {
     ...callLogCopy,
-    none: "No calls yet", newCall: "New call", back: "Back to calls", start: "Call someone", group: "Group call",
+    none: "No calls yet, ring someone", newCall: "New call", back: "Back to calls", start: "Call someone", group: "Group call",
     audio: callCopy.audio, video: callCopy.video, clear: "Clear call history", clearBody: "Removes the list of calls on this device.", cancel: "Cancel",
   },
-  people: { empty: "No people yet" },
-  files: { empty: "No files yet", photo: "Photo", video: "Video", audio: "Audio", file: "File", time: (ms: number) => conversationCopy.view.formatTime(ms) },
+  people: { empty: "No one here yet, invite a friend" },
+  files: { empty: "No files yet, send a photo", photo: "Photo", video: "Video", audio: "Audio", file: "File", time: (ms: number) => conversationCopy.view.formatTime(ms) },
 };
 
 export const expressiveCopy: ExpressiveCopy = {
@@ -4573,7 +4589,7 @@ export const beaconExplainerCopy: BeaconExplainerCopy = {
 
 /** The gentle bar a guest sees after an hour, and what replaces the writing box after a day (reading always works). */
 export const guestCopy = {
-  bar: "Finish setting up. It takes a minute",
+  bar: "Almost there, finish setup in a minute",
   waits: "Sending waits until you finish setting up. Reading still works.",
   /** The inviter's service said this guest place ends (R-266). `date` is the day new messages stop reaching this person. */
   closing: (date: string): string => `Finish setting up by ${date}. After that, new messages can\u2019t reach you.`,
@@ -4598,7 +4614,7 @@ export const guestsListCopy = {
 
 /** The one early ask for notifications in first run (ADR-UIUX-0019 amendment): one big button, asked again at most once a week. */
 export const alertsAskCopy = {
-  heading: "Know when someone writes",
+  heading: "Never miss a hi",
   ask: "Hear about new messages, even when OM is closed",
   yes: "Turn on notifications",
   no: "Not now",

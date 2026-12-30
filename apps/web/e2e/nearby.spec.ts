@@ -12,7 +12,7 @@ async function openSheet(page: Page, query: string): Promise<void> {
   await page.goto(`/?${query}`);
   await page.getByRole("button", { name: "Say hi" }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
-  await page.getByRole("button", { name: "Protect my chats" }).click();
+  await page.getByRole("button", { name: "Let's chat" }).click();
   await switchIdentity(page, "Work");
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option", { name: /Ana Reyes/ }).click();
   await page.getByRole("button", { name: "About Ana Reyes" }).click();

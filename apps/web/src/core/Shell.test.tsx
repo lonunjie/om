@@ -739,7 +739,7 @@ describe("tabs: Calls, People and Files (ADR-0159, ADR-0432)", () => {
     const rows = await screen.findAllByRole("button", { name: /^(Ann|Zoe)$/ });
     expect(rows.map((r) => r.querySelector("bdi")?.textContent)).toEqual(["Ann", "Zoe"]);
     await user.click(within(screen.getByRole("tablist")).getByRole("tab", { name: "Files" }));
-    expect(await screen.findByText("No files yet")).toBeTruthy();
+    expect(await screen.findByText(/No files yet/)).toBeTruthy();
     await user.click(within(screen.getByRole("tablist")).getByRole("tab", { name: "Chats" }));
     await vi.waitFor(() => { expect(window.location.pathname).toBe("/"); });
   });

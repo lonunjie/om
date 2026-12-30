@@ -6,6 +6,7 @@
 
 OM is:
 
+- friendly and modern in everyday moments, and still plain enough for anyone (operator, 2026-12-30, ADR-UIUX-0028);
 - calm;
 - direct;
 - respectful;
@@ -14,7 +15,7 @@ OM is:
 - technically honest;
 - action-oriented when recovery is possible.
 
-OhMessenger may add warmth and playfulness to low-risk celebratory moments. It does **not** make errors, security warnings, permissions, recovery, or destructive actions cute.
+Everyday moments (first run, invites, empty lists, confirmations) may be warm and playful: "Let's chat", "Say the first hi", "Never miss a hi". OM does **not** make errors, security warnings, permissions, recovery, money or destructive actions cute. A playful line still says what happened or what to do next, stays short, and can be translated.
 
 ## Core writing pattern
 

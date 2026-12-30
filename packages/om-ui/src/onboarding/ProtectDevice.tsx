@@ -214,6 +214,7 @@ export function ProtectDevice({ services, vault, copy, onProtected, onVaultReady
         {phase.k === "profile_failed" ? <Button variant="primary" onClick={run(() => createProfile(phase.wrapping))}>{copy.retryProfile}</Button> : null}
         {phase.k === "existing" && onExistingVault ? <Button variant="primary" onClick={() => { onExistingVault(phase.reason); }}>{copy.openRecovery}</Button> : null}
       </div>
+      {phase.k === "idle" && copy.actionHint !== undefined ? <Text as="p" size="sm" tone="secondary" className="om-onb__action-hint">{copy.actionHint}</Text> : null}
     </section>
   );
 }

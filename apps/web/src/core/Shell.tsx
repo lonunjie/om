@@ -29,7 +29,7 @@ import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type 
 import { useReadReceipts } from "./useReadReceipts";
 import { LiveSharing } from "./LiveSharing";
 import { useStatusArea } from "./useStatusArea";
-import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
+import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting, useCelebrateNew } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { attentionPrefix, followedThroughMute, heardTimes, readAttention } from "./topicAttention";
@@ -340,6 +340,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const list = useConversationList(services);
   // Kept from the first draw: the sign-in stops being "a return" once its permission is taken, and the part that shows its answer must stay open.
   const [signInReturned] = useState(() => home?.more?.setup.cloudflare?.isReturn() === true || home?.calls?.signIn.isReturn() === true);
+  // A friend who joins gets a pop (ADR-UIUX-0028).
+  useCelebrateNew(services.ctx.profileId, list.status === "ready" ? list.value.filter((c) => c.relationship === "active").map((c) => c.id) : null);
   const unconnected = list.status === "ready" ? list.value.filter((c) => c.relationship !== "active").length : 0; // people nobody can tell if the profile is closed now
   const { share, clear: clearShare } = useIncomingShare(shareStore);
   const [shared, setShared] = useState<ReadonlyMap<ConversationId, readonly PickedFile[]>>(() => new Map());
@@ -1601,9 +1603,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 )}
                 {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
                 <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
-                {split.archived.length === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowArchived(true); }}>{conversationCopy.list.showArchived(split.archived.length)}</Button></div>}
-                {!starsOn || starred.size === 0 ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowStarred(true); }}>{conversationCopy.star.title}</Button></div>}
-                {!notesOn ? null : <div className="om-page"><Button variant="quiet" onClick={() => { setShowNotes(true); }}>{conversationCopy.notes.title}</Button></div>}
+                {split.archived.length === 0 ? null : <ListRow label={conversationCopy.list.showArchived(split.archived.length)} onOpen={() => { setShowArchived(true); }} />}
+                {!starsOn || starred.size === 0 ? null : <ListRow label={conversationCopy.star.title} onOpen={() => { setShowStarred(true); }} />}
+                {!notesOn ? null : <ListRow label={conversationCopy.notes.title} onOpen={() => { setShowNotes(true); }} />}
               </>
             )) : null}
           </>
@@ -1719,6 +1721,18 @@ const withChannels = (chats: readonly ConversationSummary[], channelRows: readon
  * A page opened from a menu: a round arrow beside the heading (like X's settings), no words. Phones only: beside the list (900 px and
  * up) there is nothing to go back to. The arrow carries its name for screen readers and a circle highlight for sighted users.
  */
+/** A row under the chat list, in the same shape as the status row. */
+function ListRow({ label, onOpen }: { readonly label: string; readonly onOpen: () => void }) {
+  return (
+    <div className="om-page om-list-row">
+      <button type="button" className="om-status-row__open" onClick={onOpen}>
+        <span className="om-status-row__title">{label}</span>
+        <Icon name="chevron" size={20} />
+      </button>
+    </div>
+  );
+}
+
 function SubPage({ label, onBack, backEverywhere, children }: { readonly label: string; readonly onBack: () => void; /** Also beside the list: the page is deeper than a list row. */ readonly backEverywhere?: boolean; readonly children: ReactNode }) {
   return (
     <div className={backEverywhere === true ? "om-subpage om-subpage--deep" : "om-subpage"}>

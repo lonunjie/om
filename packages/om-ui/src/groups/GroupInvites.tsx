@@ -1,3 +1,4 @@
+import { celebrate } from "../shell/primitives/celebrate";
 import { shownName as nameShown } from "../conversations/shownName";
 import { useEffect, useState } from "react";
 import type { ConversationSummary, GroupInviteView } from "@om/platform-api";
@@ -98,7 +99,7 @@ export function GroupInvites({ services, copy, invites, chats, groupIds, onAnswe
     setBusy(null);
     // A yes is not yet being in the group: that is said when the group is here.
     if (!(r.ok && join)) setSaid((m) => new Map(m).set(i.id, r.ok ? c.declined : copy.refused(r.refused)));
-    if (r.ok) onAnswered(join);
+    if (r.ok) { if (join) celebrate(); onAnswered(join); }
   };
   const cancel = async (inviteId: string): Promise<void> => {
     setBusy(inviteId);

@@ -26,7 +26,7 @@ test("with JavaScript the app replaces the landing page only after Say hi", asyn
   await page.getByRole("button", { name: "Say hi" }).click();
   // The real Core starts, and the first run opens the delivery-service setup (no relay is built in, ADR-0186) before device setup.
   await expect(page.getByRole("heading", { name: "Let’s set up your Beacon" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Protect my chats" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Let's chat" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Run your own copy" })).toHaveCount(0);
 });
 

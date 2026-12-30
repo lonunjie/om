@@ -50,9 +50,10 @@ test("a group link: a new person asks by it and is let in, both talk, and once i
   await links.getByRole("button", { name: "Make a link" }).click();
   await expect(links.getByText(/lose this group until they update/)).toBeVisible();
   await links.getByRole("button", { name: "Make link" }).click();
-  const text = links.locator(".om-group-links__text");
-  await expect(text).toBeVisible({ timeout: 90_000 });
-  const link = (await text.textContent())?.trim() ?? "";
+  // The link is not written out (ADR-UIUX-0028); the row carries it for Copy and Share.
+  const row = links.locator("[data-group-link]");
+  await expect(row).toBeVisible({ timeout: 90_000 });
+  const link = (await row.getAttribute("data-group-link")) ?? "";
   expect(link.startsWith(`${GROUPS_APP}/#group/`)).toBe(true);
   await links.getByRole("button", { name: "Close", exact: true }).click();
 
@@ -76,7 +77,7 @@ test("a group link: a new person asks by it and is let in, both talk, and once i
   const again = await openLinks(nora);
   await again.getByRole("button", { name: "End link" }).click();
   await again.getByRole("group", { name: "End this link?" }).getByRole("button", { name: "End link" }).click();
-  await expect(again.locator(".om-group-links__text")).toHaveCount(0, { timeout: 60_000 });
+  await expect(again.locator("[data-group-link]")).toHaveCount(0, { timeout: 60_000 });
   await again.getByRole("button", { name: "Close", exact: true }).click();
 
   // The link still reads on a new device; asking finds out that it has ended.

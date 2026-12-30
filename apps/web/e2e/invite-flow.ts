@@ -49,10 +49,10 @@ export async function inviteAndChat(browser: Browser, base: string): Promise<{ r
   expect(new URL(bob.url()).hash).toBe("");
   await shot(bob, "04-bob-name");
   // Pressing the button without a name says why, instead of doing nothing.
-  await bob.getByRole("button", { name: "Protect my chats" }).click();
+  await bob.getByRole("button", { name: "Let's chat" }).click();
   await expect(bob.getByRole("alert")).toContainText("Type your name first");
   await bob.getByLabel("Your name").fill("Bob");
-  await bob.getByRole("button", { name: "Protect my chats" }).click();
+  await bob.getByRole("button", { name: "Let's chat" }).click();
 
   // After setup his one decision is "Accept this invite?"; nothing was sent before this.
   await expect(bob.getByRole("heading", { name: "Accept this invite?" })).toBeVisible({ timeout: 60_000 });

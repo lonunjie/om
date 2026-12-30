@@ -36,7 +36,7 @@ export async function chooseOwnRelay(page: Page): Promise<void> {
 
 export interface OnboardOptions { readonly passphrase?: string; readonly stopAt?: "protected" | "invite"; readonly name?: string }
 
-/** Walks first run on the dev harness. Returns how long the "Protect my chats" step took (Argon2id shows up here). */
+/** Walks first run on the dev harness. Returns how long the "Let's chat" step took (Argon2id shows up here). */
 export async function onboard(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await page.goto("/");
   await page.getByRole("button", { name: "Say hi" }).click();
@@ -51,7 +51,7 @@ export async function startNew(page: Page): Promise<void> {
   if (await choice.isVisible()) await choice.click();
 }
 
-/** The setup steps after the landing page: one tap on "Protect my chats" lands on the empty Chats list, whose invite buttons are the first thing shown. */
+/** The setup steps after the landing page: one tap on "Let's chat" lands on the empty Chats list, whose invite buttons are the first thing shown. */
 export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ readonly lockMs: number }> {
   await startNew(page);
   if (o.passphrase !== undefined) {
@@ -62,7 +62,7 @@ export async function walkSetup(page: Page, o: OnboardOptions = {}): Promise<{ r
   }
   await page.getByLabel("Your name").fill(o.name ?? "Tester");
   const t0 = Date.now();
-  await page.getByRole("button", { name: "Protect my chats" }).click();
+  await page.getByRole("button", { name: "Let's chat" }).click();
   // With a second identity the previous person's Chats (which also has this heading) is still on screen until setup finishes: wait for the new name to be the current one.
   const who = o.name ?? "Tester";
   const identities = page.getByRole("list", { name: "Identities" });

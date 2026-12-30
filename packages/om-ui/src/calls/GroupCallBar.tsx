@@ -123,7 +123,7 @@ export function GroupCallBar({ copy, waiting, onOtherDevice = false, mutedForOth
           <Button variant="quiet" disabled={pending} onClick={() => { onJoin(true); }}><Icon name="video" />{running ? copy.joinVideo : copy.startVideo}</Button>
         </>}
       </div>
-      <Text as="p" size="sm">{copy.notAudited}</Text>
+      <Text as="p" size="xs" tone="secondary" className="om-group-call__note">{copy.notAudited}</Text>
     </section>
   );
 }

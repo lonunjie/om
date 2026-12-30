@@ -345,7 +345,7 @@ export type DeployResult =
   /** The account already has an OM Beacon this device did not make (ADR-0376). Nothing was created. */
   | { readonly kind: "existing"; readonly account: BeaconAccount; readonly scripts: readonly string[] }
   /** `replace`: the account has several Beacons and the person has not said which. Nothing was changed. */
-  | { readonly kind: "choose_beacon"; readonly accountId: string; readonly scripts: readonly string[] }
+  | { readonly kind: "choose_beacon"; readonly accountId: string; readonly scripts: readonly string[]; readonly changedAt?: Readonly<Record<string, number>> }
   /** `replace`: this is not the account or the Beacon the person confirmed, so they must say so again. Nothing was changed. */
   | { readonly kind: "confirm"; readonly account: BeaconAccount; readonly script: string }
   /** `replace`: there is no such Beacon in this account. Nothing was changed. */
@@ -354,7 +354,8 @@ export type DeployResult =
   | { readonly kind: "cannot_update" }
   /** `otherThan`: this is the account the person's main Beacon is in (ADR-0377 decision 5). Nothing was created. */
   | { readonly kind: "same_account" }
-  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "delete" | "upload" | "enable"; readonly status: number };
+  /** `partly`: of several Beacons to delete, one or more are gone already. */
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts" | "delete" | "upload" | "enable"; readonly status: number; readonly partly?: true };
 
 /** The account a sign-in is for. `name` is only known when the sign-in lists one account; otherwise the person just chose it from a list. */
 export interface BeaconAccount { readonly id: string; readonly name?: string }
@@ -368,6 +369,11 @@ export interface ReplaceBeacon {
   readonly mode: "new_secret" | "start_over";
   /** Which Beacon, when the account has several or one was already deleted by this setup. */
   readonly script?: string;
+  /**
+   * `start_over` for every Beacon the person was shown (ADR-0452): each of these is deleted and one new one is made. `confirmed` then
+   * names the account alone, and `script` the new one when an earlier try already chose its name.
+   */
+  readonly all?: readonly string[];
   /**
    * The account and Beacon the person confirmed this for. Another sign-in may be to another account, so nothing there is replaced or
    * deleted unless both match; with no `script`, the person has not said which of several yet.
@@ -480,21 +486,34 @@ export async function deployRelay(
   const replace = opts.replace;
   let scriptName: string;
   let replaced: Record<string, unknown> | undefined;
-  let doomed = false;
+  let doomed: readonly string[] = [];
   if (replace === undefined) {
     scriptName = freshScriptName();
     if (used.has(scriptName)) return { kind: "no_free_name" }; // never in practice; never replace what is there
+  } else if (replace.mode === "start_over" && replace.all !== undefined) {
+    // Only in the account the person saw them in, and only the ones they saw (and the new one an earlier try may have left half made).
+    if (replace.confirmed?.accountId !== accountId) return { kind: "no_beacon" };
+    scriptName = replace.script ?? freshScriptName();
+    if (!SCRIPT_NAME.test(scriptName)) return { kind: "no_beacon" };
+    doomed = present.filter((n) => replace.all?.includes(n) === true || n === replace.script);
   } else {
     // What was confirmed, when this is the account it was confirmed for.
     const agreed = replace.confirmed?.accountId === accountId ? replace.confirmed : undefined;
     const meant = replace.script ?? present.find((n) => n === agreed?.script);
-    if (meant === undefined && present.length > 1) return { kind: "choose_beacon", accountId, scripts: present };
+    if (meant === undefined && present.length > 1) {
+      // When each was last changed, so the person can tell them apart; left out where the provider does not say.
+      const changed = (list.body.result as unknown[]).flatMap((s): [string, number][] => {
+        const at = isRecord(s) && typeof s.id === "string" && typeof s.modified_on === "string" ? Date.parse(s.modified_on) : Number.NaN;
+        return isRecord(s) && present.includes(s.id as string) && Number.isFinite(at) ? [[s.id as string, at]] : [];
+      });
+      return { kind: "choose_beacon", accountId, scripts: present, ...(changed.length === 0 ? {} : { changedAt: Object.fromEntries(changed) }) };
+    }
     const target = meant ?? present[0];
     // A missing Beacon is made again only after "start over" deleted it (`script` names it then).
     if (target === undefined || !SCRIPT_NAME.test(target) || (!used.has(target) && (replace.mode !== "start_over" || replace.script === undefined || agreed === undefined))) return { kind: "no_beacon" };
     if (agreed?.script !== target) return { kind: "confirm", account, script: target };
     scriptName = target;
-    if (replace.mode === "start_over") doomed = used.has(target);
+    if (replace.mode === "start_over") doomed = used.has(target) ? [target] : [];
     else {
       const script = (list.body.result as unknown[]).find((x) => isRecord(x) && x.id === target);
       const kept = isRecord(script) && typeof script.migration_tag === "string" ? updateMetadata(release.config, script.migration_tag) : null;
@@ -522,11 +541,13 @@ export async function deployRelay(
   if (sub === undefined || !/^[a-z0-9-]{1,63}$/.test(sub)) return { kind: "failed", step: "subdomain", status: 0 };
 
   // 4. "start over": the old Beacon and everything on it goes, then the same name is made afresh
-  if (doomed) {
-    replace?.deleting?.(scriptName);
-    const gone = await call("DELETE", `${acct}/scripts/${scriptName}?force=true`);
+  if (doomed.length > 0) replace?.deleting?.(scriptName);
+  for (const [i, name] of doomed.entries()) {
+    const gone = await call("DELETE", `${acct}/scripts/${name}?force=true`);
     // It was in the list just read, so a "not found" is not "already gone" (a pass-through without the delete call answers so).
-    if (!ok(gone)) return { kind: "failed", step: "delete", status: gone.status };
+    if (!ok(gone)) return { kind: "failed", step: "delete", status: gone.status, ...(i > 0 ? { partly: true as const } : {}) };
+    // What was made for its calls goes with it; the new one, under another name, gets its own.
+    if (name !== scriptName && opts.calls !== undefined) await removeCalls(call, accountId, name);
   }
 
   // 5. upload the verified Worker with the signed configuration and the setup value

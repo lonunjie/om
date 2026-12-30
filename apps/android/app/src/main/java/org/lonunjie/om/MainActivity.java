@@ -11,6 +11,8 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -20,6 +22,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.ServiceWorkerClientCompat;
@@ -65,8 +68,10 @@ public final class MainActivity extends Activity {
     WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
 
     web = new WebView(this);
-    setContentView(web);
-    keepClearOfSystemBars();
+    FrameLayout root = new FrameLayout(this);
+    root.addView(web);
+    setContentView(root);
+    keepClearOfSystemBars(root);
 
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
@@ -93,6 +98,7 @@ public final class MainActivity extends Activity {
 
     bridge = new HostBridge(this);
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
+    ShareOut.add(this, bridge);
     shares = new ShareIn(this, bridge);
     signIns = SignInTab.add(this, bridge);
     alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
@@ -187,18 +193,22 @@ public final class MainActivity extends Activity {
     return "https".equals(uri.getScheme()) && BuildConfig.WEB_HOST.equalsIgnoreCase(uri.getHost());
   }
 
-  /** Android 15+ draws apps edge to edge; pad the WebView so OM's own layout never sits under the status or navigation bar. */
+  /**
+   * Android 15+ draws apps edge to edge. The frame around the WebView is padded so OM never sits under the status bar, the
+   * navigation bar, a camera cutout or the keyboard. A WebView ignores padding of its own, so it has to be the parent; the
+   * insets are used up here, so the page does not make room for them a second time.
+   */
   @SuppressWarnings("deprecation")
-  private void keepClearOfSystemBars() {
-    web.setOnApplyWindowInsetsListener((v, insets) -> {
+  private void keepClearOfSystemBars(View root) {
+    root.setOnApplyWindowInsetsListener((v, insets) -> {
       if (Build.VERSION.SDK_INT >= 30) {
-        Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+        Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
         v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-      } else {
-        v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-            insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+        return WindowInsets.CONSUMED;
       }
-      return insets;
+      v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+          insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+      return insets.consumeSystemWindowInsets();
     });
   }
 

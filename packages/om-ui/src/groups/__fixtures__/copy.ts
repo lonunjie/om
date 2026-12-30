@@ -95,7 +95,7 @@ export const groupsTestCopy: GroupsCopy = {
     blockedHeading: "Blocked from this group", unblock: "Unblock", unblockLabel: (n) => `Unblock ${n}`,
     slowTitle: "Slow mode", slowOff: "Off.", slowOn: (s) => `People wait ${String(s)} seconds between messages`, slowLabel: "Wait between messages", off: "Off", slowLeft: (s) => `You can send again in ${String(s)} s`,
   },
-  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved", photo: { add: "Add a group photo", change: "Change group photo", remove: "Remove photo", notAPicture: "Not a picture", heicUnsupported: "HEIC does not open here", tooLarge: "Too big" } },
+  profile: { heading: "Name and description", nameLabel: "Name of the group", descriptionLabel: "Description", save: "Save", saved: "Saved", photo: { add: "Add a group photo", change: "Change group photo", remove: "Remove photo", notAPicture: "Not a picture", heicUnsupported: "HEIC does not open here", tooLarge: "Too big", crop: { title: "Move and zoom", area: "Your picture", zoom: "Zoom", use: "Use photo", cancel: "Cancel" } } },
   community: {
     title: "Community", intro: "Keep related groups together. People who join it see each group's name",
     list: "Communities", listNone: "You are not in a community",

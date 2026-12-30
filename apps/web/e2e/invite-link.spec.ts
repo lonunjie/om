@@ -1,7 +1,7 @@
 // Two people who have never used OM message each other from a shared link, against the local reference Home.
 import { expect, test } from "@playwright/test";
 import { inviteAndChat, newDevice } from "./invite-flow.ts";
-import { walkSetup } from "./helpers.ts";
+import { qrInviteLink, walkSetup } from "./helpers.ts";
 
 const BASE = "http://localhost:4177";
 test.use({ baseURL: BASE });
@@ -42,8 +42,7 @@ test("someone already set up opens a link, can say not now, and an unusable link
   await alice.getByRole("button", { name: "Say hi" }).first().click();
   await walkSetup(alice, { stopAt: "invite", name: "Alice" });
   await alice.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
-  await alice.getByRole("button", { name: "Copy link" }).click();
-  const link = (await alice.locator("code[translate=no]").first().textContent())?.trim() ?? "";
+  const link = await qrInviteLink(alice); // the link itself is not written out (ADR-UIUX-0028)
   await expect(alice.getByRole("button", { name: "Settings" })).toBeVisible();
 
   // Alice opening her own link: Accept says so in plain words instead of failing silently.

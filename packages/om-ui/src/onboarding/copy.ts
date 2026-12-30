@@ -46,6 +46,8 @@ export interface OnboardingCopy {
     /** Optional: the first page asks one question and says nothing more. */
     readonly body?: string;
     readonly action: string;
+    /** Under the button: what happens next, so the device's own prompt is no surprise. */
+    readonly actionHint?: string;
     readonly working: string;
     readonly passkeyUser: { readonly name: string; readonly displayName: string };
     readonly defaultProfileLabel: string;

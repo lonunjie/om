@@ -73,3 +73,7 @@
 
 .om-call__notice { justify-content: center; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); }
 .om-call__notice[data-outcome="missed"] { color: var(--om-color-danger-fg); }
+
+/* The beta line reads as a footnote, inside the same margins as the buttons above it. */
+.om-group-call__note { margin: 0; padding: 0 var(--om-space-4) var(--om-space-2); text-align: center; }
+:has(> .om-group-call__note) > .om-call__controls { justify-content: center; }

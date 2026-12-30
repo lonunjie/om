@@ -232,10 +232,10 @@ export function RelaySetup({ services, copy, frame, platform, registry, ctx, exp
         </div>
       </div>
     );
-    const page = (kind: "idle" | "attention" | "existing", body: ReactNode): ReactNode => (
+    const page = (kind: "idle" | "attention" | "existing" | "which", body: ReactNode): ReactNode => (
       <OnboardingFrame copy={frame} stepKey="relay-choose">
         <section className="om-onb__step" aria-labelledby="om-onb-relay-h">
-          <StepHeading id="om-onb-relay-h">{kind === "existing" ? copy.cloudflare.signIn.existing.heading : copy.heading}</StepHeading>
+          <StepHeading id="om-onb-relay-h">{kind === "existing" ? copy.cloudflare.signIn.existing.heading : kind === "which" ? copy.cloudflare.signIn.existing.choose.heading : copy.heading}</StepHeading>
           {invitedBy === undefined ? null : <Text as="p">{invitedBy}</Text>}
           {explainer === undefined || kind !== "idle" ? null : <BeaconExplainer copy={explainer} />}
           {kind !== "idle" || existing === undefined || fromBrowser === undefined ? null : (

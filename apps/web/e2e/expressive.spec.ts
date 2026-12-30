@@ -34,7 +34,7 @@ test("keyboard can send a sticker, add a custom reaction and remove the pack", a
   await activate(page, page.getByRole("button", { name: "Say hi" }));
   await tabTo(page, page.getByRole("textbox", { name: "Your name" }));
   await page.keyboard.type("Tester");
-  await activate(page, page.getByRole("button", { name: "Protect my chats" }));
+  await activate(page, page.getByRole("button", { name: "Let's chat" }));
   await activate(page, (await identityList(page)).getByRole("button", { name: "Work" }));
   const chats = page.getByRole("listbox", { name: "Conversations" });
   const ana = chats.getByRole("option", { name: /Ana Reyes/ });
