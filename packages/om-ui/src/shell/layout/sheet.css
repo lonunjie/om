@@ -13,3 +13,5 @@
   .om-sheet { justify-content: center; align-items: center; }
   .om-sheet__panel { inline-size: min(32rem, calc(100% - 2 * var(--om-space-4))); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-lg); animation-name: om-dialog-in; }
 }
+/* A finger drags a bottom sheet down by its header to close it (Sheet.tsx). */
+@media (max-width: 599.98px) { .om-sheet__head { touch-action: none; } }

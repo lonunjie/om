@@ -13,7 +13,9 @@ import type { ConversationCopy } from "./copy";
 import { DeliveryIndicator, isSettled, type DeliveryDisplay } from "./delivery";
 import type { ConversationDigest } from "./hooks";
 import type { OrganizeControl } from "./organize";
-import { HOLD_MS, MessageActionsSheet, SLOP_PX, type MessageAction } from "./touchActions";
+import type { ArchiveControl } from "./archive";
+import { byFinger, HOLD_MS, MessageActionsSheet, SLOP_PX, SWIPE_COMMIT_PX, type MessageAction } from "./touchActions";
+import { useToast } from "../shell/layout/Toast";
 import "./conversations.css";
 import "../groups/groups.css";
 
@@ -43,7 +45,7 @@ export interface ConversationListProps {
   readonly markedUnread?: ReadonlySet<ConversationId> | undefined;
   /** Groups with an unread message that mentions you: an "@" mark, muted or not (ADR-0393). */
   readonly mentioned?: ReadonlySet<ConversationId> | undefined;
-  /** With it, a row has a menu: right click, press and hold, the menu key or Shift+F10. */
+  /** With it, a row has a menu: right click, press and hold, the menu key or Shift+F10. A finger or a pen also swipes a row. */
   readonly organizeFor?: ((id: ConversationId) => OrganizeControl | undefined) | undefined;
 }
 
@@ -55,6 +57,12 @@ function inHeldOrder(conversations: readonly ConversationSummary[], held: readon
   const at = new Map(held.map((id, i) => [id, i]));
   return [...conversations].sort((a, b) => (at.get(a.id) ?? held.length) - (at.get(b.id) ?? held.length));
 }
+
+/** The strips along the screen's edges that belong to Back, and how far a swiped row follows. */
+const EDGE_PX = 28;
+const SWIPE_MAX_PX = 96;
+type Way = "pin" | "archive";
+interface Swipe { readonly id: number; readonly row: ConversationId; readonly x0: number; readonly y0: number; readonly sign: 1 | -1; way: Way | null; dx: number }
 
 /** Single-select listbox; focus stays on the listbox and `aria-activedescendant` tracks the active row. */
 export function ConversationList({ conversations: latest, selectedId, onSelect, copy, unread, lastDelivery, digests, drafts, marks, markIcons, sameNameCopy, muted, pinned, markedUnread, mentioned, organizeFor }: ConversationListProps) {
@@ -70,6 +78,9 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
   // Set when a press has opened the menu, so the click that follows the lift does not also open the chat.
   const opened = useRef(false);
   const stopHold = (): void => { if (press.current !== null) { clearTimeout(press.current.timer); press.current = null; } };
+  const swipe = useRef<Swipe | null>(null);
+  const [swiping, setSwiping] = useState<{ readonly row: ConversationId; readonly way: Way } | null>(null);
+  const toast = useToast();
   useEffect(() => stopHold, []);
   if (conversations.length === 0) return <p className="om-conv-list__empty">{copy.list.empty}</p>;
   const followed = followId === null ? -1 : conversations.findIndex((c) => c.id === followId);
@@ -88,12 +99,48 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
   const down = (e: PointerEvent<HTMLDivElement>, i: number): void => {
     opened.current = false;
     stopHold();
-    if (organizeFor === undefined || e.pointerType === "mouse" || !e.isPrimary) return;
+    swipe.current = null;
+    const c = conversations[i];
+    if (organizeFor === undefined || c === undefined || !byFinger(e.pointerType) || !e.isPrimary) return;
+    const sign = getComputedStyle(e.currentTarget).direction === "rtl" ? -1 : 1;
+    if (e.clientX > EDGE_PX && window.innerWidth - e.clientX > EDGE_PX && organizeFor(c.id) !== undefined) swipe.current = { id: e.pointerId, row: c.id, x0: e.clientX, y0: e.clientY, sign, way: null, dx: 0 };
     press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press.current = null; opened.current = openMenu(i); }, HOLD_MS) };
   };
   const moved = (e: PointerEvent<HTMLDivElement>): void => {
     const p = press.current;
     if (p !== null && (Math.abs(e.clientX - p.x) > SLOP_PX || Math.abs(e.clientY - p.y) > SLOP_PX)) stopHold();
+    const s = swipe.current;
+    if (s === null || e.pointerId !== s.id) return;
+    const dx = (e.clientX - s.x0) * s.sign;
+    const dy = e.clientY - s.y0;
+    if (s.way === null) {
+      if (Math.abs(dx) <= SLOP_PX && Math.abs(dy) <= SLOP_PX) return;
+      const way: Way = dx > 0 ? "pin" : "archive";
+      if (Math.abs(dy) > Math.abs(dx) || (way === "archive" && organizeFor?.(s.row)?.archive === undefined)) { swipe.current = null; return; }
+      s.way = way;
+      opened.current = true; // the lift that follows must not open the chat
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      setSwiping({ row: s.row, way });
+    }
+    s.dx = Math.max(0, Math.min(s.way === "pin" ? dx : -dx, SWIPE_MAX_PX));
+    e.currentTarget.style.transform = `translateX(${String(s.dx * s.sign * (s.way === "pin" ? 1 : -1))}px)`;
+    e.currentTarget.toggleAttribute("data-armed", s.dx >= SWIPE_COMMIT_PX);
+  };
+  const archiveRow = (control: ArchiveControl): void => {
+    control.set(!control.archived);
+    if (!control.archived) toast?.show(copy.list.actions.archived);
+  };
+  const lift = (e: PointerEvent<HTMLDivElement>, cancelled: boolean): void => {
+    stopHold();
+    const s = swipe.current;
+    swipe.current = null;
+    if (s === null || s.way === null) return;
+    e.currentTarget.style.transform = "";
+    e.currentTarget.removeAttribute("data-armed");
+    setSwiping(null);
+    const control = organizeFor?.(s.row);
+    if (cancelled || s.dx < SWIPE_COMMIT_PX || control === undefined) return;
+    if (s.way === "pin") control.setPinned(!control.pinned); else if (control.archive !== undefined) archiveRow(control.archive);
   };
   // Lifting the finger after a hold must not click whatever the menu has just drawn under it.
   const touchEnd = (e: TouchEvent<HTMLDivElement>): void => { if (opened.current && e.cancelable) e.preventDefault(); };
@@ -102,6 +149,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
   const control = menuRow === undefined ? undefined : organizeFor?.(menuRow.id);
   const actions: readonly MessageAction[] = control === undefined || menuRow === undefined ? [] : [
     { key: "pin", icon: "pinned" as const, label: control.pinned ? copy.list.actions.unpin : copy.list.actions.pin, run: () => { setFollow(menuRow.id); control.setPinned(!control.pinned); } },
+    ...(control.archive === undefined ? [] : [((archive) => ({ key: "archive", icon: "archive" as const, label: archive.archived ? copy.list.actions.unarchive : copy.list.actions.archive, run: () => { archiveRow(archive); } }))(control.archive)]),
     // A chat with new messages is unread already, so there is nothing to mark.
     ...(control.markedUnread ? [{ key: "read", icon: "check" as const, label: copy.list.actions.markRead, run: () => { control.setMarkedUnread(false); } }]
       : (unread?.get(menuRow.id) ?? 0) > 0 ? [] : [{ key: "unread", icon: "chat" as const, label: copy.list.actions.markUnread, run: () => { control.setMarkedUnread(true); } }]),
@@ -155,10 +203,12 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
             key={c.id} id={optionId(i)} role="option" aria-selected={c.id === selectedId} data-active={i === active ? "true" : undefined}
             data-unread={count > 0 || dot ? "true" : undefined} data-pinned={stuck ? "true" : undefined} data-muted={quiet ? "true" : undefined} data-draft={draft !== "" ? "true" : undefined} className="om-conv-list__row"
             onClick={() => { if (opened.current) { opened.current = false; return; } activate(i); onSelect(c.id); }}
-            onPointerDown={(e) => { down(e, i); }} onPointerMove={moved} onPointerUp={stopHold} onPointerCancel={stopHold} onTouchEnd={touchEnd}
+            data-swiping={swiping?.row === c.id ? swiping.way : undefined}
+            onPointerDown={(e) => { down(e, i); }} onPointerMove={moved} onPointerUp={(e) => { lift(e, false); }} onPointerCancel={(e) => { lift(e, true); }} onTouchEnd={touchEnd}
             // A right click, and the long press Android reports this way.
             onContextMenu={(e) => { const pressing = press.current !== null; stopHold(); if (organizeFor?.(c.id) === undefined) return; e.preventDefault(); if (menuId !== null) return; openMenu(i); if (pressing) opened.current = true; }}
           >
+            {swiping?.row !== c.id ? null : <span className="om-conv-list__cue" data-way={swiping.way} aria-hidden="true"><Icon name={swiping.way === "pin" ? "pinned" : "archive"} size={20} /></span>}
             {names?.of(c.id) == null ? <Avatar name={shownName(c)} photo={photoOf(c.id, c.photoTag)} /> : <PatternAvatar seed={c.id} />}
             <span className="om-conv-list__main">
               <span className="om-conv-list__top">

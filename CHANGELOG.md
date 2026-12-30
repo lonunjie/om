@@ -1,3 +1,11 @@
+# 2026-12-30 PHT — Gestures on touch laptops; mouse and keyboard ways to the same actions (not released)
+
+- **A finger gets the message gestures on any screen,** a touch laptop included ([ADR-UIUX-0026](docs/ux-design/design-decisions/ADR-UIUX-0026-gestures-follow-the-pointer.md)).
+- **Right-click a message** for reactions and actions. Arrow keys move between messages, Enter opens that menu, and R, F, E, I and Delete act on the focused message. Up in an empty box edits your last message; Alt+Up and Alt+Down change chats.
+- **Swipe a chat in the list** to pin it or archive it; the row menu now offers Archive too. A finger can drag a sheet down to close it, and a mouse wheel zooms a photo.
+- **For the release note:** swiping a chat left now archives it on this device.
+- Tried in tests and headless browsers, not on real touch laptops, phones or screen readers. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-29 PHT — Hold a message, or swipe it (not released)
 
 - **On a phone, a swipe the other way from reply shows a message's details** ([ADR-UIUX-0025](docs/ux-design/design-decisions/ADR-UIUX-0025-message-gestures-and-the-lifted-menu.md)).

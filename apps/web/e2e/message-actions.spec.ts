@@ -100,3 +100,29 @@ test("on a phone, a message is tapped, held or swiped, and shows no buttons of i
   await expect(menu).toHaveCount(0);
   await expect(alice.getByRole("log", { name: "Messages" })).toBeVisible();
 });
+
+test("with a mouse and keys, a right click and Enter open the same menu", async ({ browser, hasTouch }) => {
+  test.skip(hasTouch, "the phone sizes have their own test above");
+  const { bob } = await inviteAndChat(browser, BASE);
+  const log = bob.getByRole("log", { name: "Messages" });
+  const bubble = log.locator(".om-conv-view__bubble").filter({ hasText: "hello bob" }).first();
+  await expect(bubble).toBeVisible({ timeout: 60_000 });
+  const menu = bob.getByRole("dialog", { name: "Message options" });
+  // A click stays a click.
+  await bubble.click();
+  await expect(menu).toHaveCount(0);
+  await bubble.click({ button: "right" });
+  await expect(menu.getByRole("button", { name: "Reply" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Info" })).toBeVisible();
+  await bob.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  const item = log.locator("li[data-message]").last();
+  await item.focus();
+  await bob.keyboard.press("Enter");
+  await expect(menu.getByRole("button", { name: "Reply" })).toBeFocused();
+  await bob.keyboard.press("Escape");
+  await expect(item).toBeFocused();
+  await bob.keyboard.press("r");
+  await expect(bob.getByRole("textbox", { name: "Message" })).toBeFocused();
+});

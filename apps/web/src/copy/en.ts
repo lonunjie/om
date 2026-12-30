@@ -92,7 +92,7 @@ export const conversationCopy: ConversationCopy = {
     draft: "Draft:",
     backup: "Backup:",
     securityNotice: "Security notice",
-    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock" },
+    muted: "Muted", pinned: "Pinned", markedUnread: "Marked as unread", mentioned: "You were mentioned", actions: { close: "Close", pin: "Pin", unpin: "Unpin", markUnread: "Mark as unread", markRead: "Mark as read", folders: "Folders", block: "Block", unblock: "Unblock", archive: "Archive", unarchive: "Move back to chats", archived: "Archived" },
     showArchived: (count) => `Archived (${String(count)})`,
     archivedLabel: "Archived chats",
     hideArchived: "Back to chats",

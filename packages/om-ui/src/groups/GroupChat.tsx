@@ -47,7 +47,8 @@ import { ComposerMore, type ComposerMoreItem } from "../conversations/ComposerMo
 import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "../conversations/ConversationView";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, ReplyChip, gistOf } from "../conversations/chatContext";
-import { TouchBubble, useTouchScreen, type MessageAction, type MessageMenuOrigin } from "../conversations/touchActions";
+import { asksEditLast, keyHint, useMessageKeys, type MessageCommand } from "../conversations/messageKeys";
+import { TouchBubble, type MessageAction, type MessageMenuOrigin } from "../conversations/touchActions";
 import { MessageMenu } from "../conversations/MessageMenu";
 import { MessageInfoSheet } from "../conversations/MessageInfo";
 import { EmojiSheet } from "../conversations/EmojiSheet";
@@ -150,7 +151,6 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [removing, setRemoving] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
-  const touch = useTouchScreen();
   const toast = useToast();
   const [actionsFor, setActionsFor] = useState<{ readonly id: string; readonly origin: MessageMenuOrigin } | null>(null);
   const [anyEmojiFor, setAnyEmojiFor] = useState<string | null>(null);
@@ -242,6 +242,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   }, [focusMessageId, hasFocus]);
   // A group this person is no longer in (left, or removed) has no screen: back to the list.
   useEffect(() => { if (api !== null && detail === null) onLeft(); }, [api, detail, onLeft]);
+  // Set on each render that has the group: the keys need what each message offers.
+  const onCommand = useRef<(id: string, command: MessageCommand, item: HTMLElement) => boolean>(() => false);
+  const keys = useMessageKeys((id, command, item) => onCommand.current(id, command, item));
   if (detail === null) return <div className="om-conv-view" aria-busy="true" />;
   const group = detail.summary.name;
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
@@ -325,8 +328,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       canDelete: canChange,
       canStar: stars !== undefined && m.redacted !== true && m.viewOnce === undefined,
       canPin: open && detail.canPin === true,
-      // Details are a touch screen's swipe and menu entry (ADR-UIUX-0025); one that never reached the group has no sent time.
-      canInfo: touch && m.notSent !== true && m.redacted !== true,
+      // Every message (ADR-UIUX-0026); one that never reached the group has no sent time.
+      canInfo: m.notSent !== true && m.redacted !== true,
       canRemove: open && !mine && (detail.canRedact === true || m.moderatedHere === true),
       canCopy: onCopyText !== undefined && m.redacted !== true && m.text.trim() !== "",
       // As in a chat: words and files, no card or poll, and nothing that disappears (ADR-0315, ADR-0368, ADR-0412).
@@ -352,19 +355,19 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const menu = (m: GroupMessageView, origin: MessageMenuOrigin) => {
     const can = offered(m);
     const actions: MessageAction[] = [];
-    if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", run: () => { reply(m); } });
+    if (can.canReply) actions.push({ key: "reply", label: c.reply.action, icon: "reply", hint: keyHint("reply"), run: () => { reply(m); } });
     if (can.canThread) actions.push({ key: "thread", label: c.thread.action, icon: "chat", run: () => { openThread(services, groupId, m.id); } });
-    if (can.canForward && forwardCopy !== undefined) actions.push({ key: "forward", label: forwardCopy.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(m.id); } });
+    if (can.canForward && forwardCopy !== undefined) actions.push({ key: "forward", label: forwardCopy.action, icon: "forward", hint: keyHint("forward"), run: () => { setForwardSaid(null); setForwarding(m.id); } });
     if (can.canStar) { const on = stars?.has(asMessageId(m.id)) === true; actions.push({ key: "star", label: on ? c.star.unstar : c.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(asMessageId(m.id), !on); } }); }
     if (mayMove(m)) actions.push({ key: "topic", label: copy.topics.move, icon: "folder", run: () => { setMoving(m.id); } });
-    if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", run: () => { copyText(m.text); } });
+    if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", hint: keyHint("copy"), run: () => { copyText(m.text); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
-    if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
-    if (can.canInfo) actions.push({ key: "info", label: c.info.action, icon: "info", run: () => { setInfoFor(m.id); } });
+    if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", hint: keyHint("edit"), run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
+    if (can.canInfo) actions.push({ key: "info", label: c.info.action, icon: "info", hint: keyHint("info"), run: () => { setInfoFor(m.id); } });
     actions.push({ key: "select", label: c.select.action, icon: "check", run: () => { select(m.id); } });
     // Other people's messages only, and never a view-once or a removed one (Core leaves them out too).
     if (!m.outgoing && m.viewOnce === undefined && m.redacted !== true) actions.push({ key: "report", label: c.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(m.id); } });
-    actions.push({ key: "delete", label: c.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(m.id); } });
+    actions.push({ key: "delete", label: c.change.delete, icon: "trash", hint: keyHint("delete"), run: () => { setEditing(null); setDeleting(m.id); } });
     if (can.canRemove) actions.push({ key: "remove", label: c.remove.action, icon: "trash", run: () => { setRemoving(m.id); } });
     return (
       <MessageMenu title={c.messageActions.title} closeLabel={c.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
@@ -381,8 +384,39 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const anyEmojiMessage = anyEmojiFor === null ? undefined : messages.find((m) => m.id === anyEmojiFor);
   const infoMessage = infoFor === null ? undefined : messages.find((m) => m.id === infoFor);
   const changed = (what: "invited" | "removed" | "admin"): void => { setBump((n) => n + 1); if (what !== "admin") setSaid(what === "invited" ? copy.done.invited : copy.done.removed); onChanged?.(); };
+  onCommand.current = (id, command, row) => {
+    const m = messages.find((x) => x.id === id);
+    if (m === undefined) return false;
+    if (selected !== null) { if (command !== "menu") return false; toggle(m.id); return true; }
+    const can = offered(m);
+    switch (command) {
+      case "menu": {
+        const element = row.querySelector<HTMLElement>(".om-conv-view__bubble");
+        if (element === null || editing?.id === m.id) return false;
+        setActionsFor({ id: m.id, origin: { element, point: null, via: "keys" } });
+        return true;
+      }
+      case "reply": if (can.canReply) reply(m); return can.canReply;
+      case "forward": if (can.canForward && forwardCopy !== undefined) { setForwardSaid(null); setForwarding(m.id); return true; } return false;
+      case "edit": if (can.canEdit) { setDeleting(null); setEditing({ id: m.id, text: m.text }); } return can.canEdit;
+      case "info": if (can.canInfo) setInfoFor(m.id); return can.canInfo;
+      // Every message of a group has Delete (for me); what it offers is asked before anything goes.
+      case "delete": setEditing(null); setDeleting(m.id); return true;
+      case "copy": if (can.canCopy) copyText(m.text); return can.canCopy;
+    }
+  };
+  const editLast = (e: KeyboardEvent<HTMLElement>): void => {
+    if (selected !== null || editing !== null || !asksEditLast(e)) return;
+    const last = entries.flatMap((x) => (x.kind === "message" ? [x.m] : [])).findLast((m) => names.isYou(m.senderAccount) && offered(m).canEdit);
+    if (last === undefined) return;
+    e.preventDefault();
+    setDeleting(null);
+    setEditing({ id: last.id, text: last.text });
+  };
+  const tabIndexOf = keys.tabStop(entries.flatMap((x) => (x.kind === "message" ? [x.m.id] : [])));
+
   return (
-    <section className="om-conv-view" aria-label={group}>
+    <section className="om-conv-view" aria-label={group} onKeyDown={editLast}>
       {root === undefined ? (
         <header className="om-conv-view__header">
           {onBack ? <IconButton className="om-conv-view__back" label={c.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
@@ -426,7 +460,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
           <EarlierMessages services={services} copy={copy} groupId={groupId} earlier={detail.earlier} who={(a) => (names.isYou(a) ? "" : senderLabel(a))} when={(ms) => `${c.day(ms)}, ${c.formatTime(ms)}`} attachmentCopy={attachmentCopy} onViewPhoto={(messageId, index) => { setViewing({ messageId, index }); }} />
         )}
         {entries.length === 0 ? <p className="om-conv-view__empty">{topicId === null ? c.empty : copy.topics.empty}</p> : (
-          <ol className="om-conv-view__timeline">
+          <ol className="om-conv-view__timeline" {...keys.listProps}>
             {entries.map((e, i) => {
               if (e.kind === "notice") return <NoticeLine key={`n-${String(e.n.atMs)}-${String(i)}`} copy={copy} notice={e.n} who={whoLabel(e.n.byAccount)} whom={(a) => (names.isYou(a) ? null : shown(a, names.nameOf(a) ?? copy.notices.someone))} />;
               const m = e.m;
@@ -444,19 +478,19 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                 : original === undefined || original.redacted === true ? { messageId: asMessageId(m.replyTo), available: false }
                 : { messageId: asMessageId(original.id), available: true, outgoing: names.isYou(original.senderAccount), preview: Array.from(plainOf(original.text)).slice(0, 140).join("") };
               const can = offered(m);
-              const inTouch = selected === null && touch && editing?.id !== m.id;
+              const gestures = selected === null && editing?.id !== m.id;
               const starred = can.canStar && stars?.has(asMessageId(m.id)) === true;
               const react = (key: string, present: boolean): void => { reactTo(m.id, key, present); };
               // In the whole group, the first message of a run from one topic says which topic that is.
               const tag = topicId !== null || m.topicId === undefined || (earlier?.kind === "message" && earlier.m.topicId === m.topicId) ? undefined : topics.all.find((t) => t.id === m.topicId);
               return (
-                <li key={m.id} id={`om-gmsg-${m.id}`} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={direction} data-fresh={m.outgoing && isFresh(m.atMs) ? "true" : undefined} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
+                <li key={m.id} id={`om-gmsg-${m.id}`} data-message={m.id} tabIndex={tabIndexOf(m.id)} className="om-conv-view__item" data-found={marked === m.id ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={direction} data-fresh={m.outgoing && isFresh(m.atMs) ? "true" : undefined} data-joined={sameAsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined}>
                   {newDay ? <DayLine label={c.day(m.atMs)} /> : null}
                   {firstUnread === m.id ? <UnreadLine label={c.unread} /> : null}
                   {m.outgoing || sameAsPrev ? <VisuallyHidden>{m.outgoing ? c.outgoing : c.incoming}</VisuallyHidden> : <span className="om-group-sender"><bdi>{senderLabel(m.senderAccount)}</bdi></span>}
                   <div className="om-conv-view__row">
                     {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(m.id)} aria-label={c.select.message(gist)} onChange={() => { toggle(m.id); }} /></label>}
-                    <TouchBubble className="om-conv-view__bubble" onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(m.id); })} onOpenActions={inTouch ? (origin) => { setActionsFor({ id: m.id, origin }); } : undefined} onSwipeReply={inTouch && can.canReply ? () => { reply(m); } : undefined} onSwipeDetails={inTouch && can.canInfo ? () => { setInfoFor(m.id); } : undefined}>
+                    <TouchBubble className="om-conv-view__bubble" onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(m.id); })} onOpenActions={gestures ? (origin) => { setActionsFor({ id: m.id, origin }); } : undefined} onSwipeReply={gestures && can.canReply ? () => { reply(m); } : undefined} onSwipeDetails={gestures && can.canInfo ? () => { setInfoFor(m.id); } : undefined}>
                       {tag === undefined ? null : tag.status === 3
                         ? <span className="om-topics__tag"><bdi>{tag.title}</bdi></span>
                         : <button type="button" className="om-topics__tag" aria-label={copy.topics.openTopic(tag.title)} onClick={() => { chooseTopic(services, groupId, tag.id); }}><bdi>{tag.title}</bdi></button>}
@@ -486,7 +520,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
                         onPick={react} isMine={(key) => isMine(m, key)}
-                        custom={!touch ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(m.id); }}>{c.react.any.more}</Button>}
+                        custom={<Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(m.id); }}>{c.react.any.more}</Button>}
                       />
                     )}
                     {!can.canPin ? null : (

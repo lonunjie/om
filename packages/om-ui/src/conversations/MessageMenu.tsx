@@ -1,7 +1,7 @@
-// A message's menu where nothing can hover (ADR-UIUX-0025): the message is lifted over the dimmed chat, with its reactions
-// above it and its actions below. The words held are selected, so that part of a message can be copied; a tap on another word
+// A message's menu (ADR-UIUX-0025, 0026): the message is lifted over the dimmed chat, with its reactions above it and its
+// actions below. A finger opens it with a tap or a hold, a mouse with a right click, the keyboard with Enter. The words held are selected, so that part of a message can be copied; a tap on another word
 // stretches the selection to it. The lifted message is a still copy of the bubble: nothing in it can be pressed.
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
@@ -52,7 +52,7 @@ export function MessageMenu(props: MessageMenuProps) {
 /** A copy of the bubble that only shows: no ids, no links, nothing that can be pressed or played. */
 function liftedCopy(source: HTMLElement, width: number): HTMLElement {
   const copy = source.cloneNode(true) as HTMLElement;
-  for (const name of ["id", "style", "data-touch", "data-replies", "data-swiping", "data-armed"]) copy.removeAttribute(name);
+  for (const name of ["id", "style", "data-touch", "data-finger", "data-replies", "data-swiping", "data-armed"]) copy.removeAttribute(name);
   if (width > 0) copy.style.inlineSize = `${String(width)}px`;
   copy.querySelectorAll(".om-msg-swipe-cue").forEach((el) => { el.remove(); });
   copy.querySelectorAll("[id]").forEach((el) => { el.removeAttribute("id"); });
@@ -100,6 +100,27 @@ function Floating({ title, closeLabel, onClose, actions, origin, direction, vers
   const [own] = useState(() => (use === null ? [] : ownEmoji(use.history, OWN_ON_ROW, Date.now(), DEFAULT_REACTIONS)));
   const selectable = select !== undefined;
   useModalFocus(panel, onClose);
+  // Keys land on the first action; otherwise on the menu itself, so that typing does not go on into the writing box behind it.
+  useEffect(() => {
+    const box = panel.current;
+    (origin.via === "keys" ? box?.querySelector<HTMLElement>(".om-msg-menu__actions button") : box)?.focus({ preventScroll: true });
+  }, []);
+  const arrows = (e: KeyboardEvent<HTMLDivElement>): void => {
+    const by = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (by === 0 && e.key !== "Home" && e.key !== "End") return;
+    const items = [...(panel.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    if (items.length === 0) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
+    items[next]?.focus();
+  };
+  // A right click beside the menu closes it; a finger lifting after a hold must not bring the browser's menu up (Windows).
+  const contextMenu = (e: MouseEvent<HTMLDivElement>): void => {
+    if (e.target === e.currentTarget) { e.preventDefault(); onClose(); return; }
+    const type = (e.nativeEvent as { readonly pointerType?: string }).pointerType;
+    if (type === "touch" || type === "pen") e.preventDefault();
+  };
 
   const bubble = (): Element | null => host.current?.firstElementChild ?? null;
   const read = (): void => {
@@ -164,7 +185,7 @@ function Floating({ title, closeLabel, onClose, actions, origin, direction, vers
     <div className="om-msg-menu" data-direction={direction}>
       <div className="om-msg-menu__scrim" aria-hidden="true" />
       <div ref={panel} className="om-msg-menu__panel" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={arrows} onContextMenu={contextMenu}>
         {react === undefined ? null : (
           <div role="group" aria-label={react.copy.picker} className="om-msg-menu__reactions">
             <div className="om-msg-menu__row">{DEFAULT_REACTIONS.map((key) => choice(key, react))}{own.length === 0 ? more : null}</div>
@@ -186,9 +207,10 @@ function Floating({ title, closeLabel, onClose, actions, origin, direction, vers
         <ul className="om-msg-actions om-msg-menu__actions">
           {actions.map((a) => (
             <li key={a.key}>
-              <Button variant="quiet" className="om-msg-actions__row" onClick={() => { onClose(); a.run(); }}>
+              <Button variant="quiet" className="om-msg-actions__row" aria-keyshortcuts={a.hint?.keys} onClick={() => { onClose(); a.run(); }}>
                 <Icon name={a.icon} size={20} />
                 <span>{a.label}</span>
+                {a.hint === undefined || origin.via === undefined || origin.via === "touch" ? null : <kbd className="om-msg-actions__key" aria-hidden="true">{a.hint.label}</kbd>}
               </Button>
             </li>
           ))}

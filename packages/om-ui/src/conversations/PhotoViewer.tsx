@@ -98,6 +98,16 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
 
   // ---- touch: one finger pans a zoomed photo or swipes to the next, two pinch ----
   const stage = useRef<HTMLDivElement>(null);
+  // A mouse wheel, or a trackpad pinch (which arrives as one), zooms as two fingers do. Not passive: the page must not zoom or scroll.
+  const wheelRef = useRef<(dy: number, pinch: boolean) => void>(() => undefined);
+  const shown = photo !== undefined;
+  useEffect(() => {
+    const el = stage.current;
+    if (el === null) return;
+    const onWheel = (e: WheelEvent): void => { e.preventDefault(); wheelRef.current(e.deltaY * (e.deltaMode === 1 ? 16 : 1), e.ctrlKey); };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => { el.removeEventListener("wheel", onWheel); };
+  }, [shown]);
   const points = useRef(new Map<number, Point>());
   const from = useRef<{ readonly point: Point; readonly view: View; readonly spread: number } | null>(null);
   const clamp = (v: View): View => {
@@ -105,6 +115,9 @@ export function PhotoViewer({ services, photos, start, copy, onClose }: {
     const maxX = ((stage.current?.clientWidth ?? 0) * (v.scale - 1)) / 2;
     const maxY = ((stage.current?.clientHeight ?? 0) * (v.scale - 1)) / 2;
     return { scale: v.scale, x: Math.max(-maxX, Math.min(maxX, v.x)), y: Math.max(-maxY, Math.min(maxY, v.y)) };
+  };
+  wheelRef.current = (dy, pinch) => {
+    setView((v) => clamp({ ...v, scale: Math.min(MAX_ZOOM, Math.max(1, v.scale * Math.exp(-dy * (pinch ? 0.01 : 0.002)))) }));
   };
   const begin = (): void => {
     const [a, b] = [...points.current.values()];

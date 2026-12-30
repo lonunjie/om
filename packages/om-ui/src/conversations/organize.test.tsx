@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asConversationId, asPersonId, type ConversationId, type ConversationSummary } from "@om/platform-api";
 import { testCopy } from "./__fixtures__/copy";
 import { ConversationList, OrganizeRow, pinnedFirst } from "./index";
@@ -106,5 +106,47 @@ describe("mention mark (ADR-0393)", () => {
     const ann = asConversationId("ann");
     render(<ConversationList conversations={rows} selectedId={null} onSelect={onSelect} copy={testCopy} muted={new Set([ann])} mentioned={new Set([ann])} />);
     expect(screen.getAllByRole("option").map((o) => o.textContent.includes("You were mentioned"))).toEqual([true, false, false]);
+  });
+});
+
+describe("a chat in the list is swiped", () => {
+  /** jsdom may have no PointerEvent: without one the events carry no pointer type or position. */
+  class TestPointerEvent extends MouseEvent {
+    readonly pointerId: number; readonly pointerType: string; readonly isPrimary: boolean;
+    constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerId = init.pointerId ?? 1; this.pointerType = init.pointerType ?? "touch"; this.isPrimary = init.isPrimary ?? true; }
+  }
+  beforeEach(() => { vi.stubGlobal("PointerEvent", TestPointerEvent); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const swipe = (name: RegExp, dx: number, pointerType = "touch"): void => {
+    const el = screen.getByRole("option", { name });
+    const at = (x: number) => ({ button: 0, pointerId: 1, pointerType, isPrimary: true, clientX: x, clientY: 100 });
+    fireEvent.pointerDown(el, at(200));
+    fireEvent.pointerMove(el, at(200 + dx / 2));
+    fireEvent.pointerMove(el, at(200 + dx));
+    fireEvent.pointerUp(el, at(200 + dx));
+    fireEvent.click(el);
+  };
+
+  it("toward the end of the line pins, without opening the chat; a mouse drag does nothing", () => {
+    onSelect.mockClear();
+    render(<List />);
+    swipe(/Cy/, 90);
+    expect(names()).toEqual(["Cy", "Ann", "Bob"]);
+    expect(onSelect).not.toHaveBeenCalled();
+    swipe(/Bob/, 90, "mouse");
+    expect(names()).toEqual(["Cy", "Ann", "Bob"]);
+  });
+
+  it("toward the start archives, and the row menu offers the same", async () => {
+    const set = vi.fn();
+    const user = userEvent.setup();
+    render(<ConversationList conversations={rows} selectedId={null} onSelect={onSelect} copy={testCopy}
+      organizeFor={() => ({ pinned: false, setPinned: () => undefined, markedUnread: false, setMarkedUnread: () => undefined, archive: { archived: false, set } })} />);
+    swipe(/Ann/, -90);
+    expect(set).toHaveBeenCalledWith(true);
+    fireEvent.contextMenu(screen.getByRole("option", { name: /Bob/ }));
+    await user.click(within(menuOf("Bob")).getByRole("button", { name: "Archive" }));
+    expect(set).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,7 +4,7 @@
 // shell places the pieces.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
+import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
 import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
 import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster } from "./types";
@@ -248,7 +248,6 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
   readonly focusPost: string | null;
   readonly onPostFocused: () => void;
 }) {
-  const touch = useTouchScreen();
   const stick = useStickToEnd(channel.posts.length, channel.own || channel.posting === "listed");
   const own = channel.own && !channel.deleting;
   const posting = channel.posting === "listed";
@@ -258,6 +257,16 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
   // Shown only to someone who is in the group already: the channel's ID for it lets no one in.
   const discussion = groups?.list.find((g) => g.id === channel.discussion);
   const timeline = useRef<HTMLOListElement>(null);
+  const keys = useMessageKeys((id, command) => {
+    const post = channel.posts.find((x) => x.postId === id);
+    if (post === undefined) return false;
+    if (command === "menu" && canTakeBack(post)) onActions(post);
+    else if (command === "edit" && canEdit(post)) onEdit(post);
+    else if (command === "delete" && canTakeBack(post)) onTakeBack(post);
+    else return false;
+    return true;
+  });
+  const tabIndexOf = keys.tabStop(channel.posts.map((x) => x.postId));
   // After the sheet has gone (its own focus return runs first).
   useEffect(() => {
     if (focusPost === null) return;
@@ -286,11 +295,11 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
       </div>
       <div className="om-conv-view__log" role="log" aria-label={copy.page.log}>
         {channel.posts.length === 0 ? <p className="om-conv-view__empty">{channel.own ? copy.page.emptyOwn : copy.page.emptyFollowed}</p> : (
-          <ol ref={timeline} className="om-conv-view__timeline">
+          <ol ref={timeline} className="om-conv-view__timeline" {...keys.listProps}>
             {channel.posts.map((post) => (
-              <li key={post.postId} tabIndex={-1} data-post={post.postId} className="om-conv-view__item" data-direction={channel.own || post.mine ? "outgoing" : "incoming"} data-last="true">
+              <li key={post.postId} tabIndex={tabIndexOf(post.postId)} data-post={post.postId} data-message={post.postId} className="om-conv-view__item" data-direction={channel.own || post.mine ? "outgoing" : "incoming"} data-last="true">
                 <div className="om-conv-view__row">
-                  <TouchBubble className="om-conv-view__bubble" onOpenActions={touch && canTakeBack(post) ? () => { onActions(post); } : undefined}>
+                  <TouchBubble className="om-conv-view__bubble" onOpenActions={canTakeBack(post) ? () => { onActions(post); } : undefined}>
                     {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{linked(post.text, conversationCopy.richText.opensExternally)}</bdi></p>}
                   </TouchBubble>
                   {canEdit(post) ? <IconButton className="om-conv-view__reply" label={copy.page.edit} icon={<Icon name="edit" />} onClick={() => { onEdit(post); }} /> : null}

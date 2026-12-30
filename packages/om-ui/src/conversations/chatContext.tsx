@@ -133,7 +133,8 @@ export function DeleteConfirm({ copy, onForMe, onForEveryone, onCancel }: { read
   const stay = (beside: boolean): void => {
     const row = panel.current?.closest("li");
     const at = beside ? (row?.previousElementSibling ?? row?.nextElementSibling) : row;
-    if (at instanceof HTMLElement) { at.tabIndex = -1; at.focus({ preventScroll: true }); }
+    // A message of a chat has its own tab order already (messageKeys.ts).
+    if (at instanceof HTMLElement) { if (!at.hasAttribute("tabindex")) at.tabIndex = -1; at.focus({ preventScroll: true }); }
   };
   return (
     <div ref={panel} className="om-conv-view__confirm" role="group" aria-label={copy.deleteTitle}>

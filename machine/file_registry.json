@@ -15712,6 +15712,13 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0026-gestures-follow-the-pointer.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/metadata-exposure.logical.schema.json",
       "class": "design_artifact",
       "domain": "metadata_privacy",
@@ -19955,6 +19962,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/messageInfo.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/messageKeys.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

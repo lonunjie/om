@@ -5,7 +5,7 @@
 - **Decided by:** the operator asked for sent, delivered and read times on one's own message, and chose the time a receipt arrives here; the details by the agent, under ADR-0379 (P-09).
 - **Class:** `implementation_only` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)).
 - **Builds on:** ADR-0387, ADR-0388, ADR-0318, ADR-UIUX-0021.
-- **Amended by:** ADR-UIUX-0025 (on a touch screen, every message has Info: who wrote it and when).
+- **Amended by:** ADR-UIUX-0025 and ADR-UIUX-0026 (every message has Info, on every screen: who wrote it and when).
 - **Design sources read:** in full, the documents and ADRs the design gate lists for `crypto_1to1`, `identity_control_recovery`, `metadata_privacy`, `storage_retention`, `time_ordering_events` and `ux_accessibility_personalization`; the summaries of `client_endpoint_distribution`, `discovery_first_contact` and `relay_reachability`. ADR-UIUX-0021 and the constitution were not reread.
 
 ## Context

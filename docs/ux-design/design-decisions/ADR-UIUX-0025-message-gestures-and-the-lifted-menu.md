@@ -15,6 +15,9 @@ bindings); [`ADR-0395`](../../../decisions/ADR-0395-message-info.md) (message in
 [`NAVIGATION_AND_OMNIBAR.md`](../../architecture/ux/NAVIGATION_AND_OMNIBAR.md) (what a client learns about a person stays
 local, per identity, encrypted and resettable).
 
+> **Amended 2026-12-30 (operator, [ADR-UIUX-0026](ADR-UIUX-0026-gestures-follow-the-pointer.md)):** the gestures follow the pointer, so a
+> finger on a screen that can hover gets them too, and a right click and the keyboard open the same menu.
+
 ## Decision
 
 All of this is for a screen that cannot hover, in one-to-one chats and groups. A screen that can hover is unchanged.

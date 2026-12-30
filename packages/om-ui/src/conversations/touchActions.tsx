@@ -1,7 +1,8 @@
-// Message actions on a screen with no hover, such as a phone (ADR-UIUX-0021, ADR-UIUX-0025): messages stay clean, and their
-// actions open from the message itself. A tap or a press-and-hold opens the menu (the tap is there because a gesture is never
-// the only way to reach an action); a swipe toward the end of the line replies, and one toward its start shows the message's
-// details. The menu runs the same actions as the per-message buttons, which stay in the page for screen readers and keyboards.
+// Message actions that open from the message itself (ADR-UIUX-0021, 0025, 0026). What a press does follows the pointer that
+// made it, not the screen: with a finger or a pen, a tap or a press-and-hold opens the menu (the tap is there because a gesture
+// is never the only way to reach an action), a swipe toward the end of the line replies, and one toward its start shows the
+// message's details; with a mouse, a right click opens the same menu and nothing else changes. Keys are in messageKeys.ts.
+// The menu runs the same actions as the per-message buttons, which stay in the page for screen readers and keyboards.
 import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode, type TouchEvent } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Icon, type IconName } from "../shell/primitives/icons";
@@ -38,14 +39,25 @@ const OWN_HOLD = "a, input, textarea, select, audio, video, form, [role='dialog'
 
 interface Press { readonly id: number; readonly x0: number; readonly y0: number; swiping: "reply" | "details" | null; dx: number; readonly sign: 1 | -1 }
 
+/** True where this press was made with a finger or a pen. A pointer that does not say counts as one where nothing can hover. */
+export const byFinger = (pointerType: string): boolean => pointerType === "touch" || pointerType === "pen" || (pointerType !== "mouse" && (noHoverQuery()?.matches ?? false));
+
+/** Text of this element is selected, so the browser's own menu (with its Copy) is the one wanted. */
+const hasSelection = (within: Element): boolean => {
+  const s = typeof document.getSelection === "function" ? document.getSelection() : null;
+  return s !== null && !s.isCollapsed && [s.anchorNode, s.focusNode].some((n) => n !== null && within.contains(n));
+};
+
 /** Where a message's menu was opened from: the bubble, and the point held (null after a tap), so that word can be selected. */
 export interface MessageMenuOrigin {
   readonly element: HTMLElement;
   readonly point: { readonly x: number; readonly y: number } | null;
+  /** How it was opened: keys start on the first action, and mouse and keys show the shortcuts. */
+  readonly via?: "touch" | "mouse" | "keys" | undefined;
 }
 
 export interface TouchBubbleProps extends HTMLAttributes<HTMLDivElement> {
-  /** Without it (a screen that hovers, or a message with no actions) this is a plain bubble. */
+  /** Without it (a message with no actions) this is a plain bubble. */
   readonly onOpenActions?: ((origin: MessageMenuOrigin) => void) | undefined;
   readonly onSwipeReply?: (() => void) | undefined;
   readonly onSwipeDetails?: (() => void) | undefined;
@@ -60,6 +72,8 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
   const held = useRef(false);
   const touched = useRef(false);
   const typing = useRef(false);
+  const pressed = useRef(false);
+  const selection = useRef(false);
   const stopHold = (): void => { if (hold.current !== null) { clearTimeout(hold.current); hold.current = null; } };
   useEffect(() => stopHold, []);
   if (onOpenActions === undefined) return <div {...rest}>{children}</div>;
@@ -76,17 +90,23 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
     return hit !== null && within.contains(hit);
   };
   const open = (element: HTMLElement, point: MessageMenuOrigin["point"]): void => {
+    pressed.current = false;
     used.current = true;
     held.current = true;
     press.current = null;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    onOpenActions({ element, point });
+    onOpenActions({ element, point, via: "touch" });
   };
 
   const down = (e: PointerEvent<HTMLDivElement>): void => {
     used.current = false;
     held.current = false;
-    touched.current = e.pointerType !== "mouse";
+    touched.current = byFinger(e.pointerType);
+    pressed.current = true;
+    // Asked now: a right click selects the word under it before the menu is asked for, on some systems.
+    selection.current = !touched.current && hasSelection(e.currentTarget);
+    // A finger's hold must not start the browser's own selection, and a mouse must still select words (conversations.css).
+    e.currentTarget.toggleAttribute("data-finger", touched.current);
     typing.current = document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement;
     if (!touched.current || !e.isPrimary || own(e.target, e.currentTarget, OWN_HOLD)) return;
     const sign = getComputedStyle(e.currentTarget).direction === "rtl" ? -1 : 1;
@@ -143,9 +163,12 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
     e.stopPropagation();
   };
   const click = (e: MouseEvent<HTMLDivElement>): void => {
+    // A click with no press before it comes from assistive technology: it opens the menu where nothing can hover.
+    const finger = pressed.current ? touched.current : (noHoverQuery()?.matches ?? false);
+    pressed.current = false;
     // A tap while typing only puts the keyboard away.
-    if (own(e.target, e.currentTarget, OWN_TAP) || typing.current) return;
-    onOpenActions({ element: e.currentTarget, point: null });
+    if (!finger || own(e.target, e.currentTarget, OWN_TAP) || typing.current) return;
+    onOpenActions({ element: e.currentTarget, point: null, via: "touch" });
   };
   // Lifting the finger after a hold must not click whatever the menu has just drawn under it.
   const touchEnd = (e: TouchEvent<HTMLDivElement>): void => {
@@ -153,8 +176,17 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
     held.current = false;
   };
   const contextMenu = (e: MouseEvent<HTMLDivElement>): void => {
-    // A long press on Android arrives as this; a mouse's right click and a link's own menu are left alone.
-    if (!touched.current || own(e.target, e.currentTarget, OWN_HOLD)) return;
+    // A link's, a field's or a player's own menu is left alone.
+    if (own(e.target, e.currentTarget, OWN_HOLD)) return;
+    if (!touched.current) {
+      // A right click. With words selected, or with Shift, the browser's own menu is the one wanted.
+      if (e.shiftKey || selection.current) return;
+      e.preventDefault();
+      document.getSelection?.()?.removeAllRanges();
+      onOpenActions({ element: e.currentTarget, point: null, via: "mouse" });
+      return;
+    }
+    // A long press on Android arrives as this.
     e.preventDefault();
     if (hold.current === null) return;
     stopHold();
@@ -175,6 +207,8 @@ export interface MessageAction {
   readonly label: string;
   readonly icon: IconName;
   readonly run: () => void;
+  /** The key that does the same on a focused message, shown where the menu was opened with a mouse or keys. */
+  readonly hint?: { readonly label: string; readonly keys: string } | undefined;
 }
 
 export interface MessageActionsSheetProps {
@@ -188,7 +222,8 @@ export interface MessageActionsSheetProps {
 export function MessageActionsSheet({ title, closeLabel, onClose, actions }: MessageActionsSheetProps) {
   return (
     <Sheet title={title} closeLabel={closeLabel} onClose={onClose}>
-      <ul className="om-msg-actions">
+      {/* The hold that opened this must not bring the browser's menu up over it when the finger lifts (Windows). */}
+      <ul className="om-msg-actions" onContextMenu={(e) => { e.preventDefault(); }}>
         {actions.map((a) => (
           <li key={a.key}>
             <Button variant="quiet" className="om-msg-actions__row" onClick={() => { onClose(); a.run(); }}>

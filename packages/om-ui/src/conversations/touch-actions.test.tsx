@@ -87,16 +87,78 @@ const menu = (): HTMLElement | null => screen.queryByRole("dialog", { name: "Mes
 const rows = (dialog: HTMLElement): readonly string[] => within(within(dialog).getByRole("list")).getAllByRole("button").map((b) => b.textContent);
 
 describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
-  it("a screen that can hover opens nothing from the message itself", async () => {
+  it("a mouse click or drag opens nothing from the message itself", async () => {
     screenKind(false);
     const { services } = setup();
     render(<Screen services={services} />);
     const el = await bubble("Dinner at seven?");
-    expect(el.hasAttribute("data-touch")).toBe(false);
-    tap(el);
-    swipe(el, SWIPE_COMMIT_PX + 10);
+    fireEvent.pointerDown(el, { clientX: 100, clientY: 100, pointerType: "mouse" });
+    fireEvent.pointerMove(el, { clientX: 100 + SWIPE_COMMIT_PX + 10, clientY: 100, pointerType: "mouse" });
+    fireEvent.pointerUp(el, { clientX: 100 + SWIPE_COMMIT_PX + 10, clientY: 100, pointerType: "mouse" });
+    fireEvent.click(el);
     expect(menu()).toBeNull();
     expect(screen.queryByText("Replying to Maria")).toBeNull();
+    expect(el.hasAttribute("data-finger")).toBe(false);
+  });
+
+  it("a finger on a screen that can hover (a touch laptop) gets the same gestures", async () => {
+    screenKind(false);
+    const { services } = setup();
+    render(<Screen services={services} />);
+    const el = await bubble("Dinner at seven?");
+    swipe(el, SWIPE_COMMIT_PX + 10);
+    expect(screen.getByText("Replying to Maria")).toBeTruthy();
+    tap(el);
+    expect(menu()).not.toBeNull();
+    expect(el.hasAttribute("data-finger")).toBe(true);
+  });
+
+  it("a right click opens the same menu, with its shortcuts, and Shift keeps the browser's", async () => {
+    screenKind(false);
+    const { services } = setup();
+    render(<Screen services={services} onCopyText={() => Promise.resolve(true)} />);
+    const el = await bubble("Dinner at seven?");
+    fireEvent.pointerDown(el, { button: 2, pointerType: "mouse" });
+    expect(fireEvent.contextMenu(el, { shiftKey: true })).toBe(true);
+    expect(menu()).toBeNull();
+    expect(fireEvent.contextMenu(el)).toBe(false);
+    const dialog = menu() as HTMLElement;
+    expect(within(dialog).getByRole("button", { name: "Reply" }).getAttribute("aria-keyshortcuts")).toBe("R");
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it("the keyboard moves between messages, opens the menu and runs an action by its letter", async () => {
+    screenKind(false);
+    const { services } = setup();
+    render(<Screen services={services} />);
+    const first = (await bubble("Dinner at seven?")).closest("li") as HTMLElement;
+    const last = (await bubble("Sounds good")).closest("li") as HTMLElement;
+    // One Tab stop: the newest message.
+    expect([first.tabIndex, last.tabIndex]).toEqual([-1, 0]);
+    act(() => { last.focus(); });
+    fireEvent.keyDown(last, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(document.activeElement).toBe(within(menu() as HTMLElement).getByRole("button", { name: "Reply" }));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "r" });
+    expect(screen.getByText("Replying to Maria")).toBeTruthy();
+    // Typing the same letter in the writing box is only typing.
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
+  });
+
+  it("Up in an empty writing box edits your last message", async () => {
+    screenKind(false);
+    const { services } = setup();
+    render(<Screen services={services} />);
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "See you there" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("button", { name: "Edit: See you there" });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    expect((screen.getByRole("textbox", { name: testCopy.change.editLabel }) as HTMLTextAreaElement).value).toBe("See you there");
   });
 
   it("a tap opens the message's menu, the same actions as its buttons, and Reply starts a quote", async () => {

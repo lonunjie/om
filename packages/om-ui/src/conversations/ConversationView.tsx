@@ -1,7 +1,7 @@
 import { textWithMentions } from "./mentions";
 import { DayLine, sameDay, UnreadLine, useFirstUnread } from "./dividers";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { ConversationId, ConversationSummary, ConversationTimelineItem, MessageId } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
@@ -35,8 +35,9 @@ import { ReportSheet } from "./Report";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
-import { TouchBubble, useTouchScreen, type MessageAction, type MessageMenuOrigin } from "./touchActions";
+import { TouchBubble, type MessageAction, type MessageMenuOrigin } from "./touchActions";
 import { MessageMenu } from "./MessageMenu";
+import { asksEditLast, keyHint, useMessageKeys, type MessageCommand } from "./messageKeys";
 import { EmojiSheet } from "./EmojiSheet";
 import { EmojiUseContext } from "./emojiUse";
 import { useToast } from "../shell/layout/Toast";
@@ -128,8 +129,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [selected, setSelected] = useState<ReadonlySet<MessageId> | null>(null);
   const [reporting, setReporting] = useState<MessageId | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
-  // On a touch screen a message's actions open from the message itself; this is the one whose menu is open.
-  const touch = useTouchScreen();
+  // A message's actions also open from the message itself; this is the one whose menu is open.
   const toast = useToast();
   const [actionsFor, setActionsFor] = useState<{ readonly id: MessageId; readonly origin: MessageMenuOrigin } | null>(null);
   const [anyEmojiFor, setAnyEmojiFor] = useState<MessageId | null>(null);
@@ -215,6 +215,10 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     setTimeout(() => { setMarked((m) => (m === target ? null : m)); }, 2400);
   };
 
+  // Set on each render that has a timeline: the keys need what each message offers.
+  const onCommand = useRef<(id: string, command: MessageCommand, item: HTMLElement) => boolean>(() => false);
+  const keys = useMessageKeys((id, command, item) => onCommand.current(id, command, item));
+
   if (state.status === "loading") return <div className="om-conv-view" aria-busy="true" />;
   if (state.status === "failed") return <div className="om-conv-view"><p role="alert">{copy.view.loadFailed}</p></div>;
   const { view: fullView, ops } = state.value;
@@ -251,9 +255,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       // Core forwards only what a chat itself holds: not history kept beside it, such as a restored backup (ADR-0438).
       canForward: item.readOnly !== true && forwardable(item) && settled,
       canDelete,
-      // Ours once it has gone out (before that there is no sent time to tell); theirs where the screen cannot hover, where
-      // a swipe shows the same (ADR-UIUX-0025).
-      canInfo: delivery !== null ? isSettled(delivery) : touch,
+      // Every message (ADR-UIUX-0026); ours once it has gone out, since before that there is no sent time to tell.
+      canInfo: delivery !== null ? isSettled(delivery) : true,
       canStar: stars !== undefined && item.retention !== "view_once",
       // Words are never added to a shared place or card, or to a view-once message (ADR-0400).
       canEdit: canDelete && item.byAgent !== true && item.viewOnce === undefined && item.presentation?.liveLocation === undefined && item.presentation?.locationCard === undefined && item.presentation?.contactCard === undefined,
@@ -298,19 +301,19 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     const can = offered(item);
     const id = item.messageId;
     const actions: MessageAction[] = [];
-    if (can.canReply) actions.push({ key: "reply", label: copy.reply.action, icon: "reply", run: () => { reply(item); } });
-    if (can.canForward) actions.push({ key: "forward", label: copy.forward.action, icon: "forward", run: () => { setForwardSaid(null); setForwarding(id); } });
+    if (can.canReply) actions.push({ key: "reply", label: copy.reply.action, icon: "reply", hint: keyHint("reply"), run: () => { reply(item); } });
+    if (can.canForward) actions.push({ key: "forward", label: copy.forward.action, icon: "forward", hint: keyHint("forward"), run: () => { setForwardSaid(null); setForwarding(id); } });
     if (can.canStar) { const on = stars?.has(id) === true; actions.push({ key: "star", label: on ? copy.star.unstar : copy.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(id, !on); } }); }
-    if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", run: () => { copyText(item.text); } });
+    if (can.canCopy) actions.push({ key: "copy", label: copy.messageActions.copyText, icon: "copy", hint: keyHint("copy"), run: () => { copyText(item.text); } });
     // Never for view-once or disappearing content (ADR-0419 decision 7); Core refuses those too.
     const files = item.attachments?.length ?? 0;
     if (files > 0 && item.viewOnce === undefined && item.retention !== "view_once" && services.keepFile?.on() === true) actions.push({ key: "keep", label: copy.messageActions.keep, icon: "archive", run: () => { keepFiles(id, files); } });
-    if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
-    if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", run: () => { setInfoFor(id); } });
+    if (can.canEdit) actions.push({ key: "edit", label: copy.change.edit, icon: "edit", hint: keyHint("edit"), run: () => { setDeleting(null); setEditing({ id, text: item.text }); } });
+    if (can.canInfo) actions.push({ key: "info", label: copy.info.action, icon: "info", hint: keyHint("info"), run: () => { setInfoFor(id); } });
     actions.push({ key: "select", label: copy.select.action, icon: "check", run: () => { select(id); } });
     // Their messages only, and never a view-once one (Core leaves it out too).
     if (item.direction === "incoming" && item.fromBackup !== true && item.viewOnce === undefined && item.retention !== "view_once") actions.push({ key: "report", label: copy.report.action, icon: "shield", run: () => { setForwardSaid(null); setReporting(id); } });
-    if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", run: () => { setEditing(null); setDeleting(id); } });
+    if (can.canDrop) actions.push({ key: "delete", label: copy.change.delete, icon: "trash", hint: keyHint("delete"), run: () => { setEditing(null); setDeleting(id); } });
     return (
       <MessageMenu title={copy.messageActions.title} closeLabel={copy.messageActions.close} onClose={() => { setActionsFor(null); }} actions={actions}
         origin={origin} direction={item.direction} version={`${String(item.edited === true)}\n${item.text}`}
@@ -323,8 +326,39 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
     );
   };
 
+  onCommand.current = (id, command, row) => {
+    const item = view.timeline.find((i) => i.messageId === id);
+    if (item === undefined) return false;
+    if (selected !== null) { if (command !== "menu") return false; toggle(item.messageId); return true; }
+    const can = offered(item);
+    switch (command) {
+      case "menu": {
+        const element = row.querySelector<HTMLElement>(".om-conv-view__bubble");
+        if (element === null || editing?.id === item.messageId) return false;
+        setActionsFor({ id: item.messageId, origin: { element, point: null, via: "keys" } });
+        return true;
+      }
+      case "reply": if (can.canReply) reply(item); return can.canReply;
+      case "forward": if (can.canForward) { setForwardSaid(null); setForwarding(item.messageId); } return can.canForward;
+      case "edit": if (can.canEdit) { setDeleting(null); setEditing({ id: item.messageId, text: item.text }); } return can.canEdit;
+      case "info": if (can.canInfo) setInfoFor(item.messageId); return can.canInfo;
+      case "delete": if (can.canDrop) { setEditing(null); setDeleting(item.messageId); } return can.canDrop;
+      case "copy": if (can.canCopy) copyText(item.text); return can.canCopy;
+    }
+  };
+  const editLast = (e: KeyboardEvent<HTMLElement>): void => {
+    if (selected !== null || editing !== null || !asksEditLast(e)) return;
+    const last = view.timeline.findLast((i) => i.direction === "outgoing" && offered(i).canEdit);
+    if (last === undefined) return;
+    e.preventDefault();
+    setDeleting(null);
+    setEditing({ id: last.messageId, text: last.text });
+  };
+
+  const tabIndexOf = keys.tabStop(view.timeline.map((i) => i.messageId));
+
   return (
-    <section className="om-conv-view" aria-label={shownName(view.summary)}>
+    <section className="om-conv-view" aria-label={shownName(view.summary)} onKeyDown={editLast}>
       <header className="om-conv-view__header">
         {onBack ? <IconButton className="om-conv-view__back" label={copy.view.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
         {cue === null ? <Avatar name={shownName(view.summary)} photo={photoOf(conversationId, view.summary.photoTag)} /> : <PatternAvatar seed={conversationId} />}
@@ -360,7 +394,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
       {reactFailed ? <p className="om-conv-view__relationship" role="status">{copy.react.failed}</p> : null}
       <div role="log" aria-label={copy.view.label} className="om-conv-view__log">
         {view.timeline.length === 0 && (calls?.length ?? 0) === 0 ? <p className="om-conv-view__empty">{copy.view.empty}</p> : (
-          <ol className="om-conv-view__timeline">
+          <ol className="om-conv-view__timeline" {...keys.listProps}>
             {view.timeline.map((item, i) => {
               const outgoing = item.direction === "outgoing";
               const editable = item.readOnly !== true && view.summary.relationship === "active";
@@ -377,11 +411,11 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
               const timerChange = timerChangeAt(view.timeline, i);
               const { canReact, canEdit, canDelete, canDrop, canReply, canForward, canCopy, canStar, canInfo } = offered(item);
               const starred = canStar && stars?.has(item.messageId) === true;
-              const inTouch = selected === null && touch && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
+              const gestures = selected === null && editing?.id !== item.messageId && (canReact || canDrop || canReply || canForward || canCopy || canStar || canInfo);
               return (
                 <Fragment key={item.messageId}>
                 {callsBetween(prev?.sentAt, item.sentAt)}
-                <li id={`om-msg-${item.messageId}`} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-fresh={outgoing && isFresh(item.sentAt) ? "true" : undefined} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined} data-from-backup={saved ? "true" : undefined}>
+                <li id={`om-msg-${item.messageId}`} data-message={item.messageId} tabIndex={tabIndexOf(item.messageId)} className="om-conv-view__item" data-found={marked === item.messageId ? "true" : undefined} data-selecting={selected === null ? undefined : ""} data-direction={item.direction} data-fresh={outgoing && isFresh(item.sentAt) ? "true" : undefined} data-joined={joinsPrev ? "true" : undefined} data-last={lastOfRun ? "true" : undefined} data-from-backup={saved ? "true" : undefined}>
                   {saved && (prev === undefined || edge(prev)) ? <p className="om-conv-view__backup">{copy.view.backupStart}</p> : null}
                   {prev?.fromBackup === true && item.fromBackup !== true ? <p className="om-conv-view__backup">{copy.view.backupEnd}</p> : null}
                   {prev !== undefined && sameDay(prev.sentAt, item.sentAt) ? null : <DayLine label={copy.view.day(item.sentAt)} />}
@@ -392,8 +426,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(item.messageId)} aria-label={copy.select.message(messageGist(item, copy))} onChange={() => { toggle(item.messageId); }} /></label>}
                   <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
                     onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
-                    onOpenActions={inTouch ? (origin) => { setActionsFor({ id: item.messageId, origin }); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}
-                    onSwipeDetails={inTouch && canInfo ? () => { setInfoFor(item.messageId); } : undefined}>
+                    onOpenActions={gestures ? (origin) => { setActionsFor({ id: item.messageId, origin }); } : undefined} onSwipeReply={gestures && canReply ? () => { reply(item); } : undefined}
+                    onSwipeDetails={gestures && canInfo ? () => { setInfoFor(item.messageId); } : undefined}>
                     {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{item.presentation.forwardedFrom === undefined ? copy.view.forwarded : <>{copy.view.forwardedFrom} <bdi>{item.presentation.forwardedFrom}</bdi></>}</span> : null}
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
@@ -418,8 +452,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
                       onToggle={() => { setPicking((p) => (p === item.messageId ? null : item.messageId)); }} onClose={() => { setPicking(null); }}
                       onPick={(key, present) => { react(item.messageId, key, present); }} isMine={(key) => item.reactions?.some((r) => r.key === key && r.mine) ?? false}
-                      custom={expressive === undefined && !touch ? null : <>
-                        {!touch ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(item.messageId); }}>{copy.react.any.more}</Button>}
+                      custom={<>
+                        <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(item.messageId); }}>{copy.react.any.more}</Button>
                         {expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
                       </>}
                     />

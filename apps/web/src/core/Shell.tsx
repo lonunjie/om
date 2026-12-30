@@ -556,6 +556,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       setPinned: (on) => { savePinned(id, on); setPinnedIds((prev) => withFlag(prev, id, on)); },
       markedUnread: markedUnread.has(id),
       setMarkedUnread: (on) => { markUnread(id, on); },
+      ...((a) => a === undefined ? {} : { archive: a })(archiveFor(id)),
       ...(foldersOn ? { openFolders: () => { setFolderSheet({ chat: id }); } } : {}),
       ...((c) => c === undefined ? {} : { block: { blocked: c.blocked === true, ask: () => { setBlockAsk({ id, was: c.blocked === true }); } } })(contactOf(id)),
     };
@@ -745,6 +746,20 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     globalThis.addEventListener("keydown", onKey);
     return () => { globalThis.removeEventListener("keydown", onKey); };
   }, [newChat]);
+  // Alt+Up and Alt+Down open the chat above or below in the list, as chat apps do (ADR-UIUX-0026). In a field with words the keys
+  // stay the system's own (OMNIBAR_VOICE_AND_KEYBOARD.md), and nothing moves under an open sheet.
+  const switchChat = useRef<(by: 1 | -1) => boolean>(() => false);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      const at = e.target;
+      if ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value !== "") return;
+      if (document.querySelector("[role=dialog]") !== null) return;
+      if (switchChat.current(e.key === "ArrowDown" ? 1 : -1)) e.preventDefault();
+    };
+    globalThis.addEventListener("keydown", onKey);
+    return () => { globalThis.removeEventListener("keydown", onKey); };
+  }, []);
   // A chat added from the sheet opens, like one added from an invitation link.
   useEffect(() => {
     if (acceptedAfter === null || list.status !== "ready") return;
@@ -1403,6 +1418,15 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       </>
     );
   }
+  switchChat.current = (by) => {
+    if (split === null) return false;
+    const order = pinnedFirst(showArchived ? split.archived : inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set()).map((c) => c.id);
+    const at = selected === null ? -1 : order.indexOf(selected);
+    const next = order[at < 0 ? (by === 1 ? 0 : order.length - 1) : at + by];
+    if (next === undefined) return false;
+    select(next);
+    return true;
+  };
   // Every chat and group by the name its row shows, for the lists that look across them (starred, files).
   const labelOf = (c: ConversationSummary): string => { const n = contactNames.of(c.id); return n === null ? shownName(c) : groupsCopy.sameName.of(shownName(c), n.index, n.of); };
   const fileChats = (chatRows ?? []).map((c) => ({ id: c.id, name: labelOf(c), group: selectedIsGroup(c.id) }));

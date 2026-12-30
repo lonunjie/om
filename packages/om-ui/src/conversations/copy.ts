@@ -52,7 +52,7 @@ export interface ConversationCopy {
     /** Spoken for the mention mark: a group has an unread message that mentions you (ADR-0393). */
     readonly mentioned: string;
     /** The menu of a chat row (ADR-0384). */
-    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string; readonly block: string; readonly unblock: string };
+    readonly actions: { readonly close: string; readonly pin: string; readonly unpin: string; readonly markUnread: string; readonly markRead: string; readonly folders: string; readonly block: string; readonly unblock: string; readonly archive: string; readonly unarchive: string; readonly archived: string };
     /** Below the chat list: opens the archived chats (ADR-0316), with how many there are. */
     readonly showArchived: (count: number) => string;
     /** Heading and accessible name of the archived list. */

@@ -125,7 +125,16 @@
   .om-conv-view__row .om-conv-view__reply:not(:focus-visible),
   .om-conv-view__row .om-react:not(:focus-within):not(:has([aria-expanded="true"])) { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; min-inline-size: 0; min-block-size: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.om-conv-view__bubble[data-touch] { position: relative; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform var(--om-motion-quick) var(--om-ease-enter); }
+/* Gestures are a finger's or a pen's (touchActions.tsx): `touch-action` and the rules below leave a mouse as it was. */
+.om-conv-view__bubble[data-touch] { position: relative; touch-action: pan-y pinch-zoom; transition: transform var(--om-motion-quick) var(--om-ease-enter); }
+/* No browser selection under a hold: always where nothing can hover, and on any screen once a finger has pressed. */
+@media (hover: none) { .om-conv-view__bubble[data-touch] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+.om-conv-view__bubble[data-finger] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* A code block wider than its bubble scrolls sideways under a finger, so that message is not swiped. */
+.om-conv-view__bubble[data-touch]:has(.om-richtext__pre) { touch-action: auto; }
+/* A message reached with the keyboard (messageKeys.ts). */
+.om-conv-view__item:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; border-radius: var(--om-radius-md); }
+.om-msg-actions__key { margin-inline-start: auto; font: inherit; font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
 .om-conv-view__bubble[data-touch] a { -webkit-touch-callout: default; }
 .om-conv-view__bubble[data-swiping] { transition: none; }
 .om-msg-swipe-cue { position: absolute; inset-inline-end: 100%; inset-block-start: 50%; translate: 0 -50%; margin-inline-end: var(--om-space-2); display: inline-flex; opacity: 0; color: var(--om-color-text-secondary); pointer-events: none; }
@@ -479,3 +488,12 @@ ol.om-richtext__list { list-style: decimal; }
 .om-report__choice small { display: block; color: var(--om-color-text-secondary); }
 .om-report__statement { display: grid; gap: var(--om-space-1); }
 .om-report__statement textarea { font: inherit; padding: var(--om-space-2) var(--om-space-3); border-radius: var(--om-radius-md); border: 1px solid var(--om-color-border); background: var(--om-color-bg-surface); color: inherit; }
+
+/* A chat in the list is swiped by a finger or a pen: toward the end of the line pins it, toward the start archives it. */
+.om-conv-list__row { touch-action: pan-y pinch-zoom; }
+@media (any-pointer: coarse) { .om-conv-list__row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+.om-conv-list__row[data-swiping] { position: relative; }
+.om-conv-list__cue { position: absolute; inset-block-start: 50%; translate: 0 -50%; display: inline-flex; opacity: 0.4; color: var(--om-color-text-secondary); pointer-events: none; }
+.om-conv-list__cue[data-way="pin"] { inset-inline-end: calc(100% + var(--om-space-3)); }
+.om-conv-list__cue[data-way="archive"] { inset-inline-start: calc(100% + var(--om-space-3)); }
+.om-conv-list__row[data-armed] .om-conv-list__cue { opacity: 1; color: var(--om-color-accent); }
