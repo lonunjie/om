@@ -7,7 +7,8 @@
 # Run it from an OM checkout on the machine that holds the agents' vault (deploy/CUTOVER.md, step 1). It:
 #   1. checks the tools, fetches, and checks that <commit> (frozen by an agent after make verify) is on origin/main and carries <version>;
 #   1b. stops unless that exact commit has passed its checks on GitHub, running first the ones that have not run (require-checks.mjs:
-#      verify, browser, Android emulator, real phones, iOS Simulator; this can take over an hour). There is no way past it;
+#      verify, browser, Android emulator, real phones, iOS Simulator; this can take over an hour). There is no way past it, except
+#      that an iOS Simulator check GitHub had no Mac for does not hold the release;
 #   2. builds that commit in a fresh temporary worktree and signs it with the online key read in memory from the vault
 #      (build/release.mjs --sign-from-vault --append-digest-log), then runs the release's own verify.mjs --require-signed;
 #   2b. builds and signs the relay release of the same commit (infra/cloudflare-home/release/build.mjs, same key and log rules) when its
