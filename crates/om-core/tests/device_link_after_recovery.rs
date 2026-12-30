@@ -98,10 +98,6 @@ fn asked(n: &NewDevice) -> LinkRequestState {
     .state
 }
 
-const REFUSED: Option<OutcomeClass> = Some(OutcomeClass::Rejected {
-    reason: RejectReason::Unsupported,
-});
-
 /// The surviving controller signed the recovery, so the new device can check it with no waiting time of its own.
 #[test]
 fn a_device_links_after_an_approved_recovery() {
@@ -117,14 +113,41 @@ fn a_device_links_after_an_approved_recovery() {
     assert_eq!(links[0]["elapsedSeconds"], 0);
 }
 
-/// Nobody but the holder of the code vouched for this recovery. A new device did not see the wait and must not take the
-/// approver's word for it, so the person is told before a link is shown.
+/// Only the holder of the code vouched for this recovery. An empty device has no earlier trust to protect, so it credits
+/// the wait like a first contact (ADR-0374 option B, ADR-0450).
 #[test]
-fn a_recovery_with_the_code_alone_refuses_the_link_before_it_is_shown() {
-    let (_w, mut f) = recovered_alone();
-    assert!(offer(&mut f).is_none(), "no link is shown");
-    assert_eq!(f.rt.outcome(&f.ctx, "enr"), REFUSED);
-    assert_eq!(chain_len(&f.rt, &f.ctx), 2, "the account is unchanged");
+fn a_device_links_after_a_recovery_with_the_code_alone() {
+    let (w, mut f) = recovered_alone();
+    let mut n = ask(&w, &mut f);
+    assert_eq!(approve(&mut f, &mut n), Some(OutcomeClass::Committed));
+    assert_eq!(chain_len(&n.rt, &n.ctx), 3, "the new device joined");
+    assert_eq!(asked(&n), LinkRequestState::Approved);
+    let links = n.rt.core.debug_app_state(&n.ctx).unwrap()["recoveryLinks"].clone();
+    assert_eq!(links.as_array().unwrap().len(), 1);
+    assert!(links[0]["elapsedSeconds"].as_u64().unwrap() >= DELAY_MS / 1000);
+    // The used code is still replaced before there is a second main device.
+    assert!(code_needed_first(&f));
+}
+
+/// The credit is only for a device with nothing of an account: one waiting out its own recovery cannot join instead.
+#[test]
+fn a_device_waiting_out_a_recovery_cannot_join_by_link() {
+    let (w, mut f) = recovered_alone();
+    let link = offer(&mut f).expect("an offer").link;
+    let mut waiting = fresh(&w.net);
+    waiting.begin(&w.sheet);
+    assert_eq!(
+        waiting.go(
+            "ask",
+            IntentBody::RequestDeviceLink {
+                link,
+                admission_hash: None,
+            }
+        ),
+        Some(OutcomeClass::Rejected {
+            reason: RejectReason::Conflict
+        })
+    );
 }
 
 /// A new device can also be unable to check a chain for another reason: more recoveries than an approval carries, or, as

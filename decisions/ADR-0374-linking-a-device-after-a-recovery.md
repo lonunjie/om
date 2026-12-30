@@ -1,6 +1,6 @@
 # ADR-0374 — Linking a device after a recovery
 
-- **Status:** Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 is an open question: nothing is built for it.
+- **Status:** Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 was an open question; [ADR-0450](ADR-0450-linking-an-empty-device-after-a-recovery-with-the-code-alone.md) decided option B (operator, 2026-12-30), and sections 2 to 4 read with it.
 - **Date:** 2026-12-24
 - **Decided by:** the agent, within the job scope set by the operator: decide by the design, and never weaken what a device checks for a recovery it did not see.
 - **Class:** `additive_noncritical_extension` ([`PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md`](../docs/process/PROTOCOL_EVOLUTION_AND_CHANGE_CONTROL.md)). One optional field in the device-link approval.

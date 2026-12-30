@@ -710,9 +710,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     ) -> OutcomeClass {
         use RejectReason::*;
         let rej = |r| OutcomeClass::Rejected { reason: r };
+        // ADR-0450: only a device with nothing of any account may join, because it credits a recovery's wait. A device
+        // waiting out its own recovery already holds a head and a running timer.
         if self.st.device.is_some()
             || !self.st.app.acs_chain.is_empty()
             || self.st.app.link_join.is_some()
+            || self.st.app.recovery_join.is_some()
         {
             return rej(Conflict);
         }
@@ -1817,7 +1820,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Ok(approver) = <[u8; 16]>::try_from(approver.as_slice()) else {
             return false;
         };
-        let Some((head, links)) = verify_linked_chain(&chain, &creds, v.opt(14)) else {
+        // ADR-0450: nothing of an account may be here already; the credit below is only for an empty device.
+        if !self.st.app.acs_chain.is_empty()
+            || self.st.app.acs_checkpoint.is_some()
+            || !self.st.app.recovery_links.is_empty()
+            || !self.st.app.relationships.is_empty()
+            || self.st.app.recovery_join.is_some()
+        {
+            return false;
+        }
+        let Some((head, links)) = verify_chain_for_new_device(&chain, &creds, v.opt(14)) else {
             return false;
         };
         let (Some(dev), true) = (self.st.device.as_ref(), head.account_id == account) else {
@@ -2196,26 +2208,31 @@ pub(super) fn stage_enrollment(
     })
 }
 
-/// The chain of an approval, verified as a device that has seen none of its history (ADR-0374). `dossier` is key 14: the
-/// policy and request of each recovery link (ADR-0190 section 3.2). A new device observed no waiting interval, so it
-/// credits none: a recovery that a surviving controller co-signed verifies, and one by the recovery key alone does not.
-/// An entry that names no link of this chain, or a repeated one, refuses the whole.
-fn verify_linked_chain(
+/// The chain of an approval, verified for a new device that holds nothing of the account (ADR-0374 option B,
+/// ADR-0450). `dossier` is key 14: the policy and request of each recovery link (ADR-0190 section 3.2). Like a first
+/// contact (ADR-0190 ruling 1) it has no earlier trust to protect, so each recovery link replays with its own policy's
+/// delay as its interval, and the person compares the codes on both screens. Everything else verifies completely.
+/// An entry that names no link of this chain, or a repeated one, refuses the whole. A chain that a surviving
+/// controller co-signed credits nothing, since it needs nothing. Only for linking an empty device: never use this for a
+/// contact, a sibling or a recovery.
+fn verify_chain_for_new_device(
     chain: &[Vec<u8>],
     creds: &[Vec<u8>],
     dossier: Option<&V>,
 ) -> Option<(Acs, Vec<control::RecoveryLinkEvidence>)> {
-    let links: Vec<_> = recovery_peer::parse_dossier(dossier)?
-        .into_iter()
-        .map(|d| control::RecoveryLinkEvidence {
-            child_hash: d.child_hash,
-            policy: d.policy,
-            next_policy: d.next_policy,
-            request: d.request,
-            elapsed_seconds: 0,
-        })
-        .collect();
-    let head = control::verify_chain_with(chain, creds, &links).ok()?;
+    let entries = recovery_peer::parse_dossier(dossier)?;
+    let mut links = recovery_peer::first_contact_evidence(&entries)?;
+    let mut unwaited = links.clone();
+    for link in &mut unwaited {
+        link.elapsed_seconds = 0;
+    }
+    let head = match control::verify_chain_with(chain, creds, &unwaited) {
+        Ok(head) => {
+            links = unwaited;
+            head
+        }
+        Err(_) => control::verify_chain_with(chain, creds, &links).ok()?,
+    };
     (control::dossier_of(chain, &links).len() == links.len()
         && links
             .iter()
@@ -2225,24 +2242,15 @@ fn verify_linked_chain(
 }
 
 /// Why a new device would refuse this chain with this evidence, or `None` when it accepts. A chain past the protocol's
-/// length is left to the size checks, which have their own answer.
-///
-/// `Unsupported`: only the waiting time is missing, so the account was recovered with the code alone. `PolicyDenied`: a
-/// new device cannot check the history for another reason (ADR-0374, second amendment). The second check credits the
-/// waiting time to tell the two apart. It never accepts anything.
+/// length is left to the size checks, which have their own answer. `PolicyDenied`: a new device cannot check the
+/// account's history (more than four recoveries, or a chain that no longer starts at the account's first state).
 fn new_device_refusal(chain: &[Vec<u8>], creds: &[Vec<u8>], dossier: &[V]) -> Option<RejectReason> {
-    let dossier = V::A(dossier.to_vec());
-    if chain.len() > MAX_STATES || verify_linked_chain(chain, creds, Some(&dossier)).is_some() {
+    if chain.len() > MAX_STATES {
         return None;
     }
-    let only_the_wait_is_missing = recovery_peer::parse_dossier(Some(&dossier))
-        .and_then(|entries| recovery_peer::first_contact_evidence(&entries))
-        .is_some_and(|links| control::verify_chain_with(chain, creds, &links).is_ok());
-    Some(if only_the_wait_is_missing {
-        RejectReason::Unsupported
-    } else {
-        RejectReason::PolicyDenied
-    })
+    verify_chain_for_new_device(chain, creds, Some(&V::A(dossier.to_vec())))
+        .is_none()
+        .then_some(RejectReason::PolicyDenied)
 }
 
 /// ADR-0195: the chain states and then the credentials, in order, packed into chunks of about `CONT_CHUNK_BODY` bytes
