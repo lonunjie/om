@@ -5,7 +5,7 @@ import type { OutcomeCopy } from "../devices/copy";
  * "I lost my devices" (ADR-0200, ADR-0202, ADR-0203). Plain words: no epochs, digests, pins, heads or "Home". The person has the
  * saved recovery key (the sheet or its QR) and maybe still one working device; the screens say what to do next and what is going on.
  */
-/** The second written code (ADR-0442): "Relationship code (contacts only)". */
+/** The second written code (ADR-0443): "Relationship code (contacts only)". */
 export interface ContactCodeCopy {
   readonly label: string;
   readonly add: string;

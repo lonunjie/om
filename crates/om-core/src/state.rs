@@ -85,7 +85,7 @@ pub struct PendingRecovery {
     pub pool_slot: Option<crate::flows::pool::SlotRec>,
     /// The type-38 bytes of the kit for the new root, when the account has a recovery place.
     pub kit: Option<SecretHex>,
-    /// The new safety code comes with a second code (ADR-0442); its key is in `kit`.
+    /// The new safety code comes with a second code (ADR-0443); its key is in `kit`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relationship_code: bool,
 }
@@ -102,7 +102,7 @@ pub struct RecoveryKeyRec {
     /// The second written code of the same pair (ADR-0230), when one was made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relationship_sheet: Option<SecretHex>,
-    /// The safety code is confirmed saved; a pair is in force only after both are (ADR-0442).
+    /// The safety code is confirmed saved; a pair is in force only after both are (ADR-0443).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub safety_confirmed: bool,
 }
@@ -119,7 +119,7 @@ pub struct SealedListRec {
     pub layer: SecretHex,
 }
 
-/// Contacts of a recovered account that are still sealed, kept until the second code is typed (ADR-0442).
+/// Contacts of a recovered account that are still sealed, kept until the second code is typed (ADR-0443).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockedContacts {
@@ -1480,7 +1480,7 @@ pub struct RecoveryWriter {
     /// Since when refreshes of the saved record of the current head are found too large. That record still stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refresh_too_large_ms: Option<u64>,
-    /// The last record sealed here could not carry the states back to the saved checkpoint (ADR-0442): the saved
+    /// The last record sealed here could not carry the states back to the saved checkpoint (ADR-0443): the saved
     /// code no longer works alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub anchor_dropped: bool,
@@ -1652,7 +1652,7 @@ pub struct AppState {
     /// The device-private `RecoveryKit` (hex of its type-38 bytes). Never in a backup, never sent to a Home.
     #[serde(default)]
     pub recovery_kit: Option<SecretHex>,
-    /// The current safety code has a second code (ADR-0442): contacts are never written without the second layer.
+    /// The current safety code has a second code (ADR-0443): contacts are never written without the second layer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relationship_code: bool,
     /// Sealed contacts of a recovery that finished without the second code.

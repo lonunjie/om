@@ -67,7 +67,7 @@ A `kind = 0x01` or `0x02` result is used only after the client fetches `https://
 `recovery_scope_id` equal to `scope_id` and the feature `om.recovery.store.v1`. A different `recovery_scope_id` stops the attempt with
 "this address is out of date" and moves to the fallback of ADR-0200 section 6; it is never overridden by the Home's value.
 
-## Version 2 and the second code (ADR-0203 section 1, ADR-0230 section 2, ADR-0442)
+## Version 2 and the second code (ADR-0203 section 1, ADR-0230 section 2, ADR-0443)
 
 Version `0x02` uses the layout of section 1 with one `OwnerRecoveryCheckpoint` (82 to 90 canonical bytes) between `host` and
 `check`. It exists for two kinds:

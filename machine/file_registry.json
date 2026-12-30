@@ -9734,7 +9734,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0442-the-second-written-code-and-the-record-segment-reviewed-by-ai.md",
+      "path": "decisions/ADR-0443-the-second-written-code-and-the-record-segment-reviewed-by-ai.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

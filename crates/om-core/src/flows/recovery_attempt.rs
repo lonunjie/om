@@ -1165,7 +1165,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.recovery_key_saved = true;
         self.st.app.recovery_writer.recovered_with_sheet = true;
         self.st.app.created_at = self.now_ms;
-        // What the sealed lists and the second code say about the contacts (ADR-0442).
+        // What the sealed lists and the second code say about the contacts (ADR-0443).
         let parent = hex(&head.hash());
         let lists: Vec<SealedListRec> = j
             .sealed_lists

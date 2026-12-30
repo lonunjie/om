@@ -537,11 +537,11 @@ pub enum IntentBody {
     ConfirmRecoveryKeyStored {
         key_operation_id: OperationId,
     },
-    /// The second written code of the same pair is saved too (ADR-0442): the pair comes into force.
+    /// The second written code of the same pair is saved too (ADR-0443): the pair comes into force.
     ConfirmRelationshipCodeStored {
         key_operation_id: OperationId,
     },
-    /// Type the Relationship code of the entered safety code, during a recovery or after it (ADR-0442).
+    /// Type the Relationship code of the entered safety code, during a recovery or after it (ADR-0443).
     AddRelationshipCode {
         code: String,
     },
@@ -593,7 +593,7 @@ pub enum IntentBody {
         /// With a key-only sheet: the place-only string (ADR-0200) that says where the account is saved.
         #[serde(default)]
         place: Option<String>,
-        /// The second written code, when the person has one (ADR-0442). Optional: recovery works without it.
+        /// The second written code, when the person has one (ADR-0443). Optional: recovery works without it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relationship_code: Option<String>,
     },
@@ -1947,7 +1947,7 @@ pub struct RecoveryKeyView {
     /// The key sheet text (ADR-0200) when this account has a recovery place; absent when the key is shown alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<String>,
-    /// The second written code (ADR-0442): present under Maximum Privacy, saved and confirmed after the first.
+    /// The second written code (ADR-0443): present under Maximum Privacy, saved and confirmed after the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relationship_sheet: Option<String>,
     /// The safety code is confirmed; the second code is what is left.
@@ -2311,7 +2311,7 @@ pub struct RecoveryStatusView {
     /// (ADR-0225 section 4.3).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reconnection_limited: bool,
-    /// The current safety code has a second code (ADR-0442): contacts come back only with it.
+    /// The current safety code has a second code (ADR-0443): contacts come back only with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relationship_code: bool,
     /// A recovery finished with the contacts still sealed: the second code opens them.
@@ -2370,7 +2370,7 @@ pub struct RecoveringView {
     /// The approval exchange with a surviving controller, once this device joined one (ADR-0203).
     #[serde(default)]
     pub approval: Option<RecoveryApprovalView>,
-    /// The sealed contact list of a two-code record (ADR-0442); absent when there is none.
+    /// The sealed contact list of a two-code record (ADR-0443); absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contact_list: Option<ContactListCode>,
 }

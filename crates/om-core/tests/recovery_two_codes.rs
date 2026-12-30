@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The second written code under Maximum Privacy (ADR-0230, ADR-0442): two codes made and confirmed, the contact list
+//! The second written code under Maximum Privacy (ADR-0230, ADR-0443): two codes made and confirmed, the contact list
 //! sealed under the second, recovery with and without it, and a safety-code holder who rewrites the record.
 
 mod common;
@@ -420,7 +420,7 @@ fn a_clear_list_beside_a_two_code_sheet_is_not_believed() {
 }
 
 /// Ten account changes after the code was made: the saved code still works alone, because the record carries the
-/// states back to its checkpoint (ADR-0442). Before, nine changes asked for a new code.
+/// states back to its checkpoint (ADR-0443). Before, nine changes asked for a new code.
 #[test]
 fn a_saved_code_outlives_more_than_nine_account_changes() {
     use common::linked_world::{LAPTOP, Party, World};

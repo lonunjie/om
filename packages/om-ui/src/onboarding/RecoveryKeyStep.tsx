@@ -64,7 +64,7 @@ export function RecoveryKeyStep({ services, platform, keyOperationId, copy, onCo
     return () => { alive = false; };
   }, [services.client, services.ctx, keyOperationId]);
 
-  // With a second code there are two written codes, each shown and checked on its own (ADR-0442).
+  // With a second code there are two written codes, each shown and checked on its own (ADR-0443).
   const pair = load.k === "ready" && load.second !== null;
   const onSecond = load.k === "ready" && load.onSecond;
   const groups = load.k !== "ready" ? null : load.onSecond ? load.second : load.groups;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The second written code (ADR-0230, ADR-0442): the Relationship code, which opens one encrypted contact list and
+//! The second written code (ADR-0230, ADR-0443): the Relationship code, which opens one encrypted contact list and
 //! nothing else. It signs nothing, casts no vote and cannot fetch a record by itself. It is accepted only beside the
 //! safety-code sheet it was made with. A recovered device keeps no copy of it: no record is written after a recovery
 //! until a new safety code is made.

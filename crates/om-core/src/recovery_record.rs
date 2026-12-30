@@ -212,7 +212,7 @@ pub struct AcsEvidence {
     pub credentials: Vec<Vec<u8>>,
     /// The canonical `RecoveryPolicy` body the head's `recovery_policy_commitment` names.
     pub policy: Vec<u8>,
-    /// The states before the tail that reach back to the saved checkpoint (key 4, ADR-0442), oldest first; empty
+    /// The states before the tail that reach back to the saved checkpoint (key 4, ADR-0443), oldest first; empty
     /// when the tail already does, or when they do not fit.
     pub anchor_segment: Vec<Vec<u8>>,
 }
@@ -888,7 +888,7 @@ impl RecoveryKit {
             write_cap: k.write_cap,
             record_key: k.record_key,
             inbox_cap,
-            // Field 9 is the key of the second written code, never one derived from the root (ADR-0442).
+            // Field 9 is the key of the second written code, never one derived from the root (ADR-0443).
             snapshot_key: relationship_key,
             epoch,
         }

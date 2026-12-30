@@ -365,7 +365,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .and_then(|k| unhex(k).ok())
             && kit_for_head(&child, &policy, &kit)
         {
-            // Field 9 goes to another device only as the key of a second code (ADR-0442).
+            // Field 9 goes to another device only as the key of a second code (ADR-0443).
             let kit = match RecoveryKit::from_bytes(&kit) {
                 Ok(mut parsed) if !self.st.app.relationship_code => {
                     parsed.snapshot_key = None;

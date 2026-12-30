@@ -150,7 +150,7 @@ fn fit_record(
     }
 }
 
-/// The states the record carries before its tail (ADR-0442): from the saved checkpoint when this device knows it, else
+/// The states the record carries before its tail (ADR-0443): from the saved checkpoint when this device knows it, else
 /// the newest ones that fit, so that the whole carried chain stays within [`rr::MAX_CHAIN`]. `true`: the checkpoint is
 /// too far back to be carried.
 fn segment_range(
@@ -178,7 +178,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// not make the snapshot a changed one.
     pub(crate) fn recovery_snapshot(&self) -> RelationshipSnapshot {
         // Under a second code the list travels sealed, whatever the level; without its key it is not written at all.
-        // Under one code it travels in the clear, so Maximum Privacy leaves it out (ADR-0442).
+        // Under one code it travels in the clear, so Maximum Privacy leaves it out (ADR-0443).
         let left_out = if self.st.app.relationship_code {
             self.recovery_kit_value()
                 .is_none_or(|kit| kit.snapshot_key.is_none())
@@ -415,7 +415,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// A record another controller wrote counts as current only when it is as good as the one this device would write:
     /// it carries the saved checkpoint where that is still reachable, and no contact list outside the second layer
-    /// (ADR-0442).
+    /// (ADR-0443).
     fn record_covers(&self, remote: &RecoveryRecord) -> bool {
         let sealed_ok = !self.st.app.relationship_code
             || self

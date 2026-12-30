@@ -85,7 +85,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .clone()
                 .map(|p| (p.scope, p.host.clone(), p.port)),
         };
-        // Maximum Privacy gets the second written code (ADR-0230, ADR-0442), where there is a record to keep at all.
+        // Maximum Privacy gets the second written code (ADR-0230, ADR-0443), where there is a record to keep at all.
         let second = (self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum)
             && place.is_some())
         .then(|| zeroize::Zeroizing::new(arr32(self.rng)));

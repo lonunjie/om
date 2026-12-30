@@ -7,7 +7,7 @@ import { Text } from "../shell/primitives/Text";
 import type { ContactCodeCopy } from "./lostCopy";
 
 /**
- * Typing the Relationship code (ADR-0442), while recovering or afterwards. The code goes to Core and nowhere else: Core
+ * Typing the Relationship code (ADR-0443), while recovering or afterwards. The code goes to Core and nowhere else: Core
  * answers `invalid` for a code that was not made with the entered safety code and `integrity_failure` for one that opens
  * nothing saved.
  */

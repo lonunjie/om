@@ -102,7 +102,7 @@ function Entry({ services, copy, scanKey, onCancel }: { readonly services: Setti
   );
 }
 
-/** Where the sealed contact list stands while recovering (ADR-0442). Nothing to say for a one-code record. */
+/** Where the sealed contact list stands while recovering (ADR-0443). Nothing to say for a one-code record. */
 function SealedContacts({ services, copy, view }: { readonly services: SettingsServices; readonly copy: LostDevicesCopy; readonly view: RecoveringView }) {
   const list = view.contactList;
   if (list === undefined) return null;
@@ -244,7 +244,7 @@ function Approval({ services, copy, view, scanLink }: { readonly services: Setti
 
 /** The owner decides whom to re-introduce. Readiness comes from Core's established session. */
 export function ReconnectContacts({ services, copy, contacts, inviteLink, copyText, onOpen, locked }: {
-  /** A recovery finished with the contacts still sealed: the place to type the second code (ADR-0442). */
+  /** A recovery finished with the contacts still sealed: the place to type the second code (ADR-0443). */
   readonly locked?: ContactCodeCopy & { readonly locked: string };
   readonly services: SettingsServices;
   readonly copy: ReconnectCopy;

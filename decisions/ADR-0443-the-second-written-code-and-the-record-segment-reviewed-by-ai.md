@@ -1,4 +1,4 @@
-# ADR-0442 — The second written code and the record segment, reviewed by AI at the owner's direction (delegated; replaces a sign-off, amends no audited design)
+# ADR-0443 — The second written code and the record segment, reviewed by AI at the owner's direction (delegated; replaces a sign-off, amends no audited design)
 
 - **Status:** Accepted (operator, 2026-12-30, with an AI review in place of the specialist sign-off).
 - **Date:** 2026-12-30

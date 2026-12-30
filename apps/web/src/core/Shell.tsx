@@ -338,7 +338,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const offered = useRef<IncomingShare | null>(null);
   const reconnect = useLiveQuery(services, { kind: "GetRelationshipRestore", ctx: services.ctx }, "reconnect");
   const reconnectContacts = reconnect.status === "ready" ? reconnect.value.value : [];
-  // A recovery that finished without the Relationship code keeps the contacts sealed until it is typed (ADR-0442).
+  // A recovery that finished without the Relationship code keeps the contacts sealed until it is typed (ADR-0443).
   const recoveryNow = useLiveQuery(services, { kind: "GetRecoveryStatus", ctx: services.ctx }, "locked-contacts");
   const lockedContacts = recoveryNow.status === "ready" && recoveryNow.value.value.lockedContacts === true;
   // What each row shows beyond name and time: the latest message, and what has arrived since the chat was last shown here.

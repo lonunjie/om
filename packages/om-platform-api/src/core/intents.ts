@@ -186,9 +186,9 @@ export interface ConfirmPeerRecovery extends IntentBase { readonly kind: "Confir
  * account's record; it grants no authority and sends nothing else.
  */
 export interface BeginRecovery extends IntentBase { readonly kind: "BeginRecovery"; readonly recoveryKey: string; readonly home?: string; readonly place?: string; readonly relationshipCode?: string }
-/** The second written code of the same pair is saved too (ADR-0442): only then is the pair in force. */
+/** The second written code of the same pair is saved too (ADR-0443): only then is the pair in force. */
 export interface ConfirmRelationshipCodeStored extends IntentBase { readonly kind: "ConfirmRelationshipCodeStored"; readonly keyOperationId: OperationId }
-/** Type the Relationship code of the entered safety code, during a recovery or while restored contacts are still sealed (ADR-0442). */
+/** Type the Relationship code of the entered safety code, during a recovery or while restored contacts are still sealed (ADR-0443). */
 export interface AddRelationshipCode extends IntentBase { readonly kind: "AddRelationshipCode"; readonly code: string }
 
 /** On a recovering device whose record was found: ask for the account back (ADR-0202). Explicit user action only; it grants nothing until the device's own interval, the checks and the owner's own checkpoint all hold. */

@@ -157,7 +157,7 @@ export interface RecoveryStatusView {
   readonly earlierCodeUsed?: boolean;
   /** Maximum Privacy keeps contacts out of the saved record: reaching them again after a recovery is limited (ADR-0225 section 4.3). */
   readonly reconnectionLimited?: boolean;
-  /** The current safety code has a second code: contacts come back only with it (ADR-0442). */
+  /** The current safety code has a second code: contacts come back only with it (ADR-0443). */
   readonly relationshipCode?: boolean;
   /** A recovery finished with the contacts still sealed: the second code opens them. */
   readonly lockedContacts?: boolean;
@@ -190,7 +190,7 @@ export interface RecoveringView {
   readonly retryFromVerifiedHead?: boolean;
   /** The approval exchange with a surviving controller, once this device joined one (ADR-0203). */
   readonly approval?: RecoveryApprovalView | null;
-  /** The sealed contact list of a two-code record (ADR-0442); absent when there is none. */
+  /** The sealed contact list of a two-code record (ADR-0443); absent when there is none. */
   readonly contactList?: "locked" | "open" | "unreadable";
 }
 

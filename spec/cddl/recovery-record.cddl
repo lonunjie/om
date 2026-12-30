@@ -51,7 +51,7 @@ recovery-acs-evidence = {
   1: [0*8 bstr .cbor signed-AccountControlState], ; tail: the (up to 8) states before the head, oldest first
   2: [0*320 bstr .cbor DeviceCredential],   ; credential bodies the carried states reference, no duplicates, no extras
   3: bstr .cbor RecoveryPolicy,             ; the RecoveryPolicy body the head's recovery_policy_commitment names
-  ? 4: [0*56 bstr .cbor signed-AccountControlState], ; anchor_segment (ADR-0230, ADR-0442): the states before the tail
+  ? 4: [0*56 bstr .cbor signed-AccountControlState], ; anchor_segment (ADR-0230, ADR-0443): the states before the tail
                                             ; back to the saved checkpoint, oldest first; it links to the oldest tail state
 }
 
@@ -105,7 +105,7 @@ RecoveryKit = {
   6: bstr .size 32,                         ; write_cap (OM-RECOVERY-RECORD-WRITE-CAP-v1)
   7: bstr .size 32,                         ; record_key (OM-RECOVERY-RECORD-KEY-v1)
   8: bstr .size 32,                         ; inbox_cap, random, not derived from RecoveryRoot (ADR-0201 section 3)
-  ? 9: bstr .size 32,                       ; RelationshipRecoveryKey of the second written code (independent, ADR-0225 4.2, ADR-0442);
+  ? 9: bstr .size 32,                       ; RelationshipRecoveryKey of the second written code (independent, ADR-0225 4.2, ADR-0443);
                                             ; absent otherwise. Never the root-derived OM-RECOVERY-RELATIONSHIP-SNAPSHOT-KEY-v1
   10: uint,                                 ; recovery_epoch the kit was made for
   ? 23: extensions,
