@@ -4953,6 +4953,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/recovery_kit_sync.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/recovery_owner.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6424,6 +6431,13 @@
     },
     {
       "path": "crates/om-core/tests/recovery_history_restore.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/recovery_kit_vectors.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -9930,6 +9944,20 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0450-linking-an-empty-device-after-a-recovery-with-the-code-alone.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0451-the-recovery-kit-reaches-another-main-device-reviewed-by-ai.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/ADR-0452-public-photos-in-channel-posts.md",
       "class": "adr",
       "domain": "architecture_decisions",
@@ -9942,6 +9970,20 @@
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
+    },
+    {
+      "path": "decisions/INDEX.md",
+      "class": "index",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_index"
+    },
+    {
+      "path": "decisions/INDEX.md",
+      "class": "index",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_index"
     },
     {
       "path": "decisions/INDEX.md",
@@ -17651,6 +17693,20 @@
       "authority": "machine_truth"
     },
     {
+      "path": "machine/adr_index.json",
+      "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/adr_index.json",
+      "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
       "path": "machine/architecture_design_queue.jsonl",
       "class": "machine_truth",
       "domain": "architecture_process",
@@ -17716,6 +17772,20 @@
     {
       "path": "machine/engineering_scope_contracts.json",
       "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "machine_truth"
@@ -25127,6 +25197,13 @@
       "authority": "executable_verification_evidence"
     },
     {
+      "path": "verification/prototypes/recovery-extension-wire/generate_kit_delivery.py",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
       "path": "verification/prototypes/recovery-extension-wire/generate_v2.py",
       "class": "verification_tool",
       "domain": "architecture_verification",
@@ -28719,6 +28796,13 @@
     },
     {
       "path": "verification/vectors/recovery-extension-v5.json",
+      "class": "verification_artifact",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "machine_verification_evidence"
+    },
+    {
+      "path": "verification/vectors/recovery-kit-delivery-v1.json",
       "class": "verification_artifact",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

@@ -59,6 +59,7 @@ mod recovery_attempt;
 #[cfg(feature = "fuzz-entry")]
 pub mod recovery_fuzz;
 mod recovery_inbox;
+mod recovery_kit_sync;
 mod recovery_owner;
 mod recovery_peer;
 mod recovery_rotate;
@@ -655,6 +656,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.expire_direct_offers();
         self.expire_ceremonies();
         self.owed_tick();
+        self.recovery_kit_tick();
     }
 
     // ------------------------------------------------------------------------------------------ confirmations (M2)
@@ -1743,7 +1745,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 )
                 .ok()
                 .map(|s| s.to_sheet_form());
-                let kit = crate::recovery_record::RecoveryKit::make(
+                let mut kit = crate::recovery_record::RecoveryKit::make(
                     root_bytes,
                     p.scope,
                     &p.host,
@@ -1751,6 +1753,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     policy.epoch(),
                     arr32(self.rng),
                     None,
+                );
+                kit.certify(
+                    root_bytes,
+                    &genesis_acs.account_id,
+                    &policy,
+                    arr32(self.rng),
                 );
                 (sheet, Some(SecretHex::from(hex(&kit.to_bytes()))))
             }
@@ -4025,6 +4033,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::DepositAcs { .. }
                 | Purpose::DepositPreference { .. }
                 | Purpose::DepositSeen { .. }
+                | Purpose::DepositRecoveryKit { .. }
                 | Purpose::DepositReceipt { .. }
                 | Purpose::DepositRecoveryNotice { .. }
                 | Purpose::DepositRelaySet { .. }
@@ -4374,6 +4383,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             | Purpose::DepositAcs { .. }
             | Purpose::DepositPreference { .. }
             | Purpose::DepositSeen { .. }
+            | Purpose::DepositRecoveryKit { .. }
             | Purpose::DepositReceipt { .. }
             | Purpose::DepositRecoveryNotice { .. }
             | Purpose::DepositRelaySet { .. }
@@ -5563,6 +5573,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             KIND_ENROLLED_ACK => sibling && self.on_enrolled_ack(&sender, &p),
             preferences::KIND_PREFERENCE => sibling && self.on_preference(&sender, &p),
+            // Consumed either way: an inadmissible kit changes nothing and is not acknowledged (ADR-0451).
+            recovery_kit_sync::KIND_RECOVERY_KIT => {
+                if sibling {
+                    self.on_recovery_kit(sender, &p);
+                }
+                sibling
+            }
+            recovery_kit_sync::KIND_RECOVERY_KIT_ACK => {
+                if sibling {
+                    self.on_recovery_kit_ack(sender, &p);
+                }
+                sibling
+            }
             own_devices::KIND_OWN_DEVICES => sibling && self.on_own_devices(&sender, &p).is_some(),
             events::OBJECT_TYPE if crate::groups::carriage::is_lane_event(&pt) => {
                 match self.on_group_lane(conv, &pt, sender, sibling) {

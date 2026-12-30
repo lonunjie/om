@@ -1238,6 +1238,11 @@ pub enum Purpose {
         conversation_id: String,
         device_id: String,
     },
+    /// The recovery kit, or its acknowledgement, between two main devices (ADR-0451).
+    DepositRecoveryKit {
+        conversation_id: String,
+        device_id: String,
+    },
     /// The note to another of our devices that a chat was read (ADR-0409). It never rings and is never sent the loud way.
     DepositSeen {
         conversation_id: String,
@@ -1348,6 +1353,9 @@ impl Purpose {
             | Self::DepositKeys { conversation_id }
             | Self::DepositAcs { conversation_id }
             | Self::DepositPreference {
+                conversation_id, ..
+            }
+            | Self::DepositRecoveryKit {
                 conversation_id, ..
             }
             | Self::DepositSeen {
@@ -1657,6 +1665,9 @@ pub struct AppState {
     /// The device-private `RecoveryKit` (hex of its type-38 bytes). Never in a backup, never sent to a Home.
     #[serde(default)]
     pub recovery_kit: Option<SecretHex>,
+    /// ADR-0451: the kit each other main device is owed, by device id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub recovery_kit_debts: BTreeMap<String, KitDebt>,
     /// The current safety code has a second code (ADR-0443): contacts are never written without the second layer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relationship_code: bool,
@@ -2497,6 +2508,18 @@ pub enum JoinStage {
 }
 
 /// Stored evidence of one completed recovery link (see `control::RecoveryLinkEvidence`). All hex.
+/// One kit delivery that is owed until the other main device acknowledges it (ADR-0232).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KitDebt {
+    pub digest: Hex,
+    pub transfer_id: Hex,
+    pub created_ms: u64,
+    pub tries: u32,
+    pub next_ms: u64,
+    pub acked: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryLinkRec {
