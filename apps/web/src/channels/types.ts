@@ -75,8 +75,8 @@ export interface Channel {
   readonly followers?: { readonly count: number; readonly names: readonly string[] } | undefined;
 }
 
-/** Whether channel alerts can reach this device now: `off` while notifications are off, `none` where they cannot be offered. */
-export type WatchState = "ready" | "off" | "none";
+/** Whether channel alerts can reach this device now: `off` while notifications are off, `none` where they cannot be offered; `unfinished` for a browser guest, who gets no closed-app alerts until setup is finished (ADR-0354). */
+export type WatchState = "ready" | "off" | "none" | "unfinished";
 
 /** `link`: what the person sends the owner to ask to post. */
 export type Asked = { readonly link: string } | { readonly problem: ChannelProblem };

@@ -1,6 +1,6 @@
 # Design summary: discovery_first_contact
 
-<!-- sources: 829ac9ec7d0fdbaed14e6896709e7569a3334637b8c255b03138910cab72c990 -->
+<!-- sources: 916c94f593fbf24a311dfd4965fb6894aeabb0dbd3e234d6930ff31cf02559ce -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Invite, request and discovery code needs the originals in full.

@@ -208,6 +208,18 @@ describe("channels at phone size (ADR-0365)", () => {
     await waitFor(() => { expect(screen.queryByRole("option", { name: /Town hall/ })).toBeNull(); });
   });
 
+  it("tells a browser guest to finish setting up instead of offering channel alerts", async () => {
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ name: "Town hall" })]);
+    vi.spyOn(store, "watchState").mockResolvedValue("unfinished");
+    mount(store);
+    await user.click(await screen.findByRole("option", { name: /Town hall/ }));
+    await user.click(await screen.findByRole("button", { name: "About this channel" }));
+    const about = screen.getByRole("dialog", { name: "Town hall" });
+    expect(await within(about).findByText("Finish setting up first to get these")).toBeTruthy();
+    expect(within(about).queryByRole("combobox", { name: "Alerts for new posts" })).toBeNull();
+  });
+
   it("deletes a channel only after the plain warning", async () => {
     const user = userEvent.setup();
     const store = createFakeChannelStore([fakeChannel({ own: true, name: "Garden news" })]);

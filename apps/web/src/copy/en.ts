@@ -4979,6 +4979,7 @@ export const channelsCopy = {
     keepOff: "Keep off",
     notificationsOff: "Turn on notifications in Settings to get these",
     none: "These need your own updated Beacon",
+    unfinished: "Finish setting up first to get these",
   },
   showName: {
     label: "Show my name to the owner",
