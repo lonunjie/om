@@ -13,7 +13,7 @@ import { createHomesProviderFor, resolveHomeSet, type HomeSet, type HomesProvide
 import { RealApp } from "./RealApp";
 import { createRelaySetup } from "./relaySetup";
 import { createJoinHost, setJoinHost } from "../join/host";
-import { topUpGroupPasses, topUpPasses } from "../join/guest";
+import { setGroupPassEnv, topUpPasses } from "../join/guest";
 import { browserSignInHost } from "./cloudflareSetup";
 import { updateBeforeLeaving } from "../sw/register";
 import { TRUST_ROOT } from "../sw/trust-root";
@@ -65,12 +65,12 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
   );
   // Joining on an inviter's service, and keeping passes ready for our own invites (ADR-0354).
   useEffect(() => {
-    if (state.k !== "ready" || state.env === undefined) { setJoinHost(undefined); return; }
+    if (state.k !== "ready" || state.env === undefined) { setJoinHost(undefined); void setGroupPassEnv(null); return; }
     setJoinHost(createJoinHost(state.env, reconnect));
     const main = state.choice?.config.baseUrl;
     if (main !== undefined) {
       const pool = { baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) };
-      void topUpPasses(pool).then(() => topUpGroupPasses(pool)).catch(() => undefined);
+      void topUpPasses(pool).then(() => setGroupPassEnv(pool)).catch(() => undefined);
     }
   }, [state, reconnect]);
   const relaySetup = useMemo(

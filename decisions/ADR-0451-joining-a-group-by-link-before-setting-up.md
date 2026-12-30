@@ -17,7 +17,9 @@ on the inviter's Beacon and finish later.
    ordinary guest passes. They are added only when the device sharing the link has as its main Beacon the link's first
    delivery service, so in practice only the person who made the link. The `om:group/` form, the frozen wire and Core's
    reading of a link are unchanged; a link without passes behaves as before.
-2. **The pool.** Each device keeps 5 group passes, valid up to 14 days; one with under 7 days left is replaced. A Beacon
+2. **The pool.** Once a device has shown a group link of its own, it keeps 5 group passes, valid up to 14 days; one with
+   under 7 days left is replaced. They are made only then, because open passes are limited (32) and invites share the
+   limit. The link may first appear without them for a moment. A Beacon
    does not say which pass a guest used, so for each guest who has joined, one new pass goes to the front. Each copy of
    the link tries its passes in turn.
 3. **Before setup.** A person with no OM who opens such a link sees "Join <group>", types a name and is a guest on the

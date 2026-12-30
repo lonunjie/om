@@ -39,7 +39,7 @@ test("a group link with guest places: a new person types a name, is let in and b
   await sheet.getByRole("button", { name: "Make a link" }).click();
   await sheet.getByRole("button", { name: "Make link" }).click();
   const text = sheet.locator(".om-group-links__text");
-  await expect(text).toBeVisible({ timeout: 90_000 });
+  await expect(text).toContainText("~", { timeout: 90_000 }); // the places are made when the link is first shown
   const link = (await text.textContent())?.trim() ?? "";
   expect(link).toMatch(/\/#group\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]{32}/); // guest places ride in the link
   await sheet.getByRole("button", { name: "Close", exact: true }).click();

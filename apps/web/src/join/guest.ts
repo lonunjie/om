@@ -267,6 +267,30 @@ export async function topUpGroupPasses(env: PoolEnv): Promise<void> {
   try { store?.setItem(GROUP_POOL_KEY, JSON.stringify({ beacon: env.baseUrl, mintedAt: now, passes } satisfies GroupPool)); } catch { /* links then carry none */ }
 }
 
+// Passes count against the Beacon's limit on open ones (which invites share), so they are made only once a group link is
+// shared from this device, and kept up from then on.
+let groupEnv: PoolEnv | null = null;
+let groupAsked = false;
+let groupVersion = 0;
+const groupWatchers = new Set<() => void>();
+export const watchGroupPasses = (w: () => void): (() => void) => { groupWatchers.add(w); return () => { groupWatchers.delete(w); }; };
+export const groupPassesVersion = (): number => groupVersion;
+
+/** At load: where passes are made; renews them if this device has shared a group link before. */
+export async function setGroupPassEnv(env: PoolEnv | null): Promise<void> {
+  groupEnv = env;
+  groupAsked = false;
+  if (env !== null && readGroupPool(env.store === undefined ? local() : env.store) !== null) await topUpGroupPasses(env);
+}
+
+/** A group link is on screen: makes this device's first passes, once, if the link's first service is its own. */
+export function askGroupPasses(link: string, allowLoopbackHttp = false): void {
+  const env = groupEnv;
+  if (env === null || groupAsked || groupLinkHost(link, allowLoopbackHttp)?.beacon !== env.baseUrl) return;
+  groupAsked = true;
+  void topUpGroupPasses(env).then(() => { groupVersion += 1; for (const w of groupWatchers) w(); }, () => undefined);
+}
+
 /** The passes to share with this group link: only for a link whose first service is the Beacon they were made on. */
 export function groupPassesFor(link: string, allowLoopbackHttp = false, store: Store | null = local(), now: number = Date.now()): readonly string[] {
   const pool = readGroupPool(store);
