@@ -33,7 +33,7 @@ const PAGE = (op, a, b) => {
     e?.click();
     return Boolean(e);
   }
-  if (op === "inviteLink") return document.querySelector("code[translate=no]")?.textContent?.trim() ?? "";
+  if (op === "inviteLink") return document.querySelector("figure[data-invite-link]")?.dataset.inviteLink ?? "";
   if (op === "otherIdentity") {
     const e = all('[aria-label="Identities"] button:not([aria-current])')[0];
     e?.click();
