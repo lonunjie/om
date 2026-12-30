@@ -40,9 +40,10 @@ test("a group link with guest places: a new person types a name, is let in and b
   await sheet.getByRole("button", { name: "Group links" }).click();
   await sheet.getByRole("button", { name: "Make a link" }).click();
   await sheet.getByRole("button", { name: "Make link" }).click();
-  const text = sheet.locator(".om-group-links__text");
-  await expect(text).toContainText("~", { timeout: 90_000 }); // the places are made when the link is first shown
-  const link = (await text.textContent())?.trim() ?? "";
+  // The link is not written out (ADR-UIUX-0028); the row carries it, with the places once they are made.
+  const row = sheet.locator("[data-group-link]");
+  await expect(row).toHaveAttribute("data-group-link", /~/, { timeout: 90_000 });
+  const link = (await row.getAttribute("data-group-link")) ?? "";
   expect(link).toMatch(/\/#group\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]{32}/); // guest places ride in the link
   await sheet.getByRole("button", { name: "Close", exact: true }).click();
 
