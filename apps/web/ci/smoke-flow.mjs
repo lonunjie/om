@@ -37,6 +37,8 @@ const PAGE = (op, a, b) => {
   if (op === "otherIdentity") {
     const e = all('[aria-label="Identities"] button:not([aria-current])')[0];
     e?.click();
+    // On a phone the identities wait behind your photo at the top of Chats (ADR-UIUX-0023): open that and look again.
+    if (!e) all('button.om-me[aria-haspopup="dialog"]')[0]?.click();
     return Boolean(e);
   }
   if (op === "layout") {
