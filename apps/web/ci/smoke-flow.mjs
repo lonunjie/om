@@ -78,7 +78,7 @@ export async function walkSetup(d, name) {
   await d.until("setup", async () => await d.has("^Start new$") || d.has("Your name"), 90_000);
   await d.call("click", "^Start new$");
   await d.fill("Your name", name);
-  await d.click("^Next: Secure your identity$");
+  await d.click("^Protect my chats$");
   await d.see("^Invite someone to chat$", 120_000);
 }
 
