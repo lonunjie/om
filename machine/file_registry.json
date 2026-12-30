@@ -9783,7 +9783,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0445-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md",
+      "path": "decisions/ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

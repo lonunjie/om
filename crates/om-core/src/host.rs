@@ -421,7 +421,7 @@ pub enum NetCall {
         #[serde(with = "hexs")]
         request_digest: Vec<u8>,
     },
-    /// Read the clock of the person's own Beacon (`GET /v1/time`, public; ADR-0445). Result: `Bytes`, the Posix
+    /// Read the clock of the person's own Beacon (`GET /v1/time`, public; ADR-0449). Result: `Bytes`, the Posix
     /// seconds as 8 big-endian bytes, or empty when the Beacon is too old to say.
     BeaconTime {
         host: String,

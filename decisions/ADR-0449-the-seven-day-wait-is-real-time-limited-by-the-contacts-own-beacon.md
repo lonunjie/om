@@ -1,4 +1,4 @@
-# ADR-0445 — Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon (operator decision)
+# ADR-0449 — Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon (operator decision)
 
 - **Status:** Accepted (operator decision of 2026-12-30: "Yes build both", to a 7-day wait and to counting closed time with it). It makes no security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-30

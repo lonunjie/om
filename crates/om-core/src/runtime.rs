@@ -243,7 +243,7 @@ struct NetState {
     /// board by request digest. A Home verifies no signature, so neither does this.
     recovery_requests: Vec<Vec<u8>>,
     recovery_vetoes: BTreeMap<Vec<u8>, Vec<Vec<u8>>>,
-    /// The clock (POSIX seconds) of each loopback Beacon that answers for the time (ADR-0445). A host not named here
+    /// The clock (POSIX seconds) of each loopback Beacon that answers for the time (ADR-0449). A host not named here
     /// is an older Beacon, which cannot say.
     beacon_clocks: BTreeMap<String, u64>,
     /// Recovery inboxes by account id: the SHA-256 of the capability that reads them and the items in arrival order

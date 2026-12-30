@@ -1761,7 +1761,7 @@ fn a_board_round_counts_only_in_the_runtime_segment_it_was_started_in() {
     assert_eq!(c.state(), "accepted");
 }
 
-// ---- ADR-0445: every level counts closed time, limited by the contact's own Beacon; 7 days on Hardened and Maximum ----
+// ---- ADR-0449: every level counts closed time, limited by the contact's own Beacon; 7 days on Hardened and Maximum ----
 
 #[test]
 fn hardened_and_maximum_count_closed_time_and_still_ask_before_the_board_check() {

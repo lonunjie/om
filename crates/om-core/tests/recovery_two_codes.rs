@@ -58,7 +58,7 @@ fn staged(w: &mut World, op: &str) -> RecoveryKeyView {
         .expect("the new codes")
 }
 
-/// A code made under Maximum Privacy waits 7 days (ADR-0445).
+/// A code made under Maximum Privacy waits 7 days (ADR-0449).
 const WAIT_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 /// Maximum Privacy, then a new pair of codes, both confirmed.

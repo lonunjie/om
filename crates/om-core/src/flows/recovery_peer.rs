@@ -76,7 +76,7 @@ fn wall_checkpoint(
 }
 
 /// Whether a record may count its wall-assisted credit: only with a Home to check (ADR-0313). Every level counts it
-/// (ADR-0445); Hardened and Maximum still ask the person to confirm.
+/// (ADR-0449); Hardened and Maximum still ask the person to confirm.
 fn wall_allowed(rec: &PeerRecoveryRec) -> bool {
     !rec.wall.homes.is_empty()
 }
@@ -96,7 +96,7 @@ fn own_beacon(
 
 /// The record as the successor check sees it: the monotonic credit, plus the wall-assisted credit when `assisted`.
 /// With a Beacon of its own (`beacon`) the two together count no further than that Beacon's clock has moved since it was
-/// first asked (ADR-0445): the Beacon only limits, and a phone clock set forward alone gains nothing.
+/// first asked (ADR-0449): the Beacon only limits, and a phone clock set forward alone gains nothing.
 fn counted(rec: &PeerRecoveryRec, assisted: bool, beacon: bool) -> RecoveryObsRec {
     let mut o = rec.obs.clone();
     if assisted {
@@ -916,7 +916,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 },
                 timer_basis: None,
             });
-            // The baseline of this contact's own Beacon clock (ADR-0445), taken as early as the request is seen.
+            // The baseline of this contact's own Beacon clock (ADR-0449), taken as early as the request is seen.
             if let Some(home) = ask {
                 self.peer_clock_read(conv, &digest, home);
             }
@@ -1102,7 +1102,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             let obs = counted(rec, assisted, owns[i].is_some());
             let ran = obs.credited_ms >= delay_ms;
             // Ask this contact's own Beacon for the time: for the baseline, and again when the phone says the wait has
-            // run and the Beacon has not yet (ADR-0445). Only with a tick, and no more often than the pause.
+            // run and the Beacon has not yet (ADR-0449). Only with a tick, and no more often than the pause.
             if let (Some(m), Some(home)) = (mono, &owns[i])
                 && assisted
                 && !rec.wall.own_no_time
@@ -1180,7 +1180,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    /// Ask this contact's own Beacon for the time, unless a read is already owed (ADR-0445).
+    /// Ask this contact's own Beacon for the time, unless a read is already owed (ADR-0449).
     fn peer_clock_read(&mut self, conv: &str, digest: &str, home: (String, Option<u16>)) {
         let owed = self.st.app.outbox.iter().any(|e| {
             matches!(&e.purpose, Purpose::PeerRecoveryClock { conv: c, digest: d }

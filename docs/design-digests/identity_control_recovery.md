@@ -22,7 +22,7 @@
 
 ## Recovery
 - On by default; turning it off is explicit and confirmed. [RECOVERY_AND_BACKUP_POLICY §1. Product rule; ADR-0111]
-- It is one vote; alone it waits at least 24 h (72 h default) and any live controller vetoes. Each verifier times its own wait; no Home or clock shortens it. A web verifier also counts closed time, on every level and only with a final veto-board check; its own Beacon's clock limits that and never adds. [RECOVERY_AND_BACKUP_POLICY §10.3; RECOVERY_AND_BACKUP_POLICY §Withholding-resistant activation; ADR-0445 §Decision]
+- It is one vote; alone it waits at least 24 h (72 h default) and any live controller vetoes. Each verifier times its own wait; no Home or clock shortens it. A web verifier also counts closed time, on every level and only with a final veto-board check; its own Beacon's clock limits that and never adds. [RECOVERY_AND_BACKUP_POLICY §10.3; RECOVERY_AND_BACKUP_POLICY §Withholding-resistant activation; ADR-0449 §Decision]
 - Identity, history and provider recovery use separate secrets. Backups restore history, never authority. [RECOVERY_AND_BACKUP_POLICY §2. Separate recovery targets; RECOVERY_AND_BACKUP_POLICY §8. History backup]
 - The stored recovery record is advisory: keep its generation high-water mark and revalidate routes before use. [RECOVERY_AND_BACKUP_POLICY §10.2.1]
 - Passkey-only recovery on the web is bound to that app site; keep offering a portable method. [RECOVERY_AND_BACKUP_POLICY §Distribution-bound passkey recovery]

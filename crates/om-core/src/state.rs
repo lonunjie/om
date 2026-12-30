@@ -1156,7 +1156,7 @@ pub enum Purpose {
         digest: String,
         round: u32,
     },
-    /// A contact's read of its own Beacon's clock, which limits the closed time it counts for a recovery (ADR-0445).
+    /// A contact's read of its own Beacon's clock, which limits the closed time it counts for a recovery (ADR-0449).
     PeerRecoveryClock {
         conv: String,
         digest: String,
@@ -2656,7 +2656,7 @@ pub struct WallAssist {
     /// The last round number used (rounds only rise).
     #[serde(default)]
     pub round: u32,
-    /// Posix seconds the contact's OWN Beacon gave for this request, first and latest (ADR-0445). 0: none yet. They
+    /// Posix seconds the contact's OWN Beacon gave for this request, first and latest (ADR-0449). 0: none yet. They
     /// only limit the closed time counted; they never add to it.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub own_first_s: u64,

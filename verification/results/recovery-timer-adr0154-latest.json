@@ -454,10 +454,10 @@
       ]
     }
   ],
-  "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0445 own-Beacon limit",
+  "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0449 own-Beacon limit",
   "structural_checks": {
     "a3_maps_r340_t132": true,
-    "adr0445_beacon_only_limits": true,
+    "adr0449_beacon_only_limits": true,
     "adr_defines_boot_session_segment": true,
     "adr_final_veto_sweep": true,
     "adr_high_water_rule": true,

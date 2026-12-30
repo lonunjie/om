@@ -26,7 +26,7 @@ class Verifier:
     m_reboot_is_same_session: bool = False
     m_credit_from_last_checkpoint: bool = False
     m_skip_veto_sweep: bool = False
-    own_beacon: str = "none"        # "none" | "answers" | "unreachable" (ADR-0445)
+    own_beacon: str = "none"        # "none" | "answers" | "unreachable" (ADR-0449)
     real: int = 0                   # real seconds since first observation (what an answering own Beacon counts)
     confirmed: bool = False         # Hardened/Maximum: the person pressed "Yes, it's them"
     m_skip_beacon_cap: bool = False
@@ -214,7 +214,7 @@ def structural_checks() -> dict:
         "adr_defines_boot_session_segment": "Process death is not a segment break" in adr,
         "adr_high_water_rule": "max(0, wall_now - wall_high_water)" in adr,
         "adr_final_veto_sweep": "Final veto sweep" in adr,
-        "adr0445_beacon_only_limits": "**The Beacon never adds time.**" in (ROOT / "decisions/ADR-0445-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md").read_text(),
+        "adr0449_beacon_only_limits": "**The Beacon never adds time.**" in (ROOT / "decisions/ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md").read_text(),
         "registry_mentions_adr0154": "ADR-0154" in row["skew_policy"] and "T-132" in row["bad_clock_behavior"],
         "r340_present": "R-340" in reqs,
         "t132_present": "T-132" in threats,
@@ -234,7 +234,7 @@ def main() -> int:
         "gates": ["V-002"],
         "requirements": ["R-340", "R-322"],
         "threats": ["T-132"],
-        "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0445 own-Beacon limit",
+        "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0449 own-Beacon limit",
         "passed": not failures,
         "summary": {"scenarios": len(s), "scenarios_passed": sum(x["ok"] for x in s),
                     "mutations": len(m), "mutations_caught": sum(x["caught"] for x in m)},

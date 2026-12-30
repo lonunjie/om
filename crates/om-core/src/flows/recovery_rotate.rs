@@ -71,7 +71,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         let root = RecoveryRoot::generate(self.rng);
         let mut policy = RecoveryPolicy::default_for(root.auth_public_key(epoch), epoch);
-        // RECOVERY_AND_BACKUP_POLICY 10.6 (ADR-0445): every level but Recommended waits 7 days. Fails toward the
+        // RECOVERY_AND_BACKUP_POLICY 10.6 (ADR-0449): every level but Recommended waits 7 days. Fails toward the
         // longer wait for Custom. An existing code keeps its own wait until a new one is made.
         if !matches!(
             self.st.app.privacy_level,
