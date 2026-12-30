@@ -46,6 +46,13 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": ".github/workflows/nightly.yml",
+      "class": "repo_plumbing",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
       "path": ".github/workflows/release-monitor.yml",
       "class": "repo_plumbing",
       "domain": "architecture_process",
@@ -23588,6 +23595,13 @@
     },
     {
       "path": "tools/run_tlc.py",
+      "class": "architecture_tool",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
+      "path": "tools/testlab_setup.sh",
       "class": "architecture_tool",
       "domain": "architecture_process",
       "license": "Apache-2.0",
