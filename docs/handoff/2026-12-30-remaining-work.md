@@ -61,7 +61,6 @@ Many new screens have not been looked at by eye.
 | Ask again for a missed group photo | S-M | ADR-0437 |
 | Replacing a safety code with two main devices; Beacon capability check for the recovery kit | M | ADR-0451 |
 | Referral tokens | S-M | ADR-0435 |
-| Agent-access browser test "sends on its own" fails now and then | S | |
 | Translations (Spanish and Chinese first, Hosted Weblate) | M | |
 | Plugins and bridges | L | When users ask (ADR-0345) |
 | Desktop and iOS apps, screen sharing, independent audits | L | Later by plan |
