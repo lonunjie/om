@@ -283,7 +283,9 @@ export function installProfile(env: CloudflareInstallEnv, pageUrl: string): Clou
 export function routeSignInReturn(store: PendingStore, loc: { readonly href: string; readonly pathname: string; readonly search: string }, replace: (url: string) => void): void {
   try {
     if (!isSignInReturn(loc.href) || ["first_run", "beacon_remove"].includes(pendingOrigin(store) ?? "first_run") || loc.pathname !== "/") return;
-    replace(`/settings/beacon${loc.search}`); // the page's own address: an old one would be rewritten and lose the query
+    // Cards among the page's less used settings are on its second screen.
+    const second = ["beacon_calls", "beacon_storage"].includes(pendingOrigin(store) ?? "") ? "/more" : "";
+    replace(`/settings/beacon${second}${loc.search}`); // the page's own address: an old one would be rewritten and lose the query
   } catch { /* storage refused: the return is handled where it lands */ }
 }
 

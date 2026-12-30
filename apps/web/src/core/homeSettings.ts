@@ -14,7 +14,7 @@ import { httpsOnly } from "./relaySetup";
 import { clearGuest, readGuest, releaseGuestPlace } from "../join/guest";
 import { createCloudflareSetup, type SignInHost } from "./cloudflareSetup";
 import { relayAddress } from "./cloudflareInstall";
-import { createBeaconCalls, createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
+import { createBeaconCalls, createBeaconRepair, createBeaconStorage, createBeaconUpdate } from "./beaconUpdate";
 
 /** Core's `retire_home` for the route name of one service, over every unlocked identity: how many chats had no other service and so stay on it. */
 export type RetireHome = (relayUri: string) => Promise<number>;
@@ -39,7 +39,7 @@ const ADD_SHOWN = "relay-add-shown-v1";
 
 /** The services the screen uses, plus the way to give "move away" its Core once an identity is open. */
 export type HomeHost = HomeSettingsServices & {
-  readonly bindCore?: (retire: RetireHome) => HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices };
+  readonly bindCore?: (retire: RetireHome) => HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices; readonly storage?: BeaconUpdateServices };
   /** Present when this device holds the owner's setup secret for the main Beacon: today's share of its free daily allowance (ADR-0356). */
   readonly freeUse?: FreeUseServices;
   /** Present when the main Beacon is one the sign-in can update and this device is not a guest there (ADR-0358). It offers nothing without the owner's setup secret. */
@@ -48,6 +48,8 @@ export type HomeHost = HomeSettingsServices & {
   readonly repair?: BeaconUpdateServices;
   /** The same, for a Beacon that is up to date but has no help for calls (ADR-0381). */
   readonly calls?: BeaconUpdateServices;
+  /** The same, for a Beacon with nowhere to keep files (ADR-0425). */
+  readonly storage?: BeaconUpdateServices;
 };
 
 // The last free-use reading, kept on this device: a Beacon that has used up its day answers a browser with nothing at all, so this
@@ -199,10 +201,15 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       const p = await probeHome(main, env.fetch === undefined ? {} : { fetch: env.fetch });
       return p.kind === "ok" ? p.calls : undefined;
     },
+    async keepsFiles(): Promise<boolean | undefined> {
+      const p = await probeHome(main, env.fetch === undefined ? {} : { fetch: env.fetch });
+      return p.kind === "ok" ? p.files : undefined;
+    },
   };
   const update = beaconInput === undefined ? undefined : createBeaconUpdate(beaconInput);
   const repair = beaconInput === undefined ? undefined : createBeaconRepair(beaconInput);
   const calls = beaconInput === undefined ? undefined : createBeaconCalls(beaconInput);
+  const storage = beaconInput === undefined ? undefined : createBeaconStorage(beaconInput);
 
   // Guests of the owner's own Beacon (ADR-0354): asked with the setup secret for the main service; a guest holds no such secret there.
   const guests: GuestsServices | undefined = main === undefined || readGuest() !== null ? undefined : {
@@ -226,7 +233,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
     },
   };
 
-  const build = (retire: RetireHome | undefined): HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices } => {
+  const build = (retire: RetireHome | undefined): HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices; readonly storage?: BeaconUpdateServices } => {
     const m = more(retire);
     return {
       current: { baseUrl: choice?.config.baseUrl, source: choice === null ? "none" : choice.source, hasDefault: hasBuildDefault(env) },
@@ -246,6 +253,7 @@ export function createHomeSettings({ env, choice, set, provider, deployUrl, reco
       ...(update === undefined ? {} : { update }),
       ...(repair === undefined ? {} : { repair }),
       ...(calls === undefined ? {} : { calls }),
+      ...(storage === undefined ? {} : { storage }),
     };
   };
   return { ...build(undefined), bindCore: (retire) => build(retire) };
