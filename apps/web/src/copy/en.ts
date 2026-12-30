@@ -1723,7 +1723,7 @@ export const groupsCopy: GroupsCopy = {
       dismiss: "OK",
     },
     settingBlocked: { title: (g) => (g === "" ? "A settings change could not be made" : `A settings change in ${g} could not be made`), dismiss: "OK" },
-    deliveryDown: { title: (g) => (g === "" ? "A group’s Beacon isn’t responding" : `${g}’s Beacon isn’t responding`), direct: "Messages go to each person directly for now.", waiting: "Your messages wait for Wi-Fi." },
+    deliveryDown: { title: (g) => (g === "" ? "A group’s Beacon isn’t responding" : `${g}’s Beacon isn’t responding`), direct: "Messages go to each person directly for now.", waiting: "Your messages wait for Wi-Fi.", sendAnyway: "Send anyway" },
     admitBlocked: { title: (who) => `${who === "" ? "Someone" : who} said yes but is not in the group yet`, dismiss: "OK" },
     reason: (code, kind) => {
       if (code === "room_too_large") return "This group is full. Nothing changed.";
@@ -4981,6 +4981,7 @@ export const channelsCopy = {
     keepOff: "Keep off",
     notificationsOff: "Turn on notifications in Settings to get these",
     none: "These need your own updated Beacon",
+    unfinished: "Finish setting up first to get these",
   },
   showName: {
     label: "Show my name to the owner",

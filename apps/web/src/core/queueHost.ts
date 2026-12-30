@@ -5,6 +5,12 @@ import { createRoomClient, openRoomSocket, parseProviderUrl, type ProviderConfig
 import type { QueueHost } from "@om/core-wasm";
 import { readAdmissionFor, resolveProviderConfig, type ProviderEnv } from "./providerConfig";
 
+/** How long "Send anyway" lasts: long enough for the next look at the queue, short enough that the next message asks again. */
+export const SEND_ANYWAY_MS = 60_000;
+let anywayUntil = 0;
+/** The person's tap (ADR-0332 rule 5): what waits for Wi-Fi may go to each device over this connection. */
+export const sendAnyway = (): void => { anywayUntil = Date.now() + SEND_ANYWAY_MS; };
+
 export function createQueueHost(env: ProviderEnv): QueueHost {
   const configFor = (url: string): ProviderConfig => {
     const config = parseProviderUrl(url, { allowLoopbackHttp: env.allowLoopbackHttp === true });
@@ -25,6 +31,7 @@ export function createQueueHost(env: ProviderEnv): QueueHost {
     active: () => typeof document === "undefined" || document.visibilityState === "visible",
     // Only some browsers say what kind of connection this is; one that does not counts as not paid by the byte.
     metered: () => {
+      if (Date.now() < anywayUntil) return false;
       const c = (globalThis.navigator as { connection?: { type?: string; saveData?: boolean } } | undefined)?.connection;
       return c?.type === "cellular" || c?.saveData === true;
     },

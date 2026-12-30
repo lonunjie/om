@@ -15,15 +15,17 @@ export interface GroupStatusProps {
   readonly onDismissUndeliverable: () => void;
   readonly onDismissSettingBlocked: (groupId: string) => void;
   readonly onDismissAdmitBlocked: (inviteId: string) => void;
+  /** Send what waits for Wi-Fi over this connection (ADR-0332 rule 5). */
+  readonly onSendAnyway?: (() => void) | undefined;
 }
 
 /**
  * The honest states of the group carriage, each as object, what it means and what happens next (CONTENT_AND_MICROCOPY_VOICE). A state stays until
  * it is no longer true or the person has seen it; nothing here promises a retry Core does not make. A superseded Commit has no line (it is retried silently).
  */
-export function GroupStatus({ copy, states, scope, inviteName, groupName, onDismissUndeliverable, onDismissSettingBlocked, onDismissAdmitBlocked }: GroupStatusProps) {
+export function GroupStatus({ copy, states, scope, inviteName, groupName, onDismissUndeliverable, onDismissSettingBlocked, onDismissAdmitBlocked, onSendAnyway }: GroupStatusProps) {
   const c = copy.states;
-  const lines: { readonly key: string; readonly title: string; readonly body: string; readonly dismiss?: { readonly label: string; readonly run: () => void } }[] = [];
+  const lines: { readonly key: string; readonly title: string; readonly body: string; readonly dismiss?: { readonly label: string; readonly run: () => void } | undefined }[] = [];
   // A held update names no group, so it is shown wherever the person is (a phone shows one pane at a time).
   if (states.held) lines.push({ key: "held", title: c.held.title, body: c.held.body });
   if (scope === "all") {
@@ -39,7 +41,7 @@ export function GroupStatus({ copy, states, scope, inviteName, groupName, onDism
   for (const [gid, waiting] of states.deliveryDown) {
     if (scope !== "all" && scope.groupId !== gid) continue;
     const name = scope === "all" ? groupName?.(gid) ?? "" : scope.groupName;
-    lines.push({ key: `d-${gid}`, title: c.deliveryDown.title(name), body: waiting ? c.deliveryDown.waiting : c.deliveryDown.direct });
+    lines.push({ key: `d-${gid}`, title: c.deliveryDown.title(name), body: waiting ? c.deliveryDown.waiting : c.deliveryDown.direct, dismiss: waiting && onSendAnyway !== undefined ? { label: c.deliveryDown.sendAnyway, run: onSendAnyway } : undefined });
   }
   if (lines.length === 0) return null;
   return (

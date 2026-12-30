@@ -745,3 +745,18 @@ describe("Room rejoin", () => {
     expect(action).toHaveBeenCalledWith(services.ctx, { kind: "resolve_rejoin", requestId: "request", agree: true });
   });
 });
+
+describe("waiting for Wi-Fi (ADR-0332 rule 5)", () => {
+  const status = (waiting: boolean, onSendAnyway: () => void) => render(<GroupStatus copy={copy} states={{ ...NO_STATES, deliveryDown: new Map([["g", waiting]]) }} scope="all"
+    onDismissUndeliverable={() => undefined} onDismissSettingBlocked={() => undefined} onDismissAdmitBlocked={() => undefined} onSendAnyway={onSendAnyway} />);
+
+  it("offers to send anyway only while messages wait", () => {
+    const send = vi.fn();
+    status(true, send);
+    fireEvent.click(screen.getByRole("button", { name: "Send anyway" }));
+    expect(send).toHaveBeenCalledOnce();
+    cleanup();
+    status(false, send);
+    expect(screen.queryByRole("button", { name: "Send anyway" })).toBeNull();
+  });
+});

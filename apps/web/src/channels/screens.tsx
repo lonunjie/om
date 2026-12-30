@@ -593,7 +593,7 @@ function AboutSheet({ store, channel, groups, onClose, onUnfollow, onRemove, onD
   const reach = useWatchState(store);
   const alerts = (
     <>
-      {reach === "none" ? <Text as="p" size="sm">{copy.alerts.none}</Text> : (
+      {reach === "none" || reach === "unfinished" ? <Text as="p" size="sm">{copy.alerts[reach]}</Text> : (
         <ChannelChoice
           label={channel.own ? copy.alerts.own : copy.alerts.follow} value={channel.alerts} setting={channel.own ? prefs.ownAlerts : prefs.followAlerts} warn={!channel.own}
           onChange={(v) => { void store.setAlerts(channel.id, v).catch(() => undefined); }}

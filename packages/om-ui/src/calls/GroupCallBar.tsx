@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { focusLost } from "../shell/primitives/focus";
 import { Button } from "../shell/primitives/Button";
+import { IconButton } from "../shell/primitives/IconButton";
 import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import "./calls.css";
@@ -90,8 +91,10 @@ export function GroupCallBar({ copy, waiting, onOtherDevice = false, mutedForOth
   const title = joined
     ? (people > 1 ? copy.joinedTitle(people) : peers.length === 0 ? copy.alone : copy.aloneOnTwoDevices)
     : onOtherDevice ? copy.youElsewhere(waiting) : waiting > 0 ? copy.inCall(waiting) : null;
+  // Nobody in a call and nothing to say: one short line, so the messages keep the screen.
+  const idle = !joined && title === null && error === null;
   return (
-    <section ref={root} className="om-call om-group-call" aria-label={title === null ? copy.region : undefined} aria-labelledby={title === null ? undefined : titleId}>
+    <section ref={root} className={idle ? "om-call om-group-call om-group-call--idle" : "om-call om-group-call"} aria-label={title === null ? copy.region : undefined} aria-labelledby={title === null ? undefined : titleId}>
       {title === null ? null : (
         <div role="status" aria-live="polite" aria-atomic="true">
           <Text as="h2" id={titleId} weight="bold" className="om-call__title"><Icon name={video ? "video" : "phone"} /><bdi>{title}</bdi></Text>
@@ -118,6 +121,9 @@ export function GroupCallBar({ copy, waiting, onOtherDevice = false, mutedForOth
           <Button variant="quiet" onClick={() => { onToggle("audio"); }}><Icon name="mic" />{muted ? copy.unmute : copy.mute}</Button>
           {video ? <Button variant="quiet" onClick={() => { onToggle("video"); }}><Icon name="video" />{cameraOn ? copy.cameraOff : copy.cameraOn}</Button> : null}
           <Button variant="quiet" onClick={onLeave}>{copy.leave}</Button>
+        </> : idle ? <>
+          <IconButton label={copy.start} icon={<Icon name="phone" />} disabled={pending} onClick={() => { onJoin(false); }} />
+          <IconButton label={copy.startVideo} icon={<Icon name="video" />} disabled={pending} onClick={() => { onJoin(true); }} />
         </> : <>
           <Button variant="quiet" disabled={pending} onClick={() => { onJoin(false); }}><Icon name="phone" />{running ? copy.join : copy.start}</Button>
           <Button variant="quiet" disabled={pending} onClick={() => { onJoin(true); }}><Icon name="video" />{running ? copy.joinVideo : copy.startVideo}</Button>
