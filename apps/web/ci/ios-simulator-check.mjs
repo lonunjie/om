@@ -90,8 +90,14 @@ try {
   await layout("invited");
   // WebDriver's own click, not a scripted one: Safari only lets a person's press write to the clipboard.
   const button = await wd("POST", `${session}/element`, { using: "xpath", value: "//button[normalize-space(.)='Copy my invite']" });
-  await wd("POST", `${session}/element/${Object.values(button)[0]}/click`, {});
-  await d.see("^Got it, now add OM$");
+  const id = Object.values(button)[0];
+  // A just booted Safari shows its own tip over the bottom of the page, and the first press only dismisses it: keep the
+  // button clear of it and press again.
+  await wd("POST", `${session}/execute/sync`, { script: "arguments[0].scrollIntoView({ block: 'start' })", args: [button] });
+  for (let press = 1; ; press++) {
+    await wd("POST", `${session}/element/${id}/click`, {});
+    try { await d.see("^Got it, now add OM$", 10_000); break; } catch (why) { if (press === 3) throw why; }
+  }
   await d.until("the invitation on the clipboard", async () => (await run("xcrun", ["simctl", "pbpaste", udid])).stdout === INVITE, 15_000);
   await shot("4-copied");
   console.log("ok invitation copied");
