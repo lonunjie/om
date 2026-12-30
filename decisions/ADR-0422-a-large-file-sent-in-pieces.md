@@ -37,3 +37,14 @@ One object holds at most 16 MiB and the Beacon's spool takes 4 MiB per object, s
 ## Where did authority go?
 
 Nowhere. A store or a direct channel sees sealed pieces, their sizes and times, as for any attachment.
+
+## Amendment 2026-12-30: direct download and saving
+
+Replaces the last two sentences of decision 4's first paragraph.
+
+- The receiving screen offers Download for a file offered straight from the sender's device, where this device has a direct
+  channel. It is fetched only on the press, piece by piece, and a piece already received is opened from the local copy.
+- Saving does not join the pieces. A browser is handed one Blob per piece, which it may keep on disk. The Android app
+  streams the pieces to the system file saver, but still holds them in memory until the file is saved.
+- The sending screen still does not offer a file in pieces straight to the other person. Core's limit of 16 live direct
+  offers was not set for a file of up to 32 pieces, so that needs its own decision.

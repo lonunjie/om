@@ -3,9 +3,11 @@ import type { FilesApi } from "@om/platform-api";
 import type { HostBridge } from "./bridge";
 
 export type SaveFileOutcome = "saved" | "cancelled" | "failed";
+/** `bytes` may be the file in pieces, so a large one is never joined into a second copy. */
+export interface SaveFile { readonly name: string; readonly bytes: Uint8Array | readonly Uint8Array[]; readonly mediaType?: string }
 /** The files capability of a page inside the host; a browser's has no `save`, and saving there is a download. */
 export interface HostedFilesApi extends FilesApi {
-  save?(file: { readonly name: string; readonly bytes: Uint8Array; readonly mediaType?: string }): Promise<SaveFileOutcome>;
+  save?(file: SaveFile): Promise<SaveFileOutcome>;
 }
 
 export const SAVE_CHUNK_BYTES = 192 * 1024;
@@ -16,12 +18,14 @@ const base64 = (bytes: Uint8Array): string => {
   return btoa(text);
 };
 
-export function hostSaver(bridge: HostBridge): (file: { readonly name: string; readonly bytes: Uint8Array; readonly mediaType?: string }) => Promise<SaveFileOutcome> {
+export function hostSaver(bridge: HostBridge): (file: SaveFile) => Promise<SaveFileOutcome> {
   let last: Promise<unknown> = Promise.resolve();
-  const save = async (file: { readonly name: string; readonly bytes: Uint8Array; readonly mediaType?: string }): Promise<SaveFileOutcome> => {
+  const save = async (file: SaveFile): Promise<SaveFileOutcome> => {
     try {
       await bridge.request("save.begin", { name: file.name, mime: file.mediaType ?? "application/octet-stream" });
-      for (let at = 0; at < file.bytes.length; at += SAVE_CHUNK_BYTES) await bridge.request("save.chunk", { data: base64(file.bytes.subarray(at, at + SAVE_CHUNK_BYTES)) });
+      for (const part of file.bytes instanceof Uint8Array ? [file.bytes] : file.bytes) {
+        for (let at = 0; at < part.length; at += SAVE_CHUNK_BYTES) await bridge.request("save.chunk", { data: base64(part.subarray(at, at + SAVE_CHUNK_BYTES)) });
+      }
       await bridge.request("save.end");
       return "saved";
     } catch (e) {

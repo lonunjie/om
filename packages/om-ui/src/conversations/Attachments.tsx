@@ -39,16 +39,21 @@ export const safeFileName = (name: string | undefined, fallback: string): string
 
 /** Mirrors `SaveFileOutcome` of @om/web-platform, which this package does not depend on. */
 type SaveFileOutcome = "saved" | "cancelled" | "failed";
-type Saver = (file: { readonly name: string; readonly bytes: Uint8Array }) => Promise<SaveFileOutcome>;
+type Saver = (file: { readonly name: string; readonly bytes: Uint8Array | readonly Uint8Array[] }) => Promise<SaveFileOutcome>;
 let saver: Saver | undefined;
 /** A host with its own file saver (ADR-0364) registers it once; browsers never do. */
 export function setFileSaver(next: Saver | undefined): void { saver = next; }
 
-/** Hands decrypted bytes to the host's file saver, or to the browser as a download. The file is never rendered or run inside OM. */
-export function saveBytes(bytes: Uint8Array, name: string): boolean | Promise<SaveFileOutcome> {
-  if (saver !== undefined) return saver({ name, bytes });
+/** A file held in pieces (ADR-0422): bytes where the host saver takes them, else Blobs, which the browser may keep on disk. */
+type FileParts = readonly (Uint8Array | Blob)[];
+const holdPart = (bytes: Uint8Array): Uint8Array | Blob => (saver === undefined ? new Blob([bytes as Uint8Array<ArrayBuffer>]) : bytes);
+
+/** Hands decrypted bytes to the host's file saver, or to the browser as a download. The file is never rendered or run inside OM.
+ * A file in pieces is handed over as it is, never joined into one copy. */
+export function saveBytes(bytes: Uint8Array | FileParts, name: string): boolean | Promise<SaveFileOutcome> {
+  if (saver !== undefined) return saver({ name, bytes: bytes as Uint8Array | readonly Uint8Array[] });
   if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return false;
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }) /* opaque on purpose: nothing a sender names can make the browser open it as a page */);
+  const url = URL.createObjectURL(new Blob((bytes instanceof Uint8Array ? [bytes] : bytes) as BlobPart[], { type: "application/octet-stream" }) /* opaque on purpose: nothing a sender names can make the browser open it as a page */);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -70,13 +75,6 @@ const GIF = "image/gif";
 
 type Fetch = { readonly status: "idle" | "busy" | "done" } | { readonly status: "failed"; readonly refusal: AttachmentRefusal };
 
-const joined = (parts: readonly Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) { out.set(p, at); at += p.length; }
-  return out;
-};
-
 /** The pieces of one large file shown as that file: the whole size, still on its way while any piece is. */
 const asOneFile = (parts: readonly AttachmentView[], size: number): AttachmentView => {
   const first = parts[0] as AttachmentView;
@@ -85,7 +83,7 @@ const asOneFile = (parts: readonly AttachmentView[], size: number): AttachmentVi
 };
 
 /** Fetching tells the sender's delivery service when and from where you looked, so it only ever happens when the person asks.
- * A file sent in pieces (ADR-0422) is `count` attachments from `index`, fetched in order and joined. */
+ * A file sent in pieces (ADR-0422) is `count` attachments from `index`, fetched in order; `parts` is then the whole file. */
 function useOpen(services: ConversationServices, messageId: MessageId, index: number, count = 1) {
   const [state, setState] = useState<Fetch>({ status: "idle" });
   const alive = useRef(true);
@@ -96,15 +94,15 @@ function useOpen(services: ConversationServices, messageId: MessageId, index: nu
     setState({ status: "busy" });
     try {
       let r = await api.open(services.ctx, messageId, index);
-      const parts: Uint8Array[] = [];
+      const parts: (Uint8Array | Blob)[] = [];
       for (let at = 1; r.ok && alive.current && at < count; at += 1) {
-        parts.push(r.bytes);
+        parts.push(holdPart(r.bytes));
         r = await api.open(services.ctx, messageId, index + at);
       }
       if (!alive.current) return null;
       if (!r.ok) { setState({ status: "failed", refusal: r.refusal }); return null; }
       setState({ status: "done" });
-      return parts.length === 0 ? r : { ...r, bytes: joined([...parts, r.bytes]) };
+      return { ...r, parts: parts.length === 0 ? undefined : [...parts, holdPart(r.bytes)] };
     } catch {
       if (alive.current) setState({ status: "failed", refusal: { error: "unavailable" } });
       return null;
@@ -155,7 +153,7 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
     setSaved(null);
     const r = await run();
     if (!r?.ok) return;
-    const out = saveBytes(r.bytes, safeFileName(r.filename ?? a.filename ?? recordedName, copy.file));
+    const out = saveBytes(r.parts ?? r.bytes, safeFileName(r.filename ?? a.filename ?? recordedName, copy.file));
     if (typeof out === "boolean") { setSaved(out ? "started" : "failed"); return; }
     setSaved("choosing");
     setSaved(await out);
@@ -169,6 +167,8 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setPlaying(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: GIF })));
   };
+  // A file offered straight from their device is fetched over the direct channel, where this device has one (ADR-0194).
+  const fetchable = available && (a.state === "remote" || (a.state === "remote_direct" && services.directChannel === true));
   const done = saved === null || saved === "choosing" ? "" : saved === "started" ? copy.downloaded : savedWords(saved, copy);
   return (
     <div className="om-file" data-state={a.state}>
@@ -185,7 +185,7 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
       {a.state === "remote" && available && onView !== undefined && !gif ? (
         <Button variant="quiet" className="om-file__action" aria-haspopup="dialog" aria-label={copy.photo.view(name)} onClick={onView}>{copy.photo.open}</Button>
       ) : null}
-      {a.state === "remote" && available ? (
+      {fetchable ? (
         <Button variant="quiet" className="om-file__action" aria-label={copy.download(name)} disabled={state.status === "busy"} onClick={() => { void download(); }}>
           <Icon name="download" size={18} /> {state.status === "busy" ? copy.downloading : copy.download("").trim()}
         </Button>

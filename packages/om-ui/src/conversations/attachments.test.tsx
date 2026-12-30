@@ -415,8 +415,8 @@ describe("a file too big for the delivery service, sent straight to them", () =>
     const { container } = render(<Screen services={services} capture={{}} />);
     const log = await screen.findByRole("log");
     await waitFor(() => { expect(within(log).getByText(words)).toBeTruthy(); });
-    // Never a download for a direct file here, and never a withdraw for one that is not ours or no longer waiting.
-    expect(within(log).queryByRole("button", { name: /Download/ })).toBeNull();
+    // A download for a direct file only with a way to receive it, and never a withdraw for one that is not ours or no longer waiting.
+    expect(!!within(log).queryByRole("button", { name: /Download/ })).toBe(state === "remote_direct" && direct);
     expect(!!within(log).queryByRole("button", { name: "Take it back" })).toBe(state === "waiting_for_recipient" || state === "transferring" || state === "peer_says_received");
     // A claim is never worded as delivery, and "Send again" needs a host that can start another send.
     if (state === "peer_says_received") expect(within(log).queryByText(/^They have it/)).toBeNull();
@@ -634,6 +634,26 @@ describe("a large file in pieces (ADR-0422)", () => {
     await waitFor(() => { expect(within(log).getAllByText(/trip\.mp4/)).toHaveLength(1); });
     expect(within(log).getByText(/16777205 bytes/)).toBeTruthy();
     expect(prepared).toEqual([PIECE, 5]);
+  }, 30_000);
+
+  it("saves it whole, handing the browser the pieces rather than one joined copy", async () => {
+    const { h, make } = setup([], { attachmentLimits: { maxBlobBytes: 16 * 1024 * 1024 } });
+    // The harness keeps our own file as stored; show it the way the person receiving it sees it.
+    const client = { ...h, query: async (q: { readonly kind: string }) => {
+      const r: unknown = await h.query(q as never);
+      if (q.kind !== "GetConversationView") return r;
+      const v = r as { timeline: { attachments?: { state: string }[] }[] };
+      return { ...v, timeline: v.timeline.map((t) => ({ ...t, attachments: t.attachments?.map((a) => ({ ...a, state: "remote" })) })) };
+    } } as unknown as CoreClient;
+    const made: Blob[] = [];
+    URL.createObjectURL = (b) => { made.push(b as Blob); return "blob:test"; };
+    render(<Screen services={make(client)} capture={{ files: files(large("trip.mp4", PIECE + 5)) }} />);
+    await fromMore("Attach a file");
+    await screen.findByRole("list", { name: "Ready to send" });
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    const log = await screen.findByRole("log");
+    await userEvent.click(await within(log).findByRole("button", { name: /Download/ }));
+    await waitFor(() => { expect(made.at(-1)?.size).toBe(PIECE + 5); });
   }, 30_000);
 
   it("goes on its own", async () => {
