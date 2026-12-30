@@ -850,6 +850,12 @@ describe("I already use OM (deviation D24)", () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
+  it("someone who already gave a name on a join screen is not asked how to start (ADR-0451)", () => {
+    render(ui(rig(), makePlatform(), { allowJoin: true, skipWelcome: true, joinedAs: "Rex" }));
+    expect(screen.queryByRole("button", { name: "I already use OM" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "How do you want to begin" })).toBeNull();
+  });
+
   it("the choice is absent without allowJoin, when adding an identity and with an incoming invitation", () => {
     const tp = makePlatform();
     render(ui(rig(), tp));
