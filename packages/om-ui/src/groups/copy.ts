@@ -150,6 +150,8 @@ export interface GroupsCopy {
     readonly byAgent: string;
     /** On a message its author marked as forwarded (ADR-0440). */
     readonly forwarded: string;
+    /** Before the first author's name, when the forward carries one (ADR-0442). */
+    readonly forwardedFrom: string;
     readonly label: string;
     readonly jump: { readonly newest: string; readonly fresh: string };
     readonly day: (epochMs: number) => string;

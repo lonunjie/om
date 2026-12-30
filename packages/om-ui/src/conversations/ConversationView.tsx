@@ -382,7 +382,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
                     onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
                     onOpenActions={inTouch ? () => { setActionsFor(item.messageId); } : undefined} onSwipeReply={inTouch && canReply ? () => { reply(item); } : undefined}>
-                    {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{copy.view.forwarded}</span> : null}
+                    {item.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{item.presentation.forwardedFrom === undefined ? copy.view.forwarded : <>{copy.view.forwardedFrom} <bdi>{item.presentation.forwardedFrom}</bdi></>}</span> : null}
                     {item.reply === undefined ? null : <Quote reply={item.reply} name={shownName(view.summary)} copy={copy.reply} onJump={jumpTo} />}
                     {editable && editing?.id === item.messageId ? (
                       <EditForm copy={copy.change} text={editing.text} onChange={(next) => { setEditing({ id: item.messageId, text: next }); }} onSave={() => { if (editing.text === item.text) setEditing(null); else change("edit-message", item.messageId, editing.text, copy.change.editFailed); }} onCancel={() => { setEditing(null); }} />

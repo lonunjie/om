@@ -3636,7 +3636,8 @@
       "path": "decisions/ADR-0315-forward-a-message-text-alone-sent-on-tap.md",
       "amends": [],
       "amended_by": [
-        "ADR-0440"
+        "ADR-0440",
+        "ADR-0442"
       ]
     },
     {
@@ -4970,7 +4971,9 @@
       "amends": [
         "ADR-0315"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0442"
+      ]
     },
     {
       "id": "ADR-0441",
@@ -4985,30 +4988,42 @@
     },
     {
       "id": "ADR-0442",
+      "title": "A forward names who wrote it, and a person may ask not to be named",
+      "status": "Accepted by the operator (Majal, 2026-12-29): \"I actually like telegram's forwarding. You can see from",
+      "date": "2026-12-29",
+      "path": "decisions/ADR-0442-a-forward-names-who-wrote-it.md",
+      "amends": [
+        "ADR-0315",
+        "ADR-0440"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0443",
       "title": "A bot program and its side of a group (ADR-0309 slice 3)",
       "status": "Accepted by operator delegation (Majal, 2026-12-29: \"Bots can be started.\"). The choices below are by the",
       "date": "2026-12-29",
-      "path": "decisions/ADR-0442-a-bot-program-and-its-side-of-a-group.md",
+      "path": "decisions/ADR-0443-a-bot-program-and-its-side-of-a-group.md",
       "amends": [],
       "index_title": "A bot program and its side of a group (ADR-0309 slice 3; by delegation)",
       "amended_by": []
     },
     {
-      "id": "ADR-0443",
+      "id": "ADR-0444",
       "title": "A bot's link, and adding a bot from a group (ADR-0309 slice 4)",
       "status": "Accepted by operator delegation (Majal, 2026-12-29: \"Bots can be started.\"). The choices below are by the",
       "date": "2026-12-29",
-      "path": "decisions/ADR-0443-a-bot-link-and-adding-a-bot-from-a-group.md",
+      "path": "decisions/ADR-0444-a-bot-link-and-adding-a-bot-from-a-group.md",
       "amends": [],
       "index_title": "A bot's link, and adding a bot from a group (ADR-0309 slice 4; by delegation)",
       "amended_by": []
     },
     {
-      "id": "ADR-0444",
+      "id": "ADR-0445",
       "title": "A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5)",
       "status": "Accepted by operator delegation (Majal, 2026-12-29: \"Bots can be started.\"). The choices below are by the",
       "date": "2026-12-29",
-      "path": "decisions/ADR-0444-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
+      "path": "decisions/ADR-0445-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
       "amends": [],
       "index_title": "A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5; by delegation)",
       "amended_by": []

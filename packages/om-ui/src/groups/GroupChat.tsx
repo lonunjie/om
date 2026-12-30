@@ -442,7 +442,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       {tag === undefined ? null : tag.status === 3
                         ? <span className="om-topics__tag"><bdi>{tag.title}</bdi></span>
                         : <button type="button" className="om-topics__tag" aria-label={copy.topics.openTopic(tag.title)} onClick={() => { chooseTopic(services, groupId, tag.id); }}><bdi>{tag.title}</bdi></button>}
-                      {m.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{c.forwarded}</span> : null}
+                      {m.presentation?.forwarded === true ? <span className="om-conv-view__forwarded">{m.presentation.forwardedFrom === undefined ? c.forwarded : <>{c.forwardedFrom} <bdi>{m.presentation.forwardedFrom}</bdi></>}</span> : null}
                       {quoted === undefined ? null : <Quote reply={quoted} name={original === undefined ? "" : senderLabel(original.senderAccount)} copy={c.reply} onJump={(id) => { jumpTo(id); }} />}
                       {m.redacted === true ? <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
                         : editing?.id === m.id

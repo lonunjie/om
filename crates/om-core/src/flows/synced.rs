@@ -39,6 +39,10 @@ const DRAFT_GAP_MS: u64 = 10_000;
 const MAX_KEY: usize = 400;
 const MAX_VALUE: usize = 128;
 const LOOKS: [&str; 2] = ["appearance", "wallpaper"];
+/// The account's two choices about forwarding (ADR-0442).
+const FORWARDING: [&str; 2] = ["showSender", "allowMyName"];
+/// Forwards of this account's messages are asked not to say its name.
+const UNNAMED_KEY: &str = "w\nallowMyName";
 /// Changes taken in one intent.
 pub(crate) const MAX_CHANGES: usize = 256;
 
@@ -269,6 +273,13 @@ impl crate::state::AppState {
             .is_some_and(|v| v == BLOCKED)
     }
 
+    /// Did the person turn off "others may show my name", here or on another of their devices?
+    pub(crate) fn asks_unnamed(&self) -> bool {
+        (self.synced.items.get(UNNAMED_KEY))
+            .and_then(|item| item.reg.winner())
+            .is_some_and(|v| v == "off")
+    }
+
     fn has_group(&self, conv: &str) -> bool {
         self.groups.contains_key(conv) || self.group_msgs.contains_key(conv)
     }
@@ -335,6 +346,9 @@ impl crate::state::AppState {
                 conversation_id,
             } => format!("c\n{}\n{}", part(folder_id, 64)?, chat(conversation_id)?),
             SyncedKey::Look { name } => format!("l\n{}", LOOKS.iter().find(|l| **l == name)?),
+            SyncedKey::Forwarding { name } => {
+                format!("w\n{}", FORWARDING.iter().find(|l| **l == name)?)
+            }
         })
     }
 
@@ -384,6 +398,9 @@ impl crate::state::AppState {
                 conversation_id: self.local_chat(b?)?,
             },
             "l" => SyncedKey::Look {
+                name: a.to_string(),
+            },
+            "w" => SyncedKey::Forwarding {
                 name: a.to_string(),
             },
             _ => return None,
@@ -437,6 +454,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .app
                     .newest_shown(conversation_id)
                     .map_or_else(String::new, |(id, _)| id.to_string()),
+                SyncedKey::Forwarding { .. } => {
+                    matches!(v.as_str(), "on" | "off").then(|| v.clone())?
+                }
                 _ => (v.len() <= MAX_VALUE).then(|| v.clone())?,
             }),
         };

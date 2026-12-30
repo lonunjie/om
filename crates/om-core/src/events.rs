@@ -1254,7 +1254,8 @@ mod tests {
             label: Some("Home".into()),
         };
         let ext = Extensions {
-            forwarded: false,
+            forwarded: None,
+            unnamed: false,
             pieces: None,
             view_once: false,
             contact: None,
