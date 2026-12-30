@@ -1,6 +1,6 @@
 // Channels (ADR-0365) through the real app and the local locked reference Home (port 8789), which hosts them only for its owner.
 // The owner posts; a second browser context opens the link, follows and sees the post, then the edit, the removal and the deletion.
-// Then several posters (ADR-0442): a second person on their own locked Home (port 8790) asks, is let in, posts and is removed.
+// Then several posters (ADR-0443): a second person on their own locked Home (port 8790) asks, is let in, posts and is removed.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, E2E_ADMISSION_SECRET_2, LOCKED_RELAY, LOCKED_RELAY_2 } from "./admission-fixture.ts";
 import { noPasskeys, OWN_RELAY_CHOICE, pressPostAction, walkSetup } from "./helpers.ts";

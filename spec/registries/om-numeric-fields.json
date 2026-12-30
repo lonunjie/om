@@ -15479,7 +15479,7 @@
         "ref": "PublicationWritersV1Extension"
       },
       "wave": "W1",
-      "adr": "ADR-0442",
+      "adr": "ADR-0443",
       "note": "non-critical: which signing keys belong to other posters and which Beacon serves each one's posts; the authority to post is the key list itself; an app that does not know it finds no log for those keys on the channel's own Beacon and shows the owner's posts alone (ADR-0155)"
     }
   ]

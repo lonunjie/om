@@ -9727,7 +9727,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0442-several-people-post-in-a-channel-from-their-own-beacons.md",
+      "path": "decisions/ADR-0443-several-people-post-in-a-channel-from-their-own-beacons.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

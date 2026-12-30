@@ -1,6 +1,6 @@
 # 2026-12-29 PHT — Several people can post in a channel (not released)
 
-- **The owner can let others post** ([ADR-0442](decisions/ADR-0442-several-people-post-in-a-channel-from-their-own-beacons.md)). A follower chooses "Ask to post" and sends the owner the link; the owner opens it and confirms. Each poster's posts stay on their own delivery service, and readers collect them from there. The owner can take back any post and can remove a poster.
+- **The owner can let others post** ([ADR-0443](decisions/ADR-0443-several-people-post-in-a-channel-from-their-own-beacons.md)). A follower chooses "Ask to post" and sends the owner the link; the owner opens it and confirms. Each poster's posts stay on their own delivery service, and readers collect them from there. The owner can take back any post and can remove a poster.
 - **Readers can see each poster's delivery service address**, and which posts came from it.
 - **For the release note:** older builds show only the owner's posts, and cannot restore a backup that holds a posting key.
 - Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.

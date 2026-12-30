@@ -6,7 +6,7 @@ export type ChannelOp =
   | { readonly kind: "create"; readonly name: string; readonly description?: string }
   | { readonly kind: "list" }
   | { readonly kind: "owned" | "rotate" | "uploaded" | "delete" | "view" | "close" | "posting" | "renew"; readonly channel: string }
-  /** ADR-0442: list someone's key so they can post from their Beacon; the channel is open. */
+  /** ADR-0443: list someone's key so they can post from their Beacon; the channel is open. */
   | { readonly kind: "add_poster"; readonly channel: string; readonly keyRef: string; readonly location: string; readonly label?: string }
   | { readonly kind: "remove_poster"; readonly channel: string; readonly keyRef: string }
   /** Makes this device's key for posting in someone else's open channel. */
@@ -38,11 +38,11 @@ export interface OwnedChannel {
   readonly keyLost: boolean;
   readonly needsRotation: boolean;
   readonly segmentEvents: number;
-  /** Others who may post (ADR-0442), with the names the owner gave them. */
+  /** Others who may post (ADR-0443), with the names the owner gave them. */
   readonly posters: readonly { readonly keyRef: string; readonly location: string | null; readonly label: string }[];
 }
 
-/** A channel this profile posts in and does not own (ADR-0442). No signing key; `publishCap` goes to `ownBeacon` only. */
+/** A channel this profile posts in and does not own (ADR-0443). No signing key; `publishCap` goes to `ownBeacon` only. */
 export interface PostingChannel {
   readonly channel: string;
   readonly pin: string;

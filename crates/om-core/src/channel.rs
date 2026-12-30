@@ -9,7 +9,7 @@
 //!
 //! Signature and chain rules are the frozen ones of [`crate::publication`]; nothing here adds a wire object.
 //!
-//! Others may post too (ADR-0442). The owner lists each [`Writer`]'s key as current, with the Beacon that serves its log,
+//! Others may post too (ADR-0443). The owner lists each [`Writer`]'s key as current, with the Beacon that serves its log,
 //! in the non-critical extension [`EXT_WRITERS`] of the control state. A [`Poster`] is the writing side of such a key.
 
 use crate::control;
@@ -37,7 +37,7 @@ pub const MAX_KEYS: usize = 64;
 const MAX_CONTROL_STATES: usize = 128;
 const MAX_OBJECT_BYTES: usize = 65536;
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
-/// Posters listed as current at one time (ADR-0442 decision 9).
+/// Posters listed as current at one time (ADR-0443 decision 9).
 pub const MAX_WRITERS: usize = 16;
 /// A Beacon address the owner lists. Keeps a control state well inside one page.
 pub const MAX_LOCATION_BYTES: usize = 512;
@@ -153,7 +153,7 @@ pub struct Post {
     pub writer: Option<Vec<u8>>,
 }
 
-/// A key the owner lists for someone else (ADR-0442). Keys not listed are the owner's.
+/// A key the owner lists for someone else (ADR-0443). Keys not listed are the owner's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Writer {
     pub key_ref: Vec<u8>,
@@ -396,7 +396,7 @@ impl Reader {
 
     /// One key's `posts` log: its public key, then its events oldest first. Returns how many events were not applied
     /// (duplicates included). Only that key's events count in it. Whatever is wrong in a poster's log stops that log
-    /// alone (ADR-0442 decision 6).
+    /// alone (ADR-0443 decision 6).
     pub fn accept_segment(
         &mut self,
         public_key: &[u8],
@@ -1040,7 +1040,7 @@ impl Owner {
             .collect()
     }
 
-    /// Lets the holder of `key_ref` post, from their Beacon at `location` (ADR-0442). `reader` is this channel as read
+    /// Lets the holder of `key_ref` post, from their Beacon at `location` (ADR-0443). `reader` is this channel as read
     /// now: an older key at the same address is retired at its last post read, so a poster whose key is full is
     /// appointed again. A new control state is appended; the caller uploads it.
     pub fn add_writer<R: RngCore + CryptoRng>(
@@ -1235,7 +1235,7 @@ impl Owner {
         Ok(signed)
     }
 
-    /// Takes back any post shown in the channel, a poster's too (ADR-0442 decision 6).
+    /// Takes back any post shown in the channel, a poster's too (ADR-0443 decision 6).
     pub fn retract_any<R: RngCore + CryptoRng>(
         &mut self,
         post_id: [u8; 16],

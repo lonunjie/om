@@ -253,7 +253,7 @@ fn texts(seen: &Reader) -> Vec<String> {
 }
 
 #[test]
-fn adr_0442_a_listed_poster_posts_from_their_own_log_and_the_channel_keeps_working() {
+fn adr_0443_a_listed_poster_posts_from_their_own_log_and_the_channel_keeps_working() {
     let mut r = rng(b"channel-poster");
     let (mut o, mut p) = with_poster(&mut r);
     let (_, mine) = o.post("from the owner", 1_000, &mut r).unwrap();
@@ -300,7 +300,7 @@ fn adr_0442_a_listed_poster_posts_from_their_own_log_and_the_channel_keeps_worki
 }
 
 #[test]
-fn adr_0442_a_poster_cannot_touch_others_posts_and_the_owner_can_take_theirs_back() {
+fn adr_0443_a_poster_cannot_touch_others_posts_and_the_owner_can_take_theirs_back() {
     let mut r = rng(b"channel-poster-limits");
     let (mut o, p) = with_poster(&mut r);
     let (id, mine) = o.post("from the owner", 1_000, &mut r).unwrap();
@@ -359,7 +359,7 @@ fn adr_0442_a_poster_cannot_touch_others_posts_and_the_owner_can_take_theirs_bac
 }
 
 #[test]
-fn adr_0442_removing_a_poster_keeps_what_was_read_and_nothing_written_after() {
+fn adr_0443_removing_a_poster_keeps_what_was_read_and_nothing_written_after() {
     let mut r = rng(b"channel-poster-remove");
     let (mut o, mut p) = with_poster(&mut r);
     let seen = read(&o, &[], &[]);
@@ -401,7 +401,7 @@ fn adr_0442_removing_a_poster_keeps_what_was_read_and_nothing_written_after() {
 }
 
 #[test]
-fn adr_0442_a_restored_poster_reads_its_log_first_and_a_new_key_keeps_the_old_posts() {
+fn adr_0443_a_restored_poster_reads_its_log_first_and_a_new_key_keeps_the_old_posts() {
     let mut r = rng(b"channel-poster-restore");
     let (mut o, mut p) = with_poster(&mut r);
     let backup = p.to_bytes();
@@ -438,7 +438,7 @@ fn adr_0442_a_restored_poster_reads_its_log_first_and_a_new_key_keeps_the_old_po
 }
 
 #[test]
-fn adr_0442_sixteen_posters_and_room_left_for_the_channels_own_keys() {
+fn adr_0443_sixteen_posters_and_room_left_for_the_channels_own_keys() {
     let mut r = rng(b"channel-poster-count");
     let mut o = Owner::create("Many", "", &mut r).unwrap();
     let seen = reader(&o);
