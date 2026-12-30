@@ -10,7 +10,7 @@ import type { PublicationClient } from "@om/provider-http";
 import { fromHex, toHex, type ChannelPost as CorePost, type ChannelView, type OwnedChannel, type PostingChannel } from "@om/core-wasm";
 import type { EncryptedKv } from "@om/platform-api";
 import { checkProviderUrl } from "@om/provider-http";
-import { parseChannelLink, parsePosterLink, webChannelLink, webPosterLink } from "./link";
+import { parseChannelLink, parsePosterLink, webChannelLink, publicName, webPosterLink } from "./link";
 import { ChannelError, accepted, createMirror, failureError, refusalProblem, type ChannelCore, type Loaded, type Source } from "./mirror";
 import { createChannelStorage, type FollowRecord, type OwnRecord } from "./storage";
 import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Preview, SendResult } from "./types";
@@ -63,12 +63,12 @@ const lastShown = (posts: readonly CorePost[]): CorePost | undefined => [...post
 /** The posts as the screens show them: which are this device's and, for the owner, which poster wrote one. */
 function shownPosts(e: Entry, posts: readonly CorePost[]): ChannelPost[] {
   const where = new Map((e.writers ?? []).map((w) => [w.keyRef, w.location]));
-  const names = new Map((e.own?.state.posters ?? []).map((p) => [p.location, p.label]));
+  const labels = new Map((e.own?.state.posters ?? []).flatMap((p) => (p.label === "" ? [] : [[p.location, p.label] as const])));
   return posts.map((p) => {
     const location = p.writer ? (where.get(p.writer) ?? undefined) : undefined;
     const mine = e.own !== undefined ? !p.writer : location !== undefined && location === e.posting?.ownBeacon;
-    const by = e.own !== undefined && location !== undefined ? names.get(location) : undefined;
-    return { ...p, mine, ...(by === undefined || by === "" ? {} : { by }) };
+    const by = (e.own !== undefined && location !== undefined ? labels.get(location) : undefined) ?? p.name ?? undefined;
+    return { ...p, mine, ...(by === undefined ? {} : { by }) };
   });
 }
 const unreadAfter = (e: Entry, posts: readonly CorePost[], read: number): number => shownPosts(e, posts).slice(read).filter((p) => !p.retracted && !p.mine).length;
@@ -121,7 +121,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       retryAtMs: e.retryAtMs,
       waiting: (own !== undefined && own.state.pending !== null) || (e.posting?.pending ?? null) !== null,
       deleting: own?.record?.deleting === true,
-      ...(own === undefined ? {} : { posters: own.state.posters.map((p) => ({ keyRef: p.keyRef, label: p.label })) }),
+      ...(own === undefined ? {} : { posters: own.state.posters.map((p) => ({ keyRef: p.keyRef, label: p.label, beacon: p.location ?? "", ...(p.name ? { name: p.name } : {}) })) }),
       ...(posting === undefined ? {} : { posting }),
       ...(services.size === 0 ? {} : { posterServices: services.size }),
     };
@@ -491,6 +491,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       try {
         await upload(e, state.ownBeacon, state.publishCap, state.keyRef, after === undefined ? [state.publicKey, state.pending] : [state.pending], after);
       } catch (error) {
+        // This person's other device took the posts off the Beacon.
+        if (error instanceof ChannelError && error.problem === "deleted") throw new ChannelError("stopped");
         // Refused for space before anything of this log is there: the Beacon keeps as many channels as it can.
         throw after === undefined && error instanceof ChannelError && error.problem === "full" ? new ChannelError("limit") : error;
       }
@@ -561,7 +563,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     return entries.get(id)?.own === undefined ? writePosting(id, op) : write(id, op);
   }
 
-  async function requestPost(id: string): Promise<Asked> {
+  async function requestPost(id: string, name?: string): Promise<Asked> {
     await init();
     return locked(id, async (): Promise<Asked> => {
       const e = entries.get(id);
@@ -590,7 +592,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         tookPosting(e, state);
         if (e.follow !== undefined) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
         emit();
-        return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon }, ports.origin) };
+        const shown = name === undefined ? undefined : publicName(name.trim());
+        return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon, ...(shown === undefined ? {} : { name: shown }) }, ports.origin) };
       } catch (error) {
         setProblem(e, error, follow.beacon);
         emit();
@@ -796,12 +799,12 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     retract: (id, postId) => change(id, () => ports.core({ kind: "retract", channel: id, postId })),
     requestPost,
     stopServing,
-    async addPoster(link, name) {
+    async addPoster(link, label, showName) {
       await init();
       const asked = parsePosterLink(link, urlOptions);
       if (asked === null) return { problem: "invalid" };
       if (entries.get(asked.id)?.own === undefined) return { problem: "not_yours" };
-      return changePosters(asked.id, () => ports.core({ kind: "add_poster", channel: asked.id, keyRef: asked.keyRef, location: asked.beacon, label: name.trim() }));
+      return changePosters(asked.id, () => ports.core({ kind: "add_poster", channel: asked.id, keyRef: asked.keyRef, location: asked.beacon, label: label.trim(), ...(showName && asked.name !== undefined ? { name: asked.name } : {}) }));
     },
     async removePoster(id, keyRef) {
       await init();

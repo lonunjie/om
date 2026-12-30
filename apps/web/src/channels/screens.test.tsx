@@ -328,7 +328,7 @@ describe("several people posting, at phone size (ADR-0444)", () => {
     const id = "ab".repeat(32);
     const link = webPosterLink({ id, keyRef: "cd".repeat(32), beacon: "https://ana.example.com" }, "https://app.example.test");
     const user = userEvent.setup();
-    const store = createFakeChannelStore([fakeChannel({ id, own: true, name: "Town hall", posters: [{ keyRef: "ef".repeat(32), label: "Ben" }] })]);
+    const store = createFakeChannelStore([fakeChannel({ id, own: true, name: "Town hall", posters: [{ keyRef: "ef".repeat(32), label: "Ben", beacon: "https://ben.example" }] })]);
     captureChannelFromAddress({ location: { hash: new URL(link).hash, pathname: "/", search: "" } as Location, history: window.history });
     mount(store);
     const sheet = await screen.findByRole("dialog", { name: "Let someone post in Town hall?" });

@@ -336,13 +336,18 @@ A write or delete needs both the owner's admission (`om-admission`; a guest's se
 that capability; the Home stores only its hash. The request carries no `request_id`: a write is made idempotent by the
 page bytes themselves.
 
+Each log is also claimed by the capability that first wrote it, and only that capability writes it afterwards. A new
+`posts` log of an existing publication may be claimed by another capability, so that a person's second device can keep its
+own log beside the first; the `control` log stays with the publication's capability
+([ADR-0444](../../decisions/ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md) amendment 2026-12-30).
+
 - The stored page, or a leading part of it, sent again succeeds and changes nothing.
 - The last page of a log may be replaced by bytes that begin with it and go on.
 - A new page must be the next one of its log.
 - Anything else is `stale_generation`, including different bytes at a position already written. The writer reads the log
   again.
 
-A delete removes every page and leaves a tombstone, also for an id nothing was written to. A later write under that id is
+A delete needs the publication's capability or one that claimed a log. It removes every page and leaves a tombstone, also for an id nothing was written to. A later write under that id is
 `revoked`, whatever capability it carries. Deleting again succeeds. A wrong capability is `unauthorized`.
 
 ### 9.4 Bounds and free use (implementation parameters, advertised in `ProviderCapabilities.limits`)

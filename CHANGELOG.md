@@ -1,3 +1,9 @@
+# 2026-12-30 PHT — Posting from a second device, and names in channels (not released)
+
+- **Someone who posts in a channel can post from a second device too.** They follow the channel there and ask again; the owner sees one person ([ADR-0444](decisions/ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md)). Their delivery service needs this update.
+- **They may add a name that readers see beside their posts.** Empty unless they type one, and the owner can leave it out.
+- Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-30 PHT — Keep group files, stop sharing posts, unread for channel owners (not released)
 
 - **"Keep in your files" now works on files in group chats** too, never on view-once or disappearing ones ([ADR-0419](decisions/ADR-0419-the-storage-pool-file-list-and-keys.md)).

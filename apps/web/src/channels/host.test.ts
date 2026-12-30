@@ -404,7 +404,7 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
   const letIn = async (t: Awaited<ReturnType<typeof team>>): Promise<void> => {
     const asked = await t.ana.store.requestPost(t.id);
     if (!("link" in asked)) throw new Error(asked.problem);
-    expect(await t.owner.store.addPoster(asked.link, "Ana")).toEqual({});
+    expect(await t.owner.store.addPoster(asked.link, "Ana", true)).toEqual({});
     await t.ana.store.open(t.id);
   };
   const texts = (d: Device) => only(d).posts.map((p) => (p.retracted ? "(taken back)" : p.text));
@@ -414,6 +414,29 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     return f;
   };
   const writes = (b: FakeBeacon): number => b.log.filter((l) => l.startsWith("PUT")).length;
+
+  it("lets a poster's second device post beside the first, shown to the owner as one person", async () => {
+    const t = await team();
+    await letIn(t);
+    expect(await t.ana.store.post(t.id, "from the phone")).toEqual({ kind: "sent" });
+    const laptop = await openApp(createMemoryKv(), t.hers, [t.home]);
+    await laptop.store.resume();
+    await laptop.store.follow(t.link);
+    const asked = await laptop.store.requestPost(t.id, "Ana R.");
+    if (!("link" in asked)) throw new Error(asked.problem);
+    expect(await t.owner.store.addPoster(asked.link, "Ana", true)).toEqual({});
+    await laptop.store.open(t.id);
+    expect(await laptop.store.post(t.id, "from the laptop")).toEqual({ kind: "sent" });
+    await t.owner.store.open(t.id);
+    expect(texts(t.owner)).toEqual(["from the owner", "from the phone", "from the laptop"]);
+    const posters = only(t.owner).posters ?? [];
+    expect(posters.map((p) => [p.label, p.name])).toEqual([["Ana", undefined], ["Ana", "Ana R."]]);
+    expect(new Set(posters.map((p) => p.beacon)).size).toBe(1);
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    await f.store.open(t.id);
+    expect(only(f).posts.map((p) => p.by)).toEqual([undefined, undefined, "Ana R."]);
+  });
 
   it("lets a follower ask, be let in and post from their own Beacon, which readers collect from", async () => {
     const t = await team();
@@ -548,7 +571,7 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     const t = await team();
     const asked = await t.ana.store.requestPost(t.id);
     if (!("link" in asked)) throw new Error(asked.problem);
-    expect(await t.ana.store.addPoster(asked.link, "me")).toEqual({ problem: "not_yours" });
-    expect(await t.owner.store.addPoster("not a link", "me")).toEqual({ problem: "invalid" });
+    expect(await t.ana.store.addPoster(asked.link, "me", true)).toEqual({ problem: "not_yours" });
+    expect(await t.owner.store.addPoster("not a link", "me", true)).toEqual({ problem: "invalid" });
   });
 });

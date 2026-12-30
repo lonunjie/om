@@ -62,6 +62,9 @@ pub enum ChannelOp {
         location: String,
         #[serde(default)]
         label: String,
+        /// Shown to readers beside this poster's posts.
+        #[serde(default)]
+        name: Option<String>,
     },
     RemovePoster {
         channel: String,
@@ -179,6 +182,7 @@ fn owned(o: &Owner) -> Value {
             "keyRef": hex(&w.key_ref),
             "location": w.location,
             "label": label,
+            "name": w.name,
         })).collect::<Vec<_>>(),
     })
 }
@@ -415,10 +419,18 @@ impl Handles {
                 key_ref,
                 location,
                 label,
+                name,
             } => self.change_reading(core, ctx, &channel, |o, reader, rng, _| {
                 let reader = reader.ok_or("not_open")?;
-                o.add_writer(&fixed(&key_ref)?, &location, &label, reader, rng)
-                    .map_err(code)?;
+                o.add_writer(
+                    &fixed(&key_ref)?,
+                    &location,
+                    &label,
+                    name.as_deref(),
+                    reader,
+                    rng,
+                )
+                .map_err(code)?;
                 Ok(json!({}))
             }),
             ChannelOp::RemovePoster { channel, key_ref } => {
@@ -618,6 +630,7 @@ fn view(reader: &Reader) -> Value {
             "retracted": p.retracted,
             "text": p.text,
             "writer": p.writer.as_deref().map(hex),
+            "name": p.name,
         })).collect::<Vec<_>>(),
     })
 }

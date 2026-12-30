@@ -83,8 +83,8 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       change(id, (c) => ({ ...c, posting: undefined, posts: c.posts.filter((p) => !p.mine) }));
       return Promise.resolve({});
     },
-    addPoster(link, name) {
-      store.posterCalls.push(`add ${link} ${name}`);
+    addPoster(link, name, showName) {
+      store.posterCalls.push(`add ${link} ${name}${showName ? "" : " unnamed"}`);
       return Promise.resolve(store.fail === undefined ? {} : { problem: store.fail });
     },
     removePoster(id, keyRef) {

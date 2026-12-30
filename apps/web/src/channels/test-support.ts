@@ -52,8 +52,12 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
       if (beacon.heldWrites && method === "PUT") return error("quota", { detail: quotaDetail(3, true) });
       const cap = headers.get("authorization") ?? "";
       if (gone.has(id)) return method === "DELETE" ? new Response(null, { status: 204 }) : error("revoked");
-      if ((caps.get(id) ?? cap) !== cap) return error("unauthorized");
+      // Each log is claimed by the capability that first wrote it; the control log stays with the publication's first one.
+      const log = path.slice(0, path.lastIndexOf("/"));
+      const claim = at.page === undefined ? undefined : caps.get(log);
+      if (at.page !== undefined && (claim !== undefined ? claim !== cap : log.endsWith("/control") && (caps.get(id) ?? cap) !== cap)) return error("unauthorized");
       if (method === "DELETE") {
+        if (caps.has(id) && ![...caps].some(([k, v]) => v === cap && (k === id || k.includes(`/${id}/`)))) return error("unauthorized");
         for (const k of [...pages.keys()]) if (k.includes(`/${id}/`)) pages.delete(k);
         gone.add(id);
         return new Response(null, { status: 204 });
@@ -71,7 +75,8 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
         if (at.page > 0 && !pages.has(`${prefix}${String(at.page - 1)}`)) return error("stale_generation");
         pages.set(path, body);
       }
-      caps.set(id, cap);
+      if (!caps.has(id)) caps.set(id, cap);
+      caps.set(log, cap);
       return new Response(null, { status: 204, headers: { etag: `"${await publicationEtag(pages.get(path) as Uint8Array)}"` } });
     },
   };

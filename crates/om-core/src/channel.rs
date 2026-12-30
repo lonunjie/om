@@ -151,6 +151,8 @@ pub struct Post {
     pub text: String,
     /// The poster's key reference; `None` for the owner's own posts.
     pub writer: Option<Vec<u8>>,
+    /// The name the poster asked readers to see; `None` unless they gave one and the owner kept it.
+    pub name: Option<String>,
 }
 
 /// A key the owner lists for someone else (ADR-0444). Keys not listed are the owner's.
@@ -161,6 +163,8 @@ pub struct Writer {
     pub location: Option<String>,
     /// For a retired key: the hash of its event at the last valid number.
     pub head: Option<[u8; 32]>,
+    /// Shown to readers (ADR-0444 amendment 2026-12-30). A nickname by the ADR-0196 rule.
+    pub name: Option<String>,
 }
 
 /// One event the channel's rules applied.
@@ -192,6 +196,11 @@ fn writers_of(body: &[u8]) -> BTreeMap<Vec<u8>, Writer> {
                     key_ref: key_ref.clone(),
                     location: w.opt(1).and_then(|l| l.t().ok()).map(String::from),
                     head: w.opt(2).and_then(|h| h.b32().ok()),
+                    name: w
+                        .opt(3)
+                        .and_then(|n| n.t().ok())
+                        .filter(|n| crate::state::valid_nickname(n))
+                        .map(String::from),
                 };
                 Some((key_ref, writer))
             })
@@ -481,6 +490,7 @@ impl Reader {
         events.sort_by_key(|e| (order.iter().position(|k| *k == e.key_ref), e.seq));
         let poster = |e: &Applied| self.writers.contains_key(&e.key_ref);
         let author = |key_ref: &[u8]| self.writers.get(key_ref).map(|w| w.location.as_deref());
+        let named = |key_ref: &[u8]| self.writers.get(key_ref).and_then(|w| w.name.clone());
         let mixed = !self.writers.is_empty();
         if mixed {
             // Posts first, the owner's before anyone's, so a borrowed post id never replaces another's post; then edits
@@ -514,6 +524,7 @@ impl Reader {
                         edited: false,
                         retracted: false,
                         text: String::new(),
+                        name: writer.as_deref().and_then(named),
                         writer,
                     });
                     posts.len() - 1
@@ -614,6 +625,9 @@ fn state_body(
             }
             if let Some(h) = w.head {
                 m.push((2, V::B(h.to_vec())));
+            }
+            if let Some(n) = &w.name {
+                m.push((3, V::T(n.clone())));
             }
             V::M(m)
         })
@@ -1041,18 +1055,23 @@ impl Owner {
     }
 
     /// Lets the holder of `key_ref` post, from their Beacon at `location` (ADR-0444). `reader` is this channel as read
-    /// now: an older key at the same address is retired at its last post read, so a poster whose key is full is
-    /// appointed again. A new control state is appended; the caller uploads it.
+    /// now. Another key at the same address is another device of that poster and stays, unless every number in it is
+    /// used up: then it is retired at its last post. `name` is what readers see beside the posts. A new control state is
+    /// appended; the caller uploads it.
     pub fn add_writer<R: RngCore + CryptoRng>(
         &mut self,
         key_ref: &[u8; 32],
         location: &str,
         label: &str,
+        name: Option<&str>,
         reader: &Reader,
         rng: &mut R,
     ) -> Result<(), Error> {
         self.ready(reader)?;
-        if location.is_empty() || location.chars().any(char::is_control) {
+        if location.is_empty()
+            || location.chars().any(char::is_control)
+            || name.is_some_and(|n| !crate::state::valid_nickname(n))
+        {
             return Err(Error::Malformed);
         }
         if location.len() > MAX_LOCATION_BYTES || label.len() > MAX_LABEL_BYTES {
@@ -1067,6 +1086,14 @@ impl Owner {
             if !listed {
                 return Err(Error::Refused);
             }
+            if let Some(w) = writers.get_mut(key_ref.as_slice())
+                && w.name.as_deref() != name
+            {
+                w.name = name.map(String::from);
+                self.room_for_states(head.keys.len(), writers.len())?;
+                let keys = unchanged_keys(&head);
+                self.push_state(&head, &keys, head.discussion.as_deref(), &writers, rng)?;
+            }
             self.labels.insert(key_ref.to_vec(), label.into());
             return Ok(());
         }
@@ -1074,7 +1101,13 @@ impl Owner {
         let old: BTreeSet<Vec<u8>> = self
             .current_writers(&head, &writers)
             .filter(|w| w.location.as_deref() == Some(location))
-            .filter(|w| reader.keys.contains_key(&w.key_ref))
+            .filter(|w| {
+                reader.keys.contains_key(&w.key_ref)
+                    && reader
+                        .tips
+                        .get(&w.key_ref)
+                        .is_some_and(|(next, _)| *next >= SEGMENT_EVENTS)
+            })
             .map(|w| w.key_ref.clone())
             .collect();
         let current = self.current_writers(&head, &writers).count() - old.len();
@@ -1099,6 +1132,7 @@ impl Owner {
                 key_ref: key_ref.to_vec(),
                 location: Some(location.into()),
                 head: None,
+                name: name.map(String::from),
             },
         );
         self.push_state(&head, &keys, head.discussion.as_deref(), &writers, rng)?;

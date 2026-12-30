@@ -92,6 +92,19 @@ describe("publication mirror (om.publication.mirror.v1)", () => {
     expect(value(await reader.readTail(id, "control")).bytes.length).toBeGreaterThan(0);
   });
 
+  it("lets a second device keep its own posts log beside the first, and no more than that", async () => {
+    const id = rand(32);
+    const [phone, laptop, one, two] = [rand(32), rand(32), rand(32), rand(32)];
+    value(await mine.append(id, phone, one, [rand(100)]));
+    value(await mine.append(id, laptop, two, [rand(100)]));
+    expect(nameOf(await mine.append(id, laptop, one, [rand(10)]))).toBe("unauthorized"); // not the other's log
+    expect(nameOf(await mine.append(id, laptop, "control", [rand(10)]))).toBe("unauthorized"); // nor the control log
+    expect(nameOf(await mine.remove(id, rand(32)))).toBe("unauthorized");
+    value(await mine.remove(id, laptop)); // either device stops sharing them all
+    expect(nameOf(await reader.readPage(id, one, 0))).toBe("not_found");
+    expect(nameOf(await mine.append(id, phone, one, [rand(10)]))).toBe("revoked");
+  });
+
   it("only the last page changes, and only by growing", async () => {
     const id = rand(32);
     const cap = rand(32);

@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: 2cc52906af548626a67fb02507223332cb6be443d3ec7a55b350e685d6cf1cb6 -->
+<!-- sources: 3b0c9139815eef9dfc9f287c09f45d1393976e2a62a2efd26f73ac9391a1c3ef -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -36,6 +36,7 @@
 - Core feature `publications` ships in release modules; Spaces, delegated authority and the directory stay engineering only; group topics are in every build. [ADR-0365 §Decision; ADR-0335 §Decision; ADR-0412 §Decision]
 - Not in this version: photos or files in posts, comments, search or list, following without OM. [ADR-0365 §Not in this version]
 - The owner may let up to 16 others post: each makes their own key and keeps their log on their own Beacon; the owner lists the key and Beacon address in the non-critical extension `om.publication.writers.v1`. Readers see those addresses and which posts share a log, and posters' Beacons see them read. A poster changes only their own posts; the owner can take back any; a removed poster's log is shown only up to the post the owner recorded. [ADR-0444 §Decision; ADR-0444 §What others learn]
+- A poster's second device is another key at the same Beacon address, listed by the owner beside the first; either edits the other's posts and removal stops both. The Beacon lets each posts log be claimed by the capability that first wrote it. A poster may add a name readers see, empty unless typed, which the owner may leave out. [ADR-0444 §Amendment 2026-12-30: a poster's second device, and names readers see]
 - A poster may stop serving their posts: their Beacon removes the channel's mirror for good, so it cannot hold posts for that channel again. The owner sees a count of posters' unread posts, with no alerts. [ADR-0444 §Amendment 2026-12-30: stopping, and the owner's unread count]
 - The owner may link one of their own groups as the discussion group (added later). Only its ConversationID goes into the signed state, so channel readers and its Beacon can read it; it admits no one, and a reader sees a way in only if already in that group. [ADR-0439 §Decision; ADR-0439 §What others learn]
 

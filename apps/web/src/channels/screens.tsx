@@ -528,11 +528,14 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
             <Text as="h3" size="md" weight="bold">{copy.posters.title}</Text>
             {(channel.posters ?? []).length === 0 ? null : (
               <ul className="om-channel__posters">
-                {(channel.posters ?? []).map((p) => {
+                {people(channel.posters ?? []).map((devices) => {
+                  const p = devices.find((d) => d.label !== "") ?? devices[0];
+                  if (p === undefined) return null;
                   const name = p.label === "" ? copy.posters.unnamed : p.label;
                   return (
                     <li key={p.keyRef}>
                       <bdi>{name}</bdi>
+                      {devices.length === 1 ? null : <span>{copy.posters.devices(devices.length)}</span>}
                       <Button variant="quiet" disabled={channel.deleting} aria-label={copy.posters.removeOf(name)} onClick={() => { onRemovePoster(p.keyRef); }}>{copy.posters.remove}</Button>
                     </li>
                   );
@@ -641,9 +644,13 @@ function TakeBackSheet({ store, channel, post, onClose, onTakenBack }: { readonl
   );
 }
 
+/** The posters by person: keys on one Beacon are one person's devices. */
+const people = (posters: readonly Poster[]): Poster[][] => [...posters.reduce((m, p) => m.set(p.beacon, [...(m.get(p.beacon) ?? []), p]), new Map<string, Poster[]>()).values()];
+
 /** A follower asks to post: what others will see, then a link for the owner. */
 function AskSheet({ store, channel, sharing, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly sharing: ChannelSharing; readonly onClose: () => void }) {
   const [link, setLink] = useState<string | undefined>();
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | undefined>();
   const remember = useReturnAfterBusy(busy);
@@ -654,7 +661,7 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
     setBusy(true);
     setSaid(undefined);
     try {
-      const r = await store.requestPost(channel.id);
+      const r = await store.requestPost(channel.id, name.trim() === "" ? undefined : name.trim());
       if ("link" in r) setLink(r.link);
       else setSaid(copy.problems[r.problem]);
     } catch { setSaid(copy.problems.failed); }
@@ -666,6 +673,7 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
       {link === undefined ? (
         <div className="om-channel__form">
           {copy.ask.facts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+          <label className="om-onb__field">{copy.ask.publicName}<input className="om-onb__input om-onb__input--text" value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
           {said === undefined ? null : <Text as="p" role="alert">{said}</Text>}
           <Button variant="primary" disabled={busy} onClick={() => { void ask(); }}>{busy ? copy.ask.working : copy.ask.submit}</Button>
         </div>
@@ -685,7 +693,10 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
 
 /** The owner opened someone's request link. Nothing is granted until confirmed here. */
 function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { readonly store: ChannelStore; readonly link: string; readonly channel: Channel | undefined; readonly ready: boolean; readonly onClose: () => void; readonly onAdded: (id: string) => void }) {
-  const [name, setName] = useState("");
+  const asked = parsePosterLink(link, { allowLoopbackHttp: true });
+  const known = channel?.posters?.find((p) => p.beacon === asked?.beacon);
+  const [name, setName] = useState(known?.label ?? "");
+  const [showName, setShowName] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const remember = useReturnAfterBusy(busy);
@@ -703,7 +714,7 @@ function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { rea
     setBusy(true);
     setProblem(undefined);
     try {
-      const r = await store.addPoster(link, name);
+      const r = await store.addPoster(link, name, showName);
       if (r.problem === undefined) { onAdded(channel.id); return; }
       setProblem(copy.problems[r.problem]);
     } catch { setProblem(copy.problems.failed); }
@@ -712,7 +723,9 @@ function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { rea
   return (
     <Sheet title={copy.posters.addTitle(channel.name === "" ? copy.untitled : channel.name)} closeLabel={copy.close} onClose={onClose}>
       <form className="om-channel__form" onSubmit={(e) => { void add(e); }}>
+        {known === undefined ? null : <Text as="p" size="sm">{copy.posters.again(known.label === "" ? copy.posters.unnamed : known.label)}</Text>}
         {copy.posters.addFacts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+        {asked?.name === undefined ? null : <label><input type="checkbox" checked={showName} onChange={(e) => { setShowName(e.target.checked); }} /><bdi>{copy.posters.showName(asked.name)}</bdi></label>}
         <label className="om-onb__field">{copy.posters.name}<input className="om-onb__input om-onb__input--text" data-sheet-initial value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
         {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
         <Button type="submit" variant="primary" disabled={busy}>{busy ? copy.posters.adding : copy.posters.add}</Button>

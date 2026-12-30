@@ -109,3 +109,24 @@ The operator asked for the small gaps that need no choice of theirs ("Let's buil
   decision 5), which leaves a tombstone, so that Beacon can never hold posts for this channel again. The screen says so
   before the yes. The device drops the posting key and remembers the Beacon, and refuses to ask from it again.
 - **The owner sees an unread count** of posters' posts. It is counted while OM is open; there are still no alerts.
+
+## Amendment 2026-12-30: a poster's second device, and names readers see
+
+The operator asked for both ("Build 1-3, explain 4", Majal, 2026-12-30). The smaller choices are by the agent under P-09.
+
+- **A second device is another key at the same Beacon address.** The person follows the channel on that device and asks
+  to post there; the owner confirms it as before. The owner's Core keeps the older key at that address unless all its 500
+  numbers are used, so both devices post. The two logs are one person's: either device edits or takes back what the other
+  posted, and removing the poster stops both. The owner sees them as one person.
+- **The Beacon lets each log be claimed by the capability that first wrote it** ([`home-api.md`](../spec/protocol/home-api.md)
+  section 9.3). Without this the second device could not write, because a publication was claimed for one capability and
+  capabilities are never synced between devices ([`MULTI_DEVICE_SYNC.md`](../docs/architecture/crypto/MULTI_DEVICE_SYNC.md)).
+  Every writer already holds the owner's admission, which only that person's devices do (ADR-0377). A Beacon that has not
+  been updated refuses the second device.
+- **A name readers see, only when the poster adds one.** The field is empty unless the poster types in it. The name goes
+  in the request link, the owner sees it and can leave it out, and it is published as field 3 of that key's entry in
+  `om.publication.writers.v1` (a nickname by the ADR-0196 rule). This amends decision 8: a post still appears as the
+  channel unless its author asked for a name and the owner kept it. Readers, and anyone with the channel link, then see it.
+  A removed poster's earlier posts keep the name.
+- **Where did authority go?** Nowhere new: the owner still decides who posts and what is published.
+
