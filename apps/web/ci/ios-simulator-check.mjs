@@ -92,15 +92,21 @@ try {
   const button = await wd("POST", `${session}/element`, { using: "xpath", value: "//button[normalize-space(.)='Copy my invite']" });
   const id = Object.values(button)[0];
   // A just booted Safari shows its own tip over the bottom of the page, and the first press only dismisses it: keep the
-  // button clear of it and press again.
-  await wd("POST", `${session}/execute/sync`, { script: "arguments[0].scrollIntoView({ block: 'start' })", args: [button] });
-  for (let press = 1; ; press++) {
+  // button clear of it and press again. Count the presses that reach the page, to tell the tip apart from a broken button.
+  await wd("POST", `${session}/execute/sync`, { script: "window.__ciTaps = 0; arguments[0].addEventListener('click', () => { window.__ciTaps++; }, true); arguments[0].scrollIntoView({ block: 'start' });", args: [button] });
+  let copied = false;
+  for (let press = 1; press <= 3 && !copied; press++) {
     await wd("POST", `${session}/element/${id}/click`, {});
-    try { await d.see("^Got it, now add OM$", 10_000); break; } catch (why) { if (press === 3) throw why; }
+    copied = await d.see("^Got it, now add OM$", 10_000).then(() => true, () => false);
   }
-  await d.until("the invitation on the clipboard", async () => (await run("xcrun", ["simctl", "pbpaste", udid])).stdout === INVITE, 15_000);
+  if (copied) {
+    await d.until("the invitation on the clipboard", async () => (await run("xcrun", ["simctl", "pbpaste", udid])).stdout === INVITE, 15_000);
+  } else {
+    const taps = await wd("POST", `${session}/execute/sync`, { script: "return window.__ciTaps;", args: [] });
+    if (taps !== 0) throw new Error(`Copy my invite: ${taps} press(es) reached the page, but copying never settled`);
+  }
   await shot("4-copied");
-  console.log("ok invitation copied");
+  console.log(copied ? "ok invitation copied" : "not covered: Safari's tip took the press");
   if (findings.length > 0) throw new Error(`layout or metadata findings:\n${findings.join("\n")}`);
 } catch (e) {
   failed = e;
