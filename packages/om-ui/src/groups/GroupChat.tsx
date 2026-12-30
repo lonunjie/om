@@ -700,7 +700,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   const openedThread = useThread(services, groupId);
   const thread = openedThread !== null && heldMessages.some((m) => m.id === openedThread) ? openedThread : null;
   const inPlace = thread !== null ? { threadRootId: thread } : topic === null ? {} : { topicId: topic.id };
-  /** A poll, a sticker, a view-once message and a scheduled one have no place in a topic or a thread here. */
+  /** A poll, a sticker and a view-once message have no place in a topic or a thread here. */
   const whole = thread === null && topic === null;
   const slow = detail?.slowMode ?? null;
   // Null for whoever may remove others' messages: they do not wait (ADR-0371). Each person's own app keeps it.
@@ -888,8 +888,8 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
     ...(media === undefined || !whole ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
-    // Words, the people named, the message answered, the open topic and the waiting files are held, as a chat's schedule holds them (ADR-0418, ADR-0423).
-    ...(schedule === undefined || once || thread !== null ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
+    // Words, the people named, the message answered, the open topic or thread and the waiting files are held, as a chat's schedule holds them (ADR-0418, ADR-0423, ADR-0456).
+    ...(schedule === undefined || once ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
   // Whoever may not write gets no box; GroupChat says why. A host may place this apart from GroupChat, so it asks Core itself.
   if (detail !== null && (detail.canPost === false || detail.people.some((p) => p.you && p.pausedUntil != null))) {
@@ -897,9 +897,9 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
   }
   return (
     <>
-    {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} placeOf={(item) => topics.all.find((t) => t.id === item.topicId)?.title}
-      onEdit={(item) => { void takeHeld(schedule, item, itemsRef.current.length > 0, setItems, setNotice).then((taken) => { if (!taken) return; openThread(services, groupId, null); chooseTopic(services, groupId, item.topicId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draftRef.current, item.text)); restoreReply(item.replyTo); }); }} />}
-    {schedule !== undefined && scheduling && thread === null ? <ScheduleForm control={schedule} conversationId={conversationId} text={withoutEmptyItem(draft)} files={items} extra={{ ...inPlace, ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: items.length > 0 ? [] : mentions.ranges(withoutEmptyItem(draft)) }} held={schedule.items.length} onDone={() => { setScheduling(false); if (items.length > 0) setItems(itemsRef.current.filter((i) => !items.includes(i))); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
+    {schedule === undefined ? null : <ScheduledList control={schedule} conversationId={conversationId} placeOf={(item) => (item.threadRootId !== undefined ? c.thread.title : topics.all.find((t) => t.id === item.topicId)?.title)}
+      onEdit={(item) => { void takeHeld(schedule, item, itemsRef.current.length > 0, setItems, setNotice).then((taken) => { if (!taken) return; chooseTopic(services, groupId, item.topicId ?? null); openThread(services, groupId, item.threadRootId ?? null); mentions.keep(picksOf(item.text, item.mentions ?? [])); onDraftChange(withTaken(draftRef.current, item.text)); restoreReply(item.replyTo); }); }} />}
+    {schedule !== undefined && scheduling ? <ScheduleForm control={schedule} conversationId={conversationId} text={withoutEmptyItem(draft)} files={items} extra={{ ...inPlace, ...(replyTo ? { replyTo: replyTo.messageId } : {}), mentions: items.length > 0 ? [] : mentions.ranges(withoutEmptyItem(draft)) }} held={schedule.items.length} onDone={() => { setScheduling(false); if (items.length > 0) setItems(itemsRef.current.filter((i) => !items.includes(i))); onDraftChange(""); mentions.reset(); if (replyTo) onCancelReply?.(); }} onCancel={() => { setScheduling(false); }} /> : null}
     <form className="om-composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {replyTo ? <ReplyChip copy={c.reply} who={replyTo.who ?? ""} outgoing={replyTo.outgoing} preview={replyTo.preview} busy={busy} onCancel={() => { onCancelReply?.(); }} /> : null}
       <StagedTray items={items} att={attachmentCopy} disabled={locked} onRemove={(id) => { setItems(itemsRef.current.filter((i) => i.id !== id)); setNotice(null); }} onQuality={(full) => { setItems(withQuality(itemsRef.current, full)); }} />

@@ -4843,7 +4843,9 @@
       "date": "2026-12-28",
       "path": "decisions/ADR-0426-reply-threads-in-groups.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0456"
+      ]
     },
     {
       "id": "ADR-0427",
@@ -5141,6 +5143,17 @@
         "ADR-0377"
       ],
       "index_title": "Several Beacons can be deleted together and one new one made",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0456",
+      "title": "Scheduling into a reply thread, and following, muting and listing threads",
+      "status": "Accepted. The operator asked for what [ADR-0426](ADR-0426-reply-threads-in-groups.md) left unbuilt; the choices below are by the agent under",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0456-scheduling-following-and-listing-reply-threads.md",
+      "amends": [
+        "ADR-0426"
+      ],
       "amended_by": []
     }
   ]

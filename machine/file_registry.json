@@ -10070,6 +10070,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0456-scheduling-following-and-listing-reply-threads.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

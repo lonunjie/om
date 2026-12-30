@@ -31,6 +31,8 @@ export interface ScheduleExtra {
   readonly replyTo?: string;
   /** The group topic it was written in. */
   readonly topicId?: string;
+  /** The first message of the group thread it was written in (ADR-0456). */
+  readonly threadRootId?: string;
   /** The people it names, as ranges of the text. */
   readonly mentions?: readonly MentionRange[];
   /** Files that go with it, in order (ADR-0423). */
@@ -139,7 +141,7 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
           if (!isLive() || !isDue(item, now()) || now() < (notBefore.current.get(item.id) ?? 0)) continue;
           if (!itemsRef.current.some((x) => x.id === item.id)) continue; // cancelled or taken back to edit while an earlier one was going out
           const late = now() - item.dueAt > LATE_AFTER_MS;
-          const shared = { conversationId: item.conversationId, text: item.text, ...(item.replyTo === undefined ? {} : { replyTo: item.replyTo }), ...(item.topicId === undefined ? {} : { topicId: item.topicId }) };
+          const shared = { conversationId: item.conversationId, text: item.text, ...(item.replyTo === undefined ? {} : { replyTo: item.replyTo }), ...(item.topicId === undefined ? {} : { topicId: item.topicId }), ...(item.threadRootId === undefined ? {} : { threadRootId: item.threadRootId }) };
           let outcome: OutcomeClass = { kind: "Rejected", reason: "invalid" };
           let r: ReturnType<typeof resolveIntent> | null = null;
           if (item.files === undefined || item.files.length === 0) r = resolveIntent(services, "send-message", { ...shared, ...(item.mentions === undefined || item.mentions.length === 0 ? {} : { mentions: item.mentions }) });
@@ -157,7 +159,7 @@ export function useScheduledSender(o: { readonly services: ConversationServices;
           if (!isLive()) return;
           if (isGone(outcome) && item.replyTo !== undefined) {
             // The message it answers may be gone by now: the words still go, on their own, as a new operation.
-            itemsRef.current = itemsRef.current.map((x) => { if (x.id !== item.id) return x; return { id: x.id, conversationId: x.conversationId, text: x.text, dueAt: x.dueAt, createdAt: x.createdAt, attempt: (x.attempt ?? 0) + 1, ...(x.topicId === undefined ? {} : { topicId: x.topicId }), ...(x.mentions === undefined ? {} : { mentions: x.mentions }), ...(x.files === undefined ? {} : { files: x.files }) }; });
+            itemsRef.current = itemsRef.current.map((x) => { if (x.id !== item.id) return x; return { id: x.id, conversationId: x.conversationId, text: x.text, dueAt: x.dueAt, createdAt: x.createdAt, attempt: (x.attempt ?? 0) + 1, ...(x.topicId === undefined ? {} : { topicId: x.topicId }), ...(x.threadRootId === undefined ? {} : { threadRootId: x.threadRootId }), ...(x.mentions === undefined ? {} : { mentions: x.mentions }), ...(x.files === undefined ? {} : { files: x.files }) }; });
             onItems(itemsRef.current);
             continue;
           }

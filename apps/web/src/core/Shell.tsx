@@ -317,7 +317,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const scheduleControl = useMemo<ScheduleControl | undefined>(() => draftSync?.saveScheduled === undefined ? undefined : ({
     copy: conversationCopy.schedule, items: scheduled, notices: sender.notices, now: Date.now, dismiss: sender.dismiss,
     add: (conversationId, text, dueAt, extra, files) => {
-      const item: ScheduledItem = { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) };
+      const item: ScheduledItem = { id: crypto.randomUUID(), conversationId: conversationId as ConversationId, text, dueAt, createdAt: Date.now(), ...(extra?.replyTo === undefined ? {} : { replyTo: extra.replyTo }), ...(extra?.topicId === undefined ? {} : { topicId: extra.topicId }), ...(extra?.threadRootId === undefined ? {} : { threadRootId: extra.threadRootId }), ...(extra?.mentions === undefined || extra.mentions.length === 0 ? {} : { mentions: extra.mentions }) };
       if (files === undefined || files.length === 0) { keepScheduled([...scheduledNow.current, item]); return undefined; }
       const save = draftSync.saveScheduledFiles;
       if (save === undefined) return Promise.resolve(false);

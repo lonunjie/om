@@ -215,9 +215,10 @@ export function readScheduled(raw: unknown): readonly ScheduledItem[] {
     const attempt = r["attempt"];
     const topicId = r["topicId"];
     const replyTo = r["replyTo"];
+    const threadRootId = r["threadRootId"];
     const mentions = readMentionRanges(r["mentions"], r["text"]);
     const files = readHeldFiles(r["files"]);
-    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof replyTo === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(replyTo) ? { replyTo } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(files.length > 0 ? { files } : {}) });
+    out.push({ id: r["id"], conversationId: r["conversationId"] as ConversationId, text: r["text"], dueAt: r["dueAt"], createdAt: r["createdAt"], ...(typeof attempt === "number" && Number.isSafeInteger(attempt) && attempt > 0 ? { attempt } : {}), ...(typeof replyTo === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(replyTo) ? { replyTo } : {}), ...(typeof topicId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(topicId) ? { topicId } : {}), ...(typeof threadRootId === "string" && /^[0-9A-Za-z_-]{1,128}$/.test(threadRootId) ? { threadRootId } : {}), ...(mentions.length > 0 ? { mentions } : {}), ...(files.length > 0 ? { files } : {}) });
   }
   return out;
 }

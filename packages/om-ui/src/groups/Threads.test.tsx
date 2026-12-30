@@ -13,6 +13,7 @@ import type { ConversationServices } from "../conversations/services";
 import { testCopy } from "../conversations/__fixtures__/copy";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 import { GroupChat, GroupComposer } from "./GroupChat";
+import type { ScheduleControl } from "../conversations/Schedule";
 
 const ME = asProfileId("me");
 const ANA = asConversationId("c-ana");
@@ -26,7 +27,7 @@ const message = (id: string, text: string, atMs: number, threadRootId?: string):
   id, senderAccount: "acct-ana", outgoing: false, atMs, text, ...(threadRootId === undefined ? {} : { threadRootId }),
 }) as GroupMessageView;
 
-async function open(messages: readonly GroupMessageView[], readUpTo?: number) {
+async function open(messages: readonly GroupMessageView[], readUpTo?: number, more: { readonly schedule?: ScheduleControl } = {}) {
   const h = createHarness({ env: {}, clock: () => 5000 });
   h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
   h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
@@ -42,7 +43,7 @@ async function open(messages: readonly GroupMessageView[], readUpTo?: number) {
   function Screen() {
     const [draft, setDraft] = useState("");
     return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} onReply={() => undefined} readUpTo={readUpTo}
-      footer={<GroupComposer services={services} copy={copy} groupId={gid as GroupId} draft={draft} onDraftChange={(next) => { setDraft(next); }} attachmentCopy={testCopy.attachments} />} />;
+      footer={<GroupComposer services={services} copy={copy} groupId={gid as GroupId} draft={draft} onDraftChange={(next) => { setDraft(next); }} attachmentCopy={testCopy.attachments} {...(more.schedule === undefined ? {} : { schedule: more.schedule })} />} />;
   }
   return { sent, view: render(<Screen />) };
 }
@@ -96,5 +97,17 @@ describe("reply threads in a group", () => {
   it("shows a reply in the group when the message it was under is not here", async () => {
     await open([message("m2", "I can bring rice", 2000, "gone")], 2000);
     expect(await screen.findByText("I can bring rice")).toBeTruthy();
+  });
+
+  it("holds a message scheduled inside a thread for that thread", async () => {
+    const add = vi.fn(() => undefined);
+    await open(thread, 3000, { schedule: { copy: testCopy.schedule, items: [], notices: [], now: () => new Date("2030-01-01T00:00").getTime(), add, cancel: () => undefined, dismiss: () => undefined } });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: copy.chat.thread.replies(1, 0) }));
+    await user.type(box(), "later then");
+    await user.click(screen.getByRole("button", { name: copy.chat.more }));
+    await user.click(screen.getByRole("button", { name: testCopy.schedule.action }));
+    await user.click(screen.getByRole("button", { name: testCopy.schedule.confirm }));
+    expect(add).toHaveBeenCalledWith(expect.anything(), "later then", expect.any(Number), expect.objectContaining({ threadRootId: "m1" }), undefined);
   });
 });
