@@ -6,7 +6,8 @@ import { createMemoryKv, createMemoryProvider, type MemoryKv } from "@om/core-wa
 import { createPublicationClient } from "@om/provider-http";
 import { HomeError, encodeHomeError, quotaDetail } from "@om/home-wire";
 import { asProfileId, type ProfileExecutionContext } from "@om/platform-api";
-import { CHANNEL_BACKOFF_MS, CHANNEL_REFRESH_MS, createChannelStore } from "./host";
+import { CHANNEL_BACKOFF_MS, CHANNEL_REFRESH_MS, createChannelStore, type ChannelPorts } from "./host";
+import { DEFAULT_CHANNEL_PREFS } from "./prefs";
 import { problemOf, type ChannelCore } from "./mirror";
 import { createFakeBeacon, type FakeBeacon } from "./test-support";
 import type { ChannelStore } from "./types";
@@ -23,7 +24,7 @@ const burn = (f: Fuse, changes: boolean): void => {
   if (f.left <= 0) throw new Error("the tab died");
   if (changes) f.left--;
 };
-const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "discuss", "rotate", "uploaded", "sync", "delete", "add_poster", "remove_poster", "join", "renew"]);
+const DURABLE: ReadonlySet<ChannelOp["kind"]> = new Set(["create", "post", "edit", "retract", "discuss", "rotate", "uploaded", "sync", "delete", "add_poster", "remove_poster", "join", "renew", "publish_follower_key"]);
 
 interface Device {
   readonly kv: MemoryKv;
@@ -36,7 +37,7 @@ interface Device {
 }
 
 /** A fresh runtime and store over what is already stored: opening the app. Effects are counted before and after they happen. */
-async function openApp(kv: MemoryKv, beacon: FakeBeacon, others: readonly FakeBeacon[] = []): Promise<Device> {
+async function openApp(kv: MemoryKv, beacon: FakeBeacon, others: readonly FakeBeacon[] = [], ports: Partial<ChannelPorts> = {}): Promise<Device> {
   const at = (url: string): FakeBeacon => others.find((b) => b.url === url) ?? beacon;
   const rt = await createCoreRuntime({
     core: await instantiateCore(readFileSync(wasm)), provider: createMemoryProvider(), storage: () => kv, autoDrain: false,
@@ -63,6 +64,7 @@ async function openApp(kv: MemoryKv, beacon: FakeBeacon, others: readonly FakeBe
     ownBeacon: () => Promise.resolve(beacon.url),
     origin: "https://om.example",
     now: () => d.time,
+    ...ports,
   });
   return d;
 }
@@ -439,7 +441,7 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
   const letIn = async (t: Awaited<ReturnType<typeof team>>): Promise<void> => {
     const asked = await t.ana.store.requestPost(t.id);
     if (!("link" in asked)) throw new Error(asked.problem);
-    expect(await t.owner.store.addPoster(asked.link, "Ana")).toEqual({});
+    expect(await t.owner.store.addPoster(asked.link, "Ana", true)).toEqual({});
     await t.ana.store.open(t.id);
   };
   const texts = (d: Device) => only(d).posts.map((p) => (p.retracted ? "(taken back)" : p.text));
@@ -449,6 +451,29 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     return f;
   };
   const writes = (b: FakeBeacon): number => b.log.filter((l) => l.startsWith("PUT")).length;
+
+  it("lets a poster's second device post beside the first, shown to the owner as one person", async () => {
+    const t = await team();
+    await letIn(t);
+    expect(await t.ana.store.post(t.id, "from the phone")).toEqual({ kind: "sent" });
+    const laptop = await openApp(createMemoryKv(), t.hers, [t.home]);
+    await laptop.store.resume();
+    await laptop.store.follow(t.link);
+    const asked = await laptop.store.requestPost(t.id, "Ana R.");
+    if (!("link" in asked)) throw new Error(asked.problem);
+    expect(await t.owner.store.addPoster(asked.link, "Ana", true)).toEqual({});
+    await laptop.store.open(t.id);
+    expect(await laptop.store.post(t.id, "from the laptop")).toEqual({ kind: "sent" });
+    await t.owner.store.open(t.id);
+    expect(texts(t.owner)).toEqual(["from the owner", "from the phone", "from the laptop"]);
+    const posters = only(t.owner).posters ?? [];
+    expect(posters.map((p) => [p.label, p.name])).toEqual([["Ana", undefined], ["Ana", "Ana R."]]);
+    expect(new Set(posters.map((p) => p.beacon)).size).toBe(1);
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    await f.store.open(t.id);
+    expect(only(f).posts.map((p) => p.by)).toEqual([undefined, undefined, "Ana R."]);
+  });
 
   it("lets a follower ask, be let in and post from their own Beacon, which readers collect from", async () => {
     const t = await team();
@@ -580,6 +605,50 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     expect(await t.ana.store.requestPost(t.id)).toEqual({ problem: "stopped" });
   });
 
+  it("counts followers, shows the owner only the names people allow, and drops one who unfollows (ADR-0365 amendment)", async () => {
+    const beacon = createFakeBeacon();
+    const owner = await newDevice(beacon);
+    const id = await made(owner);
+    const link = only(owner).link;
+    const ana = await openApp(createMemoryKv(), beacon, [], { myName: () => "Ana Cruz" });
+    const ben = await openApp(createMemoryKv(), beacon, [], { myName: () => "Ben" });
+    await ana.store.follow(link);
+    await ben.store.follow(link);
+    await owner.store.open(id);
+    expect(only(owner).followers).toEqual({ count: 2, names: [] });
+    await ana.store.setShowName(id, true);
+    expect([...beacon.followers.values()].filter((v) => v.length > 0)).toHaveLength(1);
+    owner.time += CHANNEL_REFRESH_MS;
+    await owner.store.refreshDue();
+    expect(only(owner).followers).toEqual({ count: 2, names: ["Ana Cruz"] });
+    await ana.store.setShowName(id, false);
+    await ben.store.unfollow(id);
+    owner.time += CHANNEL_REFRESH_MS;
+    await owner.store.refreshDue();
+    expect(only(owner).followers).toEqual({ count: 1, names: [] });
+  });
+
+  it("watches a followed channel only once its alerts are on, for this channel or for all", async () => {
+    const beacon = createFakeBeacon();
+    const owner = await newDevice(beacon);
+    const id = await made(owner);
+    await owner.store.post(id, "one");
+    const sent: (readonly { readonly log: string }[])[] = [];
+    let prefs = DEFAULT_CHANNEL_PREFS;
+    const reader = await openApp(createMemoryKv(), beacon, [], { prefs: () => prefs, watch: { state: () => Promise.resolve("ready" as const), set: (w) => { sent.push(w); return Promise.resolve(true); } } });
+    await reader.store.follow(only(owner).link);
+    await reader.store.refreshDue();
+    expect(sent.at(-1)).toEqual([]);
+    await reader.store.setAlerts(id, true);
+    expect(sent.at(-1)?.map((w) => w.log === "control")).toEqual([true, false]);
+    await reader.store.setAlerts(id, false);
+    prefs = { ...prefs, followAlerts: true };
+    await reader.store.prefsChanged();
+    expect(sent.at(-1)).toEqual([]); // the channel's own "off" wins
+    await reader.store.setAlerts(id, null);
+    expect(sent.at(-1)).toHaveLength(2);
+  });
+
   it("counts posters' posts the owner has not seen", async () => {
     const t = await team();
     await letIn(t);
@@ -598,7 +667,7 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     const t = await team();
     const asked = await t.ana.store.requestPost(t.id);
     if (!("link" in asked)) throw new Error(asked.problem);
-    expect(await t.ana.store.addPoster(asked.link, "me")).toEqual({ problem: "not_yours" });
-    expect(await t.owner.store.addPoster("not a link", "me")).toEqual({ problem: "invalid" });
+    expect(await t.ana.store.addPoster(asked.link, "me", true)).toEqual({ problem: "not_yours" });
+    expect(await t.owner.store.addPoster("not a link", "me", true)).toEqual({ problem: "invalid" });
   });
 });

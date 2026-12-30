@@ -2,7 +2,7 @@
 // Client side of the optional push wake (om.relay.push.v1, ADR-0210). One browser push endpoint is registered at the person's own Home for
 // every mailbox this install holds there, so the Home can send that endpoint an empty wake when something arrives and nobody is connected.
 // The receive capability travels as the bearer and the owner's admission secret in its header; the endpoint is the only thing in the body.
-import { FEATURES, PUSH_PATHS, fromBase64Url, parsePushRequest, WAKE_SUBPROTOCOL, encodeWakeAuth, wakeLabel } from "@om/home-wire";
+import { FEATURES, PUSH_PATHS, WATCH_PATH, fromBase64Url, parsePushRequest, WAKE_SUBPROTOCOL, encodeWakeAuth, wakeLabel, type Watch } from "@om/home-wire";
 import { exchange, type HttpOptions } from "./http";
 
 /** Why a registration did not (fully) happen, in the words the screen needs. */
@@ -45,6 +45,12 @@ export interface PushClient {
    * on each one that is no longer quiet; later registrations skip them. Never throws.
    */
   quiet(mailboxes: ReadonlySet<string>): Promise<void>;
+  /**
+   * Asks the Home to look at these channel pages and wake `endpoint` when one grows (ADR-0365 amendment); an empty list ends it.
+   * `unsupported`: the Home cannot, for example an older one.
+   */
+  watch?(endpoint: string, watches: readonly Watch[]): Promise<PushRefusal | undefined>;
+  watchSupported?(): Promise<boolean>;
 }
 
 export interface MailboxCap { readonly mailbox: string; readonly cap: Uint8Array }
@@ -73,16 +79,25 @@ export function createPushClient(opts: PushClientOptions): PushClient {
   const remove = (endpoint: string, cap: Uint8Array): Promise<unknown> =>
     exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "DELETE", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS }).catch(() => undefined);
 
-  async function put(endpoint: string, cap: Uint8Array): Promise<PushRefusal | undefined> {
-    const r = await exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "PUT", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS });
-    if (r.kind === "ok") return undefined;
+  const refusal = (r: Exclude<Awaited<ReturnType<typeof exchange>>, { kind: "ok" }>): PushRefusal => {
     if (r.kind === "network") return "unreachable";
     if (r.kind === "home") return r.error.name === "quota" || r.error.name === "rate_limited" ? "full" : "refused";
     return r.status === 429 ? "full" : r.status === 404 ? "unsupported" : "unreachable";
+  };
+
+  async function put(endpoint: string, cap: Uint8Array): Promise<PushRefusal | undefined> {
+    const r = await exchange(opts.http, `${opts.base}${PUSH_PATHS.subscription}`, { method: "PUT", body: bodyOf(endpoint), bearer: cap, headers: JSON_HEADERS });
+    return r.kind === "ok" ? undefined : refusal(r);
   }
 
   return {
     supported,
+    async watchSupported() { return (await opts.features())?.includes(FEATURES.relayWatch) === true; },
+    async watch(endpoint, watches) {
+      if (!(await opts.features())?.includes(FEATURES.relayWatch)) return "unsupported";
+      const r = await exchange(opts.http, `${opts.base}${WATCH_PATH}`, { method: "PUT", body: new TextEncoder().encode(JSON.stringify({ endpoint, watches })), headers: JSON_HEADERS });
+      return r.kind === "ok" ? undefined : refusal(r);
+    },
     async background() {
       if (!(await opts.features())?.includes(FEATURES.relayWake)) return undefined;
       const url = `${opts.base.replace(/^http/, "ws")}${WAKE_PATH}`;

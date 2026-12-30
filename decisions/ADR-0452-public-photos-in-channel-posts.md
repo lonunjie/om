@@ -29,7 +29,8 @@ need no new signed object. A channel is public: anyone with its link reads it.
 5. **Taking back.** Taking a post back removes its photos' files from this device's side: the owner's from the channel's
    Beacon, a poster's from theirs (`DELETE /v1/publications/{id}/{log}`, home-api.md section 9), retried until the
    Beacon answers. The owner cannot delete a poster's file from the poster's Beacon: the post shows as taken back, and
-   the file stays there, unnamed, until the poster's Beacon drops it. Deleting the channel removes its files.
+   the file stays there, unnamed, until the poster's Beacon drops it. Deleting the channel removes its files. The same holds for a
+   photo a poster sent from one device and takes back on another: only the device that stored a file may remove it.
 6. **The warning.** Before a photo is posted, the composer says: "Public. Anyone with the channel link can see this
    photo, and copies they save stay". An edit changes the words only and keeps the photo.
 

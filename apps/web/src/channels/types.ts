@@ -6,7 +6,7 @@ import type { PublicPhoto } from "@om/ui";
 export type ChannelPost = CorePost & {
   /** This device wrote it, so it can be edited and taken back here. */
   readonly mine: boolean;
-  /** Owner's view only: the name given to the poster who wrote it. */
+  /** Who wrote it, for a poster's post: the owner sees the name they gave, readers the name the poster asked to show. */
   readonly by?: string | undefined;
 };
 
@@ -17,6 +17,10 @@ export interface Poster {
   readonly keyRef: string;
   /** The name the owner gave; may be empty. */
   readonly label: string;
+  /** Their Beacon: keys that share one are one person's devices. */
+  readonly beacon: string;
+  /** The name readers see beside their posts, when they asked for one. */
+  readonly name?: string | undefined;
 }
 
 /**
@@ -63,7 +67,16 @@ export interface Channel {
   readonly posting?: PostingState | undefined;
   /** How many other Beacons serve posts here; reading the channel asks them too. */
   readonly posterServices?: number | undefined;
+  /** This channel's own choice about alerts; undefined: the setting. */
+  readonly alerts?: boolean | undefined;
+  /** Followed channel: its own choice about showing the person's name; undefined: the setting. */
+  readonly showName?: boolean | undefined;
+  /** Own channel: about how many follow, with the names of those who show one. Undefined until the Beacon has said. */
+  readonly followers?: { readonly count: number; readonly names: readonly string[] } | undefined;
 }
+
+/** Whether channel alerts can reach this device now: `off` while notifications are off, `none` where they cannot be offered. */
+export type WatchState = "ready" | "off" | "none";
 
 /** `link`: what the person sends the owner to ask to post. */
 export type Asked = { readonly link: string } | { readonly problem: ChannelProblem };
@@ -113,13 +126,20 @@ export interface ChannelStore {
   follow(link: string): Promise<Done>;
   unfollow(id: string): Promise<void>;
   /** Makes (or gives again) this device's link asking to post in a followed channel. */
-  requestPost(id: string): Promise<Asked>;
+  requestPost(id: string, name?: string): Promise<Asked>;
   /** The owner lets the person of a request link post, under a name only the owner sees. */
   /** A poster takes their own posts off their Beacon. It cannot hold posts for this channel again. */
   stopServing(id: string): Promise<Done>;
-  addPoster(link: string, name: string): Promise<Done>;
+  /** `showName`: publish the name the link carries. */
+  addPoster(link: string, label: string, showName: boolean): Promise<Done>;
   removePoster(id: string, keyRef: string): Promise<Done>;
   /** The person opened the channel: shows what is kept, then asks the Beacon (own channel: reads its logs back). */
   open(id: string): Promise<void>;
   markRead(id: string): Promise<void>;
+  /** This channel's own choice; null follows the setting again. */
+  setAlerts(id: string, on: boolean | null): Promise<void>;
+  setShowName(id: string, on: boolean | null): Promise<void>;
+  /** A setting or the notifications switch changed: entries and watches are brought up to date. */
+  prefsChanged(): Promise<void>;
+  watchState(): Promise<WatchState>;
 }

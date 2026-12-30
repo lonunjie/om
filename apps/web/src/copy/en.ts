@@ -980,6 +980,7 @@ const onboardingBase: OnboardingCopy = {
           cannot_update: "Can't update from here. Nothing changed.",
           same_account: "Your main Beacon is in this account, so use another for a backup.",
           calls_refused: "Cloudflare kept call help off, so nothing changed. It may want payment details; OM never adds them.",
+          storage_refused: "Cloudflare gave no storage, so nothing changed.",
           maybe_changed: "Lost the answer; your Beacon may have changed. Sign in again to finish.",
           deleted_not_made: "Old Beacon deleted, new one unfinished. Sign in again.",
           deploy: "Setup didn't finish. Nothing you had changed. Try again soon.",
@@ -1942,6 +1943,8 @@ export const appStrings: AppStrings = {
     "notifications.sound": "notifications message sound chime tone ding silent quiet noise",
     "notifications.chats": "notifications chats one to one people which",
     "notifications.rooms": "notifications group chats groups rooms which",
+    "notifications.followedChannels": "notifications channels follow new posts alerts",
+    "notifications.ownChannels": "notifications my channels posters alerts",
     "privacy.lockMethod": "lock password passkey fingerprint face pin how this device opens",
     "privacy.idleLock": "lock when away idle minutes timeout auto lock",
     "privacy.protectionLevel": "protection level recommended hardened maximum privacy careful",
@@ -1950,6 +1953,7 @@ export const appStrings: AppStrings = {
     "privacy.contactSharing": "share my contact card introduce forward profile",
     "privacy.forwardSender": "forward forwarded from sender name",
     "privacy.forwardMyName": "forward forwarded from my name hide link",
+    "privacy.channelName": "channels follow show my name owner followers",
     "privacy.linkPreviews": "link previews cards links title",
     "privacy.recoveryKey": "recovery key get my chats back lost device help another device",
     "privacy.safetyCode": "safety code paper copy recovery",
@@ -1972,6 +1976,7 @@ export const appStrings: AppStrings = {
     "beacon.repair": "repair fix broken beacon down not answering not working reinstall",
     "beacon.update": "update upgrade new version beacon outdated old release",
     "beacon.calls": "calls group call video call large more people help forward relay turn not connecting strict network",
+    "beacon.files": "files keep storage bucket r2 beacon space",
     "beacon.freeUse": "free use today usage limit quota allowance ring requests storage full paused cloudflare",
     "help.report": "help report problem feedback idea bug version",
     "help.diagnosticLog": "diagnostic log logs debug report problem bug troubleshoot copy",
@@ -1996,6 +2001,8 @@ export const appStrings: AppStrings = {
     "notifications.sound": "Sound for new messages",
     "notifications.chats": "Chats",
     "notifications.rooms": "Group chats",
+    "notifications.followedChannels": "Alerts for channels you follow",
+    "notifications.ownChannels": "Alerts for posters' posts",
     "privacy.lockMethod": "How this device opens OM",
     "privacy.idleLock": "Lock when away",
     "privacy.protectionLevel": "Protection level",
@@ -2004,6 +2011,7 @@ export const appStrings: AppStrings = {
     "privacy.contactSharing": "Contact sharing",
     "privacy.forwardSender": "Forwarding",
     "privacy.forwardMyName": "Your name on forwards",
+    "privacy.channelName": "Your name in channels",
     "privacy.linkPreviews": "Link previews",
     "privacy.recoveryKey": "Recovery key",
     "privacy.safetyCode": "Safety code",
@@ -2026,6 +2034,7 @@ export const appStrings: AppStrings = {
     "beacon.repair": "Repair your Beacon",
     "beacon.update": "Update your Beacon",
     "beacon.calls": "Help for calls",
+    "beacon.files": "Files on your Beacon",
     "beacon.freeUse": "Free use today",
     "help.report": "Report a problem",
     "help.diagnosticLog": "Add a diagnostic log",
@@ -3280,6 +3289,7 @@ export const leftBehindCopy = {
     not_confirmed: "Your Beacon is still there.",
     same_account: "Your Beacon is still there.",
     calls_refused: "Your Beacon is still there.",
+    storage_refused: "Your Beacon is still there.",
     maybe_changed: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",
     deleted_not_made: "OM can't tell whether your Beacon is gone. Try again: OM looks first.",
     save: "Your Beacon is still there.",
@@ -4730,6 +4740,27 @@ export const beaconCallsCopy: BeaconUpdateCopy = {
   },
 };
 
+export const beaconStorageCopy: BeaconUpdateCopy = {
+  heading: "Keep files on your Beacon",
+  body: "A place for files you keep, up to 7 GB, in your Cloudflare account. Cloudflare may ask for a payment card",
+  done: "Your Beacon can keep files",
+  signIn: {
+    ...beaconUpdateCopy.signIn,
+    heading: "Set up file storage",
+    start: "Set up file storage",
+    intro: "OM makes a storage bucket in your Cloudflare account and connects it to your Beacon. What you keep there is sealed; Cloudflare sees sizes and times. Free up to 10 GB; past that Cloudflare charges you",
+    permission: "While it does this, Cloudflare lets OM manage every Worker (small online program) and every storage bucket in your account, not only OM's. OM makes one bucket and connects it to your Beacon, then gives the permission back. Cloudflare talks only to OM's website, so this passes through it; nothing is kept.",
+    steps: { ...beaconUpdateCopy.signIn.steps, deploying: "Setting up file storage. This part takes a minute" },
+    notAnswering: "Set up, not confirmed yet. Wait a minute, then press Check again.",
+    failed: {
+      ...beaconUpdateCopy.signIn.failed,
+      storage_refused: "Cloudflare gave no storage. Turn on R2 in your Cloudflare dashboard first, then try again. Your Beacon works as before",
+      cannot_update: "Can't set this up from here now. Your Beacon works as before.",
+      deploy: "Didn't finish. Your Beacon works as before; try again soon.",
+    },
+  },
+};
+
 /** When the free daily allowance starts again (midnight UTC), on this device's clock. */
 const freeUseRestart = freeUseClock((Math.floor(Date.now() / 86_400_000) + 1) * 86_400);
 /** Settings > Your Beacon while the Beacon gives no answer (ADR-0358 amendment). OM cannot tell why, so the words name the causes a repair does not fix. */
@@ -4801,9 +4832,8 @@ export const safariSetupCopy = {
 
 /** A sign-in begun in the Android app came back to the browser (ADR-0364). */
 export const appReturnCopy = {
-  title: "Finish in the OM app",
-  body: "This opened in your browser. Go back to the app to finish.",
-  open: "Open the OM app",
+  title: "Almost done",
+  open: "Back to OM",
 };
 
 /** Inside the Android app OM listens to the person's Beacon itself, with no push service (ADR-0364). */
@@ -4843,8 +4873,9 @@ export const channelsCopy = {
     follow: "Follow",
     following: "Following",
     privacy: "The channel's service sees your network address and the time of each check",
+    counted: "The owner sees how many follow, and your name only if you choose to show it",
     posterServices: (n: number) => (n === 1 ? "Someone else posts here. Their delivery service sees the same when you follow" : `${String(n)} others post here. Their delivery services see the same when you follow`),
-    noAlerts: "You get no alerts for channels while OM is closed",
+    alertsOff: "Alerts are off unless you turn them on in the channel's info",
     latest: "Latest posts",
   },
   page: {
@@ -4894,14 +4925,43 @@ export const channelsCopy = {
     remove: "Delete channel",
     posterServices: (n: number) => (n === 1 ? "Someone else posts here. Their delivery service sees your network address and the time of each check" : `${String(n)} others post here. Their delivery services see your network address and the time of each check`),
   },
+  /** Closed-app alerts and followers (ADR-0365 amendment). */
+  alerts: {
+    follow: "Alerts for new posts",
+    own: "Alerts for posters' posts",
+    useSetting: (on: boolean) => (on ? "Use my setting (on)" : "Use my setting (off)"),
+    on: "On",
+    off: "Off",
+    warn: "Your Beacon will check for new posts while OM is closed. If the owner or a poster altered their Beacon, they could learn your Beacon's web address, which may include your name",
+    turnOn: "Turn on",
+    keepOff: "Keep off",
+    notificationsOff: "Turn on notifications in Settings to get these",
+    none: "These need your own updated Beacon and OM in a browser. The Android app can't yet",
+  },
+  showName: {
+    label: "Show my name to the owner",
+    hint: "Off: you are only counted as a follower",
+  },
+  followers: {
+    count: (n: number) => (n === 0 ? "No followers yet" : n === 1 ? "About 1 follower" : `About ${String(n)} followers`),
+    named: "Followers who show their name",
+    hint: "Everyone else is only counted. Someone who follows on two devices counts twice",
+  },
+  settings: {
+    followAlerts: { heading: "Channels you follow", label: "Alert me about new posts", hint: "Each channel can be set differently in its info" },
+    ownAlerts: { heading: "Your channels", label: "Alert me when posters post", hint: "Each channel can be set differently in its info" },
+    showName: { heading: "Your name in channels", label: "Show my name to channels I follow", hint: "Off: owners only count you. Each channel can be set differently in its info" },
+  },
   /** Several people posting (ADR-0444): the person asking to post. */
   ask: {
     open: "Ask to post",
     title: "Ask to post here",
     facts: [
-      "Your posts appear as the channel, without your name",
+      "Your posts appear as the channel, without your name unless you add one",
       "They are kept on your delivery service. Readers can see its address and which posts came from it",
+      "To post from another device too, follow the channel there and ask again",
     ],
+    publicName: "Name readers see (optional)",
     submit: "Make my request link",
     working: "Making the link",
     send: "Send this link to the channel's owner in a chat",
@@ -4930,11 +4990,14 @@ export const channelsCopy = {
     working: "Working",
     addTitle: (channel: string) => `Let someone post in ${channel}?`,
     addFacts: [
-      "Their posts appear as the channel",
+      "Their posts appear as the channel, with their name if they asked for that",
       "Readers can see the address of their delivery service",
       "You can remove them, and take back any post",
     ],
     name: "Name, only you see it (optional)",
+    showName: (name: string) => `Show "${name}" to readers beside their posts`,
+    again: (name: string) => `This adds another device for ${name}`,
+    devices: (count: number) => `${String(count)} devices`,
     add: "Let them post",
     adding: "Adding",
     by: (name: string) => `Posted by ${name}`,

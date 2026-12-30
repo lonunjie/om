@@ -21,6 +21,8 @@ export interface BeaconUpdateInput extends Omit<SignInInput, "origin"> {
   readonly running: () => Promise<RunningRelease>;
   /** Whether the Beacon says it helps with calls (forwarding and TURN); `undefined` when it did not say. */
   readonly helpsCalls?: () => Promise<boolean | undefined>;
+  /** Whether the Beacon says it keeps files; `undefined` when it did not say. */
+  readonly keepsFiles?: () => Promise<boolean | undefined>;
   readonly wait?: (ms: number) => Promise<void>;
   /** How many times the Beacon is asked after the update before the card offers "Check again". */
   readonly tries?: number;
@@ -54,7 +56,11 @@ export const createBeaconRepair = (input: BeaconUpdateInput): BeaconUpdateServic
 export const createBeaconCalls = (input: BeaconUpdateInput): BeaconUpdateServices | undefined =>
   (input.profile.calls === undefined || input.helpsCalls === undefined ? undefined : create(input, "beacon_calls"));
 
-function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repair" | "beacon_calls"): BeaconUpdateServices | undefined {
+/** The same services for a Beacon with nowhere to keep files (ADR-0425); `undefined` while this build does not ask for it. */
+export const createBeaconStorage = (input: BeaconUpdateInput): BeaconUpdateServices | undefined =>
+  (input.profile.storage === undefined || input.keepsFiles === undefined ? undefined : create(input, "beacon_storage"));
+
+function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_storage"): BeaconUpdateServices | undefined {
   if (relayAddress(input.baseUrl) === undefined) return undefined;
   const { profile, baseUrl, store } = input;
   const wait = input.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -64,7 +70,10 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
   let expected: string | undefined;
   let callsOff = false;
   const forCalls = origin === "beacon_calls";
-  const helps = async (): Promise<boolean | undefined> => input.helpsCalls?.().catch(() => undefined);
+  const forStorage = origin === "beacon_storage";
+  /** A card that adds something to a Beacon rather than a newer release: whether the Beacon has it. */
+  const adds = forCalls || forStorage;
+  const helps = async (): Promise<boolean | undefined> => (forStorage ? input.keepsFiles : input.helpsCalls)?.().catch(() => undefined);
 
   const ask = async (): Promise<RunningRelease> => {
     const r = await input.running().catch((): RunningRelease => ({ kind: "failed" }));
@@ -88,7 +97,7 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
     for (let i = 0; i < tries; i++) {
       if (i > 0) await wait(5_000);
       const r = await ask();
-      if (r.kind === "ok" && expected !== undefined && !newer(expected, r) && (!forCalls || await helps() === true)) return { kind: "connected", revokeFailed, ...(callsOff ? { callsOff } : {}) };
+      if (r.kind === "ok" && expected !== undefined && !newer(expected, r) && (!adds || await helps() === true)) return { kind: "connected", revokeFailed, ...(callsOff ? { callsOff } : {}) };
     }
     return { kind: "not_answering", baseUrl, revokeFailed };
   };
@@ -98,18 +107,18 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
       const running = origin === "beacon_repair" ? await askTwice() : await ask();
       if (origin === "beacon_repair" ? running.kind !== "unreachable" : running.kind !== "ok" && running.kind !== "silent") return false;
       // Only once it runs what OM would upload: before that, the update sets the help up as well.
-      if (forCalls && await helps() !== false) return false;
+      if (adds && await helps() !== false) return false;
       // Read from OM's own site, so for a repair this also shows that the device itself is online.
       const m = await fetchVerifiedManifest(profile, input.fetch, input.trustRoot);
       if (!m.ok) return false;
-      if (forCalls) return sameRelease(m.manifest.version, running);
+      if (adds) return sameRelease(m.manifest.version, running);
       return origin === "beacon_repair" ? mayRepairWith(m.manifest.version) : newer(m.manifest.version, running);
     },
     signIn: {
       start: session.start,
       startPending: session.startPending,
       isReturn: session.isReturn,
-      ...(profile.calls === undefined || origin === "beacon_repair" ? {} : { asksForCalls: true }),
+      ...(profile.calls === undefined || origin === "beacon_repair" || forStorage ? {} : { asksForCalls: true }),
       async finish(progress) {
         const token = await session.permission(progress);
         if (typeof token !== "string") return token;
@@ -119,14 +128,14 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
         // Asked again right before replacing anything: never an older release over a newer one, never over a Beacon that refuses this
         // device. No answer is accepted only where the person pressed Repair.
         const running = origin === "beacon_repair" ? await askTwice() : await ask();
-        const done = forCalls ? await helps() === true : running.kind === "ok" && !newer(v.release.version, running);
+        const done = adds ? await helps() === true : running.kind === "ok" && !newer(v.release.version, running);
         if (done) return { kind: "connected", revokeFailed: await session.giveBack() }; // another device did it, or it came back by itself
         const allowed = running.kind === "unreachable" ? origin === "beacon_repair" && mayRepairWith(v.release.version)
-          : newer(v.release.version, running) || (forCalls && sameRelease(v.release.version, running));
+          : newer(v.release.version, running) || (adds && sameRelease(v.release.version, running));
         if (!allowed) return { kind: "failed", reason: "cannot_update", revokeFailed: await session.giveBack() };
         progress("deploying");
         const u = await updateRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, v.release, baseUrl,
-          profile.calls === undefined || origin === "beacon_repair" ? undefined : { profile: profile.calls, only: forCalls });
+          profile.calls === undefined || origin === "beacon_repair" || forStorage ? undefined : { profile: profile.calls, only: forCalls }, forStorage);
         const revokeFailed = await session.giveBack();
         const lost = u.kind === "failed" && u.step === "upload" && (u.status === 0 || u.status >= 500);
         if (u.kind === "uploaded" || lost) {

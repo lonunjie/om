@@ -467,8 +467,13 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
     const base = createBackupServices({ rt, ctx });
     return { ...base, restore: async (file, password) => { const r = await base.restore(file, password); if (r.ok) setRestored((n) => n + 1); return r; } };
   }, [rt, ctx]);
+  // Read when needed, not when the channel store is made: the name can be changed and alerts are set up later.
+  const myName = useRef<string | undefined>(undefined);
+  myName.current = active?.label;
+  const channelAlerts = useRef(alerts);
+  channelAlerts.current = alerts;
   const channels = useMemo<ChannelStore | undefined>(() => (!CHANNELS_ON || ctx === null || activeId === null || providerEnv === undefined ? undefined
-    : createAppChannelStore({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv, origin: globalThis.location.origin })),
+    : createAppChannelStore({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv, origin: globalThis.location.origin, myName: () => myName.current, alerts: () => channelAlerts.current })),
   [rt, ctx, activeId, vault, providerEnv, restored]);
   // The storage pool (ADR-0419): off until turned on; once on, the copies owed are made when the app starts.
   const pool = useMemo<PoolService | undefined>(() => (ctx === null || activeId === null || providerEnv === undefined ? undefined

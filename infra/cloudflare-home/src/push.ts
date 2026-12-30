@@ -3,8 +3,11 @@
 // here on first use and never exported, and (b) the browser push endpoints this Home's owner registered, per mailbox. When an item
 // arrives for a mailbox nobody is listening on, it sends each endpoint an EMPTY push: no body, no content, no id, no identity. The
 // push service therefore learns an endpoint and a time, nothing else. A push is a hint; losing it costs time only.
+//
+// Channel watch (om.relay.watch.v1, ADR-0365 amendment 2026-12-30): a device may also name public channel pages on other Homes. An
+// alarm looks at them about every half hour and sends the same empty push when one has grown. The Home parses nothing of a page.
 import { DurableObject } from "cloudflare:workers";
-import { PUSH_LIMITS, checkPushEndpoint, pushSubscriptionId, toBase64Url } from "@om/home-wire";
+import { PUBLICATION_PAGE_MAX_BYTES, PUSH_LIMITS, checkPushEndpoint, checkWatchBase, fromHex, publicationPagePath, pushSubscriptionId, sha256, toBase64Url, type Watch } from "@om/home-wire";
 import type { Env } from "./env";
 import { metaString, one, all, run, setMeta, metered, type Metered } from "./sql";
 import { nowSeconds } from "./util";
@@ -12,12 +15,21 @@ import { nowSeconds } from "./util";
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v);
 CREATE TABLE IF NOT EXISTS subs (label TEXT NOT NULL, id TEXT NOT NULL, endpoint TEXT NOT NULL, expires_at INTEGER NOT NULL, last_sent INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, day_count INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (label, id));
+CREATE TABLE IF NOT EXISTS watches (sub TEXT NOT NULL, base TEXT NOT NULL, publication TEXT NOT NULL, log TEXT NOT NULL, page INTEGER NOT NULL, etag TEXT NOT NULL, more INTEGER NOT NULL, checked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sub, base, publication, log));
 `;
 
 /** A registration that fails this many sends in a row (not "gone") is forgotten; the device registers again at its next start. */
 const MAX_FAILURES = 5;
 const SEND_TIMEOUT_MS = 8000;
 const JWT_SECONDS = 6 * 3600;
+/** How often each watched page is looked at. */
+const WATCH_INTERVAL_SECONDS = 30 * 60;
+/** Pages looked at in one alarm: each takes up to three requests and a Worker on the free plan may make 50 in a run. */
+const WATCH_BATCH = 12;
+/** Registrations of a watch are kept beside the mailboxes' under labels no mailbox can have. */
+const watchLabel = (id: string): string => `w:${id}`;
+
+interface WatchRow { sub: string; base: string; publication: string; log: string; page: number; etag: string; more: number }
 
 const positive = (v: string | undefined, fallback: number): number => { const n = Number(v); return v !== undefined && v.trim() !== "" && Number.isSafeInteger(n) && n >= 0 ? n : fallback; };
 export const pushPacing = (env: Env): { minInterval: number; perDay: number } => ({ minInterval: positive(env.OM_PUSH_MIN_INTERVAL_SECONDS, PUSH_LIMITS.minIntervalSeconds), perDay: positive(env.OM_PUSH_PER_DAY, PUSH_LIMITS.perDay) });
@@ -91,6 +103,90 @@ export class PushHub extends DurableObject<Env> {
 
   async unregister(label: string, endpoint: string): Promise<void> {
     run(this.sql, "DELETE FROM subs WHERE label = ? AND id = ?", label, await pushSubscriptionId(endpoint));
+  }
+
+  private get watchInterval(): number { return positive(this.env.OM_WATCH_INTERVAL_SECONDS, WATCH_INTERVAL_SECONDS); }
+  private get watchLoopback(): boolean { return this.env.OM_WATCH_LOOPBACK === "1"; }
+
+  /** Replaces what one device watches. An empty list ends it. */
+  async watch(endpoint: string, watches: readonly Watch[], subject: string): Promise<RegisterResult> {
+    if (watches.some((w) => checkWatchBase(w.base, this.watchLoopback) === undefined)) return { ok: false, error: "invalid_request" };
+    const id = await pushSubscriptionId(endpoint);
+    if (watches.length === 0) {
+      run(this.sql, "DELETE FROM watches WHERE sub = ?", id);
+      run(this.sql, "DELETE FROM subs WHERE label = ? AND id = ?", watchLabel(id), id);
+      return { ok: true, id, expiresAt: 0 };
+    }
+    const registered = await this.register(watchLabel(id), endpoint, subject);
+    if (!registered.ok) return registered;
+    const checked = new Map(all<WatchRow & { checked: number }>(this.sql, "SELECT base, publication, log, checked FROM watches WHERE sub = ?", id).map((r) => [`${r.base} ${r.publication} ${r.log}`, r.checked]));
+    this.ctx.storage.transactionSync(() => {
+      run(this.sql, "DELETE FROM watches WHERE sub = ?", id);
+      for (const w of watches) {
+        const base = checkWatchBase(w.base, this.watchLoopback) as string;
+        run(this.sql, "INSERT OR REPLACE INTO watches (sub, base, publication, log, page, etag, more, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, base, w.publication, w.log, w.page, w.etag ?? "", w.more === true ? 1 : 0, checked.get(`${base} ${w.publication} ${w.log}`) ?? nowSeconds());
+      }
+    });
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + this.watchInterval * 1000);
+    return registered;
+  }
+
+  /** One page of a watched log, or undefined when it is not there or could not be read. Never follows a redirect. */
+  private async readPage(row: WatchRow, page: number, etag: string): Promise<{ etag: string; more: boolean } | "same" | undefined> {
+    try {
+      const log = row.log === "control" ? row.log : fromHex(row.log);
+      const res = await fetch(`${row.base}${publicationPagePath(fromHex(row.publication), log, page)}`, {
+        redirect: "manual", signal: AbortSignal.timeout(SEND_TIMEOUT_MS), ...(etag === "" ? {} : { headers: { "if-none-match": `"${etag}"` } }),
+      });
+      if (res.status !== 200 || res.body === null) { await res.body?.cancel(); return res.status === 304 ? "same" : undefined; }
+      const parts: Uint8Array[] = [];
+      let length = 0;
+      for (const reader = (res.body as ReadableStream<Uint8Array>).getReader(); ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.length;
+        if (length > PUBLICATION_PAGE_MAX_BYTES) { await reader.cancel(); return undefined; }
+        parts.push(value);
+      }
+      const bytes = new Uint8Array(length);
+      parts.reduce((at, p) => { bytes.set(p, at); return at + p.length; }, 0);
+      const now = toBase64Url(await sha256(bytes));
+      return now === etag ? "same" : { etag: now, more: length > PUBLICATION_PAGE_MAX_BYTES / 2 };
+    } catch { return undefined; }
+  }
+
+  /** Where the log stands now, if it has grown since `row` was last seen. */
+  private async grown(row: WatchRow): Promise<{ page: number; etag: string; more: boolean } | undefined> {
+    const at = await this.readPage(row, row.page, row.etag);
+    if (at === undefined) return undefined;
+    const current = at === "same" ? { page: row.page, etag: row.etag, more: row.more === 1 } : { page: row.page, ...at };
+    if (current.more) {
+      const next = await this.readPage(row, row.page + 1, "");
+      if (next !== undefined && next !== "same") return { page: row.page + 1, ...next };
+    }
+    return at === "same" ? undefined : current;
+  }
+
+  override async alarm(): Promise<void> {
+    const now = nowSeconds();
+    run(this.sql, "DELETE FROM subs WHERE expires_at <= ?", now);
+    run(this.sql, "DELETE FROM watches WHERE NOT EXISTS (SELECT 1 FROM subs WHERE subs.id = watches.sub AND subs.label = 'w:' || watches.sub)");
+    const rows = all<WatchRow>(this.sql, "SELECT sub, base, publication, log, page, etag, more FROM watches ORDER BY checked LIMIT ?", WATCH_BATCH);
+    const seen = new Map<string, Promise<{ page: number; etag: string; more: boolean } | undefined>>();
+    const wake = new Set<string>();
+    for (const r of rows) {
+      // Two devices that watch the same page ask for it once.
+      const key = [r.base, r.publication, r.log, r.page, r.etag, r.more].join(" ");
+      let found = seen.get(key);
+      if (found === undefined) seen.set(key, (found = this.grown(r)));
+      const next = await found;
+      run(this.sql, "UPDATE watches SET checked = ?, page = ?, etag = ?, more = ? WHERE sub = ? AND base = ? AND publication = ? AND log = ?", now, next?.page ?? r.page, next?.etag ?? r.etag, (next?.more ?? r.more === 1) ? 1 : 0, r.sub, r.base, r.publication, r.log);
+      if (next !== undefined) wake.add(r.sub);
+    }
+    for (const sub of wake) await this.notify(watchLabel(sub));
+    const total = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM watches")?.n ?? 0;
+    // More than one batch: the rest follow sooner, so each page is still looked at about once an interval.
+    if (total > 0) await this.ctx.storage.setAlarm(Date.now() + Math.max(1, Math.floor(this.watchInterval / Math.ceil(total / WATCH_BATCH))) * 1000);
   }
 
   /** Something new arrived for `label` and no client is listening. Sends at most one empty push per registration per interval and per UTC day. */

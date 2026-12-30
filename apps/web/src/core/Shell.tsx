@@ -4,6 +4,8 @@ import type { CallMediaProvider } from "@om/provider-http";
 import { hostBridge } from "@om/web-platform";
 import type { PickedFile } from "@om/platform-api";
 import { channelOfRow, useChannelSurface } from "../channels/screens";
+import { ChannelSetting } from "../channels/choices";
+import { channelPrefs } from "../channels/prefs";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
@@ -46,7 +48,7 @@ import type { CallLog } from "@om/ui";
 import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, lostDevicesCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconStorageCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, lostDevicesCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { QrArea } from "../qr/QrArea";
@@ -186,7 +188,7 @@ export interface ShellProps {
   /** For the same page: other profiles on this device, and who uses the person's Beacon (ADR-0377 decision 3). */
   readonly deleting?: { readonly othersHere: number; readonly beaconUse: () => Promise<BeaconUse | undefined> };
   /** Settings > Your Home, when the host can configure its Home (the production entry; not the dev harness). */
-  readonly home?: HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices };
+  readonly home?: HomeSettingsServices & { readonly freeUse?: FreeUseServices; readonly update?: BeaconUpdateServices; readonly repair?: BeaconUpdateServices; readonly calls?: BeaconUpdateServices; readonly storage?: BeaconUpdateServices };
   readonly safetyCode?: SafetyCodeOffer;
   /** Settings > Lock, when the host can read how this device opens OM (the production entry). */
   readonly lock?: LockServices;
@@ -298,6 +300,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Link previews (ADR-0327): off unless turned on in Settings; the composer then offers a card built from what this device holds.
   const [linkPreviews, setLinkPreviewsState] = useState<boolean>(readLinkPreviews);
   const setLinkPreviews = (on: boolean): void => { writeLinkPreviews(on); setLinkPreviewsState(on); };
+  const channelsChanged = (): void => { void channels?.prefsChanged().catch(() => undefined); };
   // Scheduled send (ADR-0224): the queue lives on this device only, sealed with the identity's other private state, and is released into the
   // ordinary send path at the time chosen, or at the next opportunity if OM was not open then.
   const [scheduled, setScheduledItems] = useState<readonly ScheduledItem[]>([]);
@@ -854,13 +857,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
-    "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.update": home?.update !== undefined, "beacon.repair": home?.repair !== undefined, "beacon.calls": home?.calls !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
+    "beacon.guests": home?.guests !== undefined, "beacon.freeUse": home?.freeUse !== undefined, "beacon.update": home?.update !== undefined, "beacon.repair": home?.repair !== undefined, "beacon.calls": home?.calls !== undefined, "beacon.files": home?.storage !== undefined, "beacon.moreServices": home?.more !== undefined, "privacy.safetyCode": safetyCode !== undefined,
     "devices.useExisting": canUseExisting,
     // Install OM shows only while OM is not installed and this browser can install it (or, on iOS, be told how).
     "help.install": installState.kind === "promptable" || installState.kind === "ios-manual",
 
     // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
     "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
+    "notifications.followedChannels": channels !== undefined, "notifications.ownChannels": channels !== undefined, "privacy.channelName": channels !== undefined,
   };
   const keyOn = (key: SettingKey): boolean => {
     const e = settingEntry(key);
@@ -1245,6 +1249,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         "appearance.tabs": { value: display.value.tabs.join(", ") || "none" },
       }),
       "privacy.linkPreviews": { value: String(linkPreviews) },
+      ...(channels === undefined ? {} : {
+        "notifications.followedChannels": { value: String(channelPrefs.get().followAlerts) },
+        "notifications.ownChannels": { value: String(channelPrefs.get().ownAlerts) },
+        "privacy.channelName": { value: String(channelPrefs.get().showName) },
+      }),
       ...(lock === undefined ? {} : { "privacy.idleLock": { value: String(lock.idleMinutes()) } }),
     };
     // Each part of Settings, as it was before ADR-UIUX-0019, now a headed section of its page. Every rendered setting carries
@@ -1270,6 +1279,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" asked={cardAsked === "repair"} /></Tiered>}
             {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} asked={cardAsked === "update"} startNow={cardAsked === "update-start"} onStarted={updateTaken} /></Tiered>}
             {home.calls === undefined ? null : <Tiered setting="beacon.calls"><BeaconUpdate services={home.calls} copy={beaconCallsCopy} idPrefix="om-beacon-calls" /></Tiered>}
+            {home.storage === undefined ? null : <Tiered setting="beacon.files"><BeaconUpdate services={home.storage} copy={beaconStorageCopy} idPrefix="om-beacon-storage" /></Tiered>}
             {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
             <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
@@ -1286,6 +1296,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
             <Tiered setting="privacy.forwardSender"><ForwardingSetting services={services} name="showSender" copy={conversationCopy.forwardSettings.showSender} /></Tiered>
             <Tiered setting="privacy.forwardMyName"><ForwardingSetting services={services} name="allowMyName" copy={conversationCopy.forwardSettings.allowMyName} /></Tiered>
+            {channels === undefined ? null : <Tiered setting="privacy.channelName"><ChannelSetting name="showName" onChanged={channelsChanged} /></Tiered>}
             {agentAsks}
           </>
         );
@@ -1299,6 +1310,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <>
             <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
             <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
+            {channels === undefined ? null : (
+              <>
+                <Tiered setting="notifications.followedChannels"><ChannelSetting name="followAlerts" onChanged={channelsChanged} /></Tiered>
+                <Tiered setting="notifications.ownChannels"><ChannelSetting name="ownAlerts" onChanged={channelsChanged} /></Tiered>
+              </>
+            )}
             {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
             {agentAsks}
           </>

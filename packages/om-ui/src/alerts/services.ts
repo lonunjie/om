@@ -10,4 +10,23 @@ export interface AlertsServices {
   disable(): Promise<void>;
   /** Renews the Home's registration at start (when on); not at Maximum unless the person confirmed. */
   refresh(o: { readonly maximum: boolean }): Promise<void>;
+  /** Closed-app alerts for channels (ADR-0365 amendment); absent where they cannot be offered, as in the Android app. */
+  readonly channels?: ChannelAlerts;
+}
+
+/** A channel page the person's Home looks at, as `om.relay.watch.v1` names it. */
+export interface ChannelWatch {
+  readonly base: string;
+  readonly publication: string;
+  readonly log: string;
+  readonly page: number;
+  readonly etag?: string | undefined;
+  readonly more?: boolean | undefined;
+}
+
+export interface ChannelAlerts {
+  /** `off`: notifications are off on this device. `none`: the Home or this device cannot do it. */
+  state(): Promise<"ready" | "off" | "none">;
+  /** Replaces what is watched for this device. False when it was not taken. */
+  set(watches: readonly ChannelWatch[]): Promise<boolean>;
 }

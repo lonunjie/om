@@ -55,6 +55,8 @@ export const LIMITS = {
   maxPublicationBytes: 64 * 1024 * 1024,
   publicationReadBurst: 600,
   publicationReadRefillPerSecond: 1,
+  maxFollowers: 5000,
+  maxFollowerNames: 500,
   /** Group queues (ADR-0332, ADR-0420): queues per Home, devices registered in all of them (the free-plan budget of one 2,000-device group or about four of 512), and what one queue holds. */
   maxRooms: 10,
   maxRoomDevices: 2000,

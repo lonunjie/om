@@ -16,6 +16,7 @@ import { verifyBundleSignature, type TrustRoot } from "../update/signature";
 import type { BundleManifest } from "../update/manifest";
 import { sha256Hex } from "../update/hash";
 import { isReleaseVersion } from "@om/home-wire";
+import { prepareStorage, readStorageProfile, type StorageEnv, type StorageProfile } from "./cloudflareStorage";
 import { prepareCalls, readCallsProfile, removeCalls, type CallsEnv, type CallsProfile, type PreparedCalls } from "./cloudflareCalls";
 
 export interface CloudflareInstallProfile {
@@ -32,10 +33,12 @@ export interface CloudflareInstallProfile {
   readonly releaseBase: string;
   /** Help for calls (ADR-0381). Left out, the sign-in asks for nothing more and setup makes a Beacon without it. */
   readonly calls?: CallsProfile;
+  /** Files kept on the Beacon (ADR-0425). Asked for only from its own card. */
+  readonly storage?: StorageProfile;
 }
 
 /** The build's settings (`import.meta.env`). */
-export interface CloudflareInstallEnv extends CallsEnv {
+export interface CloudflareInstallEnv extends CallsEnv, StorageEnv {
   readonly VITE_OM_CF_OAUTH_CLIENT_ID?: string | undefined;
   readonly VITE_OM_CF_OAUTH_AUTHORIZE_URL?: string | undefined;
   readonly VITE_OM_CF_OAUTH_TOKEN_URL?: string | undefined;
@@ -77,7 +80,8 @@ export function readInstallProfile(env: CloudflareInstallEnv, appUrl: string): C
   try { const u = new URL(appUrl); u.search = ""; u.hash = ""; redirectUri = u.protocol === "https:" || u.hostname === "localhost" ? u.href : undefined; } catch { redirectUri = undefined; }
   if (!/^[A-Za-z0-9._~-]{1,200}$/.test(clientId) || authorizeUrl === undefined || tokenUrl === undefined || revokeUrl === undefined || apiBase === undefined || releaseBase === undefined || redirectUri === undefined || scopes.length === 0) return undefined;
   const calls = readCallsProfile(env);
-  return { clientId, authorizeUrl, tokenUrl, revokeUrl, apiBase: noSlash(apiBase), redirectUri, scopes, releaseBase: `${noSlash(releaseBase)}/`, ...(calls === undefined ? {} : { calls }) };
+  const storage = readStorageProfile(env);
+  return { clientId, authorizeUrl, tokenUrl, revokeUrl, apiBase: noSlash(apiBase), redirectUri, scopes, releaseBase: `${noSlash(releaseBase)}/`, ...(calls === undefined ? {} : { calls }), ...(storage === undefined ? {} : { storage }) };
 }
 
 // ---- Sign-in: Authorization Code + PKCE (S256), public client ----
@@ -112,7 +116,7 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   u.searchParams.set("client_id", profile.clientId);
   u.searchParams.set("redirect_uri", profile.redirectUri);
   // A repair only puts the program back, so it asks for no more than that.
-  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" ? [] : profile.calls?.scopes ?? [])].join(" "));
+  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" || origin === "beacon_storage" ? [] : profile.calls?.scopes ?? []), ...(origin === "beacon_storage" ? profile.storage?.scopes ?? [] : [])].join(" "));
   u.searchParams.set("state", state);
   u.searchParams.set("code_challenge", await pkceChallenge(verifier));
   u.searchParams.set("code_challenge_method", "S256");
@@ -120,13 +124,13 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
 }
 
 /** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), its "Help for calls" card (ADR-0381), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
-export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_remove";
+export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_storage" | "beacon_remove";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_calls" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_calls" || p.origin === "beacon_storage" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -554,6 +558,8 @@ export type UpdateResult =
   | { readonly kind: "uploaded"; readonly callsOff?: true }
   /** `calls.only`: the account did not give the help for calls, so nothing was changed. */
   | { readonly kind: "calls_refused" }
+  /** `storage`: the account did not give a bucket, so nothing was changed. */
+  | { readonly kind: "storage_refused" }
   /** None of the accounts of this sign-in is the one the Beacon's address belongs to. */
   | { readonly kind: "wrong_account" }
   /** The Beacon is no longer in its account, or its stored data is not something this release can take over safely. Nothing was changed. */
@@ -587,7 +593,7 @@ async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Pr
  * taken whole or the old release keeps running. `calls`: help for calls is set up in the same step (ADR-0381); `only`: that is what it is for,
  * so nothing is uploaded without it.
  */
-export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string, calls?: { readonly profile: CallsProfile; readonly only: boolean }): Promise<UpdateResult> {
+export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string, calls?: { readonly profile: CallsProfile; readonly only: boolean }, storage = false): Promise<UpdateResult> {
   const at = relayAddress(baseUrl);
   if (at === undefined) return { kind: "cannot_update" };
   const call = caller(api);
@@ -602,7 +608,11 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   if (metadata === null) return { kind: "cannot_update" };
   const prepared = calls === undefined ? undefined : await prepareCalls(call, calls.profile, found.id, at.scriptName, true);
   if (prepared?.ok === false && calls?.only === true) return { kind: "calls_refused" };
-  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(withCalls(metadata, prepared), release.worker), false);
+  const bucket = storage ? await prepareStorage(call, found.id, at.scriptName) : undefined;
+  if (bucket?.ok === false) return { kind: "storage_refused" };
+  const base = withCalls(metadata, prepared);
+  const withStore = bucket === undefined || bucket.bindings.length === 0 ? base : { ...base, bindings: [...(base.bindings as Record<string, unknown>[]), ...bucket.bindings] };
+  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(withStore, release.worker), false);
   const callsOff = prepared?.ok === false ? { callsOff: true as const } : {};
   if (isOk(up)) return { kind: "uploaded", ...callsOff };
   await undoCalls(prepared, up);

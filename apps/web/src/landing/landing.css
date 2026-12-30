@@ -128,4 +128,6 @@
 }
 
 /* The one link of the "finish in the app" page (ADR-0364): a full-size touch target. */
-.om-appreturn { display: inline-flex; align-items: center; min-block-size: 44px; }
+/* A sign-in that landed in the browser (ADR-0364): one thing to press, as big as the screen allows. */
+.om-appreturn { box-sizing: border-box; min-block-size: 100dvh; display: grid; grid-template-columns: minmax(0, 20rem); place-content: center; gap: var(--om-space-5); text-align: center; }
+.om-appreturn__open.om-button { min-block-size: calc(var(--om-target-min) * 1.5); font-size: var(--om-text-lg-size); text-decoration: none; }

@@ -24,7 +24,7 @@ describe("Settings > Your Home over the real configuration", () => {
       expect(await s.probe(bad)).toEqual({ kind: "invalid_url", reason });
     }
     expect(urls).toEqual([]); // nothing was requested for an unacceptable address
-    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false, devices: false, calls: false });
+    expect(await s.probe(" https://home.example/ ")).toEqual({ kind: "ok", baseUrl: "https://home.example", providerId: "test-home", health: "healthy", admission: false, devices: false, calls: false, files: false });
     expect(urls).toEqual(["https://home.example/.well-known/om-provider-capabilities"]);
   });
 

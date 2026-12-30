@@ -85,8 +85,8 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       change(id, (c) => ({ ...c, posting: undefined, posts: c.posts.filter((p) => !p.mine) }));
       return Promise.resolve({});
     },
-    addPoster(link, name) {
-      store.posterCalls.push(`add ${link} ${name}`);
+    addPoster(link, name, showName) {
+      store.posterCalls.push(`add ${link} ${name}${showName ? "" : " unnamed"}`);
       return Promise.resolve(store.fail === undefined ? {} : { problem: store.fail });
     },
     removePoster(id, keyRef) {
@@ -95,6 +95,10 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       change(id, (c) => ({ ...c, posters: (c.posters ?? []).filter((p) => p.keyRef !== keyRef) }));
       return Promise.resolve({});
     },
+    setAlerts(id, on) { change(id, (c) => ({ ...c, alerts: on ?? undefined })); return Promise.resolve(); },
+    setShowName(id, on) { change(id, (c) => ({ ...c, showName: on ?? undefined })); return Promise.resolve(); },
+    prefsChanged: () => Promise.resolve(),
+    watchState: () => Promise.resolve("ready" as const),
     open: () => Promise.resolve(),
     markRead(id) { change(id, (c) => ({ ...c, unread: 0, readCount: c.posts.length })); return Promise.resolve(); },
   };

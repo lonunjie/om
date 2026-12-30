@@ -232,7 +232,7 @@ fn with_poster(r: &mut InsecureTestRng) -> (Owner, Poster) {
     assert_eq!(p.status(&seen), PosterStatus::Waiting);
     assert_eq!(p.post("early", &seen, 1, r), Err(Error::Refused));
     let key_ref: [u8; 32] = p.key_ref().try_into().unwrap();
-    o.add_writer(&key_ref, OWN, "Ana", &seen, r).unwrap();
+    o.add_writer(&key_ref, OWN, "Ana", None, &seen, r).unwrap();
     seen = reader(&o);
     assert_eq!(p.status(&seen), PosterStatus::Listed);
     (o, p)
@@ -429,8 +429,10 @@ fn adr_0444_a_restored_poster_reads_its_log_first_and_a_new_key_keeps_the_old_po
     let seen = read(&o, &[], &[(&old, &both)]);
     assert_eq!(restored.status(&seen), PosterStatus::Waiting);
     let key_ref: [u8; 32] = restored.key_ref().try_into().unwrap();
-    o.add_writer(&key_ref, OWN, "Ana", &seen, &mut r).unwrap();
-    assert_eq!(o.posters().len(), 1);
+    o.add_writer(&key_ref, OWN, "Ana", None, &seen, &mut r)
+        .unwrap();
+    // The older key still has numbers, so it may be another device of theirs and stays.
+    assert_eq!(o.posters().len(), 2);
     let seen = read(&o, &[], &[(&old, &both)]);
     let edit = restored.edit(id, "one, edited", &seen, 3, &mut r).unwrap();
     restored.uploaded();
@@ -449,11 +451,11 @@ fn adr_0444_sixteen_posters_and_room_left_for_the_channels_own_keys() {
     let seen = reader(&o);
     for i in 0..MAX_WRITERS {
         let location = format!("https://p{i}.example");
-        o.add_writer(&[i as u8; 32], &location, "", &seen, &mut r)
+        o.add_writer(&[i as u8; 32], &location, "", None, &seen, &mut r)
             .unwrap();
     }
     assert_eq!(
-        o.add_writer(&[99; 32], "https://p99.example", "", &seen, &mut r),
+        o.add_writer(&[99; 32], "https://p99.example", "", None, &seen, &mut r),
         Err(Error::Limit)
     );
     let restored = Owner::from_bytes(&o.to_bytes()).unwrap();
@@ -462,7 +464,7 @@ fn adr_0444_sixteen_posters_and_room_left_for_the_channels_own_keys() {
 }
 
 #[test]
-fn adr_0450_a_photo_post_is_read_opened_and_cleared_when_taken_back() {
+fn adr_0452_a_photo_post_is_read_opened_and_cleared_when_taken_back() {
     let mut r = rng(b"channel-photo");
     let mut o = Owner::create("News", "", &mut r).unwrap();
     let mut seen = reader(&o);
@@ -502,4 +504,121 @@ fn adr_0450_a_photo_post_is_read_opened_and_cleared_when_taken_back() {
         o.post_with("x", &vec![photo; MAX_PHOTOS + 1], 4_000, &mut r),
         Err(Error::Malformed)
     );
+}
+
+#[test]
+fn adr_0444_a_second_device_posts_beside_the_first_and_one_removal_stops_both() {
+    let mut r = rng(b"channel-poster-devices");
+    let (mut o, mut first) = with_poster(&mut r);
+    let seen = read(&o, &[], &[]);
+    let (id, one) = first.post("from the phone", &seen, 1, &mut r).unwrap();
+    first.uploaded();
+    let mut seen = reader(&o);
+    let mut second = Poster::join(&seen, "https://owner.example", OWN, &mut r).unwrap();
+    let key_ref: [u8; 32] = second.key_ref().try_into().unwrap();
+    seen = read(&o, &[], &[(&first, std::slice::from_ref(&one))]);
+    o.add_writer(&key_ref, OWN, "Ana", Some("Ana R."), &seen, &mut r)
+        .unwrap();
+    let logs: [(&Poster, &[Vec<u8>]); 2] = [(&first, std::slice::from_ref(&one)), (&second, &[])];
+    let seen = read(&o, &[], &logs);
+    assert_eq!(first.status(&seen), PosterStatus::Listed);
+    assert_eq!(second.status(&seen), PosterStatus::Listed);
+    second.sync(&seen).unwrap();
+    // The second device edits the first one's post: the same person, from the same Beacon.
+    let edit = second
+        .edit(id, "edited on the laptop", &seen, 2, &mut r)
+        .unwrap();
+    second.uploaded();
+    let logs: [(&Poster, &[Vec<u8>]); 2] = [
+        (&first, std::slice::from_ref(&one)),
+        (&second, std::slice::from_ref(&edit)),
+    ];
+    let seen = read(&o, &[], &logs);
+    assert_eq!(texts(&seen), ["edited on the laptop"]);
+    // The name is the first device's choice for its own posts: none was given.
+    assert_eq!(seen.posts()[0].name, None);
+    o.remove_writer(&second.key_ref(), &seen, &mut r).unwrap();
+    assert!(o.posters().is_empty());
+}
+
+#[test]
+fn adr_0444_readers_see_a_posters_name_only_when_one_was_given() {
+    let mut r = rng(b"channel-poster-name");
+    let (mut o, mut p) = with_poster(&mut r);
+    let (_, mine) = o.post("from the owner", 1, &mut r).unwrap();
+    o.uploaded();
+    let seen = read(&o, std::slice::from_ref(&mine), &[]);
+    let (_, theirs) = p.post("hi", &seen, 2, &mut r).unwrap();
+    p.uploaded();
+    let logs: [(&Poster, &[Vec<u8>]); 1] = [(&p, std::slice::from_ref(&theirs))];
+    let seen = read(&o, std::slice::from_ref(&mine), &logs);
+    assert!(seen.posts().iter().all(|x| x.name.is_none()));
+    let key_ref: [u8; 32] = p.key_ref().try_into().unwrap();
+    for bad in ["", " Ana", "A\u{202e}na"] {
+        assert_eq!(
+            o.add_writer(&key_ref, OWN, "Ana", Some(bad), &seen, &mut r),
+            Err(Error::Malformed)
+        );
+    }
+    o.add_writer(&key_ref, OWN, "Ana", Some("Ana R."), &seen, &mut r)
+        .unwrap();
+    let seen = read(&o, std::slice::from_ref(&mine), &logs);
+    let names: Vec<Option<String>> = seen.posts().into_iter().map(|x| x.name).collect();
+    assert_eq!(names, [None, Some("Ana R.".to_string())]);
+    assert_eq!(o.posters()[0].0.name.as_deref(), Some("Ana R."));
+    // A removed poster's earlier posts keep the name.
+    o.remove_writer(&p.key_ref(), &seen, &mut r).unwrap();
+    let seen = read(&o, std::slice::from_ref(&mine), &logs);
+    assert_eq!(seen.posts()[1].name.as_deref(), Some("Ana R."));
+}
+
+#[test]
+fn adr_0365_a_follower_shows_a_name_to_the_owner_alone() {
+    let mut rng = rng(b"followers");
+    let mut owner = Owner::create("News", "", &mut rng).unwrap();
+    let reader = Reader::open(
+        owner.publication_id(),
+        &owner.pin().unwrap(),
+        owner.control_log(),
+    )
+    .unwrap();
+    let id = [7u8; 32];
+    let sealed = reader
+        .seal_follower_name(&id, "Ana Cruz", &mut rng)
+        .unwrap()
+        .unwrap();
+    assert!(sealed.len() < 2048);
+    assert!(!sealed.windows(8).any(|w| w == b"Ana Cruz"));
+    let short = reader
+        .seal_follower_name(&id, "B", &mut rng)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        short.len(),
+        sealed.len(),
+        "the length says nothing about the name"
+    );
+    assert_eq!(
+        owner.open_follower_name(&id, &sealed).as_deref(),
+        Some("Ana Cruz")
+    );
+    // Moved to another entry or another channel, or opened by someone else, it is nothing.
+    assert_eq!(owner.open_follower_name(&[8u8; 32], &sealed), None);
+    let other = Owner::create("Other", "", &mut rng).unwrap();
+    assert_eq!(other.open_follower_name(&id, &sealed), None);
+    assert!(
+        reader
+            .seal_follower_name(&id, " padded ", &mut rng)
+            .is_err()
+    );
+
+    // A restored owner state derives the same key, and nothing is published twice.
+    let restored = Owner::from_bytes(&owner.to_bytes()).unwrap();
+    assert_eq!(
+        restored.open_follower_name(&id, &sealed).as_deref(),
+        Some("Ana Cruz")
+    );
+    let states = owner.control_log().len();
+    owner.publish_follower_key(&mut rng).unwrap();
+    assert_eq!(owner.control_log().len(), states);
 }

@@ -7,8 +7,8 @@ import type { CloudflareSetupOutcome } from "@om/ui";
 import type { RunningRelease } from "@om/provider-http";
 import { NOW, delegate, mkOnline, mkRoot, pinOf, signWith } from "../../build/testkit";
 import type { BundleManifest } from "../update/manifest";
-import { beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, onboardingCopy } from "../copy/en";
-import { createBeaconCalls, createBeaconRepair, createBeaconUpdate } from "./beaconUpdate";
+import { beaconCallsCopy, beaconStorageCopy, beaconRepairCopy, beaconUpdateCopy, onboardingCopy } from "../copy/en";
+import { createBeaconCalls, createBeaconRepair, createBeaconStorage, createBeaconUpdate } from "./beaconUpdate";
 import { pendingOrigin, readInstallProfile, relayAddress, updateMetadata, type PendingStore, type RelayConfig } from "./cloudflareInstall";
 import { routeSignInReturn } from "./cloudflareSetup";
 // @ts-expect-error plain JavaScript that ships in the release folder
@@ -62,6 +62,9 @@ interface World {
   asks?: boolean;
   /** The account gives neither the app nor the key. */
   noCalls?: boolean;
+  /** Press "Set up file storage"; `noStorage`: the account gives no bucket. */
+  storage?: boolean;
+  noStorage?: boolean;
   /** The Beacon was removed from the account. */
   gone?: boolean;
 }
@@ -72,6 +75,7 @@ function rig(w: World = {}) {
   const uploads: Record<string, unknown>[] = [];
   let revoked = 0;
   let helps: boolean | undefined = false;
+  let keeps: boolean | undefined = false;
   const accounts = w.accounts ?? [{ id: OTHER, subdomain: "work" }, { id: MINE, subdomain: "mine" }];
   const cloudflare = (async (url: string, init: RequestInit) => {
     const path = url.replace("https://api.cloudflare.com/client/v4", "");
@@ -82,6 +86,7 @@ function rig(w: World = {}) {
     if (path.endsWith("/workers/subdomain")) return json({ success: true, result: { subdomain: a?.subdomain } });
     if (path.endsWith("/workers/scripts")) return json({ success: true, result: [{ id: "my-site" }, { id: "om-relay", migration_tag: "v1" }, ...(w.gone === true ? [] : [{ id: "om-relay-2", ...("tag" in w ? { migration_tag: w.tag } : { migration_tag: "v2" }) }])] });
     if (path.endsWith("/settings")) return json({ success: true, result: { bindings: [{ name: "OM_ADMISSION", type: "secret_text" }] } });
+    if (path.endsWith("/r2/buckets")) return w.noStorage === true ? json({ success: false, errors: [{ code: 10042 }] }, 403) : json({ success: true, result: {} });
     if (path.includes("/realtime/")) return init.method === "GET" ? json({ success: true, result: [] }) : w.noCalls === true ? json({ success: false }, 403) : json({ success: true, result: { uid: "c".repeat(32), secret: "5".repeat(64) } }, 201);
     if (init.method === "PUT") {
       if (w.upload === "refused") return json({ success: false }, 400);
@@ -89,6 +94,7 @@ function rig(w: World = {}) {
       uploads.push(JSON.parse(await (form.get("metadata") as File).text()) as Record<string, unknown>);
       expect(new Uint8Array(await (form.get("worker.js") as File).arrayBuffer())).toEqual(WORKER);
       if (w.slow !== true && JSON.stringify(uploads.at(-1)).includes("OM_REALTIME_APP_TOKEN")) helps = true;
+      if (w.slow !== true && JSON.stringify(uploads.at(-1)).includes("OM_STORE")) keeps = true;
       if (w.slow !== true) running = { kind: "ok", version: newest };
       if (w.upload === "lost") throw new Error("connection lost");
       return json({ success: true, result: {} });
@@ -106,8 +112,8 @@ function rig(w: World = {}) {
   let page = `${APP}/`;
   const base = readProfile();
   let scope = "";
-  const update = (w.repair === true ? createBeaconRepair : w.calls === true ? createBeaconCalls : createBeaconUpdate)({
-    profile: w.calls === true || w.asks === true ? { ...base, calls: { scopes: ["calls-scope"], apiBase: "https://rtc.example/v1" } } : base, helpsCalls: () => Promise.resolve(helps), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
+  const update = (w.repair === true ? createBeaconRepair : w.calls === true ? createBeaconCalls : w.storage === true ? createBeaconStorage : createBeaconUpdate)({
+    profile: { ...base, ...(w.calls === true || w.asks === true ? { calls: { scopes: ["calls-scope"], apiBase: "https://rtc.example/v1" } } : {}), ...(w.storage === true ? { storage: { scopes: ["r2-scope"] } } : {}) }, helpsCalls: () => Promise.resolve(helps), keepsFiles: () => Promise.resolve(keeps), store, fetch: fetchFn, trustRoot: TRUST, baseUrl: BEACON, pageUrl: () => page, clearReturn: () => { page = `${APP}/`; },
     go: (u) => { scope = new URL(u).searchParams.get("scope") ?? ""; page = `${APP}/?code=c0de&state=${new URL(u).searchParams.get("state") ?? ""}`; }, running: () => Promise.resolve(running), wait: () => Promise.resolve(), tries: 2,
   });
   if (update === undefined) throw new Error("not offered");
@@ -321,6 +327,39 @@ describe("help for calls (ADR-0381)", () => {
     expect(beaconCallsCopy.signIn.permission).toMatch(/While it does this.*every Worker.*so this passes/);
     expect(beaconCallsCopy.signIn.failed.calls_refused).toMatch(/nothing changed.*OM never adds them/);
     for (const line of [beaconCallsCopy.heading, beaconCallsCopy.done, beaconCallsCopy.signIn.line]) expect(line.endsWith(".")).toBe(false);
+  });
+});
+
+describe("files on the Beacon (ADR-0425)", () => {
+  const same = { storage: true, asks: true, running: { kind: "ok", version: "0.5.0" } } as const;
+
+  it("puts the same release in place with the person's own bucket, and asks for nothing about calls", async () => {
+    const r = rig(same);
+    expect(await r.update.available()).toBe(true);
+    expect(await r.run()).toEqual({ kind: "connected", revokeFailed: false });
+    expect(r.scope()).toBe("a b r2-scope");
+    expect(r.uploads[0]?.bindings).toContainEqual({ type: "r2_bucket", name: "OM_STORE", bucket_name: "om-files-om-relay-2" });
+    expect(r.calls.some((c) => c.includes("realtime"))).toBe(false);
+    expect(await r.update.available()).toBe(false);
+    expect(r.revoked()).toBe(1);
+  });
+
+  it("changes nothing where the account gives no bucket", async () => {
+    const r = rig({ ...same, noStorage: true });
+    expect(await r.run()).toEqual({ kind: "failed", reason: "storage_refused", revokeFailed: false });
+    expect(r.uploads).toEqual([]);
+    expect(r.revoked()).toBe(1);
+  });
+
+  it("lands on the screen the card is on, and says what it may cost and what the permission covers", async () => {
+    const r = rig(same);
+    await r.update.signIn.start();
+    const u = new URL(r.page());
+    const replace = vi.fn();
+    routeSignInReturn(r.store, u, replace);
+    expect(replace).toHaveBeenCalledWith(`/settings/beacon/more${u.search}`);
+    expect(beaconStorageCopy.body).toContain("Cloudflare may ask for a payment card");
+    expect(beaconStorageCopy.signIn.permission).toMatch(/every storage bucket in your account/);
   });
 });
 

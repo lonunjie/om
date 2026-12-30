@@ -1192,6 +1192,22 @@
       "status": "frozen"
     },
     {
+      "label": "OM-PUBLICATION-FOLLOWER-KEY-v1",
+      "use": "kdf",
+      "construction": "HPKE DeriveKeyPair ikm = DS-HASH(label, Ed25519 seed || ML-DSA-65 seed of the channel's controller device key); suite draft-ietf-hpke-pq-05 MLKEM768-X25519/HKDF-SHA256/ChaCha20Poly1305 (ADR-0365 amendment 2026-12-30)",
+      "object": "PublicationControlState follower key",
+      "wave": "W3",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-PUBLICATION-FOLLOWER-NAME-v1",
+      "use": "kdf",
+      "construction": "HPKE base-mode info = OM-CBOR [this label, crypto_profile, publication_id, follower_id]; aad empty; suite draft-ietf-hpke-pq-05 MLKEM768-X25519/HKDF-SHA256/ChaCha20Poly1305; plaintext = u16 length || UTF-8 name || zeros to 258 bytes (ADR-0365 amendment 2026-12-30)",
+      "object": "a follower's sealed name",
+      "wave": "W3",
+      "status": "frozen"
+    },
+    {
       "label": "OM-GROUP-READD-SIG-v1",
       "use": "signature",
       "construction": "DS-SIG",

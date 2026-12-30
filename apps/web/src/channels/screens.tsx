@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
 import { Button, Icon, IconButton, publicPhoto, type PublicPhoto, type PublicPhotoProblem, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
+import { ChannelChoice, useChannelPrefs } from "./choices";
 import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
-import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster } from "./types";
+import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster, WatchState } from "./types";
 import "./screens.css";
 
 const ROW_PREFIX = "channel:";
@@ -198,7 +199,7 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
         else if (shown.kind === "about") {
           sheets = (
             <AboutSheet
-              channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
+              store={store} channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
               onDiscussion={() => { setOpen({ kind: "discussion", id: channel.id }); }}
               onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
               onAsk={() => { setOpen({ kind: "ask", id: channel.id }); }}
@@ -540,7 +541,8 @@ function OpenSheet({ store, link, onRequest, onClose, onOpened }: { readonly sto
           ) : <Text as="p">{copy.page.emptyFollowed}</Text>}
           <Text as="p" size="sm">{copy.open.privacy}</Text>
           {found.channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.open.posterServices(found.channel.posterServices)}</Text>}
-          <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+          <Text as="p" size="sm">{copy.open.counted}</Text>
+          <Text as="p" size="sm">{copy.open.alertsOff}</Text>
           {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
           <Button variant="primary" disabled={busy} onClick={() => { void follow(found); }}>{busy ? copy.open.following : copy.open.follow}</Button>
         </div>
@@ -572,8 +574,32 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
   );
 }
 
-function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster, onStopSharing }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void; readonly onStopSharing: () => void }) {
+/** Whether channel alerts can reach this device, asked when the sheet opens. */
+function useWatchState(store: ChannelStore): WatchState | undefined {
+  const [state, setState] = useState<WatchState>();
+  useEffect(() => {
+    let live = true;
+    void store.watchState().then((s) => { if (live) setState(s); }, () => undefined);
+    return () => { live = false; };
+  }, [store]);
+  return state;
+}
+
+function AboutSheet({ store, channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster, onStopSharing }: { readonly store: ChannelStore; readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void; readonly onStopSharing: () => void }) {
   const linked = groups?.list.find((g) => g.id === channel.discussion);
+  const prefs = useChannelPrefs();
+  const reach = useWatchState(store);
+  const alerts = (
+    <>
+      {reach === "none" ? <Text as="p" size="sm">{copy.alerts.none}</Text> : (
+        <ChannelChoice
+          label={channel.own ? copy.alerts.own : copy.alerts.follow} value={channel.alerts} setting={channel.own ? prefs.ownAlerts : prefs.followAlerts} warn={!channel.own}
+          onChange={(v) => { void store.setAlerts(channel.id, v).catch(() => undefined); }}
+        />
+      )}
+      {reach === "off" ? <Text as="p" size="sm">{copy.alerts.notificationsOff}</Text> : null}
+    </>
+  );
   return (
     <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
       <div className="om-channel__actions">
@@ -588,11 +614,14 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
             <Text as="h3" size="md" weight="bold">{copy.posters.title}</Text>
             {(channel.posters ?? []).length === 0 ? null : (
               <ul className="om-channel__posters">
-                {(channel.posters ?? []).map((p) => {
+                {people(channel.posters ?? []).map((devices) => {
+                  const p = devices.find((d) => d.label !== "") ?? devices[0];
+                  if (p === undefined) return null;
                   const name = p.label === "" ? copy.posters.unnamed : p.label;
                   return (
                     <li key={p.keyRef}>
                       <bdi>{name}</bdi>
+                      {devices.length === 1 ? null : <span>{copy.posters.devices(devices.length)}</span>}
                       <Button variant="quiet" disabled={channel.deleting} aria-label={copy.posters.removeOf(name)} onClick={() => { onRemovePoster(p.keyRef); }}>{copy.posters.remove}</Button>
                     </li>
                   );
@@ -600,12 +629,26 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
               </ul>
             )}
             <Text as="p" size="sm">{copy.posters.how}</Text>
+            {(channel.posters ?? []).length === 0 ? null : alerts}
+            {channel.followers === undefined ? null : (
+              <>
+                <Text as="h3" size="md" weight="bold">{copy.followers.count(channel.followers.count)}</Text>
+                {channel.followers.names.length === 0 ? null : (
+                  <ul className="om-channel__posters" aria-label={copy.followers.named}>
+                    {channel.followers.names.map((n, i) => <li key={`${String(i)}-${n}`}><bdi>{n}</bdi></li>)}
+                  </ul>
+                )}
+                <Text as="p" size="sm">{copy.followers.hint}</Text>
+              </>
+            )}
             <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button>
           </>
         ) : (
           <>
             {channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.about.posterServices(channel.posterServices)}</Text>}
-            <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+            {alerts}
+            <ChannelChoice label={copy.showName.label} value={channel.showName} setting={prefs.showName} onChange={(v) => { void store.setShowName(channel.id, v).catch(() => undefined); }} />
+            <Text as="p" size="sm">{copy.showName.hint}</Text>
             {channel.posting === undefined ? null : <Text as="p" size="sm">{copy.ask[channel.posting]}</Text>}
             {channel.posting === "listed" ? <Text as="p" size="sm">{copy.ask.unfollowKeeps}</Text> : <Button onClick={onAsk}>{channel.posting === "waiting" ? copy.ask.showLink : copy.ask.open}</Button>}
             {channel.posting === undefined || (channel.posting === "waiting" && !channel.posts.some((p) => p.mine && !p.retracted)) ? null : <Button variant="danger" onClick={onStopSharing}>{copy.ask.stop}</Button>}
@@ -701,9 +744,13 @@ function TakeBackSheet({ store, channel, post, onClose, onTakenBack }: { readonl
   );
 }
 
+/** The posters by person: keys on one Beacon are one person's devices. */
+const people = (posters: readonly Poster[]): Poster[][] => [...posters.reduce((m, p) => m.set(p.beacon, [...(m.get(p.beacon) ?? []), p]), new Map<string, Poster[]>()).values()];
+
 /** A follower asks to post: what others will see, then a link for the owner. */
 function AskSheet({ store, channel, sharing, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly sharing: ChannelSharing; readonly onClose: () => void }) {
   const [link, setLink] = useState<string | undefined>();
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | undefined>();
   const remember = useReturnAfterBusy(busy);
@@ -714,7 +761,7 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
     setBusy(true);
     setSaid(undefined);
     try {
-      const r = await store.requestPost(channel.id);
+      const r = await store.requestPost(channel.id, name.trim() === "" ? undefined : name.trim());
       if ("link" in r) setLink(r.link);
       else setSaid(copy.problems[r.problem]);
     } catch { setSaid(copy.problems.failed); }
@@ -726,6 +773,7 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
       {link === undefined ? (
         <div className="om-channel__form">
           {copy.ask.facts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+          <label className="om-onb__field">{copy.ask.publicName}<input className="om-onb__input om-onb__input--text" value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
           {said === undefined ? null : <Text as="p" role="alert">{said}</Text>}
           <Button variant="primary" disabled={busy} onClick={() => { void ask(); }}>{busy ? copy.ask.working : copy.ask.submit}</Button>
         </div>
@@ -745,7 +793,10 @@ function AskSheet({ store, channel, sharing, onClose }: { readonly store: Channe
 
 /** The owner opened someone's request link. Nothing is granted until confirmed here. */
 function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { readonly store: ChannelStore; readonly link: string; readonly channel: Channel | undefined; readonly ready: boolean; readonly onClose: () => void; readonly onAdded: (id: string) => void }) {
-  const [name, setName] = useState("");
+  const asked = parsePosterLink(link, { allowLoopbackHttp: true });
+  const known = channel?.posters?.find((p) => p.beacon === asked?.beacon);
+  const [name, setName] = useState(known?.label ?? "");
+  const [showName, setShowName] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const remember = useReturnAfterBusy(busy);
@@ -763,7 +814,7 @@ function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { rea
     setBusy(true);
     setProblem(undefined);
     try {
-      const r = await store.addPoster(link, name);
+      const r = await store.addPoster(link, name, showName);
       if (r.problem === undefined) { onAdded(channel.id); return; }
       setProblem(copy.problems[r.problem]);
     } catch { setProblem(copy.problems.failed); }
@@ -772,7 +823,9 @@ function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { rea
   return (
     <Sheet title={copy.posters.addTitle(channel.name === "" ? copy.untitled : channel.name)} closeLabel={copy.close} onClose={onClose}>
       <form className="om-channel__form" onSubmit={(e) => { void add(e); }}>
+        {known === undefined ? null : <Text as="p" size="sm">{copy.posters.again(known.label === "" ? copy.posters.unnamed : known.label)}</Text>}
         {copy.posters.addFacts.map((f) => <Text key={f} as="p" size="sm">{f}</Text>)}
+        {asked?.name === undefined ? null : <label><input type="checkbox" checked={showName} onChange={(e) => { setShowName(e.target.checked); }} /><bdi>{copy.posters.showName(asked.name)}</bdi></label>}
         <label className="om-onb__field">{copy.posters.name}<input className="om-onb__input om-onb__input--text" data-sheet-initial value={name} maxLength={64} onChange={(e) => { setName(e.target.value); }} /></label>
         {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
         <Button type="submit" variant="primary" disabled={busy}>{busy ? copy.posters.adding : copy.posters.add}</Button>

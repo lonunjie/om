@@ -30,6 +30,8 @@ interface ImportMetaEnv {
   readonly VITE_OM_CF_OAUTH_SCOPES?: string;
   /** Help for calls (ADR-0381): the extra scopes the sign-in asks for. Unset: nothing is asked for, made or said. OM's OAuth client must list them first. */
   readonly VITE_OM_CF_OAUTH_CALLS_SCOPES?: string;
+  /** Files on the Beacon (ADR-0425): the extra scopes that card's sign-in asks for. Unset: the card is not offered. */
+  readonly VITE_OM_CF_OAUTH_STORAGE_SCOPES?: string;
   readonly VITE_OM_CF_CALLS_API_URL?: string;
   readonly VITE_OM_CF_CALLS_STUN?: string;
   readonly VITE_OM_RELAY_RELEASE_URL?: string;

@@ -83,3 +83,22 @@ export function decodePublicationPage(page: Uint8Array): Uint8Array[] {
   }
   return out;
 }
+
+// Followers (ADR-0365 amendment 2026-12-30). A follower's device keeps an entry under an id it made for this channel alone, so the
+// owner can see about how many follow; the entry may carry a name sealed to the owner. The Home cannot read it.
+export const FOLLOWERS_SEGMENT = "followers";
+export const FOLLOWER_ID_BYTES = 32;
+/** A sealed name (encapsulation, padded name and tag) is under this. */
+export const FOLLOWER_SEALED_MAX_BYTES = 2048;
+
+export const followersPath = (id: Uint8Array): string => `${publicationPath(id)}/${FOLLOWERS_SEGMENT}`;
+export const followerPath = (id: Uint8Array, follower: Uint8Array): string => `${followersPath(id)}/${segment(follower)}`;
+
+export function parseFollowerPath(path: string): { readonly id: Uint8Array; readonly follower?: Uint8Array } | undefined {
+  const m = /^\/v1\/publications\/([^/]+)\/followers(?:\/([^/]+))?$/.exec(path);
+  const id = bytes32(m?.[1] ?? "");
+  if (!m || !id) return undefined;
+  if (m[2] === undefined) return { id };
+  const follower = bytes32(m[2]);
+  return follower === undefined ? undefined : { id, follower };
+}

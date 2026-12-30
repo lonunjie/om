@@ -7,8 +7,12 @@ export type ChannelOp =
   | { readonly kind: "list" }
   | { readonly kind: "owned" | "rotate" | "uploaded" | "delete" | "view" | "close" | "posting" | "renew"; readonly channel: string }
   /** ADR-0444: list someone's key so they can post from their Beacon; the channel is open. */
-  | { readonly kind: "add_poster"; readonly channel: string; readonly keyRef: string; readonly location: string; readonly label?: string }
+  | { readonly kind: "add_poster"; readonly channel: string; readonly keyRef: string; readonly location: string; readonly label?: string; readonly name?: string }
   | { readonly kind: "remove_poster"; readonly channel: string; readonly keyRef: string }
+  /** ADR-0365 amendment: a follower's name, sealed to the open channel's owner, and the owner's reading of those. */
+  | { readonly kind: "publish_follower_key"; readonly channel: string }
+  | { readonly kind: "seal_follower"; readonly channel: string; readonly follower: string; readonly name: string }
+  | { readonly kind: "follower_names"; readonly channel: string; readonly named: readonly (readonly [string, string])[] }
   /** Makes this device's key for posting in someone else's open channel. */
   | { readonly kind: "join"; readonly channel: string; readonly channelBeacon: string; readonly ownBeacon: string }
   /** `photos`: the `ref`s of photos already stored on the Beacon the post goes to (ADR-0452). */
@@ -42,8 +46,10 @@ export interface OwnedChannel {
   readonly keyLost: boolean;
   readonly needsRotation: boolean;
   readonly segmentEvents: number;
+  /** False for a channel made before followers could show names, until `publish_follower_key`. */
+  readonly followerKey?: boolean;
   /** Others who may post (ADR-0444), with the names the owner gave them. */
-  readonly posters: readonly { readonly keyRef: string; readonly location: string | null; readonly label: string }[];
+  readonly posters: readonly { readonly keyRef: string; readonly location: string | null; readonly label: string; readonly name?: string | null }[];
 }
 
 /** A channel this profile posts in and does not own (ADR-0444). No signing key; `publishCap` goes to `ownBeacon` only. */
@@ -82,6 +88,8 @@ export interface ChannelPost {
   readonly photos?: readonly ChannelPhoto[];
   /** The poster's key reference; null for the owner's posts. */
   readonly writer: string | null;
+  /** The name the poster asked readers to see, or null. */
+  readonly name?: string | null;
 }
 
 export interface ChannelView {
@@ -115,6 +123,10 @@ export interface ChannelReplies {
   rotate: OwnedChannel;
   uploaded: OwnedChannel | PostingChannel;
   discuss: OwnedChannel;
+  publish_follower_key: OwnedChannel;
+  /** Null when the owner has published no key yet. */
+  seal_follower: { readonly sealed: string | null };
+  follower_names: { readonly names: readonly (string | null)[] };
   sync: OwnedChannel | PostingChannel;
   delete: { readonly done: boolean };
   open: ChannelView;

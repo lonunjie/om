@@ -34,6 +34,8 @@ const ROUTES = [
   ["GET", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", ""],
   ["POST", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}$`), "", "json"],
   ["DELETE", new RegExp(`^/accounts/${ACCOUNT}/realtime/${REALTIME}/[0-9a-f]{32}$`), "", ""],
+  // Files on the Beacon (ADR-0425): the person's own bucket for them.
+  ["POST", new RegExp(`^/accounts/${ACCOUNT}/r2/buckets$`), "", "json"],
 ];
 
 const TOKEN = /^Bearer [A-Za-z0-9._~+/=-]{20,4096}$/;

@@ -5,9 +5,12 @@ import type { EncryptedKv, ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCoreClient } from "@om/core-wasm";
 import { readAdmissionFor, resolveProviderConfig, type ProviderEnv } from "../core/providerConfig";
 import { createChannelStore } from "./host";
+import { publicName } from "./link";
+import { channelPrefs } from "./prefs";
 import type { ChannelStore } from "./types";
+import type { AlertsServices } from "@om/ui";
 
-export function createAppChannelStore(init: { readonly rt: WasmCoreClient; readonly ctx: ProfileExecutionContext; readonly kv: EncryptedKv; readonly env: ProviderEnv; readonly origin: string }): ChannelStore {
+export function createAppChannelStore(init: { readonly rt: WasmCoreClient; readonly ctx: ProfileExecutionContext; readonly kv: EncryptedKv; readonly env: ProviderEnv; readonly origin: string; /** The name the person chose for themselves. */ readonly myName?: () => string | undefined; /** Alerts of this device, read when needed: they are set up after this store. */ readonly alerts?: () => AlertsServices | undefined }): ChannelStore {
   const { rt, ctx, env } = init;
   return createChannelStore({
     core: (op) => rt.channels.do(ctx, op),
@@ -19,6 +22,12 @@ export function createAppChannelStore(init: { readonly rt: WasmCoreClient; reado
     },
     ownBeacon: async () => (await resolveProviderConfig(env))?.baseUrl,
     origin: init.origin,
+    prefs: channelPrefs.get,
+    myName: () => publicName((init.myName?.() ?? "").trim()),
+    watch: {
+      state: async () => (await init.alerts?.()?.channels?.state()) ?? "none",
+      set: async (watches) => (await init.alerts?.()?.channels?.set(watches)) ?? false,
+    },
     ...(env.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
   });
 }

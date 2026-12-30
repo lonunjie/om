@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import axe from "axe-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppReturnScreen } from "./AppReturnScreen";
 import { APP_STATE_PREFIX, appReturnUrl } from "./appReturn";
 
@@ -14,8 +15,16 @@ describe("a sign-in coming back outside the app (ADR-0364)", () => {
     expect(appReturnUrl("https://om.example/?code=c1&state=s1", false)).toBeUndefined();
     expect(appReturnUrl("https://om.example/", false)).toBeUndefined();
   });
-  it("says what happened and links back", () => {
-    render(<AppReturnScreen href="intent://x" />);
-    expect(screen.getByRole("link", { name: "Open the OM app" }).getAttribute("href")).toBe("intent://x");
+  it("goes back by itself once, and keeps one button for when the browser refuses", async () => {
+    const open = vi.fn();
+    const { container } = render(<AppReturnScreen href="intent://x" open={open} />);
+    expect(open.mock.calls).toEqual([["intent://x"]]);
+    expect(screen.getByRole("link", { name: "Back to OM" }).getAttribute("href")).toBe("intent://x");
+    expect((await axe.run(container, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+  });
+  it("opens nothing by itself without an app address", () => {
+    const open = vi.fn();
+    render(<AppReturnScreen href="" open={open} />);
+    expect(open).not.toHaveBeenCalled();
   });
 });

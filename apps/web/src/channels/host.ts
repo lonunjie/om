@@ -5,16 +5,17 @@
 // before the person opens a link, then a followed channel is asked when opened and otherwise at most every 15 minutes.
 // Posters (ADR-0444): their logs are read from their own Beacons, never for a preview. A poster reads the channel and their own log
 // afresh before each post, signs, then uploads to their own Beacon.
-import { decodePublicationPage } from "@om/home-wire";
+import { PUBLICATION_PAGE_MAX_BYTES, WATCH_LIMITS, decodePublicationPage, type Watch } from "@om/home-wire";
 import type { PublicationClient } from "@om/provider-http";
 import { fromHex, toHex, type ChannelPhoto, type ChannelPost as CorePost, type ChannelReplies, type ChannelView, type OwnedChannel, type PostingChannel } from "@om/core-wasm";
 import type { PublicPhoto } from "@om/ui";
 import type { EncryptedKv } from "@om/platform-api";
 import { checkProviderUrl } from "@om/provider-http";
-import { parseChannelLink, parsePosterLink, webChannelLink, webPosterLink } from "./link";
-import { ChannelError, accepted, createMirror, failureError, refusalProblem, type ChannelCore, type Loaded, type Source } from "./mirror";
+import { parseChannelLink, parsePosterLink, webChannelLink, publicName, webPosterLink } from "./link";
+import { ChannelError, accepted, createMirror, failureError, publicationEtag, refusalProblem, type ChannelCore, type Loaded, type Source } from "./mirror";
+import { DEFAULT_CHANNEL_PREFS, type ChannelPrefs } from "./prefs";
 import { createChannelStorage, type FollowRecord, type OwnRecord } from "./storage";
-import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, PhotoRead, Preview, SendResult } from "./types";
+import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, PhotoRead, Preview, SendResult, WatchState } from "./types";
 
 export const CHANNEL_REFRESH_MS = 15 * 60_000;
 /** How long a held or limited Beacon is left alone when it does not say. */
@@ -37,7 +38,18 @@ export interface ChannelPorts {
   readonly origin: string;
   readonly allowLoopbackHttp?: boolean;
   readonly now?: () => number;
+  /** The blanket choices (ADR-0365 amendment); each channel may override them. */
+  readonly prefs?: () => ChannelPrefs;
+  /** The name the person chose for themselves, shown to an owner only where they allow it. */
+  readonly myName?: () => string | undefined;
+  /** Closed-app alerts: whether they can reach this device, and the pages to watch. `set` answers whether it was taken. */
+  readonly watch?: { state(): Promise<WatchState>; set(watches: readonly Watch[]): Promise<boolean> };
 }
+
+/** A follower's entry is renewed this often; the Beacon forgets one after 45 days. */
+const FOLLOWER_RENEW_MS = 7 * 24 * 3600 * 1000;
+/** One that could not be kept, or could not yet carry the name, is tried again after a day. */
+const FOLLOWER_RETRY_MS = 24 * 3600 * 1000;
 
 type Stored<T> = T & { readonly total?: number; readonly unread?: number; readonly last?: CorePost };
 type Follow = Stored<FollowRecord>;
@@ -77,12 +89,12 @@ const lastShown = (posts: readonly CorePost[]): CorePost | undefined => [...post
 /** The posts as the screens show them: which are this device's and, for the owner, which poster wrote one. */
 function shownPosts(e: Entry, posts: readonly CorePost[]): ChannelPost[] {
   const where = new Map((e.writers ?? []).map((w) => [w.keyRef, w.location]));
-  const names = new Map((e.own?.state.posters ?? []).map((p) => [p.location, p.label]));
+  const labels = new Map((e.own?.state.posters ?? []).flatMap((p) => (p.label === "" ? [] : [[p.location, p.label] as const])));
   return posts.map((p) => {
     const location = p.writer ? (where.get(p.writer) ?? undefined) : undefined;
     const mine = e.own !== undefined ? !p.writer : location !== undefined && location === e.posting?.ownBeacon;
-    const by = e.own !== undefined && location !== undefined ? names.get(location) : undefined;
-    return { ...p, mine, ...(by === undefined || by === "" ? {} : { by }) };
+    const by = (e.own !== undefined && location !== undefined ? labels.get(location) : undefined) ?? p.name ?? undefined;
+    return { ...p, mine, ...(by === undefined ? {} : { by }) };
   });
 }
 const unreadAfter = (e: Entry, posts: readonly CorePost[], read: number): number => shownPosts(e, posts).slice(read).filter((p) => !p.retracted && !p.mine).length;
@@ -97,6 +109,9 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   const storage = createChannelStorage(ports.kv);
   const mirror = createMirror(ports.core);
   const now = ports.now ?? (() => Date.now());
+  const prefs = ports.prefs ?? (() => DEFAULT_CHANNEL_PREFS);
+  /** The watch list the Beacon last took. */
+  let watching: string | undefined;
   const entries = new Map<string, Entry>();
   /** `read|url`, `write|url` (and `|id` for a per-channel rate) to the time the Beacon may be asked again. */
   let holds: Record<string, number> = {};
@@ -135,9 +150,12 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       retryAtMs: e.retryAtMs,
       waiting: (own !== undefined && own.state.pending !== null) || (e.posting?.pending ?? null) !== null,
       deleting: own?.record?.deleting === true,
-      ...(own === undefined ? {} : { posters: own.state.posters.map((p) => ({ keyRef: p.keyRef, label: p.label })) }),
+      ...(own === undefined ? {} : { posters: own.state.posters.map((p) => ({ keyRef: p.keyRef, label: p.label, beacon: p.location ?? "", ...(p.name ? { name: p.name } : {}) })) }),
       ...(posting === undefined ? {} : { posting }),
       ...(services.size === 0 ? {} : { posterServices: services.size }),
+      alerts: record?.alerts,
+      showName: own === undefined ? e.follow?.showName : undefined,
+      followers: own?.record?.followers,
     };
   }
 
@@ -385,18 +403,34 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     await showPosts(e, loaded.view);
   }
 
-  /** Collects posters' posts for the owner, when opened and otherwise at most every 15 minutes. */
+  /** About how many follow, and the names of those who show one. A Beacon that cannot say leaves what was known. */
+  async function readFollowers(e: Entry, url: string): Promise<void> {
+    const state = await ownedNow(e.id);
+    const r = await (await ports.beacon(url)).followers(fromHex(e.id), fromHex(state.publishCap));
+    if (!r.ok) return;
+    let names: readonly string[] = [];
+    if (r.value.named.length > 0) {
+      const read = await ports.core({ kind: "follower_names", channel: e.id, named: r.value.named.map((n) => [toHex(n.follower), toHex(n.sealed)] as const) });
+      if (!("refused" in read)) names = read.names.filter((n): n is string => n !== null);
+    }
+    const record = e.own?.record;
+    if (record !== undefined) await saveOwn(e, { ...record, followers: { count: r.value.count, names } });
+  }
+
+  /** Collects posters' posts and followers for the owner, when opened and otherwise at most every 15 minutes. */
   async function refreshOwn(id: string, opened: boolean): Promise<void> {
     const e = entries.get(id);
     const record = e?.own?.record;
     if (e?.own === undefined || record === undefined || record.deleting === true) return;
-    if (e.own.state.posters.length === 0 && (e.writers?.length ?? 0) === 0) return;
     const since = now() - (record.checkedAt ?? 0);
     if (!opened && since >= 0 && since < CHANNEL_REFRESH_MS) return;
     try {
       await saveOwn(e, { ...record, checkedAt: now() });
-      await loadOwn(e, record.beacon);
-      await showOwn(e); // with the post still waiting
+      if (e.own.state.posters.length > 0 || (e.writers?.length ?? 0) > 0) {
+        await loadOwn(e, record.beacon);
+        await showOwn(e); // with the post still waiting
+      }
+      if (record.sent) await readFollowers(e, record.beacon);
     } catch (error) {
       await backOff(error, "read", record.beacon, id);
       setProblem(e, error, record.beacon);
@@ -421,7 +455,13 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     const e = entries.get(id);
     if (e?.own === undefined) return;
     try {
-      await flush(e);
+      const record = await flush(e);
+      // A channel made before followers could show names: the key is published once.
+      const state = await ownedNow(id);
+      if (state.followerKey === false) {
+        took(e, accepted<OwnedChannel>(await ports.core({ kind: "publish_follower_key", channel: id })));
+        await publish(e, record);
+      }
       clearProblem(e);
     } catch (error) {
       setProblem(e, error instanceof Stale ? new ChannelError("failed") : error, e.own.record?.beacon);
@@ -506,6 +546,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       try {
         await upload(e, state.ownBeacon, state.publishCap, state.keyRef, after === undefined ? [state.publicKey, state.pending] : [state.pending], after);
       } catch (error) {
+        // This person's other device took the posts off the Beacon.
+        if (error instanceof ChannelError && error.problem === "deleted") throw new ChannelError("stopped");
         // Refused for space before anything of this log is there: the Beacon keeps as many channels as it can.
         throw after === undefined && error instanceof ChannelError && error.problem === "full" ? new ChannelError("limit") : error;
       }
@@ -601,8 +643,9 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     await storage.put(key, true);
     try {
       const r = await (await ports.beacon(at.url)).removeLog(fromHex(id), fromHex(at.cap), fromHex(log));
-      // `not_found`: a Beacon from before photos could be removed, or nothing left of the channel there.
-      if (r.ok || (r.failure.kind === "home" && (r.failure.name === "not_found" || r.failure.name === "revoked"))) await storage.delete(key);
+      // `not_found`: a Beacon from before photos could be removed, or nothing left of the channel there. `unauthorized`: another
+      // of a poster's devices stored the file, and only it may remove it.
+      if (r.ok || (r.failure.kind === "home" && ["not_found", "revoked", "unauthorized"].includes(r.failure.name))) await storage.delete(key);
     } catch { /* tried again when the app opens */ }
   }
 
@@ -699,7 +742,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     }
   }
 
-  async function requestPost(id: string): Promise<Asked> {
+  async function requestPost(id: string, name?: string): Promise<Asked> {
     await init();
     return locked(id, async (): Promise<Asked> => {
       const e = entries.get(id);
@@ -728,7 +771,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         tookPosting(e, state);
         if (e.follow !== undefined) await saveFollow(e, { ...e.follow, posting: state.status ?? undefined });
         emit();
-        return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon }, ports.origin) };
+        const shown = name === undefined ? undefined : publicName(name.trim());
+        return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon, ...(shown === undefined ? {} : { name: shown }) }, ports.origin) };
       } catch (error) {
         setProblem(e, error, follow.beacon);
         emit();
@@ -824,6 +868,74 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     e.follow = follow;
   }
 
+  /** Where new posts would appear: the control log, the owner's current key and each poster's on their own Beacon. */
+  function logsOf(e: Entry, follow: Follow, view: ChannelView): readonly { readonly log: string; readonly base: string }[] {
+    const writers = new Set(view.writers.map((w) => w.keyRef));
+    const mine = [...view.segments].reverse().find((ref) => !writers.has(ref));
+    return [
+      { log: "control", base: follow.beacon },
+      ...(mine === undefined ? [] : [{ log: mine, base: follow.beacon }]),
+      ...view.writers.flatMap((w) => (w.current && w.location !== null && w.location !== e.posting?.ownBeacon ? [{ log: w.keyRef, base: w.location }] : [])),
+    ];
+  }
+
+  const wantedName = (follow: Follow): string => ((follow.showName ?? prefs().showName) ? (publicName(ports.myName?.()?.trim() ?? "") ?? "") : "");
+
+  /** Keeps this device counted among the channel's followers, with its name only if the person shows it. The channel is open. */
+  async function keepFollower(e: Entry, client: Awaited<ReturnType<ChannelPorts["beacon"]>>): Promise<void> {
+    const follow = e.follow;
+    if (follow === undefined) return;
+    const kept = follow.follower;
+    const name = wantedName(follow);
+    if (kept !== undefined && kept.name === name && now() - kept.at < FOLLOWER_RENEW_MS) return;
+    // Made for this channel alone, so entries in two channels cannot be matched.
+    const id = kept?.id ?? toHex(crypto.getRandomValues(new Uint8Array(32)));
+    let sealed = "";
+    if (name !== "") {
+      const r = await ports.core({ kind: "seal_follower", channel: e.id, follower: id, name });
+      if ("refused" in r) return;
+      sealed = r.sealed ?? "";
+    }
+    const r = await client.follow(fromHex(e.id), fromHex(id), fromHex(sealed));
+    const later = !r.ok || (name !== "" && sealed === "");
+    // A failed change keeps the old name on record, so it is tried again rather than taken as done.
+    await saveFollow(e, { ...(e.follow ?? follow), follower: { id, at: later ? now() - FOLLOWER_RENEW_MS + FOLLOWER_RETRY_MS : now(), name: r.ok ? name : (kept?.name ?? "") } });
+  }
+
+  // ------------------------------------------------------------------------------------------ alerts while closed
+  async function watchList(): Promise<readonly Watch[]> {
+    const { followAlerts, ownAlerts } = prefs();
+    const out: Watch[] = [];
+    const add = async (id: string, base: string, log: string): Promise<void> => {
+      const page = Math.max(0, await storage.lastPage(id, log));
+      const bytes = await storage.page(id, log, page);
+      out.push({ base, publication: id, log, page, ...(bytes === undefined ? {} : { etag: await publicationEtag(bytes), ...(bytes.length > PUBLICATION_PAGE_MAX_BYTES / 2 ? { more: true } : {}) }) });
+    };
+    for (const e of [...entries.values()]) {
+      const record = e.own?.record;
+      if (e.own !== undefined) {
+        if (record === undefined || record.deleting === true || !(record.alerts ?? ownAlerts)) continue;
+        for (const p of e.own.state.posters) if (p.location !== null) await add(e.id, p.location, p.keyRef);
+      } else if (e.follow !== undefined && (e.follow.alerts ?? followAlerts)) {
+        for (const l of e.follow.logs ?? []) await add(e.id, l.base, l.log);
+      }
+    }
+    return out.slice(0, WATCH_LIMITS.perDevice);
+  }
+
+  /** Tells the person's Beacon what to watch, when that changed. A failure is tried again at the next look. */
+  async function syncWatches(): Promise<void> {
+    const port = ports.watch;
+    if (port === undefined) return;
+    await locked("watch", async () => {
+      try {
+        const list = await watchList();
+        const key = JSON.stringify(list);
+        if (key !== watching && (await port.set(list))) watching = key;
+      } catch { /* next time */ }
+    });
+  }
+
   async function takeView(e: Entry, follow: Follow, loaded: Loaded): Promise<void> {
     const { posts, name, description, discussion } = loaded.view;
     const last = lastShown(posts);
@@ -834,7 +946,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       const state = await ports.core({ kind: "posting", channel: e.id });
       if (!("refused" in state)) posting = tookPosting(e, state).status ?? posting;
     }
-    await saveFollow(e, withLast({ ...follow, name, description, discussion: discussion ?? undefined, total: posts.length, unread: unreadAfter(e, posts, follow.read), ...(posting === undefined ? {} : { posting }) }, last));
+    await saveFollow(e, withLast({ ...follow, logs: logsOf(e, follow, loaded.view), name, description, discussion: discussion ?? undefined, total: posts.length, unread: unreadAfter(e, posts, follow.read), ...(posting === undefined ? {} : { posting }) }, last));
   }
 
   /** `opened`: the person opened the channel, so the 15 minutes do not apply. A hold always does. */
@@ -848,7 +960,9 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       checkHeld("read", follow.beacon, id);
       follow = { ...follow, checkedAt: now() };
       await saveFollow(e, follow); // before asking, so a stop part way does not ask again at once
-      await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client: await ports.beacon(follow.beacon), storage, publicKey: e.posting?.publicKey, ...others(id) }));
+      const client = await ports.beacon(follow.beacon);
+      await takeView(e, follow, await mirror.load({ id, pin: follow.pin, client, storage, publicKey: e.posting?.publicKey, ...others(id) }));
+      await keepFollower(e, client);
       // A post still waiting stays on the page.
       if (isPosting(e)) await showSigned(e, e.posting.pending).catch(() => undefined);
       clearProblem(e);
@@ -863,6 +977,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   async function refreshDue(): Promise<void> {
     await init();
     for (const e of [...entries.values()]) await locked(e.id, () => (e.follow !== undefined ? refresh(e.id, false) : refreshOwn(e.id, false)));
+    await syncWatches();
   }
 
   async function canCreate(): Promise<ChannelProblem | undefined> {
@@ -940,12 +1055,12 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     retract,
     requestPost,
     stopServing,
-    async addPoster(link, name) {
+    async addPoster(link, label, showName) {
       await init();
       const asked = parsePosterLink(link, urlOptions);
       if (asked === null) return { problem: "invalid" };
       if (entries.get(asked.id)?.own === undefined) return { problem: "not_yours" };
-      return changePosters(asked.id, () => ports.core({ kind: "add_poster", channel: asked.id, keyRef: asked.keyRef, location: asked.beacon, label: name.trim() }));
+      return changePosters(asked.id, () => ports.core({ kind: "add_poster", channel: asked.id, keyRef: asked.keyRef, location: asked.beacon, label: label.trim(), ...(showName && asked.name !== undefined ? { name: asked.name } : {}) }));
     },
     async removePoster(id, keyRef) {
       await init();
@@ -987,7 +1102,8 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         if ([...entries.values()].filter((e) => e.follow !== undefined).length >= MAX_FOLLOWED) return { problem: "limit" as const };
         try {
           checkHeld("read", at.beacon, at.id);
-          const loaded = await mirror.load({ id: at.id, pin: at.pin, client: await ports.beacon(at.beacon), storage, ...others(at.id) });
+          const client = await ports.beacon(at.beacon);
+          const loaded = await mirror.load({ id: at.id, pin: at.pin, client, storage, ...others(at.id) });
           // Followed again after posting here: the key is still this device's.
           const posting = await ports.core({ kind: "posting", channel: at.id });
           const e: Entry = { id: at.id, posts: [], ...("refused" in posting ? {} : { posting }) };
@@ -995,7 +1111,10 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           // What is there when following counts as read.
           await takeView(e, { pin: at.pin, beacon: at.beacon, name: "", description: "", read: loaded.view.posts.length, checkedAt: now() }, loaded);
           entries.set(at.id, e);
+          // Counting is no part of following: a Beacon that cannot take the entry is asked again later.
+          await keepFollower(e, client).catch(() => undefined);
           emit();
+          void syncWatches();
           return {};
         } catch (error) {
           await storage.deletePages(at.id);
@@ -1018,9 +1137,13 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           }
           await storage.put(`left/${id}`, true);
         }
+        const kept = e.follow.follower;
+        // Best effort: an entry that stays lapses by itself.
+        if (kept !== undefined) await ports.beacon(e.follow.beacon).then((c) => c.unfollow(fromHex(id), fromHex(kept.id))).catch(() => undefined);
         await forget(id, "follow");
         emit();
       });
+      await syncWatches();
     },
 
     async open(id) {
@@ -1044,6 +1167,44 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         }
         emit();
       });
+      void syncWatches();
+    },
+
+    async setAlerts(id, on) {
+      await init();
+      await locked(id, async () => {
+        const e = entries.get(id);
+        const record = e?.own?.record;
+        if (e !== undefined && record !== undefined) await saveOwn(e, { ...record, alerts: on ?? undefined });
+        else if (e?.follow !== undefined) await saveFollow(e, { ...e.follow, alerts: on ?? undefined });
+        emit();
+      });
+      await syncWatches();
+    },
+
+    async setShowName(id, on) {
+      await init();
+      await locked(id, async () => {
+        const e = entries.get(id);
+        if (e?.follow === undefined) return;
+        await saveFollow(e, { ...e.follow, showName: on ?? undefined });
+        emit();
+        await refresh(id, true);
+      });
+    },
+
+    async prefsChanged() {
+      await init();
+      for (const e of [...entries.values()]) {
+        await locked(e.id, async () => {
+          if (e.follow !== undefined && (e.follow.follower?.name ?? "") !== wantedName(e.follow)) await refresh(e.id, true);
+        });
+      }
+      await syncWatches();
+    },
+
+    async watchState() {
+      return (await ports.watch?.state().catch(() => "none" as const)) ?? "none";
     },
 
     async markRead(id) {

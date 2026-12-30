@@ -33,6 +33,7 @@ export type CloudflareSetupFailure =
   | "not_confirmed" // the sign-in was for another account or Beacon than the one confirmed before, and the person said no to it
   | "same_account" // a backup: the sign-in is for the account the main Beacon is in (ADR-0377 decision 5)
   | "calls_refused" // help for calls (ADR-0381): the account did not give it, so nothing was changed
+  | "storage_refused" // files on the Beacon (ADR-0425): no bucket, for example R2 is not turned on; nothing was changed
   | "maybe_changed" // recovery or "start over": the answer was lost, so the Beacon may or may not have changed
   | "deleted_not_made" // "start over": the old Beacon is gone and the new one was not finished
   | "deploy"

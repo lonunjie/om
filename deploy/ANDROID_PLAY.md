@@ -82,7 +82,7 @@ if Console asks for it here, link the policy as in step 7 first.
 ### 6. Links that open the app
 
 Play Console, **Test and release > App integrity** (app signing): copy **every** SHA-256 fingerprint shown under the app signing
-key (there can be three). Put them in `apps/web/public/.well-known/assetlinks.json`, from
+key (there can be three). Put them in [`apps/web/public/.well-known/assetlinks.json`](../apps/web/public/.well-known/assetlinks.json), from
 [`assetlinks.template.json`](../apps/android/assetlinks.template.json). The next web release publishes it. A file added to the
 website by hand is wiped by the next staging. Until then, `omchat.app` links open in the browser.
 

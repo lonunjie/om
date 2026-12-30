@@ -55,6 +55,12 @@ Infrastructure belongs behind `Settings → Advanced` and should usually be repr
 
 rather than vendor jargon.
 
+## Blanket and granular control
+
+People get both (operator, 2026-12-30): one setting that covers everything of a kind, and the same choice on each one, which
+wins over the setting until it is set back. Notifications, what is shown to others and similar choices follow this
+([`ADR-UIUX-0027`](../ux-design/design-decisions/ADR-UIUX-0027-blanket-and-per-item-choices.md)). Defaults stay private.
+
 ## Security state
 
 Security warnings should be exceptional and actionable. The UI should not create “encryption fatigue.” Background upgrades are silent when they preserve or improve guarantees. User attention is reserved for meaningful identity discontinuity, suspicious device changes, an explicit transport downgrade (e.g. future SMS), or an action that exposes new data.

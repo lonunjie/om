@@ -236,7 +236,7 @@ describe("channels at phone size (ADR-0365)", () => {
     const sheet = await screen.findByRole("dialog", { name: "Town hall" });
     expect(previewed).toHaveBeenCalledWith(`om:channel/${token}`);
     expect(within(sheet).getByText(/sees your network address and the time of each check/)).toBeTruthy();
-    expect(within(sheet).getByText(/no alerts for channels while OM is closed/)).toBeTruthy();
+    expect(within(sheet).getByText(/Alerts are off unless you turn them on/)).toBeTruthy();
     await waitFor(() => { expect(document.activeElement).toBe(within(sheet).getByRole("group", { name: "Town hall" })); });
     await user.click(within(sheet).getByRole("button", { name: "Follow" }));
     expect(await screen.findByRole("heading", { name: "Town hall", level: 2 })).toBeTruthy();
@@ -345,7 +345,7 @@ describe("several people posting, at phone size (ADR-0444)", () => {
     const id = "ab".repeat(32);
     const link = webPosterLink({ id, keyRef: "cd".repeat(32), beacon: "https://ana.example.com" }, "https://app.example.test");
     const user = userEvent.setup();
-    const store = createFakeChannelStore([fakeChannel({ id, own: true, name: "Town hall", posters: [{ keyRef: "ef".repeat(32), label: "Ben" }] })]);
+    const store = createFakeChannelStore([fakeChannel({ id, own: true, name: "Town hall", posters: [{ keyRef: "ef".repeat(32), label: "Ben", beacon: "https://ben.example" }] })]);
     captureChannelFromAddress({ location: { hash: new URL(link).hash, pathname: "/", search: "" } as Location, history: window.history });
     mount(store);
     const sheet = await screen.findByRole("dialog", { name: "Let someone post in Town hall?" });
