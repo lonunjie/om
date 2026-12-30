@@ -152,8 +152,20 @@ impl Poster {
         now_ms: u64,
         rng: &mut R,
     ) -> Result<([u8; 16], Vec<u8>), Error> {
+        self.post_with(text, &[], reader, now_ms, rng)
+    }
+
+    /// A post with photos already stored on this device's Beacon (ADR-0452).
+    pub fn post_with<R: RngCore + CryptoRng>(
+        &mut self,
+        text: &str,
+        photos: &[Vec<u8>],
+        reader: &Reader,
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Result<([u8; 16], Vec<u8>), Error> {
         let id = arr16(rng);
-        let signed = self.sign(reader, (Kind::Post, id, Some(text)), now_ms, rng)?;
+        let signed = self.sign(reader, (Kind::Post, id, Some(text), photos), now_ms, rng)?;
         self.post_ids.insert(id);
         Ok((id, signed))
     }
@@ -166,10 +178,27 @@ impl Poster {
         now_ms: u64,
         rng: &mut R,
     ) -> Result<Vec<u8>, Error> {
+        self.edit_with(post_id, text, &[], reader, now_ms, rng)
+    }
+
+    pub fn edit_with<R: RngCore + CryptoRng>(
+        &mut self,
+        post_id: [u8; 16],
+        text: &str,
+        photos: &[Vec<u8>],
+        reader: &Reader,
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Result<Vec<u8>, Error> {
         if !self.post_ids.contains(&post_id) {
             return Err(Error::UnknownPost);
         }
-        self.sign(reader, (Kind::Edit, post_id, Some(text)), now_ms, rng)
+        self.sign(
+            reader,
+            (Kind::Edit, post_id, Some(text), photos),
+            now_ms,
+            rng,
+        )
     }
 
     pub fn retract<R: RngCore + CryptoRng>(
@@ -182,7 +211,7 @@ impl Poster {
         if !self.post_ids.contains(&post_id) {
             return Err(Error::UnknownPost);
         }
-        let signed = self.sign(reader, (Kind::Tombstone, post_id, None), now_ms, rng)?;
+        let signed = self.sign(reader, (Kind::Tombstone, post_id, None, &[]), now_ms, rng)?;
         self.post_ids.remove(&post_id);
         Ok(signed)
     }
@@ -190,7 +219,7 @@ impl Poster {
     fn sign<R: RngCore + CryptoRng>(
         &mut self,
         reader: &Reader,
-        event: (Kind, [u8; 16], Option<&str>),
+        event: Said<'_>,
         now_ms: u64,
         rng: &mut R,
     ) -> Result<Vec<u8>, Error> {

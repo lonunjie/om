@@ -15,9 +15,13 @@ export type ChannelOp =
   | { readonly kind: "follower_names"; readonly channel: string; readonly named: readonly (readonly [string, string])[] }
   /** Makes this device's key for posting in someone else's open channel. */
   | { readonly kind: "join"; readonly channel: string; readonly channelBeacon: string; readonly ownBeacon: string }
-  | { readonly kind: "post"; readonly channel: string; readonly text: string }
+  /** `photos`: the `ref`s of photos already stored on the Beacon the post goes to (ADR-0452). */
+  | { readonly kind: "post"; readonly channel: string; readonly text: string; readonly photos?: readonly string[] }
   | { readonly kind: "discuss"; readonly channel: string; readonly discussion: string | null }
-  | { readonly kind: "edit"; readonly channel: string; readonly postId: string; readonly text: string }
+  | { readonly kind: "edit"; readonly channel: string; readonly postId: string; readonly text: string; readonly photos?: readonly string[] }
+  /** Encrypts a photo to be stored; `seed` is 64 fresh random bytes. */
+  | { readonly kind: "seal_photo"; readonly seed: string; readonly data: string; readonly mediaType: string; readonly width: number; readonly height: number }
+  | { readonly kind: "open_photo"; readonly photo: string; readonly data: string }
   | { readonly kind: "retract"; readonly channel: string; readonly postId: string }
   | { readonly kind: "sync"; readonly channel: string; readonly control: readonly string[] }
   | { readonly kind: "open"; readonly channel: string; readonly pin: string; readonly control: readonly string[] }
@@ -63,6 +67,17 @@ export interface PostingChannel {
   readonly status: "waiting" | "listed" | "full" | "removed" | null;
 }
 
+/** A post's photo: `log` names it on the Beacon the post came from (ADR-0452). */
+export interface ChannelPhoto {
+  readonly ref: string;
+  readonly log: string;
+  readonly mediaType: string;
+  /** Plaintext bytes. */
+  readonly size: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ChannelPost {
   readonly postId: string;
   readonly timeMs: number;
@@ -70,6 +85,7 @@ export interface ChannelPost {
   /** Taken back by the channel; `text` is empty. */
   readonly retracted: boolean;
   readonly text: string;
+  readonly photos?: readonly ChannelPhoto[];
   /** The poster's key reference; null for the owner's posts. */
   readonly writer: string | null;
   /** The name the poster asked readers to see, or null. */
@@ -91,6 +107,8 @@ export interface ChannelView {
 export interface ChannelRefused { readonly refused: string }
 
 export interface ChannelReplies {
+  seal_photo: { readonly photo: ChannelPhoto; readonly data: string };
+  open_photo: { readonly data: string };
   create: OwnedChannel;
   list: { readonly channels: readonly OwnedChannel[]; readonly writing: readonly PostingChannel[] };
   owned: OwnedChannel;

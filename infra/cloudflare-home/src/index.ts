@@ -905,7 +905,7 @@ async function publication(request: Request, path: string, mirror: DurableObject
   if (m !== ("page" in at ? "PUT" : "DELETE")) return fail("invalid_request");
   const cap = bearer(request);
   if ((await admittedOwn(request, env)) === false || cap?.length !== PUBLICATION_CAP_BYTES) return fail("unauthorized"); // before the body is read
-  if (!("page" in at)) return fromReply(await mirror.remove(at.id, cap));
+  if (!("page" in at)) return fromReply(at.log === undefined ? await mirror.remove(at.id, cap) : await mirror.removeLog(at.id, at.log, cap));
   const page = await body(request, PUBLICATION_PAGE_MAX_BYTES);
   if (page.length === 0) return fail("invalid_request");
   const r = await mirror.put(at.id, at.log, at.page, cap, page);

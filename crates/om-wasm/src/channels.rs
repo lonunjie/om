@@ -5,7 +5,9 @@
 use om_core::Core;
 use om_core::api::ProfileExecutionContext;
 use om_core::backup::MAX_OWN_CHANNELS;
-use om_core::channel::{Error, Owner, Poster, PosterStatus, Reader, SEGMENT_EVENTS};
+use om_core::channel::{
+    Error, Owner, Poster, PosterStatus, Reader, SEGMENT_EVENTS, open_photo, photo_ref, seal_photo,
+};
 use om_core::crypto::rng::{CryptoRng, RngCore};
 use om_core::crypto::{hex, unhex};
 use om_core::host::{Commit, CoreError};
@@ -42,11 +44,29 @@ pub enum ChannelOp {
     Post {
         channel: String,
         text: String,
+        /// Encoded photo references (ADR-0452), already stored on the Beacon the post goes to.
+        #[serde(default)]
+        photos: Vec<String>,
     },
     Edit {
         channel: String,
         post_id: String,
         text: String,
+        #[serde(default)]
+        photos: Vec<String>,
+    },
+    /// Encrypts a photo to be stored on a Beacon. `seed` is 64 fresh random bytes.
+    SealPhoto {
+        seed: String,
+        data: String,
+        media_type: String,
+        width: u32,
+        height: u32,
+    },
+    /// The bytes of a fetched photo, only when they are what its reference names.
+    OpenPhoto {
+        photo: String,
+        data: String,
     },
     Retract {
         channel: String,
@@ -380,25 +400,40 @@ impl Handles {
                 .ok_or("unknown_channel")
                 .and_then(|s| self.load(&key(&channel), s))
                 .map_or_else(refused, |o| owned(&o))),
-            ChannelOp::Post { channel, text } if self.posts_in(core, ctx, &channel)? => self
-                .change_poster(core, ctx, &channel, |p, reader, rng, now| {
+            ChannelOp::Post {
+                channel,
+                text,
+                photos,
+            } if self.posts_in(core, ctx, &channel)? => {
+                self.change_poster(core, ctx, &channel, |p, reader, rng, now| {
                     let reader = reader.ok_or("not_open")?;
-                    let (id, event) = p.post(&text, reader, now, rng).map_err(code)?;
+                    let (id, event) = p
+                        .post_with(&text, &all_bytes(&photos)?, reader, now, rng)
+                        .map_err(code)?;
                     Ok(json!({ "postId": hex(&id), "event": hex(&event) }))
-                }),
-            ChannelOp::Post { channel, text } => self.change(core, ctx, &channel, |o, rng, now| {
-                let (id, event) = o.post(&text, now, rng).map_err(code)?;
+                })
+            }
+            ChannelOp::Post {
+                channel,
+                text,
+                photos,
+            } => self.change(core, ctx, &channel, |o, rng, now| {
+                let (id, event) = o
+                    .post_with(&text, &all_bytes(&photos)?, now, rng)
+                    .map_err(code)?;
                 Ok(json!({ "postId": hex(&id), "event": hex(&event) }))
             }),
             ChannelOp::Edit {
                 channel,
                 post_id,
                 text,
+                photos,
             } if self.posts_in(core, ctx, &channel)? => {
                 self.change_poster(core, ctx, &channel, |p, reader, rng, now| {
                     let reader = reader.ok_or("not_open")?;
+                    let photos = all_bytes(&photos)?;
                     let event = p
-                        .edit(fixed(&post_id)?, &text, reader, now, rng)
+                        .edit_with(fixed(&post_id)?, &text, &photos, reader, now, rng)
                         .map_err(code)?;
                     Ok(json!({ "postId": post_id, "event": hex(&event) }))
                 })
@@ -407,8 +442,12 @@ impl Handles {
                 channel,
                 post_id,
                 text,
+                photos,
             } => self.change(core, ctx, &channel, |o, rng, now| {
-                let event = o.edit(fixed(&post_id)?, &text, now, rng).map_err(code)?;
+                let photos = all_bytes(&photos)?;
+                let event = o
+                    .edit_with(fixed(&post_id)?, &text, &photos, now, rng)
+                    .map_err(code)?;
                 Ok(json!({ "postId": post_id, "event": hex(&event) }))
             }),
             ChannelOp::Retract { channel, post_id } if self.posts_in(core, ctx, &channel)? => self
@@ -501,6 +540,23 @@ impl Handles {
                     Ok(json!({}))
                 })
             }
+            ChannelOp::SealPhoto {
+                seed,
+                data,
+                media_type,
+                width,
+                height,
+            } => Ok(fixed::<64>(&seed)
+                .and_then(|seed| {
+                    seal_photo(&seed, &bytes(&data)?, &media_type, (width, height)).map_err(code)
+                })
+                .map_or_else(
+                    refused,
+                    |(photo, sealed)| json!({ "photo": photo_view(&photo), "data": hex(&sealed) }),
+                )),
+            ChannelOp::OpenPhoto { photo, data } => Ok(bytes(&photo)
+                .and_then(|p| open_photo(&p, &bytes(&data)?).map_err(code))
+                .map_or_else(refused, |plain| json!({ "data": hex(&plain) }))),
             ChannelOp::Rotate { channel } => self.change(core, ctx, &channel, |o, rng, _| {
                 o.rotate(rng).map_err(code)?;
                 Ok(json!({}))
@@ -666,6 +722,20 @@ fn accept(
         .map_err(code)
 }
 
+/// What the app needs to fetch, open and lay out a photo. `log` names it on the post's Beacon.
+fn photo_view(encoded: &[u8]) -> Value {
+    photo_ref(encoded).map_or(Value::Null, |r| {
+        json!({
+            "ref": hex(encoded),
+            "log": hex(&r.ciphertext_digest),
+            "mediaType": r.media_type,
+            "size": r.plaintext_size,
+            "width": r.width,
+            "height": r.height,
+        })
+    })
+}
+
 fn view(reader: &Reader) -> Value {
     let (name, description) = reader.profile();
     json!({
@@ -684,6 +754,7 @@ fn view(reader: &Reader) -> Value {
             "edited": p.edited,
             "retracted": p.retracted,
             "text": p.text,
+            "photos": p.photos.iter().map(|r| photo_view(r)).collect::<Vec<_>>(),
             "writer": p.writer.as_deref().map(hex),
             "name": p.name,
         })).collect::<Vec<_>>(),

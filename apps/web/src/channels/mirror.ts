@@ -12,7 +12,7 @@ export type ChannelCore = <O extends ChannelOp>(op: O) => Promise<ChannelReply<O
 /** Below this a page cannot have been followed by another: our entries (a post, a control state) are far smaller than the rest. */
 const NEXT_PAGE_POSSIBLE_OVER = PUBLICATION_PAGE_MAX_BYTES / 2;
 const EVENTS_PER_CALL = 200;
-/** No log of a channel outgrows what a Beacon keeps for it (16 MiB); someone else's Beacon is not read past that. */
+/** No log of a channel outgrows 16 MiB (a segment is at most 500 events); someone else's Beacon is not read past that. */
 const MAX_LOG_PAGES = 256;
 
 export class ChannelError extends Error {

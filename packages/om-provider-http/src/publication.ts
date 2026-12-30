@@ -4,7 +4,7 @@
 // address alone and sends nothing about itself. The owner's admission and the publish capability are sent only on writes and deletes.
 import {
   ADMISSION_HEADER, FEATURES, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, concat, decodePublicationPage,
-  encodePublicationEntry, equalBytes, followerPath, followersPath, fromBase64Url, publicationPagePath, publicationPath, toBase64Url,
+  encodePublicationEntry, equalBytes, followerPath, followersPath, fromBase64Url, publicationLogPath, publicationPagePath, publicationPath, toBase64Url,
   decode, Obj, type HomeErrorName, type PublicationLog,
 } from "@om/home-wire";
 import type { ProviderConfig } from "./config";
@@ -51,6 +51,8 @@ export interface PublicationClient {
   append(id: Uint8Array, publishCap: Uint8Array, log: PublicationLog, entries: readonly Uint8Array[], tail?: PublicationTail): Promise<PublicationResult<PublicationTail>>;
   /** Removes the channel from the Home for good: its id cannot be used again. Idempotent. */
   remove(id: Uint8Array, publishCap: Uint8Array): Promise<PublicationResult<undefined>>;
+  /** Removes one log (a photo). A Beacon from before this answers `not_found` and keeps it. Idempotent. */
+  removeLog(id: Uint8Array, publishCap: Uint8Array, log: Uint8Array): Promise<PublicationResult<undefined>>;
   /** Keeps or renews this device's entry among a channel's followers (ADR-0365 amendment). `sealed` is empty, or a name only the owner can read. */
   follow(id: Uint8Array, follower: Uint8Array, sealed: Uint8Array): Promise<PublicationResult<undefined>>;
   unfollow(id: Uint8Array, follower: Uint8Array): Promise<PublicationResult<undefined>>;
@@ -121,6 +123,14 @@ export function createPublicationClient(opts: PublicationOptions): PublicationCl
     return { ok: false, failure: { kind: "gateway", status: r.status } };
   }
 
+  async function erase(at: () => string, publishCap: Uint8Array): Promise<PublicationResult<undefined>> {
+    let path: string;
+    try { path = at(); } catch { return { ok: false, failure: INVALID }; }
+    if (publishCap.length !== PUBLICATION_CAP_BYTES) return { ok: false, failure: INVALID };
+    const r = await exchange(http, `${base}${path}`, { method: "DELETE", bearer: publishCap, maxReplyBytes: MAX_ERROR_REPLY, headers: owner });
+    return r.kind === "ok" ? { ok: true, value: undefined } : failed(r);
+  }
+
   return {
     baseUrl: base,
     readPage,
@@ -162,14 +172,8 @@ export function createPublicationClient(opts: PublicationOptions): PublicationCl
       return { ok: true, value: plan.tail };
     },
 
-    async remove(id, publishCap) {
-      let path: string;
-      try { path = publicationPath(id); } catch { return { ok: false, failure: INVALID }; }
-      if (publishCap.length !== PUBLICATION_CAP_BYTES) return { ok: false, failure: INVALID };
-      const r = await exchange(http, `${base}${path}`, { method: "DELETE", bearer: publishCap, maxReplyBytes: MAX_ERROR_REPLY, headers: owner });
-      return r.kind === "ok" ? { ok: true, value: undefined } : failed(r);
-    },
-
+    remove: (id, publishCap) => erase(() => publicationPath(id), publishCap),
+    removeLog: (id, publishCap, log) => erase(() => publicationLogPath(id, log), publishCap),
     async follow(id, follower, sealed) {
       let path: string;
       try { path = followerPath(id, follower); } catch { return { ok: false, failure: INVALID }; }

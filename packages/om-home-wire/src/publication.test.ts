@@ -26,7 +26,8 @@ describe("publication pages and paths (om.publication.mirror.v1)", () => {
     expect(parsePublicationPath(publicationPath(id))).toEqual({ id });
     expect(parsePublicationPath(publicationPagePath(id, "control", 0))).toEqual({ id, log: "control", page: 0 });
     expect(parsePublicationPath(publicationPagePath(id, key, 12))).toEqual({ id, log: toBase64Url(key), page: 12 });
-    for (const bad of [`${publicationPath(id)}/control/01`, `${publicationPath(id)}/posts/0`, `${publicationPath(id)}/control`, "/v1/publications/abc", `${publicationPath(id)}/control/1000000`]) {
+    expect(parsePublicationPath(`${publicationPath(id)}/${toBase64Url(key)}`)).toEqual({ id, log: toBase64Url(key) });
+    for (const bad of [`${publicationPath(id)}/control/01`, `${publicationPath(id)}/posts/0`, `${publicationPath(id)}/control`, `${publicationPath(id)}/posts`, "/v1/publications/abc", `${publicationPath(id)}/control/1000000`]) {
       expect(parsePublicationPath(bad)).toBeUndefined();
     }
   });

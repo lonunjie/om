@@ -51,7 +51,7 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
         return new Response(null, { status: 204 });
       }
       beacon.log.push(`${method} ${path}`);
-      const at = beacon.old ? undefined : (parsePublicationPath(path) as { id: Uint8Array; page?: number } | undefined);
+      const at = beacon.old ? undefined : (parsePublicationPath(path) as { id: Uint8Array; log?: string; page?: number } | undefined);
       if (at === undefined) return error("not_found");
       const id = toBase64Url(at.id);
       const headers = new Headers(init?.headers);
@@ -70,6 +70,14 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
       const log = path.slice(0, path.lastIndexOf("/"));
       const claim = at.page === undefined ? undefined : caps.get(log);
       if (at.page !== undefined && (claim !== undefined ? claim !== cap : log.endsWith("/control") && (caps.get(id) ?? cap) !== cap)) return error("unauthorized");
+      if (method === "DELETE" && at.log !== undefined && at.page === undefined) {
+        // One log goes: its own capability or the publication's first may remove it.
+        const claimed = caps.get(path);
+        if (claimed !== undefined && claimed !== cap && caps.get(id) !== cap) return error("unauthorized");
+        for (const k of [...pages.keys()]) if (k.includes(`/${id}/${at.log}/`)) pages.delete(k);
+        caps.delete(path);
+        return new Response(null, { status: 204 });
+      }
       if (method === "DELETE") {
         if (caps.has(id) && ![...caps].some(([k, v]) => v === cap && (k === id || k.includes(`/${id}/`)))) return error("unauthorized");
         for (const k of [...pages.keys()]) if (k.includes(`/${id}/`)) pages.delete(k);
