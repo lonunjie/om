@@ -350,7 +350,7 @@ describe("several people posting, at phone size (ADR-0444)", () => {
     const user = userEvent.setup();
     const store = createFakeChannelStore([fakeChannel({ id, name: "Town hall", posting: "listed" })]);
     mount(store);
-    await user.click(await screen.findByRole("button", { name: /Town hall/ }));
+    await user.click(await screen.findByRole("option", { name: /Town hall/ }));
     await user.click(await screen.findByRole("button", { name: "About this channel" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop sharing my posts" }));
     expect(store.posterCalls).toEqual([]);
