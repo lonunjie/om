@@ -65,7 +65,7 @@ export interface Source {
   readonly client?: PublicationClient | undefined;
   /** Where verified pages are kept; absent for a preview, which keeps nothing. */
   readonly storage?: ChannelStorage | undefined;
-  /** A client for a poster's Beacon (ADR-0443). Absent, or answering undefined: only what is kept of that log is shown. */
+  /** A client for a poster's Beacon (ADR-0444). Absent, or answering undefined: only what is kept of that log is shown. */
   readonly peer?: ((location: string) => Promise<PublicationClient | undefined>) | undefined;
   /** A poster's Beacon did not answer as it should. The channel is shown without what could not be read. */
   readonly peerFailed?: ((location: string, error: unknown) => Promise<void>) | undefined;

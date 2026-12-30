@@ -11,7 +11,7 @@ export interface OwnRecord {
   /** The control log has been uploaded at least once, so a Beacon without it has lost or deleted the channel. */
   readonly sent: boolean;
   readonly deleting?: boolean;
-  /** When posters' logs were last asked for, ms (ADR-0443). */
+  /** When posters' logs were last asked for, ms (ADR-0444). */
   readonly checkedAt?: number;
 }
 
@@ -25,7 +25,7 @@ export interface FollowRecord {
   readonly read: number;
   /** When the Beacon was last asked, ms. */
   readonly checkedAt: number;
-  /** This device's standing as a poster when last read (ADR-0443). */
+  /** This device's standing as a poster when last read (ADR-0444). */
   readonly posting?: "waiting" | "listed" | "full" | "removed" | undefined;
 }
 

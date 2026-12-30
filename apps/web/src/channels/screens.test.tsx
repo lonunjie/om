@@ -308,7 +308,7 @@ describe("a channel's discussion group (ADR-0439)", () => {
   });
 });
 
-describe("several people posting, at phone size (ADR-0443)", () => {
+describe("several people posting, at phone size (ADR-0444)", () => {
   it("says what others will see, then gives a follower a link to send the owner", async () => {
     const user = userEvent.setup();
     const store = createFakeChannelStore([fakeChannel({ name: "Town hall" })]);

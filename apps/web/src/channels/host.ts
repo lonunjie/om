@@ -3,7 +3,7 @@
 // Owner side: Core signs, the commit is stored, then the exact bytes are uploaded, then Core is told. Everything owed is worked out again
 // from stored state, so a crash or a lost network at any step is resumed by doing it again. Follower side: nothing is asked of a Beacon
 // before the person opens a link, then a followed channel is asked when opened and otherwise at most every 15 minutes.
-// Posters (ADR-0443): their logs are read from their own Beacons, never for a preview. A poster reads the channel and their own log
+// Posters (ADR-0444): their logs are read from their own Beacons, never for a preview. A poster reads the channel and their own log
 // afresh before each post, signs, then uploads to their own Beacon.
 import { decodePublicationPage } from "@om/home-wire";
 import type { PublicationClient } from "@om/provider-http";

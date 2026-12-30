@@ -1,7 +1,7 @@
 # ADR-0365 — Channels: a Publication with its own account, kept on the owner's Beacon
 
 - **Amended 2026-12-29 ([ADR-0439](ADR-0439-a-discussion-group-linked-to-a-channel.md)):** the owner can link a channel to a discussion group, which "Not in this version" had left for later.
-- **Amended 2026-12-29 ([ADR-0443](ADR-0443-several-people-post-in-a-channel-from-their-own-beacons.md)):** the owner can let others post, each from their own Beacon.
+- **Amended 2026-12-29 ([ADR-0444](ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md)):** the owner can let others post, each from their own Beacon.
 - **Status:** Accepted by operator delegation (the operator's instruction of 2026-12-22: Publications, called "Channel" on screen, are packaged into release builds with a UI before the first release; decisions follow the constitution and are recorded as ADRs). It amends no audited text and no frozen wire object. OM stays in construction (ADR-0340); "not independently audited; no security claims" stands.
 - **Date:** 2026-12-22
 - **Builds on:** ADR-0128 rule 13, ADR-0160 (frozen Publication wire), ADR-0261 (scope), ADR-0265 (limits), ADR-0273 (read model, local follow), ADR-0354 (guests), ADR-0356 (free-use steps), ADR-0347 (review and second implementation belong to the stability phase).

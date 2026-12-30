@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A poster's side of a channel someone else owns (ADR-0443): a signing key made on this device, whose log is kept on
+//! A poster's side of a channel someone else owns (ADR-0444): a signing key made on this device, whose log is kept on
 //! this person's own Beacon.
 
 use super::*;

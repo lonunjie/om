@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // The channel screens (ADR-0365): channels as rows in the chat list, the channel page and its composer, and the sheets to make,
-// open, follow, share and delete one, and to ask to post in one or let someone (ADR-0443). Everything comes from a `ChannelStore`; the
+// open, follow, share and delete one, and to ask to post in one or let someone (ADR-0444). Everything comes from a `ChannelStore`; the
 // shell places the pieces.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";

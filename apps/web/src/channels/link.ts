@@ -2,7 +2,7 @@
 // Channel links (ADR-0365 decision 4 and the amendment on link syntax). People share `https://<host>/#channel/<token>`; the canonical
 // form is `om:channel/<token>`. Everything is in the fragment, which is never sent to the web server, as with invitations. The token is
 // `<PublicationID>~<pin>~<Beacon address>`, each base64url. Parsing fetches and resolves nothing.
-// A request to post (ADR-0443) is `channel-poster/<PublicationID>~<key reference>~<the poster's Beacon address>`, in the same form.
+// A request to post (ADR-0444) is `channel-poster/<PublicationID>~<key reference>~<the poster's Beacon address>`, in the same form.
 import { checkProviderUrl } from "@om/provider-http";
 import { fromHex, toHex } from "@om/core-wasm";
 
