@@ -61,15 +61,14 @@ unless you turn it on. All of them work the same way; what differs is below.
 
 ### Your Beacon
 
-Files go to storage in your own Cloudflare account. Unlike waiting messages, they stay until you remove them.
+Files are kept in R2, Cloudflare's file storage, in your own Cloudflare account. Your Beacon, the small program there, passes
+them in and out. Unlike waiting messages, they stay until you remove them.
 
 ### S3 storage or a NAS
 
 The keys you enter stay on your device. The sealed list records only where the storage is.
 
 ### Google Drive
-
-The Android app does not offer it yet.
 
 - **What OM can reach:** only the files OM itself creates there (Google's `drive.file` permission), in a folder named
   "OM storage". It cannot see the rest of your Drive.

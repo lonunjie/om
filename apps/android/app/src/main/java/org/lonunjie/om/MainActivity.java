@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
   private HostBridge bridge;
   private SaveFiles saves;
   private ShareIn shares;
+  private SignInTab signIns;
   private HostAlerts alerts;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
@@ -93,7 +94,7 @@ public final class MainActivity extends Activity {
     bridge = new HostBridge(this);
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
     shares = new ShareIn(this, bridge);
-    SignInTab.add(this, bridge);
+    signIns = SignInTab.add(this, bridge);
     alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
     bridge.attach(web, BuildConfig.WEB_HOST);
     skipHomeScreenStep();
@@ -131,8 +132,8 @@ public final class MainActivity extends Activity {
     super.onNewIntent(intent);
     if (shares.receive(intent)) return;
     Uri data = intent.getData();
-    // An invite or chat link opened while OM is running (an App Link to omchat.app).
-    if (data != null && isOwnOrigin(data)) web.loadUrl(data.toString());
+    // An invite or chat link opened while OM is running (an App Link to omchat.app), or a sign-in coming back.
+    if (data != null && isOwnOrigin(data) && !signIns.receive(data.toString())) web.loadUrl(data.toString());
   }
 
   @Override
