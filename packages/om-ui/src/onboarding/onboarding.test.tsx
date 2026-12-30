@@ -850,10 +850,13 @@ describe("I already use OM (deviation D24)", () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
-  it("someone who already gave a name on a join screen is not asked how to start (ADR-0453)", () => {
-    render(ui(rig(), makePlatform(), { allowJoin: true, skipWelcome: true, joinedAs: "Rex" }));
+  it("someone who already gave a name on a join screen is not asked how to start (ADR-0453)", async () => {
+    const onDone = vi.fn();
+    render(ui(rig(), makePlatform(), { allowJoin: true, skipWelcome: true, joinedAs: "Rex", onDone }));
     expect(screen.queryByRole("button", { name: "I already use OM" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "How do you want to begin" })).toBeNull();
+    // Protecting the device starts by itself; let it finish inside the test.
+    await waitFor(() => { expect(onDone).toHaveBeenCalled(); });
   });
 
   it("the choice is absent without allowJoin, when adding an identity and with an incoming invitation", () => {
