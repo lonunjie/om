@@ -277,6 +277,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
   }
 
   const isResult = (x: Settled): x is NetResult => "result" in x;
+  const settled = new Set<string>();
 
   async function read(url: string, init: Parameters<typeof exchange>[2], t: Target = ownTarget): Promise<Settled> {
     const r = await exchange(t.http, url, init);
@@ -989,6 +990,16 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     },
     revokeDeposit,
     retireQueue,
+    async settleGuestPlace(place) {
+      const done = `${place.capability}:${String(place.keep)}`;
+      if (place.relayUri !== `${base}/` || !opts.admission || settled.has(done)) return;
+      const r = await mutate(`${base}/v1/sponsorship/guests/place`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: new TextEncoder().encode(JSON.stringify({ cap: toBase64Url(fromHex(place.capability)), keep: place.keep })),
+      });
+      // Any answer is final for this session: a Beacon from before this, or a device that is only a guest there, changes nothing.
+      if (!isResult(r)) settled.add(done);
+    },
     usageState,
     mediaCapabilities: async () => opts.admission ? (await ownMedia()).mediaCapabilities() : undefined,
     issueTurn: async () => mediaClient === undefined ? { kind: "refused" } : (await mediaClient).issueTurn(),

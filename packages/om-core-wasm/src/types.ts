@@ -154,6 +154,8 @@ export interface Provider {
   mintRoomRoute?(plan: RoomRouteMint): Promise<RoomRouteOffer | undefined>;
   /** Resolve only on success or success-equivalent not-found at the owning Home. */
   revokeDeposit?(grant: DepositRevocation): Promise<void>;
+  /** Keeps or ends the guest place behind a mailbox at this device's own Beacon (ADR-0453); anything else is ignored. */
+  settleGuestPlace?(place: GuestPlace): Promise<void>;
   /**
    * Retire a dedicated queue at the Home that holds it (ADR-0229 section 3). `retired` when the Home acknowledged it or says
    * the queue is already gone or tombstoned; `unsupported` when that Home does not offer the operation (nothing was sent).
@@ -265,3 +267,5 @@ export function backupRefusal(e: unknown): BackupRefusal | undefined {
   const reason = e.code.slice("backup_".length);
   return (BACKUP_REFUSALS as readonly string[]).includes(reason) ? (reason as BackupRefusal) : undefined;
 }
+
+export interface GuestPlace { readonly relayUri: string; readonly capability: string; readonly keep: boolean }

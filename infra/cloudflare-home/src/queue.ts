@@ -215,6 +215,12 @@ export class MailboxQueue extends DurableObject<Env> {
     });
   }
 
+  /** Which guest made this queue, told to a holder of one of its deposit capabilities (ADR-0453); "" when no guest did. */
+  async guestMaker(cap: Uint8Array): Promise<string> {
+    const hash = await capHash(cap);
+    return this.guest && one(this.sql, "SELECT 1 AS x FROM dcaps WHERE hash = ?", hash) !== undefined ? (metaString(this.sql, "maker") ?? "") : "";
+  }
+
   // ---------------------------------------------------------------------------------------------------- deposit
 
   /** `quiet`: an open app still hears of it, but nobody is woken for it (ADR-0387). */

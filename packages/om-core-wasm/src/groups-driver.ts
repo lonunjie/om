@@ -20,7 +20,7 @@
 import type {
   BotFromLink, EncryptedKv, GroupApi, GroupEvent, GroupId, GroupIntent, GroupSender, GroupStep, GroupTarget, GroupWire, HeldGroupInvitations, ProfileExecutionContext, ProfileId,
 } from "@om/platform-api";
-import type { DepositRevocation, Provider, QueueRetirement } from "./types";
+import type { DepositRevocation, GuestPlace, Provider, QueueRetirement } from "./types";
 import { fromHex, toHex } from "./types";
 import { createQueueWorker, type QueueCore, type QueueHost } from "./group-queue";
 
@@ -80,6 +80,7 @@ export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone
   ackHeldOverflow(ctx: ProfileExecutionContext): Promise<void>;
   outbox(ctx: ProfileExecutionContext): readonly GroupOutItem[];
   status(ctx: ProfileExecutionContext): GroupCarriageStatus;
+  guestPlaces?(ctx: ProfileExecutionContext): readonly GuestPlace[];
   frameSend(ctx: ProfileExecutionContext, to: GroupTarget, wire: GroupWire): Promise<FrameSend>;
   outboxDone(ctx: ProfileExecutionContext, ids: readonly number[]): Promise<void>;
   /** Send one Invite, Accept or Decline directly; it also takes the matching kept item, so nothing goes twice. */
@@ -509,6 +510,8 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     note(await historyPass(ctx)); // before the lane, so a sealed reference goes out in the same pass
     note(await drainLane(ctx));
     note(await drainOutbox(ctx));
+    // Guests at this person's own Beacon whom they let in, or turned down (ADR-0453). Never holds up delivery; tried again later.
+    if (provider.settleGuestPlace && core.guestPlaces) for (const p of core.guestPlaces(ctx)) await provider.settleGuestPlace(p).catch(() => undefined);
     if (queueWorker && (await queueWorker.pass(ctx))) moved = true;
     // A deposit a relay refused for good ended its item: tell the client so it can say "could not deliver" (never silent).
     const lost = core.status(ctx).laneLost;
