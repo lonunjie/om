@@ -63,16 +63,16 @@
     },
     {
       "caught": true,
-      "id": "M5_wall_credit_under_hardened",
+      "id": "M5_hardened_accepts_without_confirmation",
       "mutated": [
-        100,
         true,
-        10000
+        true,
+        90
       ],
       "spec": [
-        10,
         false,
-        0
+        true,
+        90
       ]
     },
     {
@@ -89,6 +89,30 @@
         false,
         true,
         0
+      ]
+    },
+    {
+      "caught": true,
+      "id": "M7_own_beacon_limit_ignored",
+      "mutated": [
+        100,
+        true
+      ],
+      "spec": [
+        30,
+        false
+      ]
+    },
+    {
+      "caught": true,
+      "id": "M8_beacon_time_adds_credit",
+      "mutated": [
+        100,
+        true
+      ],
+      "spec": [
+        30,
+        false
       ]
     }
   ],
@@ -227,16 +251,16 @@
     },
     {
       "expected": [
-        10,
         false,
-        0
+        true,
+        90
       ],
       "got": [
-        10,
         false,
-        0
+        true,
+        90
       ],
-      "id": "S5_hardened_web_verifier_monotonic_only",
+      "id": "S5_hardened_web_verifier_counts_closed_time_and_still_confirms",
       "ok": true,
       "trace": [
         [
@@ -246,8 +270,8 @@
         ],
         [
           "process_exit",
-          10000,
-          10
+          90,
+          100
         ],
         [
           "sweep",
@@ -340,38 +364,112 @@
       "trace": [
         [
           "run",
-          99,
-          99
+          100,
+          100
+        ]
+      ]
+    },
+    {
+      "expected": [
+        30,
+        false
+      ],
+      "got": [
+        30,
+        false
+      ],
+      "id": "S9_own_beacon_limits_a_forward_clock",
+      "ok": true,
+      "trace": [
+        [
+          "run",
+          10,
+          10
         ],
         [
           "process_exit",
-          5,
-          99
+          20,
+          30
         ],
         [
+          "sweep",
+          "clear"
+        ]
+      ]
+    },
+    {
+      "expected": [
+        10,
+        false
+      ],
+      "got": [
+        10,
+        false
+      ],
+      "id": "S10_unreachable_own_beacon_holds_the_wait",
+      "ok": true,
+      "trace": [
+        [
           "run",
-          1,
-          100
+          10,
+          10
+        ],
+        [
+          "process_exit",
+          10000,
+          10
+        ],
+        [
+          "sweep",
+          "clear"
+        ]
+      ]
+    },
+    {
+      "expected": [
+        30,
+        false
+      ],
+      "got": [
+        30,
+        false
+      ],
+      "id": "S11_own_beacon_never_adds_time",
+      "ok": true,
+      "trace": [
+        [
+          "run",
+          10,
+          10
+        ],
+        [
+          "process_exit",
+          500,
+          30
+        ],
+        [
+          "sweep",
+          "clear"
         ]
       ]
     }
   ],
-  "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit",
+  "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0445 own-Beacon limit",
   "structural_checks": {
     "a3_maps_r340_t132": true,
+    "adr0445_beacon_only_limits": true,
     "adr_defines_boot_session_segment": true,
     "adr_final_veto_sweep": true,
-    "adr_hardened_maximum_strict": true,
     "adr_high_water_rule": true,
     "r340_present": true,
     "registry_mentions_adr0154": true,
     "t132_present": true
   },
   "summary": {
-    "mutations": 6,
-    "mutations_caught": 6,
-    "scenarios": 8,
-    "scenarios_passed": 8
+    "mutations": 8,
+    "mutations_caught": 8,
+    "scenarios": 11,
+    "scenarios_passed": 11
   },
   "threats": [
     "T-132"

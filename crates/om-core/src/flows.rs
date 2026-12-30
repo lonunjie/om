@@ -3999,6 +3999,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 | Purpose::OwnerRecoveryPost
                 | Purpose::OwnerRecoveryRead { .. }
                 | Purpose::PeerRecoveryBoard { .. }
+                | Purpose::PeerRecoveryClock { .. }
                 | Purpose::RecoveryInbox { .. }
                 | Purpose::RevokeKeyGeneration
                 | Purpose::RemoveDeviceAdmission { .. }
@@ -4138,6 +4139,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         return Ok(());
                     }
                     Purpose::OwnerRecoveryPost => return Ok(()),
+                    // Asked again after a pause while the wait still needs it.
+                    Purpose::PeerRecoveryClock { .. } => return Ok(()),
                     Purpose::RecoveryInbox { kind } => {
                         self.inbox_done(*kind, Err(reason), &entry.call);
                         return Ok(());
@@ -4278,6 +4281,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 digest,
                 round,
             } => self.peer_board_done(&conv, &digest, round, Some(items)),
+            Purpose::PeerRecoveryClock { conv, digest } => {
+                self.peer_clock_done(&conv, &digest, bytes.as_deref().unwrap_or_default());
+            }
             Purpose::OwnerRecoveryPost => {}
             Purpose::RecoveryInbox { kind } => self.inbox_done(kind, Ok(items), &entry.call),
             Purpose::Ack

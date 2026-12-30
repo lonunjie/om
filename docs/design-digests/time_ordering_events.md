@@ -1,13 +1,13 @@
 # Design summary: time_ordering_events
 
-<!-- sources: d613b67f149bd96d50801df866fc071dfb909a9bc1302aa41e0ace2162c99fb4 -->
+<!-- sources: dba08790d9cfac19bb636f1e290b4bd16fa294a947b266aacfa7ed499eb65f5f -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the originals when you change an event kind, its materialization, encoding or expiry.
 
 ## Time is not authority
 - No wall clock, HLC or provider time authorizes anything; control chains and epochs do. [TIME_AND_EXPIRY_SEMANTICS §1. Time is not authority; TIME_AND_EXPIRY_SEMANTICS §5. Security state]
-- Every time field names its clock class before wire freeze. A security-critical waiting time uses a persisted monotonic lower bound that clock jumps never speed up. [TIME_AND_EXPIRY_SEMANTICS §2. Clock classes; TIME_AND_EXPIRY_SEMANTICS §6. Freeze requirement]
+- Every time field names its clock class before wire freeze. A security-critical waiting time uses a persisted monotonic lower bound that clock jumps never speed up, except the bounded web-verifier gap credit (held to the verifier's own Beacon clock where it has one). [TIME_AND_EXPIRY_SEMANTICS §2. Clock classes; TIME_AND_EXPIRY_SEMANTICS §6. Freeze requirement]
 - A ban or restriction ends only by a committed lift, never by a clock. [TIME_AND_EXPIRY_SEMANTICS §6. Freeze requirement]
 
 ## Events

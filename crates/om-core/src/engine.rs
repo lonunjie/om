@@ -5723,8 +5723,9 @@ fn peer_recovery_view(r: &Relationship, app: &AppState) -> Option<PeerRecoveryVi
         app.privacy_level,
         None | Some(PrivacyPolicyLevel::Recommended)
     );
-    // A wall-assisted wait (ADR-0313) counts its wall credit here too; acceptance still waits for the board check.
-    let wall = if !confirm && !rec.wall.homes.is_empty() {
+    // A wall-assisted wait (ADR-0313) counts its wall credit here too; acceptance still waits for the board check and,
+    // with a Beacon of its own, for that Beacon's clock (ADR-0445).
+    let wall = if !rec.wall.homes.is_empty() {
         rec.wall.credited_ms
     } else {
         0
@@ -5736,7 +5737,9 @@ fn peer_recovery_view(r: &Relationship, app: &AppState) -> Option<PeerRecoveryVi
         state: rec.state,
         days_left: left_ms.div_ceil(DAY_MS),
         can_decline: rec.is_live(),
-        needs_confirm: confirm && rec.state == crate::state::PeerRecoveryState::Ready,
+        needs_confirm: confirm
+            && rec.state == crate::state::PeerRecoveryState::Ready
+            && rec.decision != Some(crate::state::PeerDecision::Confirmed),
         notify_on_completion: policy.notify_contacts_on_completion,
     })
 }

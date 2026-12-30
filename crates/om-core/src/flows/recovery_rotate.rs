@@ -70,7 +70,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return rejected(RejectReason::Conflict);
         };
         let root = RecoveryRoot::generate(self.rng);
-        let policy = RecoveryPolicy::default_for(root.auth_public_key(epoch), epoch);
+        let mut policy = RecoveryPolicy::default_for(root.auth_public_key(epoch), epoch);
+        // RECOVERY_AND_BACKUP_POLICY 10.6 (ADR-0445): every level but Recommended waits 7 days. Fails toward the
+        // longer wait for Custom. An existing code keeps its own wait until a new one is made.
+        if !matches!(
+            self.st.app.privacy_level,
+            None | Some(crate::api::PrivacyPolicyLevel::Recommended)
+        ) {
+            policy.delay_seconds = crate::recovery::HARDENED_DELAY_SECONDS;
+        }
         let Some(child) = Self::replacement_candidate(&head, &policy) else {
             return rejected(RejectReason::Conflict);
         };

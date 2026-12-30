@@ -76,6 +76,8 @@ export type NetCall =
   | { readonly call: "recovery_veto_post"; readonly host: string; readonly port?: number; readonly cap?: string; readonly bytes: string }
   /** Read the veto board of one request digest (public). Answer `many` of at most 24 signed vetoes (hex); Core verifies each. */
   | { readonly call: "recovery_veto_read"; readonly host: string; readonly port?: number; readonly requestDigest: string }
+  /** The clock of the person's own Beacon (`GET /v1/time`). Answer `bytes`: the Posix seconds as 16 hex digits, or empty from a Beacon too old to say. */
+  | { readonly call: "beacon_time"; readonly host: string; readonly port?: number }
   /** Register the controller's recovery inbox (`PUT /v1/recovery/inbox/{inbox_id}`; the inbox id is derived from `accountId`). Answer `ok`; an inbox already held is success. */
   | { readonly call: "recovery_inbox_register"; readonly host: string; readonly port?: number; readonly accountId: string; readonly cap: string; readonly recoveryEpoch?: number; readonly requestId?: string }
   /** Drain the inbox. Answer `many`: each item the canonical CBOR map `{0: item id (16 bytes), 1: kind (1 request, 2 veto), 2: signed bytes}` (hex), in arrival order. */

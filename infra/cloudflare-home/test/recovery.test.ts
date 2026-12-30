@@ -94,6 +94,20 @@ describe("PC-R recovery store (om.recovery.store.v1)", () => {
     try { expect((await (await personal.fetch("/.well-known/om-provider-capabilities")).json() as { limits: Record<string, number> }).limits).toMatchObject({ max_recovery_records: 4, max_recovery_inboxes: 4 }); } finally { await personal.dispose(); }
   });
 
+  it("a Home tells its clock to anyone, never cached, even one without the recovery store", async () => {
+    for (const h of [home, unbound]) {
+      const before = Math.floor(Date.now() / 1000);
+      const r = await h.fetch("/v1/time");
+      expect(r.status).toBe(200);
+      expect(r.headers.get("cache-control")).toBe("no-store");
+      expect(r.headers.get("access-control-allow-origin")).toBe("*");
+      const { now } = (await r.json()) as { now: number };
+      expect(now).toBeGreaterThanOrEqual(before - 5);
+      expect(now).toBeLessThanOrEqual(before + 60);
+    }
+    expect(name(await send(home, "/v1/time", { method: "POST" }))).toBe("invalid_request");
+  });
+
   it("PC-R02 a Home that does not offer the store answers every recovery path not_found and its other features are untouched", async () => {
     const c = await recordCaps();
     for (const h of [open, unbound]) {

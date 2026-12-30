@@ -360,6 +360,9 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
 
   if (m === "OPTIONS") return preflight();
   if (path === "/.well-known/om-provider-capabilities") return m === "GET" ? json(capabilitiesDocument(env, await scopeOf(env))) : fail("invalid_request");
+  // This Home's clock (home-api.md 3.8, ADR-0445): public, takes nothing, never cached. A contact reads its own Home's to
+  // limit the closed time it counts for someone's recovery.
+  if (path === "/v1/time") return m === "GET" ? privateJson({ now: nowS() }) : fail("invalid_request");
   // Discovery by address (ADR-0290): this Home is the directory for `name@<its own host>`. Public and the same for everyone;
   // which name someone looks up is never sent here (the descriptor read that follows names only the address's hashed id).
   if (path === "/.well-known/om") {

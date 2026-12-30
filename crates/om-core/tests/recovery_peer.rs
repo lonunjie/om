@@ -7,6 +7,7 @@
 mod common;
 
 use common::confirmation as nonce;
+use om_core::api::PrivacyPolicyLevel;
 use om_core::api::*;
 use om_core::crypto::binding::{Acs, PeerView};
 use om_core::crypto::cbor::{self, V};
@@ -1619,7 +1620,7 @@ fn wall_time_only_moves_forward_and_a_range_is_never_credited_twice() {
 }
 
 #[test]
-fn no_wall_credit_without_a_process_only_clock_on_hardened_or_maximum_or_without_a_home() {
+fn no_wall_credit_without_a_process_only_clock_or_without_a_home() {
     // A native boot clock: restarts never earn wall time.
     let (mut w, _, _) = web_wait();
     let c = &mut w.contacts[0];
@@ -1628,17 +1629,6 @@ fn no_wall_credit_without_a_process_only_clock_on_hardened_or_maximum_or_without
     c.step(&mono(2, 1000));
     assert_eq!(c.wall_credited(), 0);
     assert_eq!(c.state(), "waiting");
-    // Hardened and Maximum keep the strict timer.
-    for level in ["hardened", "maximum"] {
-        let (mut w, _, _) = web_wait();
-        let c = &mut w.contacts[0];
-        c.rewrite(|app| app["privacyLevel"] = serde_json::json!(level));
-        c.pass(80 * H);
-        c.step(&pmono(2, 0));
-        c.step(&pmono(2, 1000));
-        assert_eq!(c.wall_credited(), 0, "{level}");
-        assert_eq!(c.state(), "waiting", "{level}");
-    }
     // A record from before ADR-0313 knows no Homes: it stays strict.
     let (mut w, _, _) = web_wait();
     let c = &mut w.contacts[0];
@@ -1769,4 +1759,148 @@ fn a_board_round_counts_only_in_the_runtime_segment_it_was_started_in() {
     assert_eq!(c.wall()["check"]["round"].as_u64().unwrap(), first + 1);
     c.step(&pmono(4, 1000));
     assert_eq!(c.state(), "accepted");
+}
+
+// ---- ADR-0445: every level counts closed time, limited by the contact's own Beacon; 7 days on Hardened and Maximum ----
+
+#[test]
+fn hardened_and_maximum_count_closed_time_and_still_ask_before_the_board_check() {
+    for level in ["hardened", "maximum"] {
+        let (mut w, digest, _) = web_wait();
+        let c = &mut w.contacts[0];
+        c.rewrite(|app| app["privacyLevel"] = serde_json::json!(level));
+        three_runs(c);
+        c.step(&pmono(3, 0));
+        c.step(&pmono(3, 1000));
+        assert_eq!(
+            c.state(),
+            "ready",
+            "{level}: the wait ran, nobody confirmed"
+        );
+        assert!(c.view().unwrap().needs_confirm);
+        assert_eq!(c.head_gen(), 1);
+        let tok = nonce(&mut c.rt, &c.ctx, "ConfirmPeerRecovery", &digest);
+        assert_eq!(
+            c.intent(
+                "yes",
+                IntentBody::ConfirmPeerRecovery {
+                    conversation_id: c.id.clone(),
+                    request_id: digest.clone(),
+                    confirmation: tok,
+                }
+            ),
+            Some(OutcomeClass::Committed)
+        );
+        // Confirmed, with the board still to be read: not asked again, not yet accepted.
+        assert_eq!(c.state(), "ready", "{level}");
+        assert!(!c.view().unwrap().needs_confirm, "{level}");
+        assert_eq!(c.head_gen(), 1);
+        c.step(&pmono(3, 2000));
+        c.step(&pmono(3, 3000));
+        assert_eq!(c.state(), "accepted", "{level}");
+        assert_eq!(c.recs()[0]["timerBasis"], "wall_assisted");
+        assert_eq!(c.head_gen(), 2);
+    }
+}
+
+const PAUSE: u64 = 10 * 60 * 1000;
+const T0: u64 = 1_790_000_000;
+
+/// A web wait whose contact receives on its own Beacon (`mine.test`), apart from the account's Home.
+fn own_beacon_wait() -> (World, String) {
+    let (mut w, digest, _) = web_wait();
+    w.contacts[0].rewrite(|app| {
+        for r in app["relationships"].as_object_mut().unwrap().values_mut() {
+            for e in r["myRelays"]["entries"].as_array_mut().unwrap() {
+                e["relayUri"] = serde_json::json!("https://mine.test/");
+            }
+        }
+    });
+    (w, digest)
+}
+
+#[test]
+fn a_phone_clock_set_forward_gains_nothing_past_what_the_own_beacon_counts() {
+    let (mut w, _) = own_beacon_wait();
+    w.net.set_beacon_clock("mine.test", T0);
+    let net = w.net.clone();
+    let c = &mut w.contacts[0];
+    c.step(&pmono(2, 0));
+    assert_eq!(c.wall()["ownFirstS"], T0, "the baseline");
+    // The phone says 80 hours passed, the Beacon says one.
+    c.pass(80 * H);
+    net.set_beacon_clock("mine.test", T0 + 3600);
+    c.step(&pmono(3, 0));
+    c.step(&pmono(3, 1000));
+    c.step(&pmono(3, 2000));
+    assert_eq!(c.wall()["ownLastS"], T0 + 3600);
+    assert_eq!(c.state(), "waiting");
+    assert_eq!(c.head_gen(), 1);
+    // The Beacon agrees: asked again after the pause, then the board, then accepted.
+    net.set_beacon_clock("mine.test", T0 + 73 * 3600);
+    c.step(&pmono(3, PAUSE + 1000));
+    c.step(&pmono(3, PAUSE + 2000));
+    c.step(&pmono(3, PAUSE + 3000));
+    assert_eq!(c.state(), "accepted");
+    assert_eq!(c.head_gen(), 2);
+    assert_eq!(c.recs()[0]["timerBasis"], "wall_assisted");
+}
+
+#[test]
+fn an_own_beacon_that_does_not_answer_holds_the_closed_time() {
+    let (mut w, _) = own_beacon_wait();
+    w.net.block_home("https://mine.test/");
+    let c = &mut w.contacts[0];
+    three_runs(c);
+    c.step(&pmono(3, 0));
+    c.step(&pmono(3, PAUSE));
+    c.step(&pmono(3, PAUSE + 1000));
+    assert_eq!(c.state(), "waiting");
+    assert_eq!(c.head_gen(), 1);
+}
+
+#[test]
+fn an_older_own_beacon_leaves_the_phones_clock_alone() {
+    let (mut w, _) = own_beacon_wait();
+    let c = &mut w.contacts[0];
+    three_runs(c);
+    c.step(&pmono(3, 0));
+    c.step(&pmono(3, 1000));
+    assert_eq!(c.wall()["ownNoTime"], true);
+    assert_eq!(c.state(), "accepted");
+}
+
+#[test]
+fn a_new_code_made_on_hardened_or_maximum_waits_seven_days() {
+    for (level, code, want) in [
+        (PrivacyPolicyLevel::Hardened, "hardened", 7 * 24 * 3600),
+        (PrivacyPolicyLevel::Maximum, "maximum", 7 * 24 * 3600),
+        (PrivacyPolicyLevel::Recommended, "recommended", 72 * 3600),
+    ] {
+        let mut w = world(0);
+        if level != PrivacyPolicyLevel::Recommended {
+            let confirmation = common::confirmation(&mut w.bob, &w.b, "ChangePrivacyPolicy", code);
+            w.bob.dispatch(
+                &w.b,
+                "level",
+                IntentBody::ChangePrivacyPolicy {
+                    policy: level,
+                    confirmation,
+                },
+            );
+        }
+        w.bob.dispatch(&w.b, "rk", IntentBody::ReplaceRecoveryKey);
+        w.bob.dispatch(
+            &w.b,
+            "rk-saved",
+            IntentBody::ConfirmRecoveryKeyStored {
+                key_operation_id: "rk".into(),
+            },
+        );
+        let policy =
+            RecoveryPolicy::from_body(&unhex(&s(&w.bob_state()["recoveryPolicy"])).unwrap())
+                .unwrap();
+        assert_eq!(policy.epoch(), 1, "{code}: the new code is in force");
+        assert_eq!(policy.delay_seconds, want, "{code}");
+    }
 }

@@ -108,6 +108,7 @@ export function createHomesProvider(offered: readonly HttpProvider[], draining: 
         case "recovery_get":
         case "recovery_delete":
         case "recovery_veto_read":
+        case "beacon_time":
         case "recovery_veto_post":
         case "recovery_request_post":
         case "recovery_inbox_register":

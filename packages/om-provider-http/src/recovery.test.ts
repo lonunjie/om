@@ -329,6 +329,17 @@ describe("the Core transport adapter for the owner flow (request, veto, board, i
     expect(await down.perform({ call: "recovery_veto_read", ...hostOf, requestDigest: toHex(rand(32)) })).toEqual({ result: "err", error: { kind: "unavailable" } });
   });
 
+  it("a Home's clock is 8 bytes of seconds, empty from a Home too old to say, and unavailable when it cannot be asked", async () => {
+    const at = provider((s) => new URL(s.url).pathname === "/v1/time" && s.method === "GET" ? new Response(JSON.stringify({ now: 1_000_000 })) : empty());
+    expect(await at.perform({ call: "beacon_time", ...hostOf })).toEqual({ result: "bytes", bytes: "00000000000f4240" });
+    const old = provider(() => new Response(null, { status: 404 }));
+    expect(await old.perform({ call: "beacon_time", ...hostOf })).toEqual({ result: "bytes", bytes: "" });
+    const odd = provider(() => new Response(JSON.stringify({ now: "soon" })));
+    expect(await odd.perform({ call: "beacon_time", ...hostOf })).toEqual({ result: "err", error: { kind: "unavailable" } });
+    const down = createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 100, fetch: () => Promise.reject(new Error("down")) });
+    expect(await down.perform({ call: "beacon_time", ...hostOf })).toEqual({ result: "err", error: { kind: "unavailable" } });
+  });
+
   it("the inbox registers, drains into the canonical item maps Core reads, and acknowledges by id", async () => {
     const accountId = rand(32);
     const cap = rand(32);

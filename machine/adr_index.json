@@ -1704,7 +1704,8 @@
       ],
       "amended_by": [
         "ADR-0190",
-        "ADR-0313"
+        "ADR-0313",
+        "ADR-0445"
       ]
     },
     {
@@ -3617,7 +3618,9 @@
         "ADR-0154",
         "ADR-0190"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0445"
+      ]
     },
     {
       "id": "ADR-0314",
@@ -5018,6 +5021,19 @@
       "amends": [
         "ADR-0365"
       ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0445",
+      "title": "Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon (operator decision)",
+      "status": "Accepted (operator decision of 2026-12-30: \"Yes build both\", to a 7-day wait and to counting closed time with it). It makes no security clai",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0445-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md",
+      "amends": [
+        "ADR-0154",
+        "ADR-0313"
+      ],
+      "index_title": "Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon",
       "amended_by": []
     }
   ]
