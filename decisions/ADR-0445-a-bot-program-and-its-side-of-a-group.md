@@ -7,7 +7,7 @@
 - **Date:** 2026-12-29
 - **Class:** Core behaviour and a new program, engineering only (`scope-engines`, ADR-0268). Additive: no frozen wire
   object, registry or CDDL changes; no release carries it until jobs 2 to 4 of
-  [`2026-12-29-bots-in-the-app.md`](../docs/reports/2026-12-29-bots-in-the-app.md).
+  [`2026-12-29-bots-in-the-app.md`](../docs/reports/completed/2026-12-29-bots-in-the-app.md).
 - **Builds on:** [`SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md`](../docs/architecture/ecosystem/SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md),
   [ADR-0309](ADR-0309-services-and-bridges-as-room-members.md), ADR-0303, ADR-0297, ADR-0189, ADR-0291 rule 2.
 - **Design sources read:** in full, the documents and ADRs the design gate lists for `groups`, `crypto_1to1`,

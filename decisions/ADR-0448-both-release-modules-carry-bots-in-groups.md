@@ -1,7 +1,7 @@
 # ADR-0448 — Both release modules carry bots in groups (delegated; packaging)
 
 - **Status:** Accepted (delegated packaging decision, on the operator's go-ahead of 2026-12-29, "Bots can be started", for
-  the four jobs of [`2026-12-29-bots-in-the-app.md`](../docs/reports/2026-12-29-bots-in-the-app.md)). No release is made
+  the four jobs of [`2026-12-29-bots-in-the-app.md`](../docs/reports/completed/2026-12-29-bots-in-the-app.md)). No release is made
   by it. No security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-30
 - **Amends:** [ADR-0303](ADR-0303-room-scope-data-travels-in-the-room.md) rule 9 and
