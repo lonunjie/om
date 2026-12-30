@@ -1208,6 +1208,11 @@ enum GroupIntentJson {
         link: String,
         blob: String,
     },
+    /// Withdraw every key of a bot this account controls (ADR-0447).
+    WithdrawBotKey {
+        conversation_id: String,
+        id: String,
+    },
     /// Admit a service (`object` 1) or bridge (2) whose head the Room holds, one KeyPackage (hex) per endpoint (ADR-0309).
     AdmitScopeMember {
         conversation_id: String,
@@ -1618,6 +1623,13 @@ impl GroupIntentJson {
                 conversation_id: unhex(&conversation_id)?,
                 link,
                 blob: unhex(&blob)?,
+            },
+            Self::WithdrawBotKey {
+                conversation_id,
+                id,
+            } => GroupIntent::WithdrawBotKey {
+                conversation_id: unhex(&conversation_id)?,
+                id: unhex(&id)?,
             },
             Self::AdmitScopeMember {
                 conversation_id,

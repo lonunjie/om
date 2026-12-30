@@ -694,6 +694,9 @@ export interface GroupsCopy {
       readonly posts: string;
       readonly silent: string;
       readonly withdrawn: string;
+      readonly withdraw: string;
+      readonly withdrawAsk: (name: string) => string;
+      readonly withdrawNote: string;
       readonly add: string;
       readonly link: string;
       readonly linkHint: string;

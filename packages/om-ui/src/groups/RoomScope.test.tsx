@@ -113,4 +113,19 @@ describe("RoomScope (ADR-0303 slice 4, ADR-0448)", () => {
     const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
+
+  it("lets whoever controls a bot withdraw its key after asking, admin or not", async () => {
+    const f = fake();
+    const done: unknown[] = [];
+    const api = (f.services.client as unknown as { groups: Record<string, unknown> }).groups;
+    api["do"] = (_ctx: unknown, intent: unknown) => { done.push(intent); return Promise.resolve({ ok: true, events: [], out: [] }); };
+    f.state.scope = [{ ...service, mine: true }];
+    render(<RoomScope services={f.services} copy={copy} detail={detail} />);
+    expect(screen.queryByRole("button", { name: copy.scope.bot.remove })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.scope.bot.withdraw }));
+    expect(screen.getByText(copy.scope.bot.withdrawNote)).toBeTruthy();
+    expect(done).toEqual([]);
+    await click(screen.getByRole("button", { name: copy.scope.bot.withdraw }));
+    expect(done).toEqual([{ kind: "withdraw_bot_key", conversationId: GID, id: service.id }]);
+  });
 });

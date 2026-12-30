@@ -26,7 +26,7 @@ use crate::groups::bot_card;
 use crate::room_control::{self, ControllerAccount, ObjectKind, OpenError};
 use crate::service_control::{
     ControlError, ControlOutcome, InstallError, Installation, InstallationTable, LBL_CONTROL_HASH,
-    ServiceChain, ServiceState,
+    REVOKED, ServiceChain, ServiceState,
 };
 
 pub(super) const K_CONTROL_HEAD: u64 = 19;
@@ -1049,6 +1049,72 @@ impl AppState {
         Ok(())
     }
 
+    /// Withdraws the bot's keys (ADR-0447): signs, as its controller, the next head with every endpoint revoked. Each
+    /// member's Core then takes the bot's leaf out; it stays on the roster until somebody who may removes it.
+    pub(super) fn group_withdraw_bot_key(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        service: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let service: [u8; 32] = service.try_into().map_err(|_| GroupError("malformed"))?;
+        let me = ctx.engine.device_id().to_vec();
+        let my_dev: [u8; 16] = me
+            .as_slice()
+            .try_into()
+            .map_err(|_| GroupError("malformed"))?;
+        let log = (self.group_scope_log.get(&h(conv))).ok_or(GroupError("scope_head_missing"))?;
+        let rs = rebuild(log);
+        let head = (rs.shown(OBJECT_SERVICE, &service))
+            .and_then(|((chain, _), _)| chain.head())
+            .ok_or(GroupError("scope_head_missing"))?;
+        let who = (crate::groups::PRINCIPAL_ACCOUNT, ctx.my_account.to_vec());
+        // A head that needs more than one controller cannot be advanced from one device.
+        if !head.controllers.contains(&who) || head.threshold > 1 {
+            return err("not_authorized");
+        }
+        let accounts = room_control::known_accounts(self);
+        if room_control::controller_device(&accounts, &my_dev)
+            .is_none_or(|(a, _)| a.head.account_id.as_slice() != ctx.my_account)
+        {
+            return err("bot_needs_main_device");
+        }
+        if head.endpoints.values().all(|e| e.state == REVOKED) {
+            return err("already_known");
+        }
+        let prev = log
+            .iter()
+            .filter(|r| r.kind == K_CONTROL_HEAD && r.object == OBJECT_SERVICE)
+            .filter_map(|r| unhex(&r.signed).ok())
+            .filter_map(|signed| envelope(&signed).map(|(body, _)| body))
+            .find(|body| sig::ds_hash(LBL_CONTROL_HASH, body) == head.hash)
+            .ok_or(GroupError("scope_head_missing"))?;
+        let body = bot_card::withdrawal_head(&prev, &head.hash)?;
+        let mut rnd = [0u8; 32];
+        ctx.rng.fill_bytes(&mut rnd);
+        let signature = ctx.signer.sign_with(
+            &sig::ds_sig(
+                room_control::LBL_SERVICE_SIG,
+                PROFILE_V1,
+                sig::ROLE_CONTROLLER,
+                &my_dev,
+                &body,
+            ),
+            rnd,
+        );
+        let signed = sig::envelope(
+            body,
+            vec![sig::signature_entry(
+                &my_dev,
+                PROFILE_V1,
+                sig::ROLE_CONTROLLER,
+                signature,
+            )],
+        );
+        self.group_publish_head(ctx, conv, OBJECT_SERVICE as u8, &signed, rep)
+    }
+
     /// The hash of the service's one current head in this group, if it holds one.
     fn group_service_head(&self, conv: &[u8], service: &[u8; 32]) -> Option<[u8; 32]> {
         let log = self.group_scope_log.get(&h(conv))?;
@@ -1108,7 +1174,7 @@ impl AppState {
     }
 
     /// The Room's services and bridges as its log shows them.
-    pub(super) fn group_scope(&self, conv: &[u8]) -> Vec<GroupScopeView> {
+    pub(super) fn group_scope(&self, conv: &[u8], account: &str) -> Vec<GroupScopeView> {
         let Some(log) = self.group_scope_log.get(&h(conv)) else {
             return Vec::new();
         };
@@ -1165,6 +1231,12 @@ impl AppState {
                     records,
                     name,
                     posts,
+                    mine: *object == OBJECT_SERVICE
+                        && chain.head().is_some_and(|hd| {
+                            hd.controllers.iter().any(|(kind, id)| {
+                                *kind == crate::groups::PRINCIPAL_ACCOUNT && hex(id) == account
+                            })
+                        }),
                 }
             })
             .collect()

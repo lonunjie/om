@@ -1197,7 +1197,7 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   bot_link_invalid: "That is not a bot link OM can read.",
   bot_link_expired: "That bot link has ended. Ask for a new one.",
   bot_link_unavailable: "OM can't reach the bot's link now. Try again in a moment.",
-  bot_needs_main_device: "Add bots from your main device.",
+  bot_needs_main_device: "Add or withdraw bots from your main device.",
   bot_changed: "This bot's keys differ from the ones this group knows, so OM did not add it.",
   room_uses_queue: "Turn off Beacon delivery before adding a bot.",
   no_beacon: "This needs your own Beacon.",
@@ -1751,6 +1751,7 @@ export const groupsCopy: GroupsCopy = {
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
     bot: {
       mark: "Bot", unnamed: "Unnamed bot", listTitle: "Bots in your groups", listEmpty: "No bots in your groups.", inGroup: (g) => `In ${g}`, addedBy: (who, date) => `Added by ${who} on ${date}`, here: (n) => (n === 1 ? "A bot reads everything said here." : `${String(n)} bots read everything said here.`), reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
+      withdraw: "Withdraw key", withdrawAsk: (name) => `Withdraw the key of ${name}?`, withdrawNote: "For a lost or unsafe bot. It stops reading and posting in this group. To use it again, remove it and add it with a new link.",
       add: "Add a bot", link: "Bot link", linkHint: "Whoever runs the bot gives you this link. It starts with om:bot/.", check: "Check link",
       confirm: (name) => `Add ${name}?`,
       warning: "Whoever runs this bot can read everything said in this group from now on, and it can post here. Only add a bot from someone you trust.",

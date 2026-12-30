@@ -117,6 +117,7 @@ export type GroupIntent =
   /** Add the bot a link names, with the card `botFromLink` fetched (ADR-0446). The person adding it becomes its controller. */
   | { readonly kind: "add_bot"; readonly conversationId: GroupId; readonly link: string; readonly blob: string }
   | { readonly kind: "remove_scope_member"; readonly conversationId: GroupId; readonly object: 1 | 2; readonly id: string }
+  | { readonly kind: "withdraw_bot_key"; readonly conversationId: GroupId; readonly id: string }
   /** The host reports that the prepared Commit was published to its group (progress only: Core accepts its own Commit itself, ADR-0189 section 2). */
   | { readonly kind: "commit_published"; readonly intentId: string }
   /** Create a Room from a protection level (1 Recommended, 2 Hardened, 3 Maximum Privacy). `create` is Recommended. */
@@ -744,6 +745,8 @@ export interface GroupScopeView {
   readonly name?: string | null;
   /** A live installation lets this service post. */
   readonly posts?: boolean;
+  /** The person using this device controls this bot and may withdraw its key (ADR-0447). */
+  readonly mine?: boolean;
 }
 /** A bot's card as its link led to it, or why it could not be read (ADR-0446). */
 export type BotFromLink = { readonly ok: true; readonly name: string; readonly blob: string } | { readonly ok: false; readonly refused: string };
