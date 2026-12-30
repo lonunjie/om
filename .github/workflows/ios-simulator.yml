@@ -1,6 +1,6 @@
 # Smoke check of the web app in real Mobile Safari on the iOS Simulator (by hand, and every night from nightly.yml). The Linux job builds the web
-# bundle that talks to the local test Beacon; the macOS job serves it and the Beacon (the same test rig as the browser
-# suite) and runs apps/web/ci/ios-simulator-check.mjs on the narrowest and the widest iPhone the runner offers.
+# bundle; the macOS job serves it and runs apps/web/ci/ios-simulator-check.mjs on the narrowest and the widest iPhone the
+# runner offers. An iPhone browser goes no further than the Home Screen step (ADR-UIUX-0029), so no Beacon is needed.
 # A simulator is not a phone: no real touch or keyboard, camera, push, or Home Screen install. Standard runners only.
 # Public repository: logs and artifacts are public; the test uses made-up identities.
 name: ios-simulator
@@ -91,10 +91,9 @@ jobs:
           set -eu
           out="$RUNNER_TEMP/ios"
           mkdir -p "$out"
-          node infra/cloudflare-home/test/serve.ts 8788 > "$out/beacon.log" 2>&1 &
-          (cd apps/web && OM_E2E_CONNECT_SRC=http://127.0.0.1:8788 pnpm exec vite preview --outDir dist-relay-e2e --port 4177 --strictPort > "$out/preview.log" 2>&1) &
+          (cd apps/web && pnpm exec vite preview --outDir dist-relay-e2e --port 4177 --strictPort > "$out/preview.log" 2>&1) &
           safaridriver -p 4444 > "$out/safaridriver.log" 2>&1 &
-          for url in http://127.0.0.1:8788/healthz http://localhost:4177/ http://127.0.0.1:4444/status; do
+          for url in http://localhost:4177/ http://127.0.0.1:4444/status; do
             curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null "$url"
           done
           node apps/web/ci/ios-simulator-check.mjs "$UDID" "$out"

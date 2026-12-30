@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// First run and a message, driven by script inside the page, so the iOS Simulator check (WebDriver) and the Android
+// Finding, pressing and first run, driven by script inside the page, so the iOS Simulator check (WebDriver) and the Android
 // emulator check (WebView devtools) share it. Clicks and typing are scripted: not touch, and no on-screen keyboard.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,19 +27,6 @@ const PAGE = (op, a, b) => {
     Object.getOwnPropertyDescriptor(proto, "value").set.call(e, b);
     e.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
-  }
-  if (op === "chat") {
-    const e = all('[role="option"]').find(match);
-    e?.click();
-    return Boolean(e);
-  }
-  if (op === "inviteLink") return document.querySelector("figure[data-invite-link]")?.dataset.inviteLink ?? "";
-  if (op === "otherIdentity") {
-    const e = all('[aria-label="Identities"] button:not([aria-current])')[0];
-    e?.click();
-    // On a phone the identities wait behind your photo at the top of Chats (ADR-UIUX-0023): open that and look again.
-    if (!e) all('button.om-me[aria-haspopup="dialog"]')[0]?.click();
-    return Boolean(e);
   }
   if (op === "layout") {
     const wide = document.documentElement.scrollWidth - window.innerWidth;
@@ -82,35 +69,4 @@ export async function walkSetup(d, name) {
   await d.fill("Your name", name);
   await d.click("^Let's chat$");
   await d.see("^Invite someone to chat$", 120_000);
-}
-
-/** Two profiles in one browser: one invites, the other accepts, and a message goes through the build's Beacon. */
-export async function sendMessage(d, shot) {
-  const text = "hello from the simulator";
-  await d.click("^Show my QR$");
-  const link = await d.until("the invite link", () => d.call("inviteLink"));
-  // Closes the sheet if it covers the list; harmless otherwise.
-  await d.call("click", "^(Close|Done|Back to chats)$");
-  await d.click("(^|, )Settings");
-  await d.click("open your profile");
-  await d.click("Add another profile");
-  await walkSetup(d, "Bob");
-  await d.click("^Have an invite\\?$");
-  await d.fill("Invitation link", link);
-  await d.click("^Accept invitation$");
-  await d.see("(^|, )Settings");
-  await sleep(5000);
-  await d.until("the first profile", () => d.call("otherIdentity"));
-  // Added automatically by default (ADR-0361); the chat shows once the request has arrived.
-  await d.until("the chat", () => d.call("chat", "Bob"), 90_000);
-  await sleep(3000);
-  await d.fill("message", text);
-  await d.click("^Send");
-  await d.seeText(text);
-  await shot("sent");
-  await d.click("^(Back to chats|Chats)$");
-  await d.until("the second profile", () => d.call("otherIdentity"));
-  await d.until("the chat", () => d.call("chat", "Alice"), 90_000);
-  await d.seeText(text, 90_000);
-  await shot("received");
 }
