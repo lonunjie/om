@@ -4781,6 +4781,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
             // Before the preferences: a nickname names a chat the other device must hold first.
             tx.maintain_own_devices();
             tx.maintain_preferences();
+            tx.recovery_kit_tick();
             // The sender's repeats of ceremony evidence are due by the clock, not by an inbound batch (ADR-0226 section 5).
             tx.run_evidence_repeats();
             Ok(())

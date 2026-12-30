@@ -21,8 +21,8 @@ use crate::crypto::binding::{Acs, Credential};
 use crate::crypto::cbor::{self, V};
 use crate::crypto::kdf::hkdf_sha256;
 use crate::crypto::session::{aead_open, aead_seal};
-use crate::crypto::sig::{digest, ds_hash};
-use crate::recovery::RecoveryPolicy;
+use crate::crypto::sig::{self, digest, ds_hash};
+use crate::recovery::{RecoveryPolicy, RecoveryRoot};
 use std::collections::BTreeSet;
 
 pub const LBL_READ_CAP: &str = "OM-RECOVERY-RECORD-READ-CAP-v1";
@@ -37,6 +37,13 @@ pub const TYPE_ENVELOPE: u64 = 35;
 pub const TYPE_RECORD: u64 = 36;
 pub const TYPE_REDIRECT: u64 = 37;
 pub const TYPE_KIT: u64 = 38;
+/// A kit with its signed place (ADR-0246 reserved a new type for it; the number is ADR-0451's).
+pub const TYPE_CERTIFIED_KIT: u64 = 77;
+pub const MAX_CERTIFIED_KIT_BYTES: usize = 8192;
+pub const LBL_KIT_PLACE_SIG: &str = "OM-RECOVERY-KIT-PLACE-BIND-SIG-v1";
+pub const LBL_KIT_SECRETS_HASH: &str = "OM-RECOVERY-KIT-SECRETS-HASH-v1";
+pub const LBL_KIT_TRANSFER_HASH: &str = "OM-RECOVERY-KIT-TRANSFER-HASH-v1";
+pub const LBL_KIT_ACK_BIND: &str = "OM-RECOVERY-KIT-ACK-BIND-v1";
 
 /// The four plaintext sizes (ADR-0199 section 3): the Home learns one of four sizes, never the number of contacts.
 pub const BUCKETS: [usize; 4] = [16_384, 65_536, 262_144, 1_048_000];
@@ -848,6 +855,10 @@ pub struct RecoveryKit {
     pub inbox_cap: [u8; 32],
     pub snapshot_key: Option<[u8; 32]>,
     pub epoch: u64,
+    /// The recovery method key's signed statement of where this kit's record lives and which secrets it holds
+    /// (ADR-0237, ADR-0451). With it the kit is a `CertifiedRecoveryKit` (type 77), the only form another main
+    /// device accepts over the session.
+    pub place_proof: Option<Vec<u8>>,
 }
 
 impl core::fmt::Debug for RecoveryKit {
@@ -891,7 +902,91 @@ impl RecoveryKit {
             // Field 9 is the key of the second written code, never one derived from the root (ADR-0443).
             snapshot_key: relationship_key,
             epoch,
+            place_proof: None,
         }
+    }
+
+    fn secrets_hash(&self) -> [u8; 32] {
+        ds_hash(
+            LBL_KIT_SECRETS_HASH,
+            &cbor::encode(&V::A(vec![
+                V::B(self.write_cap.to_vec()),
+                V::B(self.record_key.to_vec()),
+                V::B(self.inbox_cap.to_vec()),
+                self.snapshot_key.map_or(V::Null, |k| V::B(k.to_vec())),
+            ])),
+        )
+    }
+
+    /// The `RecoveryKitPlaceBinding` body (ADR-0237 section 1, with the secrets digest of ADR-0451).
+    pub fn place_body(&self, account_id: &[u8; 32], policy_hash: &[u8; 32]) -> Vec<u8> {
+        let mut m = vec![
+            (0, V::U(1)),
+            (1, V::B(account_id.to_vec())),
+            (2, V::U(self.epoch)),
+            (3, V::B(policy_hash.to_vec())),
+            (4, V::B(self.scope.to_vec())),
+            (5, V::B(self.locator().to_vec())),
+            (6, V::T(self.host.clone())),
+            (8, V::B(self.secrets_hash().to_vec())),
+        ];
+        if let Some(p) = self.port {
+            m.push((7, V::U(p as u64)));
+        }
+        cbor::encode(&V::M(m))
+    }
+
+    /// Sign the place while the RecoveryRoot is still in memory: at account creation and at a code replacement, never
+    /// afterwards. `rnd` is the FIPS 204 hedging input.
+    pub fn certify(
+        &mut self,
+        root: &[u8; 32],
+        account_id: &[u8; 32],
+        policy: &RecoveryPolicy,
+        rnd: [u8; 32],
+    ) {
+        let body = self.place_body(account_id, &policy.hash());
+        let signature = RecoveryRoot::from_bytes(*root)
+            .auth_signer(policy.epoch())
+            .sign_with(
+                &sig::ds_sig(
+                    LBL_KIT_PLACE_SIG,
+                    PROFILE_V1,
+                    sig::ROLE_RECOVERY,
+                    account_id,
+                    &body,
+                ),
+                rnd,
+            );
+        let entry = sig::signature_entry(account_id, PROFILE_V1, sig::ROLE_RECOVERY, signature);
+        self.place_proof = Some(sig::envelope(body, vec![entry]));
+    }
+
+    /// The place proof is signed by the recovery method that `policy` commits to and names exactly what this kit holds.
+    pub fn verify_place(
+        &self,
+        account_id: &[u8; 32],
+        policy: &RecoveryPolicy,
+    ) -> Result<(), Error> {
+        let proof = self
+            .place_proof
+            .as_deref()
+            .ok_or(bad("kit: no place proof"))?;
+        let key = policy
+            .recovery_key()
+            .ok_or(bad("kit: no recovery method"))?;
+        let body = sig::open_envelope(
+            proof,
+            LBL_KIT_PLACE_SIG,
+            PROFILE_V1,
+            sig::ROLE_RECOVERY,
+            account_id,
+            key,
+        )?;
+        if body != self.place_body(account_id, &policy.hash()) || self.epoch != policy.epoch() {
+            return Err(bad("kit: place proof names something else"));
+        }
+        Ok(())
     }
 
     pub fn locator(&self) -> [u8; 32] {
@@ -899,8 +994,13 @@ impl RecoveryKit {
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
+        let kind = if self.place_proof.is_some() {
+            TYPE_CERTIFIED_KIT
+        } else {
+            TYPE_KIT
+        };
         let mut m = vec![
-            (0, V::U(TYPE_KIT)),
+            (0, V::U(kind)),
             (1, V::U(1)),
             (2, V::B(self.scope.to_vec())),
             (3, V::T(self.host.clone())),
@@ -916,17 +1016,30 @@ impl RecoveryKit {
         if let Some(s) = &self.snapshot_key {
             m.push((9, V::B(s.to_vec())));
         }
+        if let Some(proof) = &self.place_proof {
+            m.push((12, V::B(proof.clone())));
+        }
         cbor::encode(&V::M(m))
     }
 
     pub fn from_bytes(b: &[u8]) -> Result<Self, Error> {
-        if b.len() > MAX_KIT_BYTES {
+        // The bound is checked before anything is decoded.
+        if b.len() > MAX_CERTIFIED_KIT_BYTES {
+            return Err(bad("kit: too large"));
+        }
+        let v = cbor::decode(b)?;
+        let certified = v.get(0)?.u()? == TYPE_CERTIFIED_KIT;
+        let (name, max) = if certified {
+            ("CertifiedRecoveryKit", MAX_CERTIFIED_KIT_BYTES)
+        } else {
+            ("RecoveryKit", MAX_KIT_BYTES)
+        };
+        if b.len() > max {
             return Err(bad("kit: too large"));
         }
         crate::flows::registry()
-            .check("RecoveryKit", b, false)
+            .check(name, b, false)
             .map_err(|_| bad("kit: invalid"))?;
-        let v = cbor::decode(b)?;
         Ok(RecoveryKit {
             scope: v.get(2)?.b32()?,
             host: v.get(3)?.t()?.to_string(),
@@ -943,8 +1056,133 @@ impl RecoveryKit {
             inbox_cap: v.get(8)?.b32()?,
             snapshot_key: v.opt(9).map(|s| s.b32()).transpose()?,
             epoch: v.get(10)?.u()?,
+            place_proof: if certified {
+                Some(v.get(12)?.b()?.to_vec())
+            } else {
+                None
+            },
         })
     }
+}
+
+/// ADR-0451: a kit another main device sends is taken only when the account's own committed policy signed its place.
+/// The caller has already matched `policy` to the head it verified itself.
+pub fn admit_delivered_kit(
+    account_id: &[u8; 32],
+    policy: &RecoveryPolicy,
+    kit: &[u8],
+) -> Result<RecoveryKit, Error> {
+    let kit = RecoveryKit::from_bytes(kit)?;
+    kit.verify_place(account_id, policy)?;
+    Ok(kit)
+}
+
+/// ADR-0232: what the debt and the acknowledgement name.
+pub fn kit_transfer_digest(
+    account_id: &[u8; 32],
+    epoch: u64,
+    policy_hash: &[u8; 32],
+    kit: &[u8],
+) -> [u8; 32] {
+    ds_hash(
+        LBL_KIT_TRANSFER_HASH,
+        &cbor::encode(&V::A(vec![
+            V::B(account_id.to_vec()),
+            V::U(epoch),
+            V::B(policy_hash.to_vec()),
+            V::B(kit.to_vec()),
+        ])),
+    )
+}
+
+/// In-session kinds of a kit and its acknowledgement (ADR-0451), used only between an account's own main devices.
+pub const KIND_RECOVERY_KIT: u64 = 29;
+pub const KIND_RECOVERY_KIT_ACK: u64 = 30;
+const KIT_MESSAGE_VERSION: u64 = 2;
+
+/// What both messages name: ADR-0237's keys 2 to 8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KitTransfer {
+    pub transfer_id: [u8; 16],
+    pub account_id: [u8; 32],
+    pub from: [u8; 16],
+    pub to: [u8; 16],
+    pub epoch: u64,
+    pub commitment: [u8; 32],
+    pub digest: [u8; 32],
+}
+
+impl KitTransfer {
+    fn fields(&self, kind: u64) -> Vec<(u64, V)> {
+        vec![
+            (0, V::U(kind)),
+            (1, V::U(KIT_MESSAGE_VERSION)),
+            (2, V::B(self.transfer_id.to_vec())),
+            (3, V::B(self.account_id.to_vec())),
+            (4, V::B(self.from.to_vec())),
+            (5, V::B(self.to.to_vec())),
+            (6, V::U(self.epoch)),
+            (7, V::B(self.commitment.to_vec())),
+            (8, V::B(self.digest.to_vec())),
+        ]
+    }
+
+    /// The `recovery-kit-send-v2` message.
+    pub fn send_message(&self, kit: &[u8], policy_body: &[u8]) -> Vec<u8> {
+        let mut m = self.fields(KIND_RECOVERY_KIT);
+        m.push((9, V::B(kit.to_vec())));
+        m.push((10, V::B(policy_body.to_vec())));
+        cbor::encode(&V::M(m))
+    }
+
+    /// The `recovery-kit-ack-v2` answer: the same transfer, seen from the device that stored it.
+    pub fn ack_message(&self) -> Vec<u8> {
+        let back = KitTransfer {
+            from: self.to,
+            to: self.from,
+            ..*self
+        };
+        cbor::encode(&V::M(back.fields(KIND_RECOVERY_KIT_ACK)))
+    }
+
+    /// Keys 2 to 8 of either message, when the version is this one.
+    pub fn from_message(p: &V) -> Option<KitTransfer> {
+        fn bytes<const N: usize>(p: &V, key: u64) -> Option<[u8; N]> {
+            p.get(key).ok()?.b().ok()?.try_into().ok()
+        }
+        if p.get(1).ok()?.u().ok()? != KIT_MESSAGE_VERSION {
+            return None;
+        }
+        Some(KitTransfer {
+            transfer_id: bytes(p, 2)?,
+            account_id: bytes(p, 3)?,
+            from: bytes(p, 4)?,
+            to: bytes(p, 5)?,
+            epoch: p.get(6).ok()?.u().ok()?,
+            commitment: bytes(p, 7)?,
+            digest: bytes(p, 8)?,
+        })
+    }
+}
+
+/// ADR-0232: the context of an acknowledgement. `source` sent the kit and `target` stored it.
+pub fn kit_ack_binding(
+    account_id: &[u8; 32],
+    source: &[u8; 16],
+    target: &[u8; 16],
+    epoch: u64,
+    kit_digest: &[u8; 32],
+    transfer_id: &[u8; 16],
+) -> Vec<u8> {
+    cbor::encode(&V::A(vec![
+        V::T(LBL_KIT_ACK_BIND.to_string()),
+        V::B(account_id.to_vec()),
+        V::B(source.to_vec()),
+        V::B(target.to_vec()),
+        V::U(epoch),
+        V::B(kit_digest.to_vec()),
+        V::B(transfer_id.to_vec()),
+    ]))
 }
 
 #[cfg(test)]

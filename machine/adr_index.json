@@ -2388,7 +2388,8 @@
         "ADR-0225",
         "ADR-0226",
         "ADR-0230",
-        "ADR-0234"
+        "ADR-0234",
+        "ADR-0450"
       ]
     },
     {
@@ -4263,11 +4264,13 @@
     {
       "id": "ADR-0374",
       "title": "Linking a device after a recovery",
-      "status": "Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 is an open quest",
+      "status": "Accepted for engineering for sections 1 to 3 (they apply ADR-0190; one additive field, no frozen object changed). Section 4 was an open ques",
       "date": "2026-12-24",
       "path": "decisions/ADR-0374-linking-a-device-after-a-recovery.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0450"
+      ]
     },
     {
       "id": "ADR-0375",
@@ -5076,6 +5079,27 @@
         "ADR-0313"
       ],
       "index_title": "Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0450",
+      "title": "A new, empty device links after a recovery made with the safety code alone",
+      "status": "Accepted (operator, 2026-12-30: option B of [ADR-0374](ADR-0374-linking-a-device-after-a-recovery.md) section 4, \"after my AI review\").",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0450-linking-an-empty-device-after-a-recovery-with-the-code-alone.md",
+      "amends": [
+        "ADR-0203",
+        "ADR-0374"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0451",
+      "title": "The recovery kit reaches another main device, reviewed by AI at the owner's direction",
+      "status": "Accepted (operator, 2026-12-30, with an AI review in place of the specialist sign-off).",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0451-the-recovery-kit-reaches-another-main-device-reviewed-by-ai.md",
+      "amends": [],
       "amended_by": []
     }
   ]

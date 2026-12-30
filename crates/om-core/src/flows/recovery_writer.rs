@@ -25,6 +25,7 @@ pub const SNAPSHOT_REFRESH_MS: u64 = 86_400_000;
 pub const MAX_QUIET_MS: u64 = 90 * 86_400_000;
 /// A staged write older than this is shown as needing attention.
 pub const ATTENTION_MS: u64 = 86_400_000;
+const KIT_ATTENTION_MS: u64 = 30 * 86_400_000;
 const MAX_REFRESH: u32 = (1 << rr::REFRESH_BITS) - 1;
 
 impl AppState {
@@ -77,7 +78,12 @@ impl AppState {
                 .is_some_and(|s| now_ms.saturating_sub(s.staged_at_ms) >= ATTENTION_MS)
                 || (w.enabled && !current_ack && a_day_on)
         };
-        if w.record_conflict || attention {
+        // A main device that has not taken the kit for a month (ADR-0232 "needs setup").
+        let kit_overdue = self
+            .recovery_kit_debts
+            .values()
+            .any(|d| !d.acked && now_ms.saturating_sub(d.created_ms) >= KIT_ATTENTION_MS);
+        if w.record_conflict || attention || kit_overdue {
             return RecoveryRecordStatus::NeedsAttention;
         }
         if current_ack {

@@ -6,9 +6,11 @@
 mod common;
 
 use common::confirmation as nonce;
-use common::recovery_world::{DELAY_MS, Fresh, adopt_via_approval, fresh, mono, world};
+use common::recovery_world::{Fresh, adopt_via_approval, fresh, world};
 use om_core::api::*;
+use om_core::crypto::binding::Acs;
 use om_core::runtime::{LoopbackNetwork, Runtime, TEST_LINK_DOSSIER, settle_all};
+use om_core::state::ProfileState;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
@@ -82,23 +84,35 @@ fn an_approval_with_bad_recovery_evidence_adopts_nothing() {
     }
 }
 
-/// The approval checks for itself, whatever the offer said: a recovery with the code alone leaves the account unchanged.
+/// The approval checks for itself, whatever the offer said: a history a new device cannot check (one that no longer
+/// starts at the first state) leaves the account unchanged.
 #[test]
 fn an_approval_the_new_device_would_refuse_changes_nothing() {
     let _turn = TURN.lock().unwrap();
-    let w = world();
+    let mut w = world();
     let mut f = fresh(&w.net);
     f.begin(&w.sheet);
-    f.go("req", IntentBody::RequestRecovery);
-    f.tick(&mono(1, 0));
-    f.tick(&mono(1, DELAY_MS + 5));
-    assert!(f.view().is_none(), "account recovery finished");
+    adopt_via_approval(&mut w, &mut f);
+    let mut st = ProfileState::decode("probe".into(), &f.rt.store.records("q")).unwrap();
+    let signed = st.app.acs_chain.pop().unwrap();
+    let body = om_core::crypto::cbor::decode(&om_core::crypto::unhex(&signed).unwrap()).unwrap();
+    let head = Acs::from_body(body.get(1).unwrap().b().unwrap()).unwrap();
+    st.app.acs_checkpoint = Some(om_core::state::CheckpointRec {
+        account_id: om_core::crypto::hex(&head.account_id),
+        generation: head.generation,
+        acs_hash: om_core::crypto::hex(&head.hash()),
+    });
+    st.app.acs_chain = vec![signed];
+    for (key, value) in st.encode().unwrap() {
+        f.rt.store.replace_record("q", &key, value);
+    }
+    f.ctx = f.rt.restart().remove(0);
     let before = f.app()["acsChain"].clone();
     let (out, ..) = link(&w.net, &mut f, 4);
     assert_eq!(
         out,
         Some(OutcomeClass::Rejected {
-            reason: RejectReason::Unsupported
+            reason: RejectReason::PolicyDenied
         })
     );
     assert_eq!(f.app()["acsChain"], before, "the account is unchanged");

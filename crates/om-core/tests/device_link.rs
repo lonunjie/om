@@ -1452,12 +1452,63 @@ mod controller_probes {
         let (mut w, _) = linked_with_kit();
         let target = hex(&get(&w.phone, "p-n").device.unwrap().device_id);
         controller_change(&mut w, &target, false);
+        // The certified kit follows over the session, once the phone holds the new head (ADR-0451).
+        for _ in 0..3 {
+            w.alice.tick(60_000);
+            w.phone.tick(60_000);
+            settle_all(&mut [(&mut w.alice, &w.a), (&mut w.phone, &w.n)]);
+        }
         let a = get(&w.alice, "p-a");
         let b = get(&w.phone, "p-n");
         assert_eq!(head(&a), head(&b));
         assert_eq!(head(&a).control.len(), 2);
+        let phone = hex(&b.device.as_ref().unwrap().device_id);
+        assert!(a.app.recovery_kit_debts[&phone].acked, "acknowledged");
+        let owed_back: Vec<_> = b.app.recovery_kit_debts.values().collect();
+        assert!(
+            owed_back.len() == 1 && owed_back[0].acked,
+            "same bytes back"
+        );
         assert!(head(&b).control.contains(&h16_for_test(&target)));
         assert!(b.app.recovery_kit.is_some() && b.app.recovery_kit == a.app.recovery_kit);
+    }
+
+    /// A main device that has not acknowledged the kit for a month shows on the sender (ADR-0232).
+    #[test]
+    fn a_kit_owed_for_a_month_needs_attention() {
+        let (mut w, _) = linked_with_kit();
+        let target = hex(&get(&w.phone, "p-n").device.unwrap().device_id);
+        controller_change(&mut w, &target, false);
+        for _ in 0..3 {
+            w.alice.tick(60_000);
+            settle_all(&mut [(&mut w.alice, &w.a), (&mut w.phone, &w.n)]);
+        }
+        // The acknowledgement lost: the same kit is sent again after a restart, and answered again (KITS-03).
+        let held = get(&w.phone, "p-n").app.recovery_kit;
+        let mut st = get(&w.alice, "p-a");
+        let lost = st.app.recovery_kit_debts.get_mut(&target).expect("a debt");
+        (lost.acked, lost.next_ms) = (false, 0);
+        w.a = put(&mut w.alice, "p-a", st);
+        w.n = w.phone.restart().remove(0);
+        for _ in 0..3 {
+            w.alice.tick(60_000);
+            w.phone.tick(60_000);
+            settle_all(&mut [(&mut w.alice, &w.a), (&mut w.phone, &w.n)]);
+        }
+        let mut st = get(&w.alice, "p-a");
+        assert!(st.app.recovery_kit_debts[&target].acked, "answered again");
+        assert_eq!(get(&w.phone, "p-n").app.recovery_kit, held);
+        let debt = st.app.recovery_kit_debts.get_mut(&target).expect("a debt");
+        debt.acked = false;
+        let made = debt.created_ms;
+        assert_ne!(
+            st.app.recovery_record_status(made + 29 * 86_400_000),
+            st.app.recovery_record_status(made + 30 * 86_400_000),
+        );
+        assert_eq!(
+            st.app.recovery_record_status(made + 30 * 86_400_000),
+            om_core::state::RecoveryRecordStatus::NeedsAttention
+        );
     }
 
     #[test]

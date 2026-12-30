@@ -113,7 +113,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         .ok()
                         .map(|s| s.to_sheet_form())
                 });
-                let kit = crate::recovery_record::RecoveryKit::make(
+                let mut kit = crate::recovery_record::RecoveryKit::make(
                     root_bytes,
                     scope,
                     &host,
@@ -125,6 +125,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         .then(|| second.as_deref().copied())
                         .flatten(),
                 );
+                kit.certify(root_bytes, &head.account_id, &policy, arr32(self.rng));
                 (sheet, Some(SecretHex::from(hex(&kit.to_bytes()))))
             }
             None => (None, None),

@@ -9810,6 +9810,123 @@
         }
       ]
     },
+    "CertifiedRecoveryKit": {
+      "top_level": true,
+      "fields": [
+        {
+          "key": 2,
+          "name": "recovery_scope_id",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "host",
+          "type": {
+            "tstr": [
+              1,
+              253
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 4,
+          "name": "port",
+          "type": {
+            "uint": [
+              1,
+              65535
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 5,
+          "name": "read_cap",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 6,
+          "name": "write_cap",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 7,
+          "name": "record_key",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 8,
+          "name": "inbox_cap",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true,
+          "note": "random, not derived from RecoveryRoot"
+        },
+        {
+          "key": 9,
+          "name": "relationship_snapshot_key",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 10,
+          "name": "recovery_epoch",
+          "type": {
+            "uint": [
+              0,
+              null
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 12,
+          "name": "place_proof",
+          "type": {
+            "bstr": [
+              1,
+              8192
+            ]
+          },
+          "req": true,
+          "note": "signed RecoveryKitPlaceBinding (ADR-0237, ADR-0451)"
+        }
+      ]
+    },
     "OwnerRecoveryCheckpoint": {
       "top_level": true,
       "fields": [

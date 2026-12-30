@@ -110,3 +110,50 @@ RecoveryKit = {
   10: uint,                                 ; recovery_epoch the kit was made for
   ? 23: extensions,
 }
+
+; type 77 (ADR-0246, ADR-0451). Type 38 plus the signed place of key 12; at most 8192 bytes. Device-private like type 38.
+CertifiedRecoveryKit = {
+  0: 77, 1: 1,
+  2: bstr .size 32, 3: tstr .size (1..253), ? 4: 1..65535,
+  5: bstr .size 32, 6: bstr .size 32, 7: bstr .size 32, 8: bstr .size 32,
+  ? 9: bstr .size 32, 10: uint,
+  12: bstr .cbor signed-RecoveryKitPlaceBinding,
+  ? 23: extensions,
+}
+
+; One signature by the recovery method key: role recovery, signer = AccountID, label OM-RECOVERY-KIT-PLACE-BIND-SIG-v1.
+signed-RecoveryKitPlaceBinding = {
+  1: bstr .cbor RecoveryKitPlaceBinding,
+  2: [signature],
+}
+RecoveryKitPlaceBinding = {
+  0: 1,                                     ; format version
+  1: bstr .size 32,                         ; AccountID
+  2: uint,                                  ; recovery epoch
+  3: bstr .size 32,                         ; OM-RECOVERY-POLICY-HASH-v1 digest value
+  4: bstr .size 32,                         ; recovery_scope_id
+  5: bstr .size 32,                         ; record locator
+  6: tstr .size (1..253),                   ; host
+  ? 7: 1..65535,                            ; port
+  8: bstr .size 32,                         ; DS-HASH(OM-RECOVERY-KIT-SECRETS-HASH-v1,
+}                                           ;   [write_cap, record_key, inbox_cap, key 9 or null])
+
+; In-session kinds 29 and 30, application version 2, only between two main devices of one account (ADR-0451).
+recovery-kit-send-v2 = {
+  0: 29, 1: 2,
+  2: bstr .size 16,                         ; transfer_id, the same on every retry
+  3: bstr .size 32,                         ; AccountID
+  4: bstr .size 16,                         ; source DeviceID
+  5: bstr .size 16,                         ; target DeviceID
+  6: uint,                                  ; recovery epoch
+  7: bstr .size 32,                         ; RecoveryPolicy commitment
+  8: bstr .size 32,                         ; DS-HASH(OM-RECOVERY-KIT-TRANSFER-HASH-v1, [3, 6, 7, 9])
+  9: bstr .cbor CertifiedRecoveryKit,
+  10: bstr .cbor RecoveryPolicy,
+}
+recovery-kit-ack-v2 = {
+  0: 30, 1: 2,
+  2: bstr .size 16, 3: bstr .size 32,
+  4: bstr .size 16, 5: bstr .size 16,       ; the acknowledging device, then the sender
+  6: uint, 7: bstr .size 32, 8: bstr .size 32,
+}
