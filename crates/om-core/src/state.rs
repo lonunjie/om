@@ -1970,6 +1970,12 @@ pub struct AppState {
     /// ConversationID (hex) -> the group photos this device holds, by their reference (ADR-0437). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_photos: BTreeMap<Hex, Vec<(String, ProfilePhoto)>>,
+    /// ConversationID (hex) -> when to ask a member again for the group photo this device missed (ADR-0457). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_photo_asks: BTreeMap<Hex, crate::groups::flow::PhotoAsk>,
+    /// `ConversationID/DeviceID` -> when this device last answered that device's ask (ADR-0457). Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_photo_answered: BTreeMap<String, u64>,
     /// Group links this device answers or has asked to help answer, by `join_ref` (hex) (ADR-0373). Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_links: BTreeMap<Hex, crate::groups::flow::GroupLinkRec>,

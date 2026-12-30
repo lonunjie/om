@@ -4348,3 +4348,48 @@ fn a_group_photo_reaches_members_and_newcomers_and_only_who_may_sets_it() {
         assert_eq!(group_photo(&ps[i], &conv), (None, None), "member {i}");
     }
 }
+
+/// ADR-0457: a member who missed the photo asks for it after a while, and a member who holds it answers.
+#[test]
+fn a_missed_group_photo_is_asked_for_again() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let sent = picture(3, 500);
+    ps[0].dob(set_photo(&conv, Some(&sent))).unwrap();
+    // the change reaches everyone; the picture's own frames are lost on the way
+    let mut lost = vec![];
+    for it in ps[0].outbox() {
+        let o = it.to_outbound().unwrap();
+        if !matches!(*o.wire, GroupWire::App { .. }) {
+            for s in ps[0].seal(&o).unwrap() {
+                let to = (1..3).find(|i| ps[*i].device_hex() == hex(&s.device));
+                ps[to.unwrap()].open(&s.wrapper).unwrap();
+            }
+        }
+        lost.push(it.id);
+    }
+    let step = core!(ps[0], group_outbox_done, &lost).unwrap();
+    assert!(ps[0].rt.settle(&step));
+    let shown = group_photo(&ps[0], &conv);
+    assert_eq!(group_photo(&ps[1], &conv), (None, None));
+
+    // noticed, and nothing asked at once
+    ps[1].settle_commits();
+    assert!(ps[1].outbox().is_empty());
+    // one device is asked each time, in turn: the admin's or Carol's, and only the admin has it
+    let mut asked = 0;
+    while group_photo(&ps[1], &conv) != shown && asked < 2 {
+        asked += 1;
+        ps[1].rt.tick(2 * 60 * 60 * 1000);
+        ps[1].settle_commits();
+        assert_eq!(ps[1].outbox().len(), 1);
+        drain(&mut ps, 1);
+        drain(&mut ps, 0);
+        drain(&mut ps, 2);
+    }
+    assert_eq!(group_photo(&ps[1], &conv), shown);
+    // once it is here, nothing more is asked
+    ps[1].rt.tick(2 * 24 * 60 * 60 * 1000);
+    ps[1].settle_commits();
+    assert!(ps[1].outbox().is_empty());
+}

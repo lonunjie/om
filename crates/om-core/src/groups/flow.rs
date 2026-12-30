@@ -1692,6 +1692,7 @@ pub use community::{
 /// A person's other device joins their groups (ADR-0380). After `env!`, which it uses.
 mod own_devices;
 mod photo;
+pub use photo::PhotoAsk;
 /// Coming back to the branch that counts (ADR-0367). After `env!`, which it uses.
 mod readd;
 pub use own_devices::{OWN_DEVICES, OwnDeviceState, OwnDeviceView, OwnDeviceWait, OwnDevices};
@@ -3089,6 +3090,7 @@ impl AppState {
         self.group_leaving.remove(&key);
         self.group_room_queue.remove(&key);
         self.group_photos.remove(&key);
+        self.group_photo_asks.remove(&key);
         self.group_past.remove(&key);
         self.group_history_forget(&key);
         let own: Vec<String> = (self.group_invites.values())
@@ -6740,7 +6742,7 @@ impl AppState {
             return Ok(());
         }
         if photo::is_group_photo(&d.plaintext) {
-            self.group_photo_in(conv, &d.plaintext, rep);
+            self.group_photo_in(ctx, conv, &d.sender, &d.plaintext, rep);
             return Ok(());
         }
         let no_links = (g.moderation()).no_links(&Principal::account(account.clone()));

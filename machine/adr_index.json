@@ -5156,6 +5156,15 @@
       ],
       "index_title": "Scheduling into a reply thread, and following, muting and listing threads",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0457",
+      "title": "Ask again for a missed group photo",
+      "status": "Accepted. The work was assigned by the operator's task list; the choices below are by the agent under",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0457-ask-again-for-a-missed-group-photo.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

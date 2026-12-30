@@ -3,7 +3,7 @@
 // keep the browser download.
 import { createWebPlatform, type SaveFileOutcome } from "@om/web-platform";
 
-type Saver = (file: { readonly name: string; readonly bytes: Uint8Array }) => Promise<SaveFileOutcome>;
+type Saver = (file: { readonly name: string; readonly bytes: Uint8Array | readonly Uint8Array[] }) => Promise<SaveFileOutcome>;
 
 let found: { readonly save: Saver | undefined } | undefined;
 export function hostFileSaver(): Saver | undefined {

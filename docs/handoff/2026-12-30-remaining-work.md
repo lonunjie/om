@@ -55,10 +55,9 @@ Many new screens have not been looked at by eye.
 | More than one community admin | M-L | Needs a design decision |
 | Bots in one-to-one chats; published bot program; screen to withdraw a bot key | M | A newer member also does not hear a bot whose adder left |
 | Follow, mute and list reply threads; schedule, polls and stickers inside a thread | M | ADR-0426 |
-| Direct download of large files from the storage pool | M | ADR-0422 |
-| Storage pool: keep from group chats, desktop and Android members | M-L | |
+| Sending a file in pieces straight to the other person (no store) | S-M | ADR-0422; Core's limit on live direct offers needs a decision |
+| Storage pool: desktop and Android devices as places that keep files, with selective sync | M-L | Needs a design decision: ADR-0419 leaves it open. Keeping from group chats is built |
 | "Send anyway" for groups above 512 devices | S | ADR-0420 |
-| Ask again for a missed group photo | S-M | ADR-0437 |
 | Replacing a safety code with two main devices; Beacon capability check for the recovery kit | M | ADR-0451 |
 | Referral tokens | S-M | ADR-0435 |
 | Translations (Spanish and Chinese first, Hosted Weblate) | M | |
