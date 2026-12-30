@@ -26,7 +26,12 @@ class Verifier:
     m_reboot_is_same_session: bool = False
     m_credit_from_last_checkpoint: bool = False
     m_skip_veto_sweep: bool = False
-    m_wall_credit_under_hardened: bool = False
+    own_beacon: str = "none"        # "none" | "answers" | "unreachable" (ADR-0449)
+    real: int = 0                   # real seconds since first observation (what an answering own Beacon counts)
+    confirmed: bool = False         # Hardened/Maximum: the person pressed "Yes, it's them"
+    m_skip_beacon_cap: bool = False
+    m_beacon_credits: bool = False
+    m_skip_confirm: bool = False
     m_boot_session_wall_across_reboot: bool = False
     durable: int = 0                # credited elapsed lower bound
     wall: int = 1_000_000
@@ -38,9 +43,7 @@ class Verifier:
     trace: list = field(default_factory=list)
 
     def _wall_gap_allowed(self) -> bool:
-        if self.clock == "boot_session":
-            return False
-        return self.profile == "recommended" or self.m_wall_credit_under_hardened
+        return self.clock != "boot_session"
 
     def _credit_wall_gap(self) -> None:
         base = self.wall_at_checkpoint if self.m_credit_from_last_checkpoint else self.wall_high_water
@@ -57,6 +60,7 @@ class Verifier:
         """App running: per-segment monotonic time is always credited."""
         self.durable += s
         self.wall += s
+        self.real += s
         self._checkpoint()
         self.trace.append(("run", s, self.elapsed))
 
@@ -69,6 +73,7 @@ class Verifier:
         """App process dies; device stays up in the same OS boot session for `offline` real seconds.
         `wall_skew` models a wall-clock change made while the app is not running."""
         self.wall += offline + wall_skew
+        self.real += offline
         self.sweep_clear_this_segment = False
         if self.clock == "boot_session" and not self.m_process_death_breaks_boot:
             self.durable += offline         # sleep-inclusive boot clock covers the gap
@@ -79,6 +84,7 @@ class Verifier:
 
     def reboot(self, offline: int) -> None:
         self.wall += offline
+        self.real += offline
         self.sweep_clear_this_segment = False
         if self.clock == "boot_session" and self.m_reboot_is_same_session:
             self.durable += offline
@@ -97,10 +103,20 @@ class Verifier:
 
     @property
     def elapsed(self) -> int:
-        return min(REQUIRED, self.durable)
+        total = self.durable
+        if self.wall_assisted > 0 and self.own_beacon != "none":
+            beacon = self.real if self.own_beacon == "answers" else 0
+            limit = max(beacon, self.durable - self.wall_assisted)
+            if self.m_beacon_credits:
+                total = max(total, beacon)
+            elif not self.m_skip_beacon_cap:
+                total = min(total, limit)
+        return min(REQUIRED, total)
 
     def can_accept(self) -> bool:
         if self.vetoed or self.elapsed < REQUIRED:
+            return False
+        if self.profile != "recommended" and not (self.confirmed or self.m_skip_confirm):
             return False
         if self.wall_assisted > 0 and not self.m_skip_veto_sweep:
             return self.sweep_clear_this_segment
@@ -137,9 +153,10 @@ def scenarios() -> list[dict]:
     v, got = s4(); rec("S4_backward_then_forward_jump_no_double_credit", got, [60, False, 50], v)
 
     def s5(**m):
-        v = Verifier("process_only", profile="hardened", **m); v.run(10); v.process_exit(10_000); v.sweep("clear")
-        return v, [v.elapsed, v.can_accept(), v.wall_assisted]
-    v, got = s5(); rec("S5_hardened_web_verifier_monotonic_only", got, [10, False, 0], v)
+        v = Verifier("process_only", profile="hardened", **m); v.run(10); v.process_exit(90); v.sweep("clear")
+        a = v.can_accept(); v.confirmed = True
+        return v, [a, v.can_accept(), v.wall_assisted]
+    v, got = s5(); rec("S5_hardened_web_verifier_counts_closed_time_and_still_confirms", got, [False, True, 90], v)
 
     v = Verifier("process_only"); v.run(10); v.process_exit(90); v.sweep("unavailable"); a = v.can_accept(); v.sweep("veto"); b = v.can_accept(); v.sweep("clear")
     rec("S6_unavailable_sweep_pending_and_veto_final", [a, b, v.can_accept()], [False, False, False], v)
@@ -147,9 +164,24 @@ def scenarios() -> list[dict]:
     v = Verifier("process_only"); v.run(10); v.process_exit(40); v.sweep("clear"); v.process_exit(50)
     rec("S7_sweep_must_be_in_current_segment", [v.elapsed, v.can_accept()], [100, False], v)
 
-    v = Verifier("process_only", profile="maximum"); v.run(99); v.process_exit(5); v.run(1)
+    v = Verifier("process_only", profile="maximum"); v.run(100); v.confirmed = True
     rec("S8_maximum_accepts_on_monotonic_alone", [v.can_accept(), v.wall_assisted], [True, 0], v)
-    return rows, {"s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5}
+
+    def s9(**m):
+        # The phone's clock is set 10,000 s forward while the app is closed for 20 s. The own Beacon saw 30 s.
+        v = Verifier("process_only", own_beacon="answers", **m); v.run(10); v.process_exit(20, wall_skew=10_000); v.sweep("clear")
+        return v, [v.elapsed, v.can_accept()]
+    v, got = s9(); rec("S9_own_beacon_limits_a_forward_clock", got, [30, False], v)
+
+    v = Verifier("process_only", own_beacon="unreachable"); v.run(10); v.process_exit(10_000); v.sweep("clear")
+    rec("S10_unreachable_own_beacon_holds_the_wait", [v.elapsed, v.can_accept()], [10, False], v)
+
+    def s11(**m):
+        # The phone's clock is set back while closed: the Beacon saw 510 s, the phone only 20.
+        v = Verifier("process_only", own_beacon="answers", **m); v.run(10); v.process_exit(500, wall_skew=-480); v.sweep("clear")
+        return v, [v.elapsed, v.can_accept()]
+    v, got = s11(); rec("S11_own_beacon_never_adds_time", got, [30, False], v)
+    return rows, {"s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5, "s9": s9, "s11": s11}
 
 
 def mutations(fns) -> list[dict]:
@@ -158,8 +190,10 @@ def mutations(fns) -> list[dict]:
         ("M2_new_boot_treated_as_same_session", "s2", {"m_reboot_is_same_session": True}, [False, False, True, 0]),
         ("M3_double_credit_after_backward_forward_jump", "s4", {"m_credit_from_last_checkpoint": True}, [60, False, 50]),
         ("M4_accept_wall_assisted_without_sweep", "s3", {"m_skip_veto_sweep": True}, [False, True, 90]),
-        ("M5_wall_credit_under_hardened", "s5", {"m_wall_credit_under_hardened": True}, [10, False, 0]),
+        ("M5_hardened_accepts_without_confirmation", "s5", {"m_skip_confirm": True}, [False, True, 90]),
         ("M6_boot_session_wall_credit_across_reboot", "s2", {"m_boot_session_wall_across_reboot": True}, [False, False, True, 0]),
+        ("M7_own_beacon_limit_ignored", "s9", {"m_skip_beacon_cap": True}, [30, False]),
+        ("M8_beacon_time_adds_credit", "s11", {"m_beacon_credits": True}, [30, False]),
     ]
     rows = []
     for name, fn, mut, spec in specs:
@@ -180,7 +214,7 @@ def structural_checks() -> dict:
         "adr_defines_boot_session_segment": "Process death is not a segment break" in adr,
         "adr_high_water_rule": "max(0, wall_now - wall_high_water)" in adr,
         "adr_final_veto_sweep": "Final veto sweep" in adr,
-        "adr_hardened_maximum_strict": "Strict under Hardened/Maximum Privacy" in adr,
+        "adr0449_beacon_only_limits": "**The Beacon never adds time.**" in (ROOT / "decisions/ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md").read_text(),
         "registry_mentions_adr0154": "ADR-0154" in row["skew_policy"] and "T-132" in row["bad_clock_behavior"],
         "r340_present": "R-340" in reqs,
         "t132_present": "T-132" in threats,
@@ -200,7 +234,7 @@ def main() -> int:
         "gates": ["V-002"],
         "requirements": ["R-340", "R-322"],
         "threats": ["T-132"],
-        "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit",
+        "scope": "ADR-0154 runtime-segment definition and guarded web-verifier wall-assisted gap credit, with the ADR-0449 own-Beacon limit",
         "passed": not failures,
         "summary": {"scenarios": len(s), "scenarios_passed": sum(x["ok"] for x in s),
                     "mutations": len(m), "mutations_caught": sum(x["caught"] for x in m)},

@@ -33,10 +33,12 @@ const PAGE = (op, a, b) => {
     e?.click();
     return Boolean(e);
   }
-  if (op === "inviteLink") return document.querySelector("code[translate=no]")?.textContent?.trim() ?? "";
+  if (op === "inviteLink") return document.querySelector("figure[data-invite-link]")?.dataset.inviteLink ?? "";
   if (op === "otherIdentity") {
     const e = all('[aria-label="Identities"] button:not([aria-current])')[0];
     e?.click();
+    // On a phone the identities wait behind your photo at the top of Chats (ADR-UIUX-0023): open that and look again.
+    if (!e) all('button.om-me[aria-haspopup="dialog"]')[0]?.click();
     return Boolean(e);
   }
   if (op === "layout") {
@@ -78,7 +80,7 @@ export async function walkSetup(d, name) {
   await d.until("setup", async () => await d.has("^Start new$") || d.has("Your name"), 90_000);
   await d.call("click", "^Start new$");
   await d.fill("Your name", name);
-  await d.click("^Next: Secure your identity$");
+  await d.click("^Protect my chats$");
   await d.see("^Invite someone to chat$", 120_000);
 }
 

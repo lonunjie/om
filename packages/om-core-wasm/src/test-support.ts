@@ -288,6 +288,7 @@ export function createMemoryProvider(): MemoryProvider {
           break;
         }
         case "recovery_veto_read": r = { result: "many", items: posted.vetoes.slice(0, 16) }; break; // Core verifies each and ignores another request's
+        case "beacon_time": r = { result: "bytes", bytes: "" }; break; // no clock here: Core goes by the phone's, as for an older Beacon
         case "recovery_inbox_register": {
           if (!inboxes.has(call.accountId)) inboxes.set(call.accountId, { cap: call.cap, items: [] });
           r = { result: "ok" };

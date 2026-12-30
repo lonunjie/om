@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::recovery_world::{DELAY_MS, Fresh, SCOPE, World, fresh, mono, world};
+use common::recovery_world::{Fresh, SCOPE, World, fresh, mono, world};
 use om_core::api::*;
 use om_core::recovery_record::{self as rr, Plain, RecordKeys, Relationships};
 use om_core::recovery_sheet::{self as sheet, Parsed};
@@ -57,6 +57,9 @@ fn staged(w: &mut World, op: &str) -> RecoveryKeyView {
         })
         .expect("the new codes")
 }
+
+/// A code made under Maximum Privacy waits 7 days (ADR-0449).
+const WAIT_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 /// Maximum Privacy, then a new pair of codes, both confirmed.
 fn with_two_codes(w: &mut World) -> Codes {
@@ -142,7 +145,7 @@ fn finish(w: &mut World, f: &mut Fresh) {
     );
     settle_all(&mut [(&mut w.bob, &w.b)]);
     f.tick(&mono(1, 0));
-    f.tick(&mono(1, DELAY_MS + 5));
+    f.tick(&mono(1, WAIT_MS + 5));
     assert!(f.view().is_none(), "account recovery finished");
 }
 
@@ -335,7 +338,7 @@ fn the_second_code_can_be_typed_while_the_wait_runs() {
     assert_eq!(f.view().unwrap().contact_list, Some(ContactListCode::Open));
     settle_all(&mut [(&mut w.bob, &w.b)]);
     f.tick(&mono(1, 0));
-    f.tick(&mono(1, DELAY_MS + 5));
+    f.tick(&mono(1, WAIT_MS + 5));
     assert!(f.view().is_none());
     assert_eq!(restored(&f), 1);
 }
@@ -394,7 +397,7 @@ fn a_rewritten_record_cannot_take_the_list_away_once_it_was_read() {
     w.net.recovery_replace(&k.locator, sealed);
     settle_all(&mut [(&mut w.bob, &w.b)]);
     f.tick(&mono(1, 0));
-    f.tick(&mono(1, DELAY_MS + 5));
+    f.tick(&mono(1, WAIT_MS + 5));
     assert!(f.view().is_none(), "account recovery finished");
     assert_eq!(restored(&f), 1);
 }
@@ -507,6 +510,6 @@ fn a_saved_code_outlives_more_than_nine_account_changes() {
         Some(OutcomeClass::Committed)
     );
     f.tick(&mono(1, 0));
-    f.tick(&mono(1, DELAY_MS + 5));
+    f.tick(&mono(1, WAIT_MS + 5));
     assert!(f.view().is_none(), "account recovery finished");
 }

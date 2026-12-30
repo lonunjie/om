@@ -34,7 +34,10 @@ const layout = async (where) => {
 };
 let failed;
 try {
-  const made = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } } });
+  // On a just booted Simulator, safaridriver now and then gives up before Safari has started; a second try finds it running.
+  const open = () => wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": udid } } });
+  let made;
+  for (let n = 1; !made; n++) made = await open().catch((e) => { if (n === 3) throw e; console.log("Safari did not start, trying again:", e.message); });
   session = `/session/${made.sessionId}`;
   console.log("Safari", made.capabilities.browserVersion, "on iOS", made.capabilities["safari:platformVersion"] ?? "?");
   d = driver((expression) => wd("POST", `${session}/execute/sync`, { script: `return ${expression};`, args: [] }));

@@ -9916,6 +9916,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -13382,6 +13389,13 @@
     },
     {
       "path": "docs/reports/2026-12-29-several-people-posting-in-a-channel.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2026-12-30-free-automated-testing.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",

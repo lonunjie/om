@@ -165,19 +165,19 @@ jobs:
       contents: read
       id-token: write
     env:
-      GCP_PROJECT: ""
+      GCP_PROJECT: "om-testlab-22274"
       GCP_PROJECT_NUMBER: ""
     steps:
       - name: Not set up yet
-        if: ${{ env.GCP_PROJECT == '' }}
+        if: ${{ env.GCP_PROJECT_NUMBER == '' }}
         run: echo "::notice::Firebase Test Lab is not set up (tools/testlab_setup.sh); skipped."
       - uses: actions/download-artifact@v4
-        if: ${{ env.GCP_PROJECT != '' }}
+        if: ${{ env.GCP_PROJECT_NUMBER != '' }}
         with:
           name: om-android-debug-${{ github.sha }}
           path: apk
       - name: Sign in to Google without a key
-        if: ${{ env.GCP_PROJECT != '' }}
+        if: ${{ env.GCP_PROJECT_NUMBER != '' }}
         run: |
           set -eu
           provider="projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/om"
@@ -190,7 +190,7 @@ jobs:
           gcloud auth login --quiet --cred-file="$RUNNER_TEMP/google.json"
           gcloud config set project "$GCP_PROJECT"
       - name: Robo test on three phones
-        if: ${{ env.GCP_PROJECT != '' }}
+        if: ${{ env.GCP_PROJECT_NUMBER != '' }}
         run: |
           set -eu
           # Model names change as Google retires phones, so they are picked from today's list: a new Pixel, a new Samsung, an old phone.

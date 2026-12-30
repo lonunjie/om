@@ -75,19 +75,53 @@ fn wall_checkpoint(
     w.high_water_ms = w.high_water_ms.max(now_ms);
 }
 
-/// Whether a record may count its wall-assisted credit now: only on Recommended (ADR-0154 rule 3) and only with a Home
-/// to check (ADR-0313).
-fn wall_allowed(rec: &PeerRecoveryRec, need_confirm: bool) -> bool {
-    !need_confirm && !rec.wall.homes.is_empty()
+/// Whether a record may count its wall-assisted credit: only with a Home to check (ADR-0313). Every level counts it
+/// (ADR-0449); Hardened and Maximum still ask the person to confirm.
+fn wall_allowed(rec: &PeerRecoveryRec) -> bool {
+    !rec.wall.homes.is_empty()
+}
+
+/// The contact's own Beacon for `rel`: a Home it receives on that is not one of the recovering account's Homes (`homes`,
+/// which the recovering side may control). `None` for a guest on that account's Beacon, or a shared one.
+fn own_beacon(
+    rel: &Relationship,
+    homes: &[(String, Option<u16>)],
+) -> Option<(String, Option<u16>)> {
+    rel.my_relays
+        .entries
+        .iter()
+        .filter_map(|e| board_home(&e.relay_uri))
+        .find(|h| !homes.contains(h))
 }
 
 /// The record as the successor check sees it: the monotonic credit, plus the wall-assisted credit when `assisted`.
-fn counted(rec: &PeerRecoveryRec, assisted: bool) -> RecoveryObsRec {
+/// With a Beacon of its own (`beacon`) the two together count no further than that Beacon's clock has moved since it was
+/// first asked (ADR-0449): the Beacon only limits, and a phone clock set forward alone gains nothing.
+fn counted(rec: &PeerRecoveryRec, assisted: bool, beacon: bool) -> RecoveryObsRec {
     let mut o = rec.obs.clone();
     if assisted {
-        o.credited_ms = o.credited_ms.saturating_add(rec.wall.credited_ms);
+        let mut total = o.credited_ms.saturating_add(rec.wall.credited_ms);
+        if beacon && !rec.wall.own_no_time {
+            let passed = rec
+                .wall
+                .own_last_s
+                .saturating_sub(rec.wall.own_first_s)
+                .saturating_mul(1000);
+            total = total.min(passed.max(o.credited_ms));
+        }
+        o.credited_ms = total;
     }
     o
+}
+
+/// How a wait that has run but is not yet checked reads: a contact who is asked has been asked already (Ready, "one
+/// more check"), the others keep waiting.
+fn unchecked(need_confirm: bool) -> PeerRecoveryState {
+    if need_confirm {
+        PeerRecoveryState::Ready
+    } else {
+        PeerRecoveryState::Waiting
+    }
 }
 
 /// What the board says for a wall-assisted acceptance in the segment `session` at monotonic `at` (ADR-0313).
@@ -855,6 +889,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             {
                 r.peer_recovery.remove(i);
             }
+            let ask = own_beacon(r, &homes).filter(|_| !homes.is_empty());
             r.peer_recovery.push(PeerRecoveryRec {
                 obs: RecoveryObsRec {
                     digest: digest.clone(),
@@ -881,6 +916,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 },
                 timer_basis: None,
             });
+            // The baseline of this contact's own Beacon clock (ADR-0449), taken as early as the request is seen.
+            if let Some(home) = ask {
+                self.peer_clock_read(conv, &digest, home);
+            }
         }
         for v in &n.vetoes {
             self.peer_veto(conv, v);
@@ -1022,13 +1061,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         let mut accept: Option<(usize, RecoverySuccessorRec, TimerBasis)> = None;
         let mut board: Option<(usize, String, u64)> = None;
+        let mut clocks: Vec<(String, (String, Option<u16>))> = vec![];
         let mut ended = false;
+        let owns: Vec<_> = rel
+            .peer_recovery
+            .iter()
+            .map(|r| own_beacon(rel, &r.wall.homes))
+            .collect();
         for (i, rec) in rel.peer_recovery.iter_mut().enumerate() {
             if !rec.is_live() {
                 continue;
             }
             if let Some(m) = mono {
-                let allowed = m.process_only && wall_allowed(rec, need_confirm);
+                let allowed = m.process_only && wall_allowed(rec);
                 wall_checkpoint(&mut rec.wall, &rec.obs.boot_session, m, now, allowed);
                 credit(&mut rec.obs, m);
             }
@@ -1053,9 +1098,26 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             let delay_ms = policy.delay_seconds.saturating_mul(1000);
             // Wall-assisted only when the monotonic credit alone has not run (ADR-0154 rule 2).
-            let assisted = wall_allowed(rec, need_confirm) && rec.obs.credited_ms < delay_ms;
-            let obs = counted(rec, assisted);
+            let assisted = wall_allowed(rec) && rec.obs.credited_ms < delay_ms;
+            let obs = counted(rec, assisted, owns[i].is_some());
             let ran = obs.credited_ms >= delay_ms;
+            // Ask this contact's own Beacon for the time: for the baseline, and again when the phone says the wait has
+            // run and the Beacon has not yet (ADR-0449). Only with a tick, and no more often than the pause.
+            if let (Some(m), Some(home)) = (mono, &owns[i])
+                && assisted
+                && !rec.wall.own_no_time
+                && (rec.wall.own_first_s == 0
+                    || (!ran && counted(rec, true, false).credited_ms >= delay_ms))
+            {
+                let session = hex(&m.boot_session);
+                let due = rec.wall.own_asked.as_ref().is_none_or(|(s, at)| {
+                    *s != session || m.elapsed_ms.saturating_sub(*at) >= BOARD_RETRY_MS
+                });
+                if due {
+                    rec.wall.own_asked = Some((session, m.elapsed_ms));
+                    clocks.push((rec.obs.digest.clone(), home.clone()));
+                }
+            }
             let verdict = rec
                 .obs
                 .successor
@@ -1077,9 +1139,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                             Board::Running => {}
                             Board::Start => board = Some((i, session, m.elapsed_ms)),
                         }
-                        PeerRecoveryState::Waiting
+                        unchecked(need_confirm)
                     } else {
-                        PeerRecoveryState::Waiting // a delivery brings no reading: the next tick checks
+                        unchecked(need_confirm) // a delivery brings no reading: the next tick checks
                     }
                 }
                 Some((Ok(control::RecoveryVerdict::Pending { .. }), _)) => {
@@ -1105,6 +1167,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if ended && !rel.peer_recovery.iter().any(PeerRecoveryRec::is_live) {
             rel.held.clear(); // dropped on stale (section 5)
         }
+        for (digest, home) in clocks {
+            self.peer_clock_read(conv, &digest, home);
+        }
         if let Some((i, session, at)) = board {
             self.peer_board_round(conv, i, session, at);
         }
@@ -1112,6 +1177,47 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             self.finish_peer_recovery(conv, i, held, basis);
         } else if ended {
             self.settle_peer_outgoing(conv, false);
+        }
+    }
+
+    /// Ask this contact's own Beacon for the time, unless a read is already owed (ADR-0449).
+    fn peer_clock_read(&mut self, conv: &str, digest: &str, home: (String, Option<u16>)) {
+        let owed = self.st.app.outbox.iter().any(|e| {
+            matches!(&e.purpose, Purpose::PeerRecoveryClock { conv: c, digest: d }
+                if c == conv && d == digest)
+        });
+        if owed {
+            return;
+        }
+        let (host, port) = home;
+        self.enqueue(
+            NetCall::BeaconTime { host, port },
+            Purpose::PeerRecoveryClock {
+                conv: conv.to_string(),
+                digest: digest.to_string(),
+            },
+        );
+    }
+
+    /// The answer of `peer_clock_read`: 8 bytes of Posix seconds, or empty for a Beacon that cannot say.
+    pub(crate) fn peer_clock_done(&mut self, conv: &str, digest: &str, bytes: &[u8]) {
+        let Some(rec) = self
+            .st
+            .app
+            .relationships
+            .get_mut(conv)
+            .and_then(|r| r.peer_recovery.iter_mut().find(|x| x.obs.digest == digest))
+        else {
+            return;
+        };
+        if bytes.is_empty() {
+            rec.wall.own_no_time = true;
+        } else if let Ok(b) = <[u8; 8]>::try_from(bytes) {
+            let now_s = u64::from_be_bytes(b);
+            if rec.wall.own_first_s == 0 {
+                rec.wall.own_first_s = now_s;
+            }
+            rec.wall.own_last_s = rec.wall.own_last_s.max(now_s);
         }
     }
 
@@ -1273,7 +1379,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         else {
             return;
         };
-        let obs = counted(&rec, basis == TimerBasis::WallAssisted);
+        let beacon = self
+            .st
+            .app
+            .relationships
+            .get(conv)
+            .is_some_and(|r| own_beacon(r, &rec.wall.homes).is_some());
+        let obs = counted(&rec, basis == TimerBasis::WallAssisted, beacon);
         let Ok(control::RecoveryVerdict::Complete { child, .. }) =
             verify_successor_for(&head, &creds, &policy, &obs, &held)
         else {

@@ -46,6 +46,8 @@ pub const TARGET_RELATIONSHIPS: u64 = 4;
 
 /// Default activation delay (Recommended profile, 72 h); the CDDL minimum is 24 h.
 pub const DEFAULT_DELAY_SECONDS: u64 = 72 * 60 * 60;
+/// Activation delay of a code made under Hardened or Maximum Privacy (RECOVERY_AND_BACKUP_POLICY 10.6, 7 d; ADR-0449).
+pub const HARDENED_DELAY_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const MIN_DELAY_SECONDS: u64 = 86_400;
 pub const MAX_DELAY_SECONDS: u64 = 31_536_000;
 

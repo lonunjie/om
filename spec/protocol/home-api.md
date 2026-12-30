@@ -166,6 +166,13 @@ A Home with owner admission and the guest registry advertises `om.devices.v1` an
 
 Rules. (1) All three need the main secret; a device admission is refused. (2) A live device's admission secret is accepted, in the same `om-admission` header, for the owner's everyday acts, with the owner's ordinary limits: creating queues, key pools, descriptors and introduction services; storing blobs; registering push; creating a recovery record or inbox; writing and deleting publication pages; TURN leases and forwarding rooms; minting guest passes; the usage and release reads. (3) It is refused for: device admissions, listing and removing guests, and the media setting. (4) From removal on, the secret creates nothing, its unredeemed guest passes are void, and queues made under it answer a deposit with a good capability `moved`, without detail or a replacement locator (section 4). Those queues can be drained until 30 days after the removal, announce it as in section 3.4 rule 7, and then retire. Key pools, descriptors and introduction services last written under it close as in section 3.4 rule 8. (5) A removed hash is not admitted again; it is forgotten 60 days after removal, when all it made has closed. (6) The hash is public, not a capability, so it may appear in a path. (7) The Home stores hashes, times and which resources each admission made. It learns no account, device identifier or name, and an admission is no evidence of who holds it: only the account's own signed state says which devices are the person's.
 
+### 3.8 Home clock (ADR-0449)
+
+`GET /v1/time` answers `200` with `{"now": <Posix seconds>}` (`application/json`, `Cache-Control: no-store`). It takes no
+body, no capability and no query, and is not a capabilities feature: a client that gets `404` treats the Home as one that
+cannot say. A Home's time is never authority and never adds elapsed time to any timer (ADR-0131 section 6, ADR-0147). A
+contact reads its own Home's only to limit the closed time it counts for someone's recovery wait.
+
 ## 4. Error behavior
 
 Errors are structured `HomeError` values from [`spec/registries/om-home-errors.json`](../registries/om-home-errors.json). A client may retry only errors
