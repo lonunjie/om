@@ -23,6 +23,18 @@
   <uses-feature android:name="android.hardware.location" android:required="false" />
   <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+  <!-- Android hides other apps unless they are named here: the browsers, to open a sign-in as a tab over OM (SignInTab.java). -->
+  <queries>
+    <intent>
+      <action android:name="android.support.customtabs.action.CustomTabsService" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <category android:name="android.intent.category.BROWSABLE" />
+      <data android:scheme="https" />
+    </intent>
+  </queries>
+
   <application
     android:allowBackup="false"
     android:fullBackupContent="false"
