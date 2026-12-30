@@ -1,6 +1,6 @@
 # Design summary: messenger baseline
 
-<!-- sources: 36b41a9ad0204b195a6267d5003317968aaabe25d1b2b67c8eee3066911ecaca -->
+<!-- sources: 32d3481333c368c500445c4737a0d99c89dfb37102c7761b3238b28e9885239a -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -24,7 +24,7 @@
 - Edit changes text and caption only, never binary content; only the author. Delete is a tombstone; "delete for me" is local; never promise remote erasure. Moderation removal is `moderation.redact`, never shown as the author's delete. [MESSENGER_BASELINE_V1 §Message editing; MESSENGER_BASELINE_V1 §Author deletion; EVENT_MODEL §message.delete]
 - Forward is a new message by the forwarder: no source ids, accounts or mentions carried. [MESSENGER_BASELINE_V1 §Forwarding; ADR-0128]
 - Built forward: one tap on a chat or group sends words and files, each sealed again (voice and video notes stay); no places, cards, stickers, polls, direct files, disappearing or view-once. [ADR-0315 §Decision; ADR-0410 §Decision]
-- "Forwarded" shows only when the forwarder switches it on for that forward; it names no source, proves nothing and ends on an edit. [ADR-0440 §Decision]
+- A forward says "Forwarded from" the first writer's own name, with no source ID, unless the forwarder switches it off (account default on) or the writer asked not to be named; unproven; ends on an edit. [ADR-0440 §Decision; ADR-0442 §Decision]
 - Shared `pin.set` is room state; a personal bookmark is local. Polls are not anonymous and never labelled so; a vote after close is ignored. [MESSENGER_BASELINE_V1 §Shared pin; MESSENGER_BASELINE_V1 §Poll semantics]
 - Receipts, typing, presence are optional and privacy controlled; group read receipts may default off. Typing is ephemeral, never stored. [EVENT_MODEL §receipt.update; EVENT_MODEL §Ephemeral signals]
 - Built typing: two switches (send, show), both off; only on an already open direct channel of a 1:1, never through a Beacon, never in groups. [ADR-0288 §Decision; ADR-0204 §Decision]

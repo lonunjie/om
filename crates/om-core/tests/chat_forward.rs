@@ -184,6 +184,157 @@ fn a_forward_carries_the_text_alone_into_the_other_chat() {
     assert_eq!(timeline(&alice, &a, &ab).len(), 2);
 }
 
+fn from(i: &TimelineItem) -> Option<String> {
+    match i {
+        TimelineItem::Incoming { presentation, .. }
+        | TimelineItem::Outgoing { presentation, .. } => {
+            presentation.as_ref().and_then(|p| p.forwarded_from.clone())
+        }
+    }
+}
+
+fn say(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, conv: &str, text: &str) {
+    rt.dispatch(
+        ctx,
+        op,
+        IntentBody::SendMessage {
+            conversation_id: conv.into(),
+            draft: Draft {
+                text: text.into(),
+                reply_to: None,
+                topic_id: None,
+                thread_root_id: None,
+            },
+        },
+    );
+}
+
+/// Forward the newest message of `source` into `to`, saying whose it is.
+fn pass_on(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, source: &str, to: &str) {
+    let message_id = parts(timeline(rt, ctx, source).last().unwrap()).0;
+    rt.dispatch(
+        ctx,
+        op,
+        IntentBody::ForwardMessage {
+            source_conversation_id: source.into(),
+            message_id,
+            conversation_id: to.into(),
+            attachments: vec![],
+            marked: true,
+        },
+    );
+}
+
+fn choose(rt: &mut Runtime, ctx: &ProfileExecutionContext, op: &str, value: &str) {
+    rt.dispatch(
+        ctx,
+        op,
+        IntentBody::SetSynced {
+            changes: vec![SyncedChange {
+                key: SyncedKey::Forwarding {
+                    name: "allowMyName".into(),
+                },
+                value: Some(value.into()),
+                base: None,
+            }],
+        },
+    );
+}
+
+#[test]
+fn a_forward_names_the_first_author_unless_they_asked_not_to_be_named() {
+    let net = LoopbackNetwork::default();
+    let mut alice = Runtime::new("alice", &net);
+    let mut bob = Runtime::new("bob", &net);
+    let mut carol = Runtime::new("carol", &net);
+    let a = common::create_profile(&mut alice, "p-a", "Alice");
+    let b = common::create_profile(&mut bob, "p-b", "Bob");
+    let c = common::create_profile(&mut carol, "p-c", "Carol");
+    let (ab, ba) = connect(&mut alice, &a, &mut bob, &b, "ab");
+    let (ac, ca) = connect(&mut alice, &a, &mut carol, &c, "ac");
+    let (bc, cb) = connect(&mut bob, &b, &mut carol, &c, "bc");
+    macro_rules! settle {
+        () => {
+            settle_all(&mut [(&mut alice, &a), (&mut bob, &b), (&mut carol, &c)])
+        };
+    }
+    // Alice calls Bob something else; a forward still says the name Bob chose.
+    alice.dispatch(
+        &a,
+        "nick",
+        IntentBody::SetContactNickname {
+            conversation_id: ab.clone(),
+            nickname: Some("Bobby".into()),
+        },
+    );
+    say(&mut bob, &b, "m1", &ba, "news");
+    settle!();
+    pass_on(&mut alice, &a, "f1", &ab, &ac);
+    settle!();
+    let got = timeline(&carol, &c, &ca);
+    assert_eq!(from(got.last().unwrap()).as_deref(), Some("Bob"));
+
+    // Carol passes it on: Bob stays the one named, never Alice.
+    pass_on(&mut carol, &c, "f2", &ca, &cb);
+    settle!();
+    assert_eq!(
+        from(timeline(&bob, &b, &bc).last().unwrap()).as_deref(),
+        Some("Bob")
+    );
+
+    // One's own message says one's own name.
+    say(&mut alice, &a, "m2", &ab, "mine");
+    settle!();
+    pass_on(&mut alice, &a, "f3", &ab, &ac);
+    settle!();
+    assert_eq!(
+        from(timeline(&carol, &c, &ca).last().unwrap()).as_deref(),
+        Some("Alice")
+    );
+
+    // Bob asks not to be named. A message of his from then on says so, and his latest ask covers what he sent before.
+    choose(&mut bob, &b, "off", "off");
+    let first = parts(&timeline(&alice, &a, &ab)[0]).0;
+    say(&mut bob, &b, "m3", &ba, "quietly");
+    settle!();
+    pass_on(&mut alice, &a, "f4", &ab, &ac);
+    alice.dispatch(
+        &a,
+        "f5",
+        IntentBody::ForwardMessage {
+            source_conversation_id: ab.clone(),
+            message_id: first,
+            conversation_id: ac.clone(),
+            attachments: vec![],
+            marked: true,
+        },
+    );
+    settle!();
+    let got = timeline(&carol, &c, &ca);
+    for item in &got[got.len() - 2..] {
+        assert!(marked(item), "still says it was forwarded");
+        assert_eq!(from(item), None);
+    }
+    // Passing on an unnamed forward does not name the one in between.
+    pass_on(&mut carol, &c, "f6", &ca, &cb);
+    settle!();
+    let last = timeline(&bob, &b, &bc);
+    assert!(marked(last.last().unwrap()));
+    assert_eq!(from(last.last().unwrap()), None);
+
+    // Bob's own forwards of his words say no name either while the choice is off, and do again once it is on.
+    pass_on(&mut bob, &b, "f7", &ba, &bc);
+    settle!();
+    assert_eq!(from(timeline(&carol, &c, &cb).last().unwrap()), None);
+    choose(&mut bob, &b, "on", "on");
+    pass_on(&mut bob, &b, "f8", &ba, &bc);
+    settle!();
+    assert_eq!(
+        from(timeline(&carol, &c, &cb).last().unwrap()).as_deref(),
+        Some("Bob")
+    );
+}
+
 fn marked(i: &TimelineItem) -> bool {
     match i {
         TimelineItem::Incoming { presentation, .. }

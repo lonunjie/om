@@ -448,4 +448,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0439 — A discussion group linked to a channel](ADR-0439-a-discussion-group-linked-to-a-channel.md)
 - [ADR-0440 — A "Forwarded" label, when the person forwarding chooses it](ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md)
 - [ADR-0441 — Removing a community member can also take them out of the maker's groups](ADR-0441-removing-a-community-member-from-the-makers-groups-too.md)
+- [ADR-0442 — A forward names who wrote it, and a person may ask not to be named](ADR-0442-a-forward-names-who-wrote-it.md)
 - [ADR-0443 — The second written code and the record segment, reviewed by AI at the owner's direction](ADR-0443-the-second-written-code-and-the-record-segment-reviewed-by-ai.md)
