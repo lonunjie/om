@@ -10,6 +10,8 @@
 // built something does not count, so a passed run is reused and nothing runs twice (Test Lab has 5 free phone runs a day).
 // One exception to "exact": a commit that only adds release-log lines (release-sign-and-stage.sh makes one after signing) is the
 // same code as the commit under it. There is no flag to release without the checks.
+// Lenient on one point while no iOS app is released (operator, 2026-12-30): an iOS Simulator check that GitHub could not run,
+// because it gave the job no Mac, does not hold a release. One that ran and did not pass still does (the web app runs on iPhones).
 //   --no-run   only look: start nothing and wait for nothing (exit 1 if a check has not passed).
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -64,6 +66,23 @@ export function passedChecks(runs) {
   return new Set(CHECKS.filter((c) => runs.some(({ run, jobs }) => covers(c, run) && c.ok(jobsFor(c, run, jobs)))).map((c) => c.id));
 }
 
+// A job that got a runner or ran a step. GitHub leaves both empty on a job it never found a Mac for.
+const ran = (j) => j.runner_id > 0 || (j.steps ?? []).length > 0;
+export const neverStarted = (j) => !ran(j) && j.conclusion !== null && j.conclusion !== "success" && j.conclusion !== "skipped";
+
+/**
+ * Whether the iOS Simulator check could not run at all: GitHub gave an iPhone job no Mac (`noRunner`, read from the job's own note),
+ * nothing of the check is still under way, and no run or earlier attempt of it ran and did not pass. `runs` holds every attempt.
+ */
+export function iosCouldNotRun(runs) {
+  const ios = CHECKS.find((c) => c.id === "ios");
+  const covering = runs.filter(({ run }) => covers(ios, run)).map(({ run, jobs }) => ({ run, jobs: jobsFor(ios, run, jobs) }));
+  if (covering.some(({ run, jobs }) => run.status !== "completed" && (jobs.length === 0 || jobs.some((j) => j.conclusion === null)))) return false;
+  const jobs = covering.flatMap((r) => r.jobs);
+  if (jobs.some((j) => ran(j) && j.conclusion !== "success" && j.conclusion !== "skipped")) return false;
+  return jobs.some((j) => j.name.endsWith("iPhone") && j.noRunner === true);
+}
+
 /** The commit and every commit under it that differs only by release-log lines: all the same code. */
 export function sameCode(commit, git) {
   const list = [commit];
@@ -99,7 +118,40 @@ function runsFor(repo, commits) {
       if (runs.length === 0 || page * 100 >= total) break;
     }
   }
-  return found.map((run) => ({ run, jobs: api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`).jobs }));
+  return found.map((run) => ({ run, jobs: jobsOf(repo, run, "latest") }));
+}
+
+function jobsOf(repo, run, filter) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const { jobs, total_count: total } = api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=${filter}&per_page=100&page=${page}`);
+    all.push(...jobs);
+    if (jobs.length === 0 || page * 100 >= (total ?? 0)) return all;
+  }
+}
+
+const NO_MAC = /not acquired by Runner/i;
+const noMacJobs = new Map(); // job id -> GitHub's note says it got no runner
+
+/** Every attempt of the runs that hold an iOS check, with the never-started jobs marked when GitHub says why. */
+function iosAttempts(repo, runs) {
+  const ios = CHECKS.find((c) => c.id === "ios");
+  return runs
+    .filter(({ run }) => covers(ios, run))
+    .map(({ run }) => ({
+      run,
+      jobs: jobsOf(repo, run, "all").map((j) => {
+        if (!neverStarted(j)) return j;
+        if (!noMacJobs.has(j.id)) {
+          try {
+            noMacJobs.set(j.id, api(`repos/${repo}/check-runs/${j.id}/annotations`).some((a) => NO_MAC.test(a.message ?? "")));
+          } catch {
+            return j; // unreadable: it does not excuse anything
+          }
+        }
+        return { ...j, noRunner: noMacJobs.get(j.id) };
+      }),
+    }));
 }
 
 async function main(argv) {
@@ -127,8 +179,10 @@ async function main(argv) {
   try {
     for (;;) {
       let runs;
+      let noMac = false;
       try {
         runs = runsFor(opts.repo, commits);
+        noMac = !passedChecks(runs).has("ios") && iosCouldNotRun(iosAttempts(opts.repo, runs));
         errors = 0;
       } catch (e) {
         if (!opts.run || ++errors >= 10) throw e;
@@ -136,8 +190,10 @@ async function main(argv) {
         continue;
       }
       const ok = passedChecks(runs);
-      const missing = CHECKS.filter((c) => !ok.has(c.id));
-      const status = CHECKS.map((c) => `  ${ok.has(c.id) ? "passed    " : "NOT passed"}  ${c.title}`).join("\n");
+      const excused = (c) => c.id === "ios" && noMac;
+      const missing = CHECKS.filter((c) => !ok.has(c.id) && !excused(c));
+      const word = (c) => (ok.has(c.id) ? "passed    " : excused(c) ? "not run   " : "NOT passed");
+      const status = CHECKS.map((c) => `  ${word(c)}  ${c.title}${excused(c) ? " (GitHub had no free Mac; this one does not hold a release)" : ""}`).join("\n");
       if (status !== told) say((told = status));
       if (missing.length === 0) return 0;
       if (!opts.run) return stop(commit, "these checks have not passed for this commit");
