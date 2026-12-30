@@ -378,6 +378,8 @@ pub struct Installation {
     pub service_id: [u8; 32],
     pub scope: (u64, Vec<u8>),
     pub mode: u64,
+    /// The capabilities granted to this incarnation (key 5); empty when it names none.
+    pub capabilities: Vec<String>,
     pub revoked: bool,
     pub version: u64,
     pub prev: Option<[u8; 32]>,
@@ -402,6 +404,16 @@ impl Installation {
                 bytes(scope.get(1)).ok_or_else(bad)?,
             ),
             mode: uint(v.get(6)).ok_or_else(bad)?,
+            capabilities: match v.get(5) {
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .filter_map(|x| match x {
+                        Value::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
             revoked: uint(v.get(11)).ok_or_else(bad)? == 2,
             version: uint(v.get(14)).ok_or_else(bad)?,
             prev: v

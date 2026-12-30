@@ -2252,6 +2252,7 @@ mod room_rejoin {
             welcome: String::new(),
             state: String::new(),
             directory: vec![],
+            bots: None,
         };
         let (r, step) =
             f.rt.core

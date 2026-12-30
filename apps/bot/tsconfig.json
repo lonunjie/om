@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "dist", "rootDir": "../..", "tsBuildInfoFile": "dist/.tsbuildinfo", "types": ["node"], "emitDeclarationOnly": true }, "include": ["src", "vite.config.ts"], "references": [{ "path": "../../packages/om-core-wasm" }, { "path": "../../packages/om-home-wire" }, { "path": "../../packages/om-provider-http" }] }

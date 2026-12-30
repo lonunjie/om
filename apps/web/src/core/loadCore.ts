@@ -14,7 +14,7 @@ import baseUrl from "@om/core-wasm/om_wasm.wasm?url";
 import { loadVerifiedModule, parseModuleTable, type ModuleFailure, type ModuleKind, type ModuleSource, type ModuleTable } from "../update/modules";
 import type { PortabilityEngine } from "../../../../packages/om-core-wasm/src/portability";
 import { releaseHistoryEngine } from "./historyEngine";
-import { CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON, LOCAL_DELIVERY_ON, PORTABILITY_ON } from "./canary";
+import { BOTS_ON, CALLS_ON, EXPRESSIVE_MEDIA_ON, GROUP_CALLS_ON, LARGE_ROOMS_ON, LOCAL_DELIVERY_ON, PORTABILITY_ON } from "./canary";
 import { carriesSameWifi } from "../host/lan";
 
 const MARK = "om.groups.v1";
@@ -112,8 +112,8 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     // Group calls need the groups module, so they count only with it (ADR-0300).
     groupCalls: groups && GROUP_CALLS_ON,
     ...(LARGE_ROOMS_ON ? { largeRooms: true } : {}),
-    // Only the engineering entry passes the engineering module (ADR-0299), so only it shows Room topics, services and bridges (ADR-0303).
-    ...(opts.engineeringModule === undefined ? {} : { roomScope: true }),
+    // Bots in groups (ADR-0303, ADR-0448). The engineering entry always shows them.
+    ...(BOTS_ON || opts.engineeringModule !== undefined ? { roomScope: true } : {}),
     expressiveMedia,
     ...(expressiveMedia ? {
       lockPackCache: (id, work) => globalThis.navigator.locks.request(`om-pack-cache:${id}`, work),

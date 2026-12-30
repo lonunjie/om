@@ -452,6 +452,62 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/bot/README.md",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/package.json",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/src/files.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/src/main.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/src/runner.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/src/runner.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/tsconfig.json",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/bot/vite.config.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/.env.production",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1174,6 +1230,13 @@
     },
     {
       "path": "apps/web/e2e/groups-held.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/e2e/groups-live-bot.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -4232,6 +4295,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-codec/tests/service_card_vectors.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-codec/tests/service_wire_vectors.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -4956,6 +5026,20 @@
       "path": "crates/om-core/src/groups/binding.rs",
       "class": "product_code",
       "domain": "groups",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/bot.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/groups/bot_card.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -5933,6 +6017,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/groups_bot.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/groups_carriage.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6578,6 +6669,13 @@
     },
     {
       "path": "crates/om-wasm/src/bridge.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-wasm/src/bridge/bot.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -9777,6 +9875,34 @@
     },
     {
       "path": "decisions/ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0445-a-bot-program-and-its-side-of-a-group.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0446-a-bot-link-and-adding-a-bot-from-a-group.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0447-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0448-both-release-modules-carry-bots-in-groups.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -13227,13 +13353,6 @@
       "authority": "working_record_non_normative"
     },
     {
-      "path": "docs/reports/2026-12-29-bots-in-the-app.md",
-      "class": "report",
-      "domain": "architecture_process",
-      "license": "CC-BY-SA-4.0",
-      "authority": "working_record_non_normative"
-    },
-    {
       "path": "docs/reports/2026-12-29-communities-inside-communities-and-group-rules.md",
       "class": "report",
       "domain": "architecture_process",
@@ -13298,6 +13417,13 @@
     },
     {
       "path": "docs/reports/completed/2026-12-27-files-others-sent-on-a-second-device.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/completed/2026-12-29-bots-in-the-app.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -22404,6 +22530,13 @@
       "authority": "normative_wire_schema"
     },
     {
+      "path": "spec/cddl/service-card.cddl",
+      "class": "spec_artifact",
+      "domain": "crypto_1to1",
+      "license": "Apache-2.0",
+      "authority": "normative_wire_schema"
+    },
+    {
       "path": "spec/cddl/service.cddl",
       "class": "spec_artifact",
       "domain": "crypto_1to1",
@@ -25387,6 +25520,27 @@
     },
     {
       "path": "verification/prototypes/scope-fuzz/seeds.json.gz",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/README.md",
+      "class": "verification_doc",
+      "domain": "architecture_verification",
+      "license": "CC-BY-SA-4.0",
+      "authority": "verification_evidence_non_normative"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/gen_vectors.py",
+      "class": "verification_tool",
+      "domain": "architecture_verification",
+      "license": "Apache-2.0",
+      "authority": "executable_verification_evidence"
+    },
+    {
+      "path": "verification/prototypes/service-card-wire/vectors.json",
       "class": "verification_tool",
       "domain": "architecture_verification",
       "license": "Apache-2.0",

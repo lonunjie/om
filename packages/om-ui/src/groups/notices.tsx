@@ -9,6 +9,8 @@ function noticeText(n: GroupsCopy["notices"], who: string, whom: (account: strin
   if (ch.field === "in_charge_removed") return n.ownerRemoved(who, whom(ch.from));
   if (ch.field === "member_added") return n.memberAdded(who, whom(ch.to));
   if (ch.field === "member_removed") return n.memberRemoved(who, whom(ch.from));
+  if (ch.field === "bot_added") return n.botAdded(who);
+  if (ch.field === "bot_removed") return n.botRemoved(who);
   if (ch.field === "admin_rights") return n.adminRights(who, whom(ch.to));
   if (ch.field === "change_not_kept") return n.notKept;
   if (ch.field === "person_blocked" || ch.field === "person_unblocked" || ch.field === "person_paused" || ch.field === "person_unpaused" || ch.field === "person_limits") return n.person[ch.field](who, whom(ch.to));

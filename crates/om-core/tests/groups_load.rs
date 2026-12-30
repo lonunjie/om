@@ -657,6 +657,7 @@ fn stored_state(d: &mut Eng, rng: &mut InsecureTestRng, n: u16) {
                 record: "ab".repeat(ROUTE),
                 credential: "cd".repeat(CREDENTIAL),
                 expires_at: NOW / 1000,
+                endpoint_pk: String::new(),
             },
         );
     }

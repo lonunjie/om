@@ -604,6 +604,8 @@ pub enum FrameBody {
         routes: Vec<DeviceEvidence>,
         /// The signed head of every account the Welcome names (ruling on D44); may be empty for a two-account Room.
         heads: Vec<AccountHead>,
+        /// What the newcomer checks the group's bots with (ADR-0447); absent in a group without one.
+        bots: Option<BotEvidence>,
     },
     AdmitRequest {
         invite_id: [u8; 16],
@@ -1076,6 +1078,7 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             state,
             routes,
             heads,
+            bots,
         } => {
             let mut m = vec![
                 (0, V::B(invite_id.to_vec())),
@@ -1085,6 +1088,9 @@ fn encode_body(body: &FrameBody) -> Vec<u8> {
             ];
             if !heads.is_empty() {
                 m.push((4, V::A(heads.iter().map(head_v).collect())));
+            }
+            if let Some(bots) = bots {
+                m.push((5, bots.to_v()));
             }
             cbor::encode(&V::M(m))
         }
@@ -1200,6 +1206,63 @@ fn bytes16(v: &V) -> R<[u8; 16]> {
         .map_err(|_| crate::crypto::Error::Binding("len")))
 }
 
+/// What a newcomer needs to check the bots of the group it joins (ADR-0447; `group-bot-evidence`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotEvidence {
+    /// (kind 19 control head or 20 installation, object, the signed record), in the order the group holds them.
+    pub records: Vec<(u64, u64, Vec<u8>)>,
+    /// The signed route of each endpoint in the group.
+    pub routes: Vec<Vec<u8>>,
+}
+
+impl BotEvidence {
+    /// The controller accounts its heads name.
+    pub fn controllers(&self) -> Vec<[u8; 32]> {
+        let mut out: Vec<[u8; 32]> = (self.records.iter())
+            .filter(|(kind, ..)| *kind == 19)
+            .filter_map(|(_, _, signed)| cbor::decode(&envelope_body(signed).ok()?).ok())
+            .filter_map(|body| Some(body.get(5).ok()?.a().ok()?.to_vec()))
+            .flatten()
+            .filter_map(|x| x.get(1).ok()?.b().ok()?.try_into().ok())
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    fn to_v(&self) -> V {
+        let records = (self.records.iter())
+            .map(|(kind, object, signed)| {
+                V::M(vec![
+                    (0, V::U(*kind)),
+                    (1, V::U(*object)),
+                    (2, V::B(signed.clone())),
+                ])
+            })
+            .collect();
+        V::M(vec![
+            (0, V::A(records)),
+            (1, V::A(self.routes.iter().cloned().map(V::B).collect())),
+        ])
+    }
+
+    fn parse(v: &V) -> R<Self> {
+        let records = (c(c(v.get(0))?.a())?.iter())
+            .map(|r| {
+                Ok((
+                    c(c(r.get(0))?.u())?,
+                    c(c(r.get(1))?.u())?,
+                    c(c(r.get(2))?.b())?.to_vec(),
+                ))
+            })
+            .collect::<R<_>>()?;
+        let routes = (c(c(v.get(1))?.a())?.iter())
+            .map(|r| Ok(c(r.b())?.to_vec()))
+            .collect::<R<_>>()?;
+        Ok(BotEvidence { records, routes })
+    }
+}
+
 fn evidence(v: &V) -> R<DeviceEvidence> {
     Ok(DeviceEvidence {
         device: bytes16(c(v.get(0))?)?,
@@ -1289,6 +1352,7 @@ fn decode_body(kind: u64, inner: &[u8], max: usize) -> R<FrameBody> {
                 None => vec![],
                 Some(a) => c(a.a())?.iter().map(account_head).collect::<R<_>>()?,
             },
+            bots: b.opt(5).map(BotEvidence::parse).transpose()?,
         },
         FK_ADMIT_REQUEST => FrameBody::AdmitRequest {
             invite_id: bytes16(c(b.get(0))?)?,
@@ -1555,6 +1619,10 @@ pub struct PeerRoute {
     /// The signed credential the route was verified against (kept as evidence for Welcomes and route updates).
     pub credential: String,
     pub expires_at: u64,
+    /// For a service endpoint, which has no `DeviceCredential` (ADR-0445): the key its control head lists, hex. Then
+    /// `credential` is empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub endpoint_pk: String,
 }
 
 /// What the invite lane has queued for the host to pump (verified; nothing here has touched group state).
@@ -2398,8 +2466,29 @@ impl GroupCarriageRec {
                 record: hex(record),
                 credential: hex(credential),
                 expires_at: rec.delivery.expires_at,
+                endpoint_pk: String::new(),
             },
         );
+        Ok(())
+    }
+
+    /// [`Self::learn_peer`] for a service endpoint: the key that signs its routes comes from its control head.
+    pub fn learn_endpoint(
+        &mut self,
+        room: &str,
+        device: &[u8],
+        rec: &RouteRecord,
+        record: &[u8],
+        pk: &[u8],
+    ) -> R<()> {
+        self.learn_peer(room, device, rec, record, &[])?;
+        if let Some(p) = self
+            .peers
+            .get_mut(room)
+            .and_then(|s| s.get_mut(&hex(device)))
+        {
+            p.endpoint_pk = hex(pk);
+        }
         Ok(())
     }
 }
