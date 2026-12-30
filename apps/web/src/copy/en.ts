@@ -4819,9 +4819,8 @@ export const safariSetupCopy = {
 
 /** A sign-in begun in the Android app came back to the browser (ADR-0364). */
 export const appReturnCopy = {
-  title: "Finish in the OM app",
-  body: "This opened in your browser. Go back to the app to finish.",
-  open: "Open the OM app",
+  title: "Almost done",
+  open: "Back to OM",
 };
 
 /** Inside the Android app OM listens to the person's Beacon itself, with no push service (ADR-0364). */

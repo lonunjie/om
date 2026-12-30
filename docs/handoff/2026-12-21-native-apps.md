@@ -27,7 +27,7 @@ Operator-only steps: see [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md); and 
   release once its delegation expires (`update/floor.ts` checks the delegation; if it does so at every start, each app
   version must be replaced before its delegation's `expires`).
 - **Sign-in pages refuse embedded web views**, so the host opens Cloudflare's in a Custom Tab. The return is an App Link;
-  until `assetlinks.json` is published it lands in the browser, where a page offers one link back into the app.
+  until [`assetlinks.json`](../../apps/web/public/.well-known/assetlinks.json) is published it lands in the browser, where a page offers one link back into the app.
 - **Downloads.** A WebView drops `blob:` downloads; the page saves through the host bridge into the system file saver.
   File *picking* works (`onShowFileChooser`).
 - **Location** (sharing where you are once) is mapped the same way; before 2026-12-26 the host had it switched off.
@@ -50,7 +50,7 @@ Operator-only steps: see [`ANDROID_PLAY.md`](../../deploy/ANDROID_PLAY.md); and 
 - **Storage is the app's own.** Installing the app is a new device to link (distribution strategy, "PWA-to-native
   migration"); nothing is copied from Chrome. No cloud backup or device-to-device transfer of app data.
 - **Signing and Play.** Play App Signing holds the app-signing key; the operator signs with an upload key. App Links
-  verification needs the app-signing key's SHA-256 in `assetlinks.json`. Android developer verification (ADR-0178
+  verification needs the app-signing key's SHA-256 in [`assetlinks.json`](../../apps/web/public/.well-known/assetlinks.json). Android developer verification (ADR-0178
   context) applies to directly installed APKs on certified devices where it is enforced.
 - **Not yet in the host:** `FLAG_SECURE` and the other Hardened controls in the capability matrix, Android Keystore
   wrapping of the device vault key. The page asks the host through `window.omHost` (ADR-0364).
@@ -79,7 +79,7 @@ host around a signed web release, signs it with the upload key and uploads it to
 The script has been run end to end against stand-ins for Gradle and Google with the real 0.4.1 release; **not yet on the build
 computer, with a real key or against Play**. The package name is `app.omchat` (the operator picked omchat.app); the web app
 has not moved, and release 0.4.1 still returns sign-ins to the old name, so the first upload waits for the next web release.
-The first upload is by hand. `assetlinks.json` belongs in
+The first upload is by hand. [`assetlinks.json`](../../apps/web/public/.well-known/assetlinks.json) belongs in
 `apps/web/public/.well-known/`, so a web release carries it.
 
 Still open for a track wider than internal testing: a privacy policy link inside the app (Play requires one), screenshots, the
@@ -99,5 +99,5 @@ or installed copies split.
    for hours), share, save and sign-in. The CI emulator job checks only the first screen, the bridge, Back and the file
    picker.
 2. Decide whether a Home may call a UnifiedPush endpoint; then build `unifiedpush`.
-3. Add `assetlinks.json` to `apps/web/public/.well-known/` once the app-signing key exists (the next web release publishes it).
+3. Add [`assetlinks.json`](../../apps/web/public/.well-known/assetlinks.json) to `apps/web/public/.well-known/` once the app-signing key exists (the next web release publishes it).
 4. iOS host, only when the operator decides to pay for the Apple Developer Program.

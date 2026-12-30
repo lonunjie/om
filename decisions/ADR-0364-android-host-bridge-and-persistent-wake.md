@@ -31,7 +31,7 @@ target too; all it can do is offer text or files that the person sees and may se
 ### 3. Sign-in
 
 The provider's sign-in page opens in a Custom Tab, asked for by intent with no added library, or in an ordinary tab. PKCE
-state stays in the page's storage. The return is an App Link. Until `assetlinks.json` is published it opens in the browser,
+state stays in the page's storage. The return is an App Link. Until [`assetlinks.json`](../apps/web/public/.well-known/assetlinks.json) is published it opens in the browser,
 which holds no pending sign-in: a mark at the start of `state` (`app~`) lets that page show one link back into the app.
 
 ### 4. Wake: `persistent` only
