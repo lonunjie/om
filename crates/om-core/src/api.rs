@@ -706,6 +706,12 @@ pub enum IntentBody {
         device_id: DeviceId,
         remove: bool,
     },
+    /// Ask another main device to vote for the staged safety code (ADR-0227 section 2). Joined, confirmed and cancelled
+    /// like any other controller change.
+    #[cfg(feature = "recovery-replace-quorum")]
+    OfferRecoveryReplacement {
+        device_id: DeviceId,
+    },
     JoinControllerChange {
         link: String,
     },
@@ -865,6 +871,8 @@ impl IntentBody {
             IntentBody::SetAgentAll { .. } => "SetAgentAll",
             IntentBody::SendAgentMessage { .. } => "SendAgentMessage",
             IntentBody::OfferControllerChange { .. } => "OfferControllerChange",
+            #[cfg(feature = "recovery-replace-quorum")]
+            IntentBody::OfferRecoveryReplacement { .. } => "OfferRecoveryReplacement",
             IntentBody::JoinControllerChange { .. } => "JoinControllerChange",
             IntentBody::ConfirmControllerChange { .. } => "ConfirmControllerChange",
             IntentBody::CancelControllerChange { .. } => "CancelControllerChange",
@@ -2294,6 +2302,24 @@ pub struct ControllerChangeView {
     pub waiting: bool,
     pub verification_code: Option<String>,
     pub link: Option<String>,
+    /// Set when the change is a new safety code: what the person decides on.
+    #[cfg(feature = "recovery-replace-quorum")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace_code: Option<ReplaceCodeView>,
+}
+
+/// "Replace the safety code?" (ADR-0231 section 4). Never the code, a capability or the kit.
+#[cfg(feature = "recovery-replace-quorum")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplaceCodeView {
+    pub parent_generation: u64,
+    /// The first 8 bytes of the parent state's hash.
+    pub parent_fingerprint: String,
+    pub parent_epoch: u64,
+    pub epoch: u64,
+    pub parent_delay_seconds: u64,
+    pub delay_seconds: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

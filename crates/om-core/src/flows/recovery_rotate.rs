@@ -11,8 +11,16 @@ use crate::recovery::{RecoveryPolicy, RecoveryRoot};
 use crate::recovery_sheet::{OwnerCheckpoint, Sheet};
 use crate::state::PendingRecovery;
 
+pub(super) fn replacement_candidate(head: &Acs, policy: &RecoveryPolicy) -> Option<Acs> {
+    let mut child = head.clone();
+    child.generation = head.generation.checked_add(1)?;
+    child.previous = Some(head.hash());
+    child.recovery_commitment = Some(policy.hash());
+    Some(child)
+}
+
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
-    fn replacement_blocked(&self, head: &Acs) -> bool {
+    pub(super) fn replacement_blocked(&self, head: &Acs) -> bool {
         control::safety_frozen(head)
             || !self.st.app.acs_forks.is_empty()
             || self
@@ -23,21 +31,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .any(|r| r.state == RecoveryObsState::Waiting)
     }
 
-    fn committed_recovery_epoch(&self, head: &Acs) -> Option<Option<u64>> {
+    pub(super) fn committed_recovery_epoch(&self, head: &Acs) -> Option<Option<u64>> {
         let Some(commitment) = head.recovery_commitment else {
             return Some(None);
         };
         let raw = unhex(self.st.app.recovery_policy.as_deref()?).ok()?;
         let policy = RecoveryPolicy::from_body(&raw).ok()?;
         (policy.hash() == commitment).then_some(Some(policy.epoch()))
-    }
-
-    fn replacement_candidate(head: &Acs, policy: &RecoveryPolicy) -> Option<Acs> {
-        let mut child = head.clone();
-        child.generation = head.generation.checked_add(1)?;
-        child.previous = Some(head.hash());
-        child.recovery_commitment = Some(policy.hash());
-        Some(child)
     }
 
     /// Stage a new recovery key: nothing is in force until it is confirmed saved.
@@ -58,10 +58,27 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return rejected(RejectReason::Conflict);
         }
         let required_votes = control::majority(head.control.len());
-        if required_votes > 1 {
+        // One other vote can be asked for (ADR-0227 section 2), where that ceremony is built in.
+        #[cfg(feature = "recovery-replace-quorum")]
+        let missing_votes =
+            required_votes > 2 || (required_votes == 2 && !self.can_ask_for_vote(&head));
+        #[cfg(not(feature = "recovery-replace-quorum"))]
+        let missing_votes = required_votes > 1;
+        if missing_votes {
             return OutcomeClass::NeedsUserAction {
                 action: UserActionCode::AuthorizeWithDevice,
             };
+        }
+        // A staged code names one child: it is not swapped under a vote that is being asked for.
+        #[cfg(feature = "recovery-replace-quorum")]
+        if self
+            .st
+            .app
+            .controller_change
+            .as_ref()
+            .is_some_and(|c| c.replace.is_some())
+        {
+            return rejected(RejectReason::Conflict);
         }
         let Some(parent_epoch) = self.committed_recovery_epoch(&head) else {
             return rejected(RejectReason::StaleState);
@@ -79,7 +96,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         ) {
             policy.delay_seconds = crate::recovery::HARDENED_DELAY_SECONDS;
         }
-        let Some(child) = Self::replacement_candidate(&head, &policy) else {
+        let Some(child) = replacement_candidate(&head, &policy) else {
             return rejected(RejectReason::Conflict);
         };
         let root_arr = zeroize::Zeroizing::new(*root.expose());
@@ -142,6 +159,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             kit,
             pool_slot,
             relationship_code: relationship_sheet.is_some(),
+            #[cfg(feature = "recovery-replace-quorum")]
+            custody_confirmed: false,
         });
         self.st.app.recovery_key = Some(RecoveryKeyRec {
             key_operation_id: op.clone(),
@@ -157,6 +176,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// Any failure drops the staged key and leaves the account exactly as it was.
     pub(super) fn commit_recovery_replacement(&mut self, op: &OperationId) -> OutcomeClass {
         let rejected = |reason| OutcomeClass::Rejected { reason };
+        #[cfg(feature = "recovery-replace-quorum")]
+        if let Some(outcome) = self.confirm_custody_before_vote(op) {
+            return outcome;
+        }
         let Some(pending) = self.st.app.pending_recovery.take() else {
             return rejected(RejectReason::NotFound);
         };
@@ -167,35 +190,56 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let (Some((head, _, creds)), Some(dev)) = (self.acs_head(), self.st.device.as_ref()) else {
             return rejected(RejectReason::StaleState);
         };
-        if !head.control.contains(&dev.device_id) || head.quarantined.contains(&dev.device_id) {
-            return rejected(RejectReason::Unauthorized);
-        }
-        if pending.parent != hex(&head.hash())
-            || self.committed_recovery_epoch(&head) != Some(pending.parent_epoch)
-            || pending.controllers != head.control.iter().map(|id| hex(id)).collect::<Vec<_>>()
-            || pending.required_votes != control::majority(head.control.len())
-        {
-            return rejected(RejectReason::StaleState);
-        }
-        if self.replacement_blocked(&head) {
-            return rejected(RejectReason::Conflict);
-        }
-        let Some(policy) = unhex(&pending.policy)
-            .ok()
-            .and_then(|b| RecoveryPolicy::from_body(&b).ok())
-        else {
-            return rejected(RejectReason::Invalid);
-        };
-        let Some(child) = Self::replacement_candidate(&head, &policy)
-            .filter(|child| hex(&child.hash()) == pending.child_hash)
-        else {
-            return rejected(RejectReason::StaleState);
+        let child = match self.staged_child(&pending, &head, &dev.device_id) {
+            Ok(child) => child,
+            Err(reason) => return rejected(reason),
         };
         let signed = control::sign_acs(&child.body(), &[(&dev.device_id, &dev.signer)], self.rng);
         // The signed child must verify as a successor of the head we hold (a policy change by the controllers).
         if control::verify_successor(&head, &signed, &creds).is_err() {
             return rejected(RejectReason::Conflict);
         }
+        self.adopt_recovery_replacement(&head, &child, &signed, pending);
+        OutcomeClass::Committed
+    }
+
+    /// The staged child, if the account is still exactly as it was when the code was made.
+    pub(super) fn staged_child(
+        &self,
+        pending: &PendingRecovery,
+        head: &Acs,
+        me: &[u8; 16],
+    ) -> Result<Acs, RejectReason> {
+        if !head.control.contains(me) || head.quarantined.contains(me) {
+            return Err(RejectReason::Unauthorized);
+        }
+        if pending.parent != hex(&head.hash())
+            || self.committed_recovery_epoch(head) != Some(pending.parent_epoch)
+            || pending.controllers != head.control.iter().map(|id| hex(id)).collect::<Vec<_>>()
+            || pending.required_votes != control::majority(head.control.len())
+        {
+            return Err(RejectReason::StaleState);
+        }
+        if self.replacement_blocked(head) {
+            return Err(RejectReason::Conflict);
+        }
+        let policy = unhex(&pending.policy)
+            .ok()
+            .and_then(|b| RecoveryPolicy::from_body(&b).ok())
+            .ok_or(RejectReason::Invalid)?;
+        replacement_candidate(head, &policy)
+            .filter(|child| hex(&child.hash()) == pending.child_hash)
+            .ok_or(RejectReason::StaleState)
+    }
+
+    /// Put a replacement in force. `signed` already verified as the successor of `head`.
+    pub(super) fn adopt_recovery_replacement(
+        &mut self,
+        head: &Acs,
+        child: &Acs,
+        signed: &[u8],
+        pending: PendingRecovery,
+    ) {
         if pending.kit.is_some()
             && let Some(old) = self.recovery_kit_value()
         {
@@ -215,7 +259,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 });
         }
         self.retire_recovery_inbox();
-        self.st.app.acs_chain.push(hex(&signed));
+        self.st.app.acs_chain.push(hex(signed));
         self.st.app.recovery_policy = Some(pending.policy);
         if let (Some(pool), Some(slot)) = (self.st.app.pool.as_mut(), pending.pool_slot) {
             pool.set_recovery_slot(slot);
@@ -237,6 +281,5 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             w.authored = true;
         }
         self.broadcast_account_update();
-        OutcomeClass::Committed
     }
 }

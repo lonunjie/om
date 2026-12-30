@@ -22,6 +22,11 @@ compile_error!(
 #[cfg(all(feature = "production", feature = "scope-engines"))]
 compile_error!("Engineering-only scoped engines are unavailable in a production build");
 
+#[cfg(all(feature = "production", feature = "recovery-replace-quorum"))]
+compile_error!(
+    "Safety code replacement by two main devices awaits its sign-off (ADR-0236, ADR-0459)"
+);
+
 pub mod api;
 pub mod attach;
 pub mod backup;

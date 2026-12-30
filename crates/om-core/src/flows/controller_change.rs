@@ -13,7 +13,7 @@ use crate::host::PollTarget;
 use crate::recovery::RecoveryPolicy;
 use crate::recovery_record::RecoveryKit;
 
-const PREFIX: &str = "om:controller-change/";
+pub(super) const PREFIX: &str = "om:controller-change/";
 const PURPOSE: &str = "om.controller_change.v1";
 
 fn candidate(head: &Acs, origin: &[u8; 16], target: &[u8; 16], remove: bool) -> Option<Acs> {
@@ -35,27 +35,50 @@ fn candidate(head: &Acs, origin: &[u8; 16], target: &[u8; 16], remove: bool) -> 
 }
 
 fn keys(c: &ControllerChange, head: &Acs) -> Option<(CeremonyKeys, Vec<u8>)> {
+    #[cfg(feature = "recovery-replace-quorum")]
+    if c.replace.is_some() {
+        return super::controller_replace::keys(c, head);
+    }
     let target = h16(&c.target).ok()?;
     let origin = h16(&c.origin).ok()?;
     let exact_child = candidate(head, &origin, &target, c.remove)?;
     if c.parent != hex(&head.hash()) || c.child != hex(&exact_child.body()) {
         return None;
     }
-    let (_, cred) = head.credentials.iter().find(|(id, _)| *id == target)?;
-    let binding = cbor::encode(&V::A(vec![
+    let binding = binding(
+        head,
+        u64::from(c.remove),
+        &origin,
+        &target,
+        &exact_child.hash(),
+    )?;
+    transcript(c, binding)
+}
+
+pub(super) fn binding(
+    head: &Acs,
+    operation: u64,
+    origin: &[u8; 16],
+    target: &[u8; 16],
+    child_hash: &[u8; 32],
+) -> Option<Vec<u8>> {
+    let (_, cred) = head.credentials.iter().find(|(id, _)| id == target)?;
+    Some(cbor::encode(&V::A(vec![
         V::T(PURPOSE.to_string()),
-        V::U(u64::from(c.remove)),
+        V::U(operation),
         V::B(head.account_id.to_vec()),
         V::B(head.hash().to_vec()),
         V::B(origin.to_vec()),
         V::B(target.to_vec()),
         V::B(cred.to_vec()),
-        V::B(exact_child.hash().to_vec()),
-    ]));
-    transcript(c, binding)
+        V::B(child_hash.to_vec()),
+    ])))
 }
 
-fn transcript(c: &ControllerChange, binding: Vec<u8>) -> Option<(CeremonyKeys, Vec<u8>)> {
+pub(super) fn transcript(
+    c: &ControllerChange,
+    binding: Vec<u8>,
+) -> Option<(CeremonyKeys, Vec<u8>)> {
     let context = cbor::encode(&V::A(vec![
         V::B(binding.clone()),
         V::B(ra::context(
@@ -82,11 +105,19 @@ fn link(c: &ControllerChange) -> Option<String> {
         b_recv: unhex(&c.b_recv).ok()?,
         uri: c.relay_uri.clone(),
     })?;
+    let token = offer.strip_prefix(ra::OFFER_PREFIX)?;
+    #[cfg(feature = "recovery-replace-quorum")]
+    if let Some(replace) = &c.replace {
+        return Some(super::controller_replace::link(
+            &c.origin,
+            token,
+            &replace.child_hash,
+        ));
+    }
     Some(format!(
-        "{PREFIX}{}/{}/{}",
+        "{PREFIX}{}/{}/{token}",
         u8::from(c.remove),
-        c.origin,
-        offer.strip_prefix(ra::OFFER_PREFIX)?
+        c.origin
     ))
 }
 
@@ -169,6 +200,29 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !remove && self.recovery_waiting() {
             return rej(Conflict);
         }
+        self.open_controller_offer(
+            op,
+            ControllerChange {
+                target: hex(&id),
+                parent: hex(&head.hash()),
+                child: hex(&child.body()),
+                remove,
+                ..ControllerChange::default()
+            },
+        )
+    }
+
+    /// Open the two queues of an offer. `change` names the target, the parent and what is asked for.
+    pub(super) fn open_controller_offer(
+        &mut self,
+        op: &OperationId,
+        change: ControllerChange,
+    ) -> OutcomeClass {
+        use RejectReason::*;
+        let rej = |reason| OutcomeClass::Rejected { reason };
+        let Some(me) = self.st.device.as_ref().map(|d| d.device_id) else {
+            return rej(StaleState);
+        };
         if self.st.app.controller_change.is_some() {
             return rej(Conflict);
         }
@@ -203,14 +257,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             mailbox: hex(&a),
             relay_uri: uri,
             origin: hex(&me),
-            target: hex(&id),
-            parent: hex(&head.hash()),
-            child: hex(&child.body()),
-            remove,
             response_cap: Some(hex(&b_route.capability).into()),
-            confirmed: false,
-            request: None,
-            recipient_seed: None,
+            ..change
         });
         self.enqueue(
             NetCall::OpenQueue {
@@ -237,7 +285,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if let Some(cap) = cap.filter(|cap| (16..=64).contains(&cap.len())) {
             c.b_recv = hex(cap).into();
         }
-        let outcome = if c.expires_at > self.now_ms && link(c).is_some() {
+        #[cfg(feature = "recovery-replace-quorum")]
+        if self
+            .st
+            .app
+            .controller_change
+            .as_ref()
+            .is_some_and(|c| c.replace.is_some())
+            && self.send_replace_preflight().is_none()
+        {
+            self.drop_controller_change();
+        }
+        let c = self.st.app.controller_change.as_ref();
+        let outcome = if c.is_some_and(|c| c.expires_at > self.now_ms && link(c).is_some()) {
             OutcomeClass::Committed
         } else {
             self.st.app.controller_change = None;
@@ -254,6 +314,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let rej = |reason| OutcomeClass::Rejected { reason };
         if self.st.app.controller_change.is_some() {
             return rej(Conflict);
+        }
+        #[cfg(feature = "recovery-replace-quorum")]
+        if let Some(offered) = super::controller_replace::parse_link(text) {
+            return self.join_recovery_replacement(op, offered);
         }
         let Some((remove, origin, offer)) = parse_link(text) else {
             return rej(Invalid);
@@ -284,10 +348,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             parent: hex(&head.hash()),
             child: hex(&child.body()),
             remove,
-            response_cap: None,
-            confirmed: false,
-            request: None,
-            recipient_seed: None,
+            ..ControllerChange::default()
         });
         OutcomeClass::Committed
     }
@@ -309,6 +370,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let (keys, proof) = keys(&c, &head).ok_or(StaleState)?;
         if request_id != hex(&keys.id) {
             return Err(StaleState);
+        }
+        #[cfg(feature = "recovery-replace-quorum")]
+        if c.replace.is_some() {
+            return self.confirm_recovery_replacement(&c, &head, &creds, &keys);
         }
         let dev = self.st.device.as_ref().ok_or(StaleState)?;
         let body = unhex(&c.child).map_err(|_| IntegrityFailure)?;
@@ -452,6 +517,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let Some((keys, proof)) = keys(&c, &parent) else {
             return true;
         };
+        #[cfg(feature = "recovery-replace-quorum")]
+        if c.replace.is_some() && self.recovery_replacement_mail(&c, &parent, &creds, &keys, bytes)
+        {
+            return true;
+        }
         if c.response_cap.is_some() {
             if c.request.is_none()
                 && let Some(pt) = open_msg_ad(&keys, ra::ROLE_REQ, bytes, ra::aead_ad)
@@ -515,7 +585,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         let transfer = match transfer {
             V::Null => None,
-            V::A(values) if !c.remove => {
+            V::A(values) if carries_kit(c) => {
                 let [V::B(policy), V::B(enc), V::B(ct)] = values.as_slice() else {
                     return;
                 };
@@ -558,7 +628,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             self.st.app.recovery_kit = Some(hex(&kit).into());
             self.st.app.recovery_key_saved = true;
             self.st.app.recovery_writer.enabled = true;
-        } else if c.remove {
+        }
+        #[cfg(feature = "recovery-replace-quorum")]
+        self.keep_replaced_policy(c);
+        if c.remove {
             self.discard_recovery_puts();
             self.st.app.recovery_kit = None;
             self.st.app.relationship_code = false;
@@ -602,7 +675,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    fn drop_controller_change(&mut self) {
+    pub(super) fn drop_controller_change(&mut self) {
         let Some(c) = self.st.app.controller_change.take() else {
             return;
         };
@@ -631,7 +704,12 @@ fn request_proof(proof: &[u8], recipient: &V) -> Vec<u8> {
     cbor::encode(&V::A(vec![V::B(proof.to_vec()), recipient.clone()]))
 }
 
-fn reply_binding(role: &str, id: &[u8; 32], request: &[u8], value: &[u8; 32]) -> Vec<u8> {
+pub(super) fn reply_binding(
+    role: &str,
+    id: &[u8; 32],
+    request: &[u8],
+    value: &[u8; 32],
+) -> Vec<u8> {
     cbor::encode(&V::A(vec![
         V::T(PURPOSE.to_string()),
         V::T(role.to_string()),
@@ -639,6 +717,15 @@ fn reply_binding(role: &str, id: &[u8; 32], request: &[u8], value: &[u8; 32]) ->
         V::B(crypto::sha256(&[request]).to_vec()),
         V::B(value.to_vec()),
     ]))
+}
+
+/// Only a promotion may hand over the kit.
+fn carries_kit(c: &ControllerChange) -> bool {
+    #[cfg(feature = "recovery-replace-quorum")]
+    if c.replace.is_some() {
+        return false;
+    }
+    !c.remove
 }
 
 enum VerifiedRequest {
@@ -719,10 +806,17 @@ pub(crate) fn view(st: &ProfileState, head: &Acs, now_ms: u64) -> Option<Control
         .filter(|c| c.expires_at > now_ms && !c.b_recv.is_empty())?;
     let (keys, proof) = keys(c, head)?;
     let host = c.response_cap.is_some();
+    // Nothing to compare until the other device's proposal verified.
+    #[cfg(feature = "recovery-replace-quorum")]
+    let replace_code = super::controller_replace::view(c);
+    #[cfg(feature = "recovery-replace-quorum")]
+    let comparable = c.replace.is_none() || replace_code.is_some();
+    #[cfg(not(feature = "recovery-replace-quorum"))]
+    let comparable = true;
     let waiting = if host {
         c.request.is_none()
     } else {
-        c.confirmed
+        c.confirmed || !comparable
     };
     Some(ControllerChangeView {
         request_id: hex(&keys.id),
@@ -730,8 +824,10 @@ pub(crate) fn view(st: &ProfileState, head: &Acs, now_ms: u64) -> Option<Control
         remove: c.remove,
         host,
         waiting,
-        verification_code: Some(ra::code_digits(&keys.code, &proof)),
+        verification_code: comparable.then(|| ra::code_digits(&keys.code, &proof)),
         link: if host && waiting { link(c) } else { None },
+        #[cfg(feature = "recovery-replace-quorum")]
+        replace_code,
     })
 }
 
@@ -765,14 +861,8 @@ mod tests {
             mailbox: String::new(),
             relay_uri: offer.uri,
             origin: hex(&origin),
-            target: String::new(),
-            parent: String::new(),
-            child: String::new(),
             remove,
-            response_cap: None,
-            confirmed: false,
-            request: None,
-            recipient_seed: None,
+            ..ControllerChange::default()
         };
         assert_eq!(link(&c).as_deref(), Some(offered));
         let binding = cbor::encode(&V::A(vec![

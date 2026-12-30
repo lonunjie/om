@@ -29,6 +29,9 @@ publications = []
 services = []
 # Engineering-only scoped engines; unavailable in production builds.
 scope-engines = ["local-delivery", "publications", "services"]
+# Replacing the safety code with the vote of a second main device (ADR-0227 section 2, ADR-0236; ADR-0459). GATED: it may not
+# ship until the specialist sign-off those ADRs ask for. A `production` build refuses it.
+recovery-replace-quorum = []
 # The real MLS engine for ordinary groups: stock OpenMLS 0.10.0-rc.2 (ADR-0306) behind `GroupCrypto` (groups/openmls.rs).
 # DEPENDS ON ADR-0187, which is a proposed delegated draft, not accepted. Off by default; not part of `production`.
 groups-openmls = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential", "dep:openmls_traits"]
@@ -64,6 +67,10 @@ openmls_traits = { version = "=0.7.0-rc.2", optional = true, features = ["draft-
 # entropy to the existing om_host imports (no wasm-bindgen import reaches the module).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 openmls = { version = "=0.10.0-rc.2", optional = true, features = ["fork-resolution", "js", "draft-ietf-mls-pq-ciphersuites"] }
+
+[[test]]
+name = "recovery_replace_quorum"
+required-features = ["recovery-replace-quorum"]
 
 [dev-dependencies]
 # Test builds enable the test-only providers (never reachable from a normal or wasm build).

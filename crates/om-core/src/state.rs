@@ -88,6 +88,10 @@ pub struct PendingRecovery {
     /// The new safety code comes with a second code (ADR-0443); its key is in `kit`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relationship_code: bool,
+    /// The person confirmed the new code is stored; it still needs another main device's vote (ADR-0227 section 2).
+    #[cfg(feature = "recovery-replace-quorum")]
+    #[serde(default)]
+    pub custody_confirmed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2402,7 +2406,7 @@ impl OwnerAttemptRec {
 }
 
 /// ADR-0216. A single short-lived account-control exchange, separate from device enrollment and recovery.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControllerChange {
     pub operation_id: OperationId,
     pub expires_at: u64,
@@ -2421,6 +2425,20 @@ pub struct ControllerChange {
     pub confirmed: bool,
     pub request: Option<Hex>,
     pub recipient_seed: Option<SecretHex>,
+    /// Operation 3: a new safety code (ADR-0236). `child` stays empty on the joining device until the preflight verified.
+    #[cfg(feature = "recovery-replace-quorum")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<ReplaceVote>,
+}
+
+/// What operation 3 carries beside the shared ceremony fields.
+#[cfg(feature = "recovery-replace-quorum")]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplaceVote {
+    /// From the staged code on the origin, from the private link on the other device.
+    pub child_hash: Hex,
+    /// The exact preflight plaintext: sent by the origin, or verified by the other device.
+    pub preflight: Option<Hex>,
 }
 
 /// The controller's side of a recovery approval ceremony (ADR-0203): two queues on its own Home, a fresh secret, and
