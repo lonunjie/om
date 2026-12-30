@@ -1649,6 +1649,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/review-home.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/samename-requests.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1685,6 +1692,13 @@
     },
     {
       "path": "apps/web/e2e/tabs.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/e2e/test-link.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
