@@ -1,3 +1,9 @@
+# 2026-12-31 PHT — Web app 0.5.0 and relay 0.7.0 (not released)
+
+- **Web app 0.5.0, over 0.4.2:** communities, reply threads, channel alerts and several posters, Spanish and Chinese (machine-translated) and more. No rollback. Notes: [`docs/releases/om-web-0.5.0.md`](docs/releases/om-web-0.5.0.md).
+- **Relay 0.7.0, over 0.6.0:** a queue for larger groups, channel alerts and followers, and kept files. One more storage migration (`v9`, a new class only). Owners update their Beacon from the app.
+- Nothing was signed, tagged or published. Not independently audited; no security claims.
+
 # 2026-12-30 PHT — Channel alerts in the Android app (not released)
 
 - **The Android app can alert you about new channel posts.** The phone looks about every half hour, so the channel's service sees your network address that often; follower alerts stay off until you turn them on ([ADR-0364](decisions/ADR-0364-android-host-bridge-and-persistent-wake.md)).

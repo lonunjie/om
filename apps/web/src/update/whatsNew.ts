@@ -2,6 +2,31 @@
 // about, and nowhere else: release news is not put in front of anyone's chats (ADR-0360). Each release adds its version's lines here; a
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "0.5.0": [
+    "You cannot go back to an older version after this update.",
+    "Everyone in a group needs this update for topics, topic moderators, reply threads, group photos, earlier messages for new members and chat access for agents.",
+    "Bots need this update for everyone in the group, and can only be added to groups made after it.",
+    "Update your Beacon, in Settings, to post from a second device, get channel alerts, count followers, remove a channel photo and use the new recovery waiting time.",
+    "New: the app in Spanish and Chinese, machine-translated. Choose the language under Settings, Appearance.",
+    "New: communities keep related groups together, and only members receive them.",
+    "New: reply threads in groups. Follow, mute or list them, and schedule a message inside one.",
+    "New: group topics can be followed or muted and have their own moderators. Groups can have a photo.",
+    "New: channels can have several posters, photos in posts and a linked discussion group.",
+    "New: alerts for channel posts while OM is closed. For channels you follow they are off until you turn them on.",
+    "On Android, the app has one new permission, to stay awake while it looks for channel posts. Follower alerts show the channel's service your phone's network address about every half hour.",
+    "New: join a group by its link before setting up. Anyone holding a new link can take a guest place on the sharer's Beacon.",
+    "New: underline, hidden words, code and quotes. Older versions show hidden words openly.",
+    "New: forwards say Forwarded from and the first writer's name. You can turn that off, but older versions show no label and ignore your choice.",
+    "Calls, People and Files tabs are shown by default. You can hide them in Settings, Appearance.",
+    "Tap or hold a message to lift it with its actions. Right-click and arrow keys work too.",
+    "Swiping a chat left now archives it on this device.",
+    "Blocking someone now works from the chat list, and carries to your other devices once they have this update.",
+    "Drafts, mute, archive, pins, stars, folders and the look now follow you to your other devices.",
+    "New: keep files on your Beacon or in your Google Drive, and send large files in pieces.",
+    "Recovery: your account keeps its 72-hour wait until you make a new safety code. The recovery kit needs a new safety code too.",
+    "Update all your devices before making a new safety code under Maximum Privacy, or after more than 8 account changes.",
+    "On an iPhone or iPad, OM is now set up only in the app on your home screen.",
+  ],
   "0.4.2": [
     "OM has moved to omchat.app. Set it up again there; nothing is carried over from the old address.",
     "Settings pages are shorter, with more on second screens, and your QR code has its own screen and card.",
