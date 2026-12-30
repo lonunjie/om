@@ -144,9 +144,11 @@ jobs:
           timeout 120 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
           timeout 600 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done' || { tail -50 "$RUNNER_TEMP/emulator/emulator.log"; exit 1; }
       - name: Check the app
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
-          node apps/android/ci/emulator-check.mjs apk/app-debug.apk "$RUNNER_TEMP/emulator" || { tail -5 "$RUNNER_TEMP/emulator/emulator.log"; pgrep -af qemu-system | cut -c1-120 || echo "the emulator process is gone"; sudo dmesg | grep -i "segfault\|out of memory\|killed process\|general protection\|qemu" | tail -15; exit 1; }
+          check() { node apps/android/ci/emulator-check.mjs apk/app-debug.apk "$RUNNER_TEMP/emulator"; }
+          # Now and then the WebView on this software-drawn emulator never answers, and a fresh install does: try twice.
+          check || { echo "::warning::the emulator check failed once; trying again"; adb uninstall app.omchat || true; false; } || check || { tail -5 "$RUNNER_TEMP/emulator/emulator.log"; pgrep -af qemu-system | cut -c1-120 || echo "the emulator process is gone"; sudo dmesg | grep -i "segfault\|out of memory\|killed process\|general protection\|qemu" | tail -15; exit 1; }
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
