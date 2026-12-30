@@ -270,7 +270,7 @@ fn kit_round_trips_and_never_prints() {
         Some(8443),
         3,
         [7; 32],
-        true,
+        Some([9; 32]),
     );
     let again = RecoveryKit::from_bytes(&kit.to_bytes()).unwrap();
     assert_eq!(kit, again);
@@ -279,6 +279,53 @@ fn kit_round_trips_and_never_prints() {
     assert_eq!(kit.locator(), keys.locator);
     assert_eq!(RecordKeys::from_kit(&kit).record_key, keys.record_key);
     assert!(kit.to_bytes().len() <= MAX_KIT_BYTES);
-    let bare = RecoveryKit::make(&root, [6; 32], "home.example.net", None, 0, [7; 32], false);
+    let bare = RecoveryKit::make(&root, [6; 32], "home.example.net", None, 0, [7; 32], None);
     assert_eq!(RecoveryKit::from_bytes(&bare.to_bytes()).unwrap(), bare);
+}
+
+/// `recovery-acs-evidence` with the anchor segment (ADR-0230 `RK2-04`, key 4): Core reads the independent codec's bytes,
+/// accepts the chain and writes the same bytes back.
+#[test]
+fn the_anchor_segment_matches_the_independent_vector() {
+    use om_core::crypto::binding::Acs;
+    use om_core::crypto::cbor::{self, V};
+    use om_core::recovery_record::*;
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../verification/vectors/recovery-extension-v5.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(p).expect("vectors")).unwrap();
+    let raw = om_core::crypto::unhex(v["RK2-04"]["evidence"].as_str().unwrap()).unwrap();
+    let evidence = cbor::decode(&raw).unwrap();
+    let head = evidence.get(0).unwrap().b().unwrap();
+    let body = cbor::decode(head).unwrap();
+    let head = Acs::from_body(body.get(1).unwrap().b().unwrap()).unwrap();
+    let digest = |h: [u8; 32]| V::M(vec![(0, V::U(1)), (1, V::B(h.to_vec()))]);
+    let record = V::M(vec![
+        (0, V::U(36)),
+        (1, V::U(1)),
+        (2, V::U(record_generation(head.generation, 0).unwrap())),
+        (3, V::U(0)),
+        (
+            4,
+            V::M(vec![(0, V::U(head.generation)), (1, digest(head.hash()))]),
+        ),
+        (5, evidence.clone()),
+        (
+            6,
+            V::M(vec![(
+                0,
+                V::A(vec![V::M(vec![(0, V::T("home.example".into()))])]),
+            )]),
+        ),
+        (7, V::M(vec![(0, V::A(vec![]))])),
+    ]);
+    let read = RecoveryRecord::from_bytes(&cbor::encode(&record)).expect("decodes");
+    assert_eq!(read.evidence.anchor_segment.len(), 2);
+    assert_eq!(read.evidence.tail.len(), 8);
+    assert_eq!(read.evidence.carried().count(), 11);
+    let verified = read.verify().expect("the chain links");
+    assert_eq!(verified.states.len(), 11);
+    let padded = read.to_padded_bytes().unwrap();
+    let again = cbor::decode(&padded).unwrap();
+    assert_eq!(cbor::encode(again.get(5).unwrap()), raw);
 }

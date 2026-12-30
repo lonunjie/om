@@ -27,6 +27,9 @@ pub const VERSION_2: u8 = 2;
 pub const TYPE_CHECKPOINT: u64 = 39;
 pub const KIND_FULL: u8 = 1;
 pub const KIND_PLACE: u8 = 2;
+/// The second written code (ADR-0230 section 2): the version 2 layout with the `RelationshipRecoveryKey` where the root
+/// stands. It opens one encrypted contact list and nothing else.
+pub const KIND_RELATIONSHIP: u8 = 3;
 pub const GROUPS_PER_LINE: usize = 6;
 pub const MAX_HOST: usize = 253;
 /// Redirect hops a recovering device follows at most (ADR-0200 section 6).
@@ -76,10 +79,13 @@ impl SheetError {
     }
 }
 
-/// A parsed sheet string: where the RecoveryStore is, and (full kind) the RecoveryRoot.
+/// A parsed sheet string: where the RecoveryStore is, and the secret it carries: the RecoveryRoot (full kind), the
+/// `RelationshipRecoveryKey` (second code) or none (place only).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Sheet {
-    root: Option<[u8; 32]>,
+    secret: Option<[u8; 32]>,
+    /// The secret is the second code's key, never the root.
+    second: bool,
     /// The owner's checkpoint (version 2, full kind only). The sheet's custody is its only provenance.
     pub checkpoint: Option<OwnerCheckpoint>,
     pub scope: [u8; 32],
@@ -90,17 +96,18 @@ pub struct Sheet {
 
 impl core::fmt::Debug for Sheet {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "Sheet({}, <redacted>)",
-            if self.root.is_some() { "full" } else { "place" }
-        )
+        let kind = match (self.second, self.secret.is_some()) {
+            (true, _) => "relationship",
+            (false, true) => "full",
+            (false, false) => "place",
+        };
+        write!(f, "Sheet({kind}, <redacted>)")
     }
 }
 
 impl Drop for Sheet {
     fn drop(&mut self) {
-        if let Some(r) = &mut self.root {
+        if let Some(r) = &mut self.secret {
             r.zeroize();
         }
     }
@@ -221,6 +228,25 @@ impl Sheet {
         Ok(s)
     }
 
+    /// The second written code (ADR-0230): the same place and checkpoint as its safety-code sheet, with the
+    /// `RelationshipRecoveryKey`.
+    pub fn relationship(
+        key: [u8; 32],
+        scope: [u8; 32],
+        port: Option<u16>,
+        host: &str,
+        checkpoint: OwnerCheckpoint,
+    ) -> Result<Sheet, SheetError> {
+        let mut s = Self::full_v2(key, scope, port, host, checkpoint)?;
+        s.second = true;
+        Ok(s)
+    }
+
+    /// The key of a second code; `None` for every other kind.
+    pub fn relationship_key(&self) -> Option<&[u8; 32]> {
+        self.secret.as_ref().filter(|_| self.second)
+    }
+
     /// A place-only sheet: holds no secret.
     pub fn place_only(scope: [u8; 32], port: Option<u16>, host: &str) -> Result<Sheet, SheetError> {
         Self::make(None, scope, port, host)
@@ -236,7 +262,8 @@ impl Sheet {
             return Err(SheetError::Host);
         }
         Ok(Sheet {
-            root,
+            secret: root,
+            second: false,
             checkpoint: None,
             scope,
             port,
@@ -245,18 +272,19 @@ impl Sheet {
     }
 
     pub fn is_full(&self) -> bool {
-        self.root.is_some()
+        self.root().is_some()
     }
 
     /// The RecoveryRoot of a full-kind sheet, for deriving keys and nothing else.
     pub fn root(&self) -> Option<&[u8; 32]> {
-        self.root.as_ref()
+        self.secret.as_ref().filter(|_| !self.second)
     }
 
     /// The same place without the secret (what Settings shows as the recovery address).
     pub fn place(&self) -> Sheet {
         Sheet {
-            root: None,
+            secret: None,
+            second: false,
             checkpoint: None,
             scope: self.scope,
             port: self.port,
@@ -284,13 +312,13 @@ impl Sheet {
             } else {
                 VERSION
             },
-            if self.root.is_some() {
-                KIND_FULL
-            } else {
-                KIND_PLACE
+            match (self.second, self.secret.is_some()) {
+                (true, _) => KIND_RELATIONSHIP,
+                (false, true) => KIND_FULL,
+                (false, false) => KIND_PLACE,
             },
         ];
-        if let Some(r) = &self.root {
+        if let Some(r) = &self.secret {
             b.extend_from_slice(r);
         }
         b.extend_from_slice(&self.scope);
@@ -314,10 +342,12 @@ impl Sheet {
             VERSION_2 => true,
             _ => return Err(SheetError::Version),
         };
-        let full = match b[1] {
-            KIND_FULL => true,
-            // Version 2 exists only for the full kind (a place-only update changes the lookup location alone).
-            KIND_PLACE if !v2 => false,
+        let (full, second) = match b[1] {
+            KIND_FULL => (true, false),
+            // The second code exists only in version 2 (ADR-0230 section 2).
+            KIND_RELATIONSHIP if v2 => (true, true),
+            // Version 2 has no place-only form (a place-only update changes the lookup location alone).
+            KIND_PLACE if !v2 => (false, false),
             _ => return Err(SheetError::Kind),
         };
         let fixed = 2 + if full { 32 } else { 0 } + 32 + 2 + 1;
@@ -364,6 +394,7 @@ impl Sheet {
         let host =
             core::str::from_utf8(&b[fixed..fixed + host_len]).map_err(|_| SheetError::Host)?;
         let mut sheet = Sheet::make(root, scope, (port != 0).then_some(port), host)?;
+        sheet.second = second;
         if v2 {
             let at = fixed + host_len;
             let c =

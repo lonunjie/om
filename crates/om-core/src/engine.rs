@@ -5454,6 +5454,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
                                 key_operation_id: k.key_operation_id.clone(),
                                 groups: k.groups.iter().map(|group| group.to_string()).collect(),
                                 sheet: k.sheet.as_deref().map(str::to_owned),
+                                relationship_sheet: k
+                                    .relationship_sheet
+                                    .as_deref()
+                                    .map(str::to_owned),
+                                safety_confirmed: k.safety_confirmed,
                             });
                         Ok(to(&v))
                     }
@@ -6307,6 +6312,7 @@ fn recovery_status(st: &ProfileState, now_ms: u64) -> RecoveryStatusView {
                 .attempt
                 .as_ref()
                 .and_then(|a| crate::flows::approval_join_view(a, now_ms)),
+            contact_list: j.contact_list_state(),
             remaining_ms: j
                 .attempt
                 .as_ref()
@@ -6335,8 +6341,12 @@ fn recovery_status(st: &ProfileState, now_ms: u64) -> RecoveryStatusView {
             })
             .map(|policy| st.app.recovery_inbox.status(policy.epoch(), now_ms)),
         earlier_code_used: st.app.earlier_recovery_code_used,
+        // With a second code the list is saved, sealed; `locked_contacts` speaks for one still to be opened.
         reconnection_limited: st.app.recovery_kit.is_some()
+            && !st.app.relationship_code
             && st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum),
+        relationship_code: st.app.relationship_code,
+        locked_contacts: st.app.locked_contacts.is_some(),
         record: match st.app.recovery_record_status(now_ms) {
             crate::state::RecoveryRecordStatus::Off => None,
             crate::state::RecoveryRecordStatus::FinishingSetup => {

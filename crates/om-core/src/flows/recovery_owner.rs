@@ -131,6 +131,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                         ) {
                             Ok(()) => {
                                 if let Some(j) = self.st.app.recovery_join.as_mut() {
+                                    j.remember_sealed_list(&place.scope, &r);
                                     j.record = Some(hex(&plain).into());
                                     j.evidence = evidence;
                                     j.stage = JoinStage::Found;
@@ -241,13 +242,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             Some(_) => {}
             None => return EvidenceStage::NeedsEvidence,
         }
-        let chain: Vec<Vec<u8>> = r
-            .evidence
-            .tail
-            .iter()
-            .chain(std::iter::once(&r.evidence.head))
-            .cloned()
-            .collect();
+        let chain = r.evidence.carried_chain();
         match verify_owner_chain(&chain, &r.evidence.credentials, &[], Some(cp)) {
             Some(h) if h.hash() == v.head.hash() => EvidenceStage::Pinned,
             _ => EvidenceStage::NeedsEvidence,
@@ -269,12 +264,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if v.policy.recovery_key()? != RecoveryRoot::from_bytes(*root).auth_public_key(epoch) {
             return None;
         }
-        let states: Vec<&Vec<u8>> = r
-            .evidence
-            .tail
-            .iter()
-            .chain(std::iter::once(&r.evidence.head))
-            .collect();
+        let states: Vec<&Vec<u8>> = r.evidence.carried().collect();
         let start = checkpoint
             .and_then(|pin| {
                 v.states

@@ -1641,6 +1641,7 @@ mod controller_probes {
             &ctx,
             "begin",
             IntentBody::BeginRecovery {
+                relationship_code: None,
                 recovery_key: sheet,
                 home: String::new(),
                 place: None,

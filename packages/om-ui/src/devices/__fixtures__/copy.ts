@@ -102,6 +102,7 @@ export const testRecoveryCopy: RecoveryCopy = {
   recordNeedsAttention: "Recovery is not up to date",
   recordTooLarge: "Recovery information is too large",
   reconnectionLimited: "Reconnecting with contacts is limited",
+  relationshipCode: "Contacts need the Relationship code",
   recordRetry: { action: "Try again", done: "Trying again" },
   direction: { incoming: "On another device", outgoing: "Started here" },
   requestState: { waiting: "Waiting", completed: "Completed", vetoed: "Stopped", cancelled: "Cancelled", stale: "No longer valid" },
@@ -188,6 +189,10 @@ export const testLostCopy: LostDevicesCopy = {
   startOver: "Start over",
   forgetAttempt: "Forget this attempt",
   forgetEffect: "Forget the saved recovery check for this attempt.",
+  contacts: {
+    label: "Relationship code (contacts only)", add: "Add code", entryHint: "Optional", mismatch: "Check both codes", wrong: "Not made with your safety code",
+    unreadable: "The saved contacts can't be opened", locked: "Your contacts are locked", open: "Your contacts will come back",
+  },
   outcome: testOutcome,
 };
 

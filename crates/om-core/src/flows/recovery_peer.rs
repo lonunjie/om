@@ -251,7 +251,20 @@ pub fn build_notice(
     };
     let take = bridge.len().min(8);
     let bridge = &bridge[bridge.len() - take..];
-    let creds = &creds[..creds.len().min(16)];
+    // The credentials the carried states name, not the first of a longer history.
+    let named: std::collections::BTreeSet<[u8; 32]> = bridge
+        .iter()
+        .filter_map(|s| crate::recovery_record::signed_body(s).ok())
+        .filter_map(|b| Acs::from_body(&b).ok())
+        .flat_map(|a| a.credentials.into_iter().map(|(_, h)| h))
+        .collect();
+    let creds: Vec<Vec<u8>> = creds
+        .iter()
+        .filter(|c| Credential::from_body(c).is_ok_and(|c| named.contains(&c.hash())))
+        .take(16)
+        .cloned()
+        .collect();
+    let creds = &creds[..];
     let full = make(bridge, creds);
     if full.len() <= MAX_NOTICE_BYTES {
         return Some(full);

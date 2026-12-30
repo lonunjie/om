@@ -223,13 +223,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             }
             (head, policy, a.chain.clone(), credentials, a.links.clone())
         } else {
-            let chain = record
-                .evidence
-                .tail
-                .iter()
-                .chain(std::iter::once(&record.evidence.head))
-                .map(|s| hex(s))
-                .collect();
+            let chain = record.evidence.carried().map(|s| hex(s)).collect();
             (
                 v.head,
                 v.policy,
@@ -560,7 +554,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// The notice to each contact of the record's snapshot, over a route and key revalidated now (ADR-0199 section 7):
     /// a key that expired or is not bound to its route is skipped, never sent in the clear.
-    fn owner_send_notices(&mut self) {
+    pub(super) fn owner_send_notices(&mut self) {
         let Some(notice) = self
             .attempt()
             .and_then(|a| a.notice.as_deref())
@@ -568,11 +562,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         else {
             return;
         };
-        let Some(record) = self.owner_record() else {
+        let (Some(j), Some(record)) = (self.st.app.recovery_join.as_ref(), self.owner_record())
+        else {
             return;
         };
-        if let rr::Relationships::Plain(snapshot) = &record.relationships {
-            self.owner_deposit_notices(snapshot, &notice, Purpose::OwnerRecoveryPost);
+        // With a second code only the sealed list counts; a clear one beside a two-code sheet is not this app's.
+        let snapshot = if j.relationship_key.is_some() {
+            j.open_with_code(&j.sealed_lists).map(|(_, s)| s)
+        } else if let rr::Relationships::Plain(s) = record.relationships {
+            Some(s)
+        } else {
+            None
+        };
+        if let Some(snapshot) = snapshot {
+            self.owner_deposit_notices(&snapshot, &notice, Purpose::OwnerRecoveryPost);
         }
     }
 
@@ -584,7 +587,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
     }
 
-    fn owner_deposit_notices(
+    pub(super) fn owner_deposit_notices(
         &mut self,
         snapshot: &rr::RelationshipSnapshot,
         notice: &[u8],
@@ -859,6 +862,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
             }
             if observed_hash == a.parent {
+                if let Some(current) = self.st.app.recovery_join.as_mut() {
+                    current.remember_sealed_list(&scope_id, &r);
+                }
                 // A higher refresh of the same parent supersedes the advisory snapshot.
                 if let Some(current) = self.st.app.recovery_join.as_mut()
                     && current
@@ -893,9 +899,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             };
             let later: Vec<Vec<u8>> = r
                 .evidence
-                .tail
-                .iter()
-                .chain(std::iter::once(&r.evidence.head))
+                .carried()
                 .filter(|s| {
                     rr::signed_body(s)
                         .ok()
@@ -1161,6 +1165,25 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.recovery_key_saved = true;
         self.st.app.recovery_writer.recovered_with_sheet = true;
         self.st.app.created_at = self.now_ms;
+        // What the sealed lists and the second code say about the contacts (ADR-0443).
+        let parent = hex(&head.hash());
+        let lists: Vec<SealedListRec> = j
+            .sealed_lists
+            .iter()
+            .filter(|l| {
+                l.head_hash == parent
+                    && a.snapshot_conflict_generation
+                        .is_none_or(|g| l.record_generation > g)
+            })
+            .cloned()
+            .collect();
+        let was_sealed = !j.sealed_lists.is_empty();
+        let opened = j.open_with_code(&lists);
+        self.st.app.relationship_code = was_sealed || j.relationship_key.is_some();
+        // A sealed list was written under Maximum Privacy: recovering never lowers the level.
+        if was_sealed {
+            self.st.app.privacy_level = Some(crate::api::PrivacyPolicyLevel::Maximum);
+        }
         // The key sheet is the person's own: this device holds the root, so it can keep the record current again.
         if let (Some(place), Some(root)) = (
             j.place.as_ref(),
@@ -1180,58 +1203,63 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .map(|p| p.epoch())
                     .unwrap_or(a.epoch + 1),
                 arr32(self.rng),
-                true,
+                // No second key: no record is written until a new safety code, which draws its own.
+                None,
             );
             self.st.app.recovery_kit = Some(SecretHex::from(hex(&kit.to_bytes())));
             self.st.app.recovery_writer.enabled = true;
             self.st.app.recovery_writer.authored = true;
         }
         self.st.app.relationship_restore = None;
-        if let Some(record) = self.owner_record()
-            && record.head.state_hash == head.hash()
-            && a.snapshot_conflict_generation
-                .is_none_or(|g| record.generation > g)
-            && let rr::Relationships::Plain(snapshot) = record.relationships
-        {
-            let bundle = SuccessorBundle {
-                child,
-                next_policy: next_body,
-                credential: cred_body,
-            };
-            let bridge: Vec<_> = a.chain.iter().filter_map(|c| unhex(c).ok()).collect();
-            if let Some(notice) = recovery_peer::build_notice(
-                &policy.body(),
-                &req_bytes,
-                &bridge,
-                &creds,
-                Some(&bundle),
-                &[],
-            ) {
-                self.owner_deposit_notices(&snapshot, &notice, Purpose::Ack);
+        let restored = if j.relationship_key.is_some() || was_sealed {
+            opened
+        } else {
+            // Without a second code, a clear list from the record of the adopted head.
+            self.owner_record().and_then(|record| {
+                let current = record.head.state_hash == head.hash()
+                    && a.snapshot_conflict_generation
+                        .is_none_or(|g| record.generation > g);
+                match record.relationships {
+                    rr::Relationships::Plain(s) if current => Some((record.generation, s)),
+                    _ => None,
+                }
+            })
+        };
+        let bundle = SuccessorBundle {
+            child,
+            next_policy: next_body,
+            credential: cred_body,
+        };
+        let bridge: Vec<_> = a.chain.iter().filter_map(|c| unhex(c).ok()).collect();
+        let notice = recovery_peer::build_notice(
+            &policy.body(),
+            &req_bytes,
+            &bridge,
+            &creds,
+            Some(&bundle),
+            &[],
+        );
+        self.st.app.locked_contacts = None;
+        if let Some((generation, snapshot)) = restored {
+            if let Some(notice) = &notice {
+                self.owner_deposit_notices(&snapshot, notice, Purpose::Ack);
             }
-            let candidates = snapshot
-                .entries
-                .into_iter()
-                .filter(|e| e.peer_account_id != new_head.account_id)
-                .map(|e| {
-                    (
-                        hex(&e.peer_account_id),
-                        ReconnectCandidate {
-                            conversation_id: hex(&e.conversation_id),
-                            label: e
-                                .label
-                                .map(|s| sanitize_label(&s))
-                                .filter(|s| !s.is_empty())
-                                .unwrap_or_else(|| "Contact".into()),
-                            invite_operation_id: None,
-                        },
-                    )
-                })
-                .collect();
-            self.st.app.relationship_restore = Some(RelationshipRestore {
+            self.st.app.relationship_restore = Some(recovery_second_code::restore_from(
+                hex(&child_hash),
+                generation,
+                snapshot,
+                new_head.account_id,
+                &Default::default(),
+            ));
+        } else if !lists.is_empty()
+            && let Some(sheet) = j.sheet_binding()
+        {
+            // Still sealed: keep them, and the notice, until the second code is typed.
+            self.st.app.locked_contacts = Some(LockedContacts {
+                sheet,
+                lists,
+                notice: notice.as_deref().map(hex),
                 successor: hex(&child_hash),
-                record_generation: record.generation,
-                candidates,
             });
         }
         self.st.device = Some(dev);

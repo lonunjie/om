@@ -405,6 +405,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         self.st.app.recovery_policy = Some(held.next_policy.clone());
         self.discard_recovery_puts();
         self.st.app.recovery_kit = None;
+        self.st.app.relationship_code = false;
+        self.st.app.locked_contacts = None;
         self.st.app.recovery_writer = RecoveryWriter::default();
         if let Some(dev) = self.st.device.as_mut() {
             dev.acs_generation = head.generation;
@@ -431,6 +433,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         key: &str,
         home: &str,
         place: Option<&str>,
+        relationship_code: Option<&str>,
     ) -> OutcomeClass {
         use crate::recovery_sheet::{self as sheet, Parsed};
         let rejected = |reason| OutcomeClass::Rejected { reason };
@@ -449,6 +452,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         };
         // The root, and where the record is when the entry says so.
         let mut checkpoint: Option<CheckpointRec> = None;
+        let mut sheet_place: Option<JoinPlace> = None;
         let (root, mut found): (zeroize::Zeroizing<[u8; 32]>, Option<JoinPlace>) =
             match sheet::parse(key) {
                 Ok(Parsed::Sheet(s)) => match s.root() {
@@ -458,14 +462,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                             generation: c.generation,
                             acs_hash: hex(&c.acs_hash),
                         });
-                        (
-                            zeroize::Zeroizing::new(*r),
-                            Some(JoinPlace {
-                                host: s.host.clone(),
-                                port: s.port,
-                                scope: hex(&s.scope),
-                            }),
-                        )
+                        sheet_place = Some(JoinPlace {
+                            host: s.host.clone(),
+                            port: s.port,
+                            scope: hex(&s.scope),
+                        });
+                        (zeroize::Zeroizing::new(*r), sheet_place.clone())
                     }
                     None => return rejected(RejectReason::Invalid), // a place alone carries no key
                 },
@@ -477,7 +479,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             };
         if let Some(p) = place.map(str::trim).filter(|p| !p.is_empty()) {
             match sheet::parse(p) {
-                Ok(Parsed::Sheet(s)) if s.root().is_none() => {
+                Ok(Parsed::Sheet(s)) if s.root().is_none() && s.relationship_key().is_none() => {
                     found = Some(JoinPlace {
                         host: s.host.clone(),
                         port: s.port,
@@ -501,7 +503,22 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             },
             None => home.to_string(),
         };
+        // The second code is optional; one that does not belong to this sheet refuses the entry (ADR-0230 section 1).
+        let mut relationship_key = None;
+        if let Some(code) = relationship_code.map(str::trim).filter(|c| !c.is_empty()) {
+            let binding = sheet_place
+                .clone()
+                .zip(checkpoint.clone())
+                .map(|(place, checkpoint)| SheetBindingRec { place, checkpoint });
+            let Some(key) = binding.and_then(|b| b.accepts(code)) else {
+                return rejected(RejectReason::Invalid);
+            };
+            relationship_key = Some(SecretHex::from(hex(&*key)));
+        }
         self.st.app.recovery_join = Some(RecoveryJoinRec {
+            sheet_place,
+            relationship_key,
+            sealed_lists: vec![],
             operation_id: op.clone(),
             root: hex(&*root).into(),
             home: shown,
