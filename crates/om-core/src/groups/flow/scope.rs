@@ -41,7 +41,7 @@ pub(super) const MAX_SCOPE_RECORDS: usize = 512;
 pub(super) const MAX_ORIGINS: usize = 2;
 /// Scope events taken from one sending device per second (ADR-0303 rule 7).
 pub(super) const RATE_PER_SECOND: u32 = 8;
-const OBJECT_SERVICE: u64 = 1;
+pub(super) const OBJECT_SERVICE: u64 = 1;
 const OBJECT_BRIDGE: u64 = 2;
 const MODE_FULL_MEMBER: u64 = 3;
 const SCOPE_ROOM: u64 = 2;
@@ -326,6 +326,17 @@ fn rebuild(log: &[GroupScopeRec]) -> RoomScope {
         let _ = s.take(r);
     }
     s
+}
+
+/// The service a head or an installation is about.
+pub(super) fn record_service(kind: u64, object: u64, signed: &[u8]) -> Option<Vec<u8>> {
+    if object != OBJECT_SERVICE {
+        return None;
+    }
+    let (body, _) = envelope(signed)?;
+    let v = cbor::decode(&body).ok()?;
+    let key = if kind == K_CONTROL_HEAD { 2 } else { 3 };
+    Some(v.get(key).ok()?.b().ok()?.to_vec())
 }
 
 /// The name the head of `hash` gives its service or bridge (profile key 8.0), when it shows as written.
@@ -823,6 +834,31 @@ impl AppState {
                     Applied::Scope
                 }
             }
+        }
+    }
+
+    /// Take one head or installation that came with a Welcome: the checks of one sent into the group (ADR-0444). The
+    /// member who let this person in vouches that the group bound the id.
+    pub(super) fn group_scope_take(
+        &mut self,
+        conv: &[u8],
+        kind: u64,
+        object: u64,
+        signed: &[u8],
+        accounts: &[ControllerAccount],
+        at_ms: u64,
+    ) {
+        let recs = if kind == K_CONTROL_HEAD {
+            self.scope_check_head(conv, object, signed, accounts, at_ms, "", true)
+                .map(|r| r.into_iter().map(|(rec, _)| rec).collect::<Vec<_>>())
+        } else {
+            self.scope_check_record(conv, object, signed, None, accounts, at_ms, "", true)
+        };
+        if let Ok(recs) = recs {
+            self.group_scope_log
+                .entry(h(conv))
+                .or_default()
+                .extend(recs);
         }
     }
 

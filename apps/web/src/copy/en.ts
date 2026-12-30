@@ -1203,7 +1203,7 @@ const GROUP_REFUSED: Readonly<Record<string, string>> = {
   maker_not_here: "Its admin is not in this group, so you cannot ask from here",
   already_joined: "You are already in it",
   too_many: "That is as many as this community can hold.",
-  room_has_service_member: "A group with a connected service cannot have links.",
+  room_has_service_member: "Not possible while the group has a bot or a bridge.",
   no_controller_head: "Open OM on your main device first.",
   link_unknown: "That link has ended.",
   already_answering: "You already answer this link.",

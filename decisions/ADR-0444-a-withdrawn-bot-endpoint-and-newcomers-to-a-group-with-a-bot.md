@@ -3,8 +3,9 @@
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent; the operator may change them. Independent review belongs to the stability phase (ADR-0347).
 - **Date:** 2026-12-29
-- **Class:** Core behaviour and screens, engineering only (`scope-engines`, ADR-0268). No new object type, operation or
-  label.
+- **Class:** Core behaviour, screens and one added wire field, engineering only (`scope-engines`, ADR-0268). No new
+  object type, operation or label. The frozen `frame-body-welcome` gains the optional key 5 (`group-bot-evidence`), with
+  vectors.
 - **Builds on:** ADR-0309 rules 9 and 12, ADR-0128 rule 1, ADR-0129 rule 6, ADR-0442, ADR-0443 and
   [`SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md`](../docs/architecture/ecosystem/SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md)
   ("Endpoint revocation reaches every Room").
@@ -31,8 +32,23 @@ bot. And a group holding a bot took in nobody new.
 5. **The bot stays on the roster** with no leaf: it reads and posts nothing, the screen says its keys were withdrawn,
    and whoever manages the group can remove it (a Commit that changes the roster only). A new key means a new link.
 
+### Newcomers (slice 5)
+
+6. **The Welcome carries what proves the bot.** `group-bot-evidence`: the signed control heads and installation records
+   the group holds for its services, in order, and the route of each of their endpoints. The newcomer also gets the
+   account head of every controller, whether or not that person is still in the group.
+7. **Checked, not believed.** Each head and record passes the checks one sent into the group passes, and each bot leaf
+   must be attested by a key its head lists. A leaf no head proves refuses the Welcome. What the newcomer takes on the
+   inviter's word is only that the group bound the service's ID, as it already takes the group's state.
+8. **So a group with a bot takes newcomers again:** invitations, links and a member's new device. A bot learns a
+   newcomer from the Commit that added them. A group holding a bridge still takes nobody (rule 12 of ADR-0309), and a
+   group with a bot still stays off Beacon delivery (ADR-0442).
+
 ## Limits
 
+- A newcomer does not hear a bot post if whoever added it has since left: the installation was signed by their device,
+  which the newcomer cannot check. Removing and adding the bot again fixes it.
+- Earlier messages passed to a newcomer (ADR-0431) leave out a bot's, which would otherwise read as a person's.
 - Services only. A bridge's mapping keeps the interim rule until bridges are built (ADR-0345).
 - A head that forked is not acted on: sending stays stopped until its owner publishes one head or an admin removes the
   bot.
@@ -42,4 +58,5 @@ bot. And a group holding a bot took in nobody new.
 ## Where did authority go?
 
 To the service's controllers, who already decide which keys speak for it. A member who commits the removal adds no
-authority: the Commit is valid only where the head already says the endpoint is out.
+authority: the Commit is valid only where the head already says the endpoint is out. A newcomer's inviter passes heads
+on and cannot make one: they are signed by the controllers.

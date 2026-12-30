@@ -197,9 +197,29 @@ fn group() -> ([Party; 2], Vec<u8>) {
             relationship_ids: vec![rel],
         })
         .unwrap();
-    p[0].send_lane(&rep);
+    join(&mut p, &rep);
+    let conv = only_group(&p[0]);
+    (p, conv)
+}
+
+fn only_group(who: &Party) -> Vec<u8> {
+    match who
+        .rt
+        .core
+        .group_query(&who.ctx, GroupQuery::Groups)
+        .unwrap()
+        .unwrap()
     {
-        let [a, b] = &mut p;
+        GroupView::Groups(g) => unhex(&g[0].conversation_id),
+        _ => unreachable!(),
+    }
+}
+
+/// Bob takes the invitation `rep` carries and joins. What Alice's Core says to send meanwhile.
+fn join(p: &mut [Party; 2], rep: &GroupReply) -> Vec<Outbound> {
+    p[0].send_lane(rep);
+    {
+        let [a, b] = &mut *p;
         settle_all(&mut [(&mut a.rt, &a.ctx), (&mut b.rt, &b.ctx)]);
     }
     let id = p[1]
@@ -219,10 +239,10 @@ fn group() -> ([Party; 2], Vec<u8>) {
         .unwrap();
     p[1].send_lane(&rep);
     {
-        let [a, b] = &mut p;
+        let [a, b] = &mut *p;
         settle_all(&mut [(&mut a.rt, &a.ctx), (&mut b.rt, &b.ctx)]);
     }
-    p[0].pump_lane();
+    let out: Vec<Outbound> = p[0].pump_lane().into_iter().flat_map(|r| r.out).collect();
     let w = p[0]
         .rt
         .core
@@ -235,17 +255,7 @@ fn group() -> ([Party; 2], Vec<u8>) {
         .unwrap();
     let sealed = p[0].seal(&w);
     p[1].open(&sealed[0].wrapper);
-    let conv = match p[0]
-        .rt
-        .core
-        .group_query(&p[0].ctx, GroupQuery::Groups)
-        .unwrap()
-        .unwrap()
-    {
-        GroupView::Groups(g) => unhex(&g[0].conversation_id),
-        _ => unreachable!(),
-    };
-    (p, conv)
+    out
 }
 
 struct Robot {
@@ -908,4 +918,97 @@ fn any_member_takes_a_withdrawn_endpoint_out_once_the_coordinator_is_late() {
         .unwrap();
     carry(&mut p, &mut robot, 1, &rep.out);
     assert!(p[0].texts(&conv).contains(&"Bob did it".to_string()));
+}
+
+#[test]
+fn someone_who_joins_a_group_with_a_bot_hears_it_and_is_heard_by_it() {
+    let mut p = connected();
+    let rep = p[0]
+        .dob(GroupIntent::Create {
+            name: "Book club".into(),
+            relationship_ids: vec![],
+        })
+        .unwrap();
+    assert!(rep.out.is_empty());
+    let conv = only_group(&p[0]);
+    let conv_hex = om_core::crypto::hex(&conv);
+    let now = p[0].rt.clock.get();
+    let service = [0x8a; 32];
+    let mut robot = Robot::new(now, service);
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let card = robot.env(|b, e| b.card(e, profile, "Weather bot")).unwrap();
+    p[0].rt.supply_routes(4);
+    let rep = p[0]
+        .dob(GroupIntent::AddBot {
+            conversation_id: conv.clone(),
+            link: link_of(&card),
+            blob: card.ciphertext,
+        })
+        .unwrap();
+    let announce: Vec<Sealed> = carry(&mut p, &mut robot, 0, &rep.out)
+        .into_iter()
+        .flat_map(|s| s.out)
+        .collect();
+    let owner_device = p[0].device();
+    for s in announce {
+        assert_eq!(s.device, owner_device);
+        p[0].open(&s.wrapper);
+    }
+
+    // Bob comes in afterwards
+    let rel = p[0].rel.clone();
+    let rep = p[0]
+        .dob(GroupIntent::Invite {
+            conversation_id: conv.clone(),
+            relationship_id: rel,
+        })
+        .unwrap();
+    let out = join(&mut p, &rep);
+    // the bot learns of Bob from the Commit that added him
+    let announce: Vec<Sealed> = carry(&mut p, &mut robot, 0, &out)
+        .into_iter()
+        .flat_map(|s| s.out)
+        .collect();
+    from_bot(&mut p, &announce);
+    let GroupView::Scope(scope) = p[1]
+        .rt
+        .core
+        .group_query(
+            &p[1].ctx,
+            GroupQuery::Scope {
+                conversation_id: conv.clone(),
+            },
+        )
+        .unwrap()
+        .unwrap()
+    else {
+        panic!("scope")
+    };
+    assert_eq!(scope.len(), 1);
+    assert_eq!(scope[0].name.as_deref(), Some("Weather bot"));
+    assert!(scope[0].posts, "{scope:?}");
+
+    // the bot hears him, and he hears it
+    let rep = p[1]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "hello from Bob".into(),
+        })
+        .unwrap();
+    let heard: Vec<_> = carry(&mut p, &mut robot, 1, &rep.out)
+        .iter()
+        .flat_map(|s| s.heard.clone())
+        .collect();
+    assert!(
+        matches!(&heard[..], [Heard::Message { text, .. }] if text == "hello from Bob"),
+        "{heard:?}"
+    );
+    let answer = robot.say(&conv_hex, "welcome");
+    assert_eq!(answer.len(), 2);
+    from_bot(&mut p, &answer);
+    for x in &p {
+        let last = x.messages(&conv).pop().unwrap();
+        assert_eq!(last.text, "welcome");
+        assert!(last.automated);
+    }
 }

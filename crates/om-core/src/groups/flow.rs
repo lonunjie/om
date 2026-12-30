@@ -1513,6 +1513,9 @@ pub enum GroupWire {
         welcome: String,
         state: String,
         directory: Vec<(String, String, String)>,
+        /// What the newcomer checks the group's bots with (ADR-0444). Filled as the frame is read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bots: Option<super::carriage::BotEvidence>,
     },
     /// Over the 1:1 (ADR-0431): where one `GroupHistoryBundle` for this newcomer is; `reference` is its `attachment-ref`.
     History {
@@ -1910,8 +1913,17 @@ fn read_reaction(ev: &events::Event) -> Option<(String, String, bool)> {
 
 /// The endpoints a Commit admits for a service or bridge, as (endpoint ID, head key).
 type ScopeBound = Vec<(Vec<u8>, Vec<u8>)>;
+/// The leaves of the bots of a group, each with whose it is.
+pub(super) type BotLeaves = Vec<(Principal, ScopeBound)>;
 
 /// Whether a Room holds a service or bridge member (ADR-0309).
+/// A bridge's mapping does not travel to a newcomer yet, so a group holding one takes nobody new (ADR-0309 rule 12).
+fn has_bridge(g: &GroupState) -> bool {
+    g.membership
+        .iter()
+        .any(|m| m.principal.kind == super::PRINCIPAL_BRIDGE)
+}
+
 fn has_automated(g: &GroupState) -> bool {
     g.membership
         .iter()
@@ -1934,6 +1946,32 @@ impl AppState {
     }
     fn group_scope_endpoints_of(&self, _conv: &[u8], _target: &Principal) -> Vec<Vec<u8>> {
         Vec::new()
+    }
+    pub(in crate::groups) fn group_bot_evidence(
+        &self,
+        _g: &GroupState,
+    ) -> Option<super::carriage::BotEvidence> {
+        None
+    }
+    pub(in crate::groups) fn group_bots_check(
+        &mut self,
+        _g: &GroupState,
+        eps: &[super::mls::Endpoint],
+        _bots: Option<&super::carriage::BotEvidence>,
+        _room: &str,
+        _now_ms: u64,
+    ) -> R<(Vec<super::mls::Endpoint>, BotLeaves)> {
+        Ok((eps.to_vec(), Vec::new()))
+    }
+    pub(in crate::groups) fn group_bots_record(
+        &mut self,
+        _conv: &[u8],
+        _leaves: &[(Principal, ScopeBound)],
+        _bots: Option<&super::carriage::BotEvidence>,
+        _room: &str,
+        _now_ms: u64,
+    ) -> R<()> {
+        Ok(())
     }
     pub(in crate::groups) fn group_scope_due(&self, _now_ms: u64) -> bool {
         false
@@ -2715,7 +2753,7 @@ impl AppState {
         if !g.capabilities_of(&me).contains("room.invite") {
             return err("not_authorized");
         }
-        if has_automated(&g) {
+        if has_bridge(&g) {
             return err("room_has_service_member");
         }
         let peer = self.group_active_peer(rel)?;
@@ -2889,8 +2927,8 @@ impl AppState {
         if self.group_needs_yes(&inv, &g) {
             return err("join_needs_approval");
         }
-        // A newcomer's Welcome would carry a service or bridge leaf it cannot prove yet (ADR-0309, interim rule).
-        if has_automated(&g) {
+        // A newcomer can prove a bot's leaf (ADR-0444), not yet a bridge's (ADR-0309 rule 12).
+        if has_bridge(&g) {
             return err("room_has_service_member");
         }
         // Before any Commit is prepared, every released KeyPackage's own leaf must be proven by
@@ -3314,6 +3352,7 @@ impl AppState {
                     welcome,
                     state: h(&after.encode()),
                     directory,
+                    bots: None,
                 }),
             });
             // Whoever let them in passes the group's photo on (ADR-0437).
@@ -6157,10 +6196,18 @@ impl AppState {
                     welcome,
                     state,
                     directory,
+                    bots,
                 },
                 Sender::Relationship(rel),
             ) => self.group_welcome(
-                ctx, &rel, &invite_id, &welcome, &state, &directory, &mut rep,
+                ctx,
+                &rel,
+                &invite_id,
+                &welcome,
+                &state,
+                &directory,
+                bots.as_ref(),
+                &mut rep,
             )?,
             (
                 GroupWire::Commit {
@@ -6275,6 +6322,7 @@ impl AppState {
         welcome: &str,
         state: &str,
         directory: &[(String, String, String)],
+        bots: Option<&super::carriage::BotEvidence>,
         rep: &mut GroupReply,
     ) -> R<()> {
         // A client drops a Welcome that no accepted invitation of its own precedes.
@@ -6326,7 +6374,10 @@ impl AppState {
         // validated; the directory the sender supplies is only compared against that proof.
         let eps = mls(ctx.engine.welcome_endpoints(&un(welcome)?))?;
         // the invite room: pins this Welcome's carriage proved are held under it until the Room id is known
-        let bound = self.group_bind(&super::carry::invite_room(invite_id), &eps, None)?;
+        let room = super::carry::invite_room(invite_id);
+        // A bot's leaves are proven by its head, everyone else's by a person's (ADR-0444).
+        let (eps, bot_leaves) = self.group_bots_check(&st, &eps, bots, &room, ctx.now_ms)?;
+        let bound = self.group_bind(&room, &eps, None)?;
         for (d, a, pk) in directory {
             let ok = bound
                 .iter()
@@ -6354,6 +6405,7 @@ impl AppState {
         for b in &bound {
             self.group_register(&st.conversation_id, &b.device, &b.account, &b.pk);
         }
+        self.group_bots_record(&st.conversation_id, &bot_leaves, bots, &room, ctx.now_ms)?;
         self.group_crypto_save(&*ctx.engine);
         self.group_history_joined(&st);
         self.group_rejoin_joined(&inv, &st.profile.name);
@@ -7052,7 +7104,7 @@ impl AppState {
                     can_make_link: admits
                         && g.capabilities_of(&Principal::account(un(&me)?))
                             .contains("room.invite")
-                        && !has_automated(&g),
+                        && !has_bridge(&g),
                     join_requests,
                     community: self.community_of(&me, &g.conversation_id),
                     summary: summary(&g),

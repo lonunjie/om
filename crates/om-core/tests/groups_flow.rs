@@ -690,6 +690,7 @@ fn unsolicited_welcome_is_dropped_and_declining_changes_nothing() {
             welcome: "00".into(),
             state: "00".into(),
             directory: vec![],
+            bots: None,
         };
         let d = &mut devs[1];
         let r = d
@@ -4643,22 +4644,6 @@ fn a_service_joins_through_its_rooms_head_reads_the_room_pauses_sends_when_revok
     assert!(got.plaintext.windows(13).any(|w| w == b"hello service"));
     // and the other members still read it
     assert!(texts(&devs[2], &conv).contains(&"hello service".to_string()));
-
-    // adding people waits while the Room holds a service leaf a newcomer could not prove
-    let rc = devs[0].app.relationships.keys().next().unwrap().clone();
-    let d = &mut devs[0];
-    assert_eq!(
-        d.app
-            .group_do(
-                ctx!(d),
-                GroupIntent::Invite {
-                    conversation_id: conv.clone(),
-                    relationship_id: rc,
-                },
-            )
-            .err(),
-        Some(GroupError("room_has_service_member"))
-    );
 
     // the controller revokes the endpoint: every member stops sending until it is removed
     let v2 = service_head(&ep.public(), 2, Some(hash(SVC_HASH, &v1)), 3);

@@ -52,6 +52,7 @@ frame-body-welcome = {
   2: bstr .cbor signed-GroupControlState,   ; type 28 head
   3: [1*512 group-member-route],
   ? 4: [1*512 group-account-head],          ; signed head of every account the Welcome names
+  ? 5: group-bot-evidence,                  ; a group with a bot (ADR-0444)
 }
 frame-body-admit-request = { 0: opaque-id16, 1: [1*16 group-release], 2: bstr .cbor signed-AccountControlHead }
 frame-body-route-update = { 0: [1*512 bstr .cbor signed-GroupRouteRecord] }
@@ -190,6 +191,14 @@ group-account-head = {
   3: [1*64 bstr .size (1..65536)],          ; bodies of the DeviceCredentials that state lists
   ? 4: [1*65 bstr .size (1..65536)],        ; signed ACS lineage from genesis through the named state (ADR-0212)
 }
+
+; ADR-0444: what a newcomer checks the group's bots with: the signed heads and installation records the group holds for
+; its services, in the order held, and the route of each of their endpoints.
+group-bot-evidence = {
+  0: [1*512 group-scope-record],
+  1: [0*32 bstr .cbor signed-GroupRouteRecord],
+}
+group-scope-record = { 0: 19..20, 1: 1..2, 2: bstr .size (1..65536) }
 
 ; ---- ConversationEvent kinds 15 to 17 (relationship lane, 1:1 conversation; required_capabilities ["om.group.v1"]) ----
 ; The frozen W0 rules (events.cddl) and the W1 rule (group.cddl ConversationEventW1) are unchanged; a decoder that

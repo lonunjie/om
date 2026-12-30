@@ -692,6 +692,7 @@ impl AppState {
                 welcome,
                 state,
                 directory,
+                ..
             } => self.carry_welcome_out(env, invite_id, welcome, state, directory),
             GroupWire::ScopeWelcome {
                 conversation_id, ..
@@ -1126,13 +1127,18 @@ impl AppState {
         // The receiver already holds its own account and the inviter's relationship pin; an admin who completes a
         // member's invitation (ADR-0372) is not that inviter, and proves their own account too.
         let own = hex(&env.account_id);
-        let other_accounts: Vec<_> = directory
+        let mut other_accounts: Vec<_> = directory
             .iter()
             .filter(|(_, account, _)| {
                 (*account != own || inv.invited_by.is_some()) && *account != inv.peer_account
             })
             .cloned()
             .collect();
+        // Whoever added a bot signed its head, in the group still or not (ADR-0444).
+        let bots = self.group_bot_evidence(&st);
+        for account in bots.iter().flat_map(cg::BotEvidence::controllers) {
+            other_accounts.push((String::new(), hex(&account), String::new()));
+        }
         let heads = self.carry_heads_for(env, &conv, &other_accounts, false)?;
         let mut rnd = [0u8; 32];
         env.rng.fill_bytes(&mut rnd);
@@ -1143,6 +1149,7 @@ impl AppState {
             state: signed_state,
             routes,
             heads,
+            bots,
         };
         Ok((body, conv))
     }
@@ -1197,6 +1204,7 @@ impl AppState {
             state: signed_state,
             routes,
             heads: vec![],
+            bots: None,
         })
     }
 
@@ -1282,6 +1290,7 @@ impl AppState {
                     welcome,
                     state,
                     directory,
+                    ..
                 },
             ) => {
                 self.carry_welcome_body(env, invite_id, welcome, state, directory)?
@@ -2453,15 +2462,17 @@ impl AppState {
                 state,
                 routes,
                 heads,
-            } if room.starts_with("invite:") => {
-                self.carry_welcome_in(gctx, &held, &room, invite_id, welcome, state, routes, heads)
-            }
+                bots,
+            } if room.starts_with("invite:") => self.carry_welcome_in(
+                gctx, &held, &room, invite_id, welcome, state, routes, heads, bots,
+            ),
             FrameBody::Welcome {
                 invite_id,
                 welcome,
                 state,
                 routes,
                 heads,
+                ..
             } => self.carry_readd_welcome_in(
                 gctx, &held, &room, invite_id, welcome, state, routes, heads,
             ),
@@ -3065,6 +3076,7 @@ impl AppState {
         room: &str,
         heads: &[cg::AccountHead],
         routes: &[DeviceEvidence],
+        controllers: &[[u8; 32]],
     ) -> Vec<String> {
         // Heads the Welcome carries for accounts this device holds no head for: each is verified here, and one that
         // does not verify is simply not used (the Welcome then stays held for that account until it expires).
@@ -3074,6 +3086,7 @@ impl AppState {
                 let body = cg::envelope_body(&e.credential).ok()?;
                 Some(Credential::from_body(&body).ok()?.account_id)
             })
+            .chain(controllers.iter().copied())
             .collect();
         let mut added_heads = vec![];
         for h in heads.iter().filter(|h| named.contains(&h.account)) {
@@ -3109,6 +3122,7 @@ impl AppState {
         state: Vec<u8>,
         routes: Vec<DeviceEvidence>,
         heads: Vec<cg::AccountHead>,
+        bots: Option<cg::BotEvidence>,
     ) -> R<GroupReply> {
         let now_s = held.now_s;
         let id = hex(&invite_id);
@@ -3130,7 +3144,11 @@ impl AppState {
         if !rel_ok && inv.link.is_none() && inv.own_device.is_none() {
             return err("relationship_not_active");
         }
-        let added_heads = self.carry_take_heads(room, &heads, &routes);
+        let controllers = bots
+            .as_ref()
+            .map(cg::BotEvidence::controllers)
+            .unwrap_or_default();
+        let added_heads = self.carry_take_heads(room, &heads, &routes, &controllers);
         let (mut verified, mut dir) = (vec![], vec![]);
         let (mut refresh, mut unanchored) = (vec![], vec![]);
         for e in &routes {
@@ -3189,6 +3207,7 @@ impl AppState {
             welcome: hex(&welcome),
             state: hex(&body),
             directory: dir,
+            bots,
         };
         let rep = self.group_receive(gctx, Sender::Relationship(rel), wire)?;
         let conv = rep.events.iter().find_map(|e| match e {

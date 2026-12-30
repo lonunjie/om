@@ -11,7 +11,7 @@
 //! people directory, so nothing that reasons about people's devices sees them. A member that does not hold the head
 //! drops the Commit (fail closed). Removal takes every endpoint leaf the Room holds for the principal.
 
-use super::scope::principal_of;
+use super::scope::{K_CONTROL_HEAD, K_INSTALLATION, OBJECT_SERVICE, principal_of};
 use super::*;
 use crate::groups::carriage::{self as cg, OutTarget, RouteRecord};
 use crate::groups::endpoint::endpoint_leaf_attested;
@@ -406,6 +406,129 @@ impl AppState {
         )?);
         rep.events.push(GroupEvent::CommitPrepared { intent_id });
         Ok(())
+    }
+
+    /// What a newcomer to `g` needs to check its bots (ADR-0444): the heads and installations of the services that are
+    /// members, in the order held, and the route of each of their endpoints. `None` for a group without one.
+    pub(in crate::groups) fn group_bot_evidence(&self, g: &GroupState) -> Option<cg::BotEvidence> {
+        let members: Vec<&[u8]> = (g.membership.iter())
+            .filter(|m| m.principal.kind == PRINCIPAL_SERVICE)
+            .map(|m| m.principal.id.as_slice())
+            .collect();
+        if members.is_empty() {
+            return None;
+        }
+        let key = h(&g.conversation_id);
+        let records = (self.group_scope_log.get(&key).into_iter().flatten())
+            .filter_map(|r| {
+                let signed = unhex(&r.signed).ok()?;
+                super::scope::record_service(r.kind, r.object, &signed)
+                    .is_some_and(|id| members.contains(&id.as_slice()))
+                    .then_some((r.kind, r.object, signed))
+            })
+            .collect();
+        let routes = (self.group_scope_members.get(&key).into_iter().flatten())
+            .filter_map(|(device, _)| {
+                let peer = self.group_carriage.peer(&key, &unhex(device).ok()?)?;
+                unhex(&peer.record).ok()
+            })
+            .collect();
+        Some(cg::BotEvidence { records, routes })
+    }
+
+    /// The leaves of a Welcome into `g`, the bots' proven by their heads and set apart from the people's (ADR-0444).
+    /// With `bots`, their heads are read first; without, those already held serve. A leaf no head proves stays with the
+    /// people's and fails there.
+    pub(in crate::groups) fn group_bots_check(
+        &mut self,
+        g: &GroupState,
+        eps: &[Endpoint],
+        bots: Option<&cg::BotEvidence>,
+        room: &str,
+        now_ms: u64,
+    ) -> R<(Vec<Endpoint>, BotLeaves)> {
+        let conv = g.conversation_id.clone();
+        if let Some(bots) = bots {
+            self.group_scope_log.remove(&h(&conv));
+            self.group_scope_members.remove(&h(&conv));
+            self.group_bot_records(&conv, bots, K_CONTROL_HEAD, room, now_ms);
+        }
+        let mut people = eps.to_vec();
+        let mut leaves = vec![];
+        for m in g
+            .membership
+            .iter()
+            .filter(|m| m.principal.kind == PRINCIPAL_SERVICE)
+        {
+            // A bot whose endpoints were all withdrawn has no leaf; one without a head here proves none.
+            let Ok(head) = self.scope_head_endpoints(&conv, m.principal.kind, &m.principal.id)
+            else {
+                continue;
+            };
+            let (its, rest): (Vec<_>, Vec<_>) = people
+                .into_iter()
+                .partition(|e| head.contains_key(&e.device));
+            people = rest;
+            if its.is_empty() {
+                continue;
+            }
+            let bound = self.group_bind_scope(&conv, m.principal.kind, &m.principal.id, &its)?;
+            leaves.push((m.principal.clone(), bound));
+        }
+        Ok((people, leaves))
+    }
+
+    /// Once the group is joined: record the bots' leaves, the installations that let them post and where they are.
+    pub(in crate::groups) fn group_bots_record(
+        &mut self,
+        conv: &[u8],
+        leaves: &[(Principal, ScopeBound)],
+        bots: Option<&cg::BotEvidence>,
+        room: &str,
+        now_ms: u64,
+    ) -> R<()> {
+        for (who, bound) in leaves {
+            self.group_scope_record(conv, who, bound);
+        }
+        let Some(bots) = bots else {
+            return Ok(());
+        };
+        self.group_bot_records(conv, bots, K_INSTALLATION, room, now_ms);
+        for record in &bots.routes {
+            let Some(device) = cg::envelope_signer(record) else {
+                continue;
+            };
+            let Some((_, pk)) =
+                (leaves.iter().flat_map(|(_, b)| b)).find(|(d, _)| d.as_slice() == device)
+            else {
+                continue;
+            };
+            if let Ok(rec) = RouteRecord::open(record, &device, pk, now_ms / 1000) {
+                self.group_carriage
+                    .learn_endpoint(&h(conv), &device, &rec, record, pk)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Take the records of one kind a Welcome brought, each through the check a record from the group passes. One that
+    /// fails it is left out.
+    fn group_bot_records(
+        &mut self,
+        conv: &[u8],
+        bots: &cg::BotEvidence,
+        kind: u64,
+        room: &str,
+        now_ms: u64,
+    ) {
+        let mut accounts = crate::room_control::known_accounts(self);
+        accounts.extend(crate::room_control::pinned_accounts(self, room));
+        for (k, object, signed) in &bots.records {
+            if *k != kind || *object != OBJECT_SERVICE {
+                continue;
+            }
+            self.group_scope_take(conv, kind, *object, signed, &accounts, now_ms);
+        }
     }
 
     /// Whether a withdrawn bot endpoint is waiting to be seen or taken out.

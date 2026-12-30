@@ -899,6 +899,8 @@ impl AppState {
         room: &str,
     ) -> R<()> {
         let eps = mls(ctx.engine.welcome_endpoints(welcome))?;
+        // The bots' heads are those this device already holds (ADR-0444).
+        let (eps, bot_leaves) = self.group_bots_check(st, &eps, None, room, ctx.now_ms)?;
         let bound = self.group_bind(room, &eps, None)?;
         let listed = |d: &str, a: &str, pk: &str| {
             directory.iter().any(|x| x.0 == d && x.1 == a && x.2 == pk)
@@ -922,6 +924,7 @@ impl AppState {
         for b in &bound {
             self.group_register(conv, &b.device, &b.account, &b.pk);
         }
+        self.group_bots_record(conv, &bot_leaves, None, room, ctx.now_ms)?;
         self.group_crypto_save(&*ctx.engine);
         Ok(())
     }

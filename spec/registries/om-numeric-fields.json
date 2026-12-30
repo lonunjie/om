@@ -8278,6 +8278,78 @@
         }
       ]
     },
+    "GroupBotEvidence": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "records",
+          "type": {
+            "array": {
+              "ref": "GroupScopeRecord"
+            },
+            "n": [
+              1,
+              512
+            ]
+          },
+          "req": true,
+          "note": "the signed control heads and installation records of the group's services, in the order held"
+        },
+        {
+          "key": 1,
+          "name": "routes",
+          "type": {
+            "array": {
+              "signed": "GroupRouteRecord"
+            },
+            "n": [
+              0,
+              32
+            ]
+          },
+          "req": true,
+          "note": "the route of each service endpoint in the group"
+        }
+      ]
+    },
+    "GroupScopeRecord": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "kind",
+          "type": {
+            "uint": [
+              19,
+              20
+            ]
+          },
+          "req": true,
+          "note": "19 control head, 20 installation"
+        },
+        {
+          "key": 1,
+          "name": "object",
+          "type": {
+            "uint": [
+              1,
+              2
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 2,
+          "name": "signed_record",
+          "type": {
+            "bstr": [
+              1,
+              65536
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
     "GroupAccountHead": {
       "fields": [
         {
@@ -8484,6 +8556,15 @@
           },
           "req": false,
           "note": "signed head of every account the Welcome names (D44 ruling); verified by chain, never by a directory lookup"
+        },
+        {
+          "key": 5,
+          "name": "bot_evidence",
+          "type": {
+            "ref": "GroupBotEvidence"
+          },
+          "req": false,
+          "note": "what a newcomer checks the group's bots with (ADR-0444); absent in a group without one"
         }
       ]
     },

@@ -159,7 +159,7 @@ pub enum OwnDeviceState {
     Apps,
     /// An admin has to approve it.
     Admin,
-    /// The group has a service or bridge in it, and new devices cannot be added.
+    /// The group has a bridge in it, and new devices cannot be added.
     Service,
     /// The other device itself has not answered.
     Device,
@@ -571,7 +571,7 @@ impl AppState {
                     && i.state == InviteState::Accepted
             })
             .collect();
-        if has_automated(&g)
+        if has_bridge(&g)
             || crate::control::safety_frozen(&tip)
             || (others.is_empty() && relayed.is_empty())
         {
@@ -860,7 +860,7 @@ impl AppState {
                 waiting_for: vec![],
             })
         };
-        if has_automated(g) {
+        if has_bridge(g) {
             return view(OwnDeviceState::Service);
         }
         let room = self.group_own.rooms.get(&h(conv));
