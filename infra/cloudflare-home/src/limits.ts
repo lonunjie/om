@@ -52,7 +52,7 @@ export const LIMITS = {
   descriptorReadRefillSeconds: 5,
   /** Publication mirror (ADR-0365 decision 5): channels per Home, bytes per channel, and each channel's read bucket (all readers together). */
   maxPublications: 10,
-  maxPublicationBytes: 16 * 1024 * 1024,
+  maxPublicationBytes: 64 * 1024 * 1024,
   publicationReadBurst: 600,
   publicationReadRefillPerSecond: 1,
   maxFollowers: 5000,

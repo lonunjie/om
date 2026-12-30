@@ -8,7 +8,10 @@
 const TOKEN = "[A-Za-z0-9_-]{16,2600}";
 const CANONICAL = new RegExp(`(?<=^|[\\s"'(<])om:group/(${TOKEN})(?![A-Za-z0-9_-])`);
 const WEB = new RegExp(`https?://[A-Za-z0-9.-]+(?::\\d{1,5})?/?#group/(${TOKEN})(?![A-Za-z0-9_-])`);
-const FRAGMENT = new RegExp(`^#/?group/(${TOKEN})$`);
+/** A guest pass (ADR-0354), as the Beacon writes one. */
+const PASS = "[A-Za-z0-9_-]{32}";
+// After the token, `~pass.pass`: places on the sharer's own Beacon for people who have none yet (ADR-0453).
+const FRAGMENT = new RegExp(`^#/?group/(${TOKEN})(?:~(${PASS}(?:\\.${PASS}){0,4}))?$`);
 const TEXT_MAX = 4_000;
 
 /** The canonical form of the group link in what was pasted, scanned or opened, or null when there is none. */
@@ -19,10 +22,17 @@ export function parseGroupLink(input: string): string | null {
   return token === undefined ? null : `om:group/${token}`;
 }
 
-/** The link a person shares: `<origin>/#group/<token>`. Anything that is not a group link comes back unchanged. */
-export function webGroupLink(link: string, origin: string): string {
+/** The link a person shares: `<origin>/#group/<token>`, with guest passes when given. Anything that is not a group link comes back unchanged. */
+export function webGroupLink(link: string, origin: string, passes: readonly string[] = []): string {
   const parsed = parseGroupLink(link);
-  return parsed === null ? link : `${origin.replace(/\/+$/, "")}/#group/${parsed.slice("om:group/".length)}`;
+  if (parsed === null) return link;
+  const good = passes.filter((p) => new RegExp(`^${PASS}$`).test(p)).slice(0, 5);
+  return `${origin.replace(/\/+$/, "")}/#group/${parsed.slice("om:group/".length)}${good.length === 0 ? "" : `~${good.join(".")}`}`;
+}
+
+/** The guest passes a page address fragment carries after a group link; none for anything else. */
+export function groupPassesFromFragment(fragment: string): readonly string[] {
+  return FRAGMENT.exec(fragment)?.[2]?.split(".") ?? [];
 }
 
 /** The canonical link in a page address fragment (`#group/<token>`), or null when the fragment is anything else. */

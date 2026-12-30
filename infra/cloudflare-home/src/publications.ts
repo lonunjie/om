@@ -101,6 +101,25 @@ export class PublicationMirror extends DurableObject<Env> {
     });
   }
 
+  /** Removes one log, a photo of a post that was taken back (ADR-0452), and frees its bytes: by the capability that claimed it, or the publication's first. Idempotent. */
+  removeLog(id: Uint8Array, log: string, cap: Uint8Array): Promise<Reply> {
+    return reply(async () => {
+      const owner = await capHash(cap);
+      const pub = this.publication(id);
+      if (pub === undefined || pub.deleted === 1) return new Uint8Array(0);
+      const claim = this.logClaim(id, log);
+      if (pub.owner_hash !== owner && claim !== undefined && claim !== owner) throw new HomeError("unauthorized");
+      if (pub.owner_hash !== owner && claim === undefined && this.page(id, log, 0) !== undefined) throw new HomeError("unauthorized");
+      this.ctx.storage.transactionSync(() => {
+        const size = one<{ n: number | null }>(this.sql, "SELECT SUM(LENGTH(bytes)) AS n FROM pages WHERE id = ? AND log = ?", id, log)?.n ?? 0;
+        run(this.sql, "DELETE FROM pages WHERE id = ? AND log = ?", id, log);
+        run(this.sql, "DELETE FROM log_claims WHERE id = ? AND log = ?", id, log);
+        run(this.sql, "UPDATE publications SET len = MAX(0, len - ?) WHERE id = ?", size, id);
+      });
+      return new Uint8Array(0);
+    });
+  }
+
   /** Keeps or renews one follower's entry. */
   follow(id: Uint8Array, follower: Uint8Array, sealed: Uint8Array): Promise<Reply> {
     return reply(() => {
