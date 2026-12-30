@@ -111,7 +111,6 @@ Left to do:
 
 | What | Size | Note |
 |---|---|---|
-| Friendlier wording beyond the everyday screens | M | Only the most visible lines were reworded; warnings and settings text stay plain on purpose |
 | Look at screens added by the channel photo and join-by-link work at phone size | S | They landed after the sweep |
 | Group chat header: the call buttons and beta line still take much room | S | |
 

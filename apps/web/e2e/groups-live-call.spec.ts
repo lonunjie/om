@@ -86,7 +86,7 @@ test("two devices of one person in a group call read as one person", async ({ br
   await expect(bar(phone).getByRole("button", { name: "Unmute microphone" })).toBeVisible({ timeout: 60_000 });
   await expect(bar(phone).getByText("your other device is already in this call", { exact: false })).toBeVisible();
   for (const page of [nora.page, phone]) {
-    await expect(bar(page).getByRole("heading", { name: "You’re in the call on two devices. Waiting for others to join." })).toBeVisible({ timeout: 90_000 });
+    await expect(bar(page).getByRole("heading", { name: "You’re in on two devices. Waiting for the others" })).toBeVisible({ timeout: 90_000 });
     await expect(tiles(page)).toHaveCount(1);
     await expect(tiles(page).getByText("You", { exact: true })).toBeVisible();
     await expect(tiles(page).getByText("Other device", { exact: true })).toBeVisible();
