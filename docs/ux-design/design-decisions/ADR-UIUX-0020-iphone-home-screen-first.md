@@ -4,6 +4,8 @@
 first-run order only. It changes no Core authority, protocol, consent rule or default that protects people. Amends the first-run
 order in [`AGENT_UX_BRIEF.md`](../AGENT_UX_BRIEF.md) section 4 for iPhone and iPad browser tabs only.
 
+**Amended 2026-12-30** by [`ADR-UIUX-0029`](ADR-UIUX-0029-iphone-needs-the-home-screen.md): no way past in the browser, invitations included.
+
 **Sources:** the operator's report of 2026-12-21 (an account made in Safari on an iPhone was not in the Home Screen app, which
 started a new setup); [`AGENT_UX_BRIEF.md`](../AGENT_UX_BRIEF.md) sections 4, 5 and 7; the onboarding rules recorded on
 2026-12-19 and 2026-12-21 (clean pages, big choices, explanations behind an info button, no full stop on one-line text, no

@@ -131,3 +131,8 @@
 /* A sign-in that landed in the browser (ADR-0364): one thing to press, as big as the screen allows. */
 .om-appreturn { box-sizing: border-box; min-block-size: 100dvh; display: grid; grid-template-columns: minmax(0, 20rem); place-content: center; gap: var(--om-space-5); text-align: center; }
 .om-appreturn__open.om-button { min-block-size: calc(var(--om-target-min) * 1.5); font-size: var(--om-text-lg-size); text-decoration: none; }
+
+/* The iPhone app's way to bring an invitation over (ADR-UIUX-0029). */
+.om-paste-invite { display: grid; justify-items: center; inline-size: 100%; }
+.om-paste-invite form, .om-paste-invite label { display: grid; gap: var(--om-space-2); inline-size: 100%; max-inline-size: 24rem; }
+.om-paste-invite input { min-block-size: var(--om-target-min); box-sizing: border-box; inline-size: 100%; padding-inline: var(--om-space-3); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); background: var(--om-color-bg-surface); color: var(--om-color-text-primary); font: inherit; }

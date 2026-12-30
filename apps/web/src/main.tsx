@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ConfiguredApp } from "./core/ConfiguredApp";
 import { OneWindow, browserWindowTurn } from "./core/OneWindow";
 import { watchInviteAddress } from "./invite/pendingInvite";
+import { watchOpenedLink } from "./install/openedLink";
 import { watchGroupLinkAddress } from "./invite/pendingGroupLink";
 import { watchChannelAddress } from "./channels/pendingChannel";
 import { browserSignInStore, routeSignInReturn } from "./core/cloudflareSetup";
@@ -35,6 +36,8 @@ revealOnExpand();
 const driveBack = handleDriveReturn(location.href, hostBridge() !== undefined, (url) => { history.replaceState(history.state, "", url); });
 
 // An invitation link opened in this tab: read the token from the address fragment before anything renders.
+// The whole link is remembered first, for an iPhone that has to carry it to the Home Screen app (ADR-UIUX-0029).
+watchOpenedLink();
 watchInviteAddress();
 watchGroupLinkAddress();
 watchChannelAddress();

@@ -191,3 +191,24 @@
 .om-onb__first .om-onb__choices > .om-button:not(:first-child) { margin-block-start: var(--om-space-4); }
 .om-onb__first .om-onb__choices > .om-text, .om-onb__first .om-onb__actions > .om-text { margin: 0; inline-size: 100%; text-align: center; }
 .om-onb__first .om-onb__actions { justify-content: center; }
+
+/* iPhone and iPad: the walk to the Home Screen (ADR-UIUX-0029), in the grouped-list shape the phone's own settings use. */
+.om-a2hs { font-family: -apple-system, BlinkMacSystemFont, var(--om-font-sans, system-ui), sans-serif; gap: var(--om-space-4); }
+.om-a2hs__invited { margin: 0; color: var(--om-color-accent); }
+.om-a2hs__line { margin: 0; }
+.om-a2hs__list { list-style: none; margin: 0; padding: 0; overflow: hidden; border-radius: var(--om-radius-lg); border: 1px solid var(--om-color-border-subtle); background: var(--om-color-bg-raised); }
+.om-a2hs__row { display: flex; align-items: center; gap: var(--om-space-3); padding: var(--om-space-2) var(--om-space-3); }
+.om-a2hs__row + .om-a2hs__row { border-block-start: 1px solid var(--om-color-border-subtle); }
+.om-a2hs__picture { flex: none; inline-size: 4rem; block-size: auto; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.om-a2hs__card { fill: var(--om-color-bg-sunken); stroke: var(--om-color-border-subtle); stroke-width: 1; }
+.om-a2hs__faint { stroke: var(--om-color-text-muted); stroke-width: 2; opacity: 0.6; }
+.om-a2hs__ink { stroke: var(--om-color-accent); stroke-width: 2.4; }
+.om-a2hs__ring { fill: var(--om-color-accent-soft); stroke: var(--om-color-accent); stroke-width: 2; }
+.om-a2hs__lit { fill: var(--om-color-accent-soft); }
+.om-a2hs__dot { fill: var(--om-color-accent); }
+.om-a2hs__dots { stroke: var(--om-color-accent); stroke-width: 4; }
+.om-a2hs__text { display: flex; align-items: baseline; gap: var(--om-space-2); font-size: var(--om-text-md-size); line-height: var(--om-text-md-line); font-weight: var(--om-weight-medium); }
+.om-a2hs__n { color: var(--om-color-text-muted); font-weight: var(--om-weight-bold); }
+.om-a2hs__invite { display: grid; gap: var(--om-space-2); padding: var(--om-space-4); border-radius: var(--om-radius-lg); background: var(--om-color-accent-soft); }
+.om-a2hs__invite > * { margin: 0; }
+.om-a2hs__link { inline-size: 100%; box-sizing: border-box; min-block-size: var(--om-target-min); font: inherit; }

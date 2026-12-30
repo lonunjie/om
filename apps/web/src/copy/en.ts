@@ -3,7 +3,7 @@
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, IosHomeScreenCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 import { liveEn, statusEn } from "./enLive";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
@@ -4791,20 +4791,44 @@ export const beaconRepairCopy: BeaconUpdateCopy = {
 };
 
 /**
- * iPhone and iPad in a browser tab, before setup (ADR-UIUX-0020): the browser and the Home Screen app keep separate data, so setup
- * belongs in the Home Screen app. One-line text has no full stop; the reason sits behind the info button (operator, 2026-12-19 and -21).
+ * iPhone and iPad in a browser (ADR-UIUX-0029): OM is set up only in the Home Screen app. Friendly, never scary; one-line text
+ * has no full stop; the reason sits behind the info button (operator, 2026-12-19, -21 and -30).
  */
-export const homeScreenFirstCopy: HomeScreenFirstCopy = {
-  heading: "Add OM to your Home Screen first",
-  steps: ["Tap Share", "Choose Add to Home Screen", "Open OM from your Home Screen"],
+export const iosHomeScreenCopy: IosHomeScreenCopy = {
+  heading: "Put OM on your Home Screen",
+  invited: (name) => (name === null ? "You\u2019re invited" : `${name} invited you`),
+  line: "Three taps and you\u2019re in",
+  steps: ["Tap Share, or \u22ef then Share", "Pick Add to Home Screen", "Open OM and say hi"],
   why: [
-    "Your browser and Home Screen keep separate chats. Set up here and the app starts empty.",
-    "Notifications only work in the Home Screen app.",
-    "Share is the square with an arrow, or in the menu.",
+    "Your iPhone keeps Safari and the app apart. Set up in the app, so your chats stay with it.",
+    "It\u2019s also how OM can let you know when someone writes.",
   ],
   whyLabel: "Why the Home Screen",
-  continueAnyway: "Continue in the browser anyway",
+  invite: {
+    title: "First, grab your invite",
+    line: "Paste it once OM is on your Home Screen",
+    copy: "Copy my invite",
+    copied: "Got it, now add OM",
+    failed: "Couldn't copy. Press and hold the link to copy it",
+    linkLabel: "Your invite link",
+  },
+  inApp: {
+    heading: "Open me in Safari",
+    line: "This app\u2019s browser can\u2019t add OM to your Home Screen",
+    steps: ["Tap \u22ef or the compass", "Pick Open in Safari"],
+    copy: "Copy the link",
+    copied: "Copied, paste it in Safari",
+  },
+  tooOld: { heading: "Time to update your iPhone", line: "OM needs iOS 16.4 or newer. Update in Settings, General, Software Update" },
 };
+
+/** The Home Screen app's first screen on iPhone and iPad: bring over the invitation copied in Safari (ADR-UIUX-0029). */
+export const iosPasteCopy = {
+  button: "I have an invite",
+  label: "Paste your invite link",
+  open: "Open it",
+  bad: "That isn\u2019t an OM invite. Copy it again and paste",
+} as const;
 
 /** An Android browser tab, before setup (ADR-UIUX-0022). Both ways keep the same chats there, so it is an offer, not a warning. */
 export const androidHomeScreenCopy: HomeScreenFirstCopy = {

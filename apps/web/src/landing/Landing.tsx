@@ -7,6 +7,8 @@ export interface LandingProps {
   readonly onGetStarted?: () => void;
   /** Dynamic install control (the prerendered page has none, only the static instructions). */
   readonly installSlot?: ReactNode;
+  /** A second, quieter way in under the main button (the iPhone app's "I have an invite", ADR-UIUX-0029). */
+  readonly underStart?: ReactNode;
   /** Shown above the page when this visit came from an invitation link (the running app only). */
   readonly inviteNotice?: { readonly heading: string; readonly body: string };
 }
@@ -35,7 +37,7 @@ function LandingMark() {
  * The landing page. It uses plain elements and no imports with side effects, because the build renders it to static
  * HTML inside index.html (see build/landing.ts); styling is landing.css, loaded by the entry point.
  */
-export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProps) {
+export function Landing({ onGetStarted, installSlot, inviteNotice, underStart }: LandingProps) {
   return (
     <main className="om-landing" id="om-landing">
       <section className="om-landing__screen" aria-labelledby="om-landing-tagline">
@@ -49,6 +51,7 @@ export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProp
         </div>
         <div className="om-landing__bottom">
           <button type="button" className="om-landing__button" data-primary="true" onClick={onGetStarted}>{c.buttons[0]}</button>
+          {underStart}
           <a className="om-landing__about-link" href="#om-about">{c.aboutLink}</a>
         </div>
       </section>

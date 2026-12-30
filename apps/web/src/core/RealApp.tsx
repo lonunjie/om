@@ -5,17 +5,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { asOperationId, asProfileId, webInviteLink, type ConversationId, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
 import {
-  DeviceNotices, HomeScreenFirst, JoinInvite, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
+  DeviceNotices, IosHomeScreen, JoinInvite, Loader, OnboardingFlow, ToastProvider, OnboardingFrame, ProfileProvider, RelaySetup, Text, ThemeProvider, UnlockVault, createActionRegistry, createMemoryKeyValue, createProfileScopedState, createSearchStore,
   useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices, NOTES_DRAFT_ID, celebrate } from "@om/ui";
 import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
 import { InstallAffordance } from "../install/InstallAffordance";
-import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, skipHomeScreenFirst } from "../install/useInstall";
+import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, isIosInAppBrowser, isIosTooOld, skipHomeScreenFirst } from "../install/useInstall";
+import { openedLink } from "../install/openedLink";
+import { PasteInvite } from "../install/PasteInvite";
 import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
 import { usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, safariSetupCopy, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
+import { appStrings as t, iosHomeScreenCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, safariSetupCopy, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -603,7 +605,9 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // version first, then starts the sign-in by itself): the person has already seen the landing page by then.
   const [started, setStarted] = useState(!first || wantsExisting() || token !== null || groupLink !== null || relayJustConnected() || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true);
   const registry = useMemo<ActionRegistry>(() => createActionRegistry(), []);
-  const [homeScreenFirst, setHomeScreenFirst] = useState<"ios" | "android" | null>(() => (!started && first && token === null && groupLink === null && !homeScreenFirstSkipped() ? (isIosBrowserTab() ? "ios" : isAndroidBrowserTab() ? "android" : null) : null)); // never in the middle of a setup
+  const [homeScreenFirst, setHomeScreenFirst] = useState(() => !started && first && token === null && groupLink === null && !homeScreenFirstSkipped() && isAndroidBrowserTab()); // never in the middle of a setup
+  // iPhone and iPad in a browser: setup happens only in the Home Screen app, invited or not (ADR-UIUX-0029). A setup already under way finishes.
+  const [iosTab] = useState(() => first && isIosBrowserTab() && !homeScreenFirstSkipped() && !wantsExisting() && !relayJustConnected() && relaySetup?.cloudflare?.isReturn() !== true && relaySetup?.cloudflare?.startPending?.() !== true);
   const { theme, feel } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
@@ -618,6 +622,16 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const playfulLines = loadingLines[theme.loader ?? "calm"];
   const waitingLines = useMemo(() => (feel === "focus" ? [] : mixLines(ownershipLines, playfulLines, 3)), [playfulLines, feel]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
+  if (iosTab && started) {
+    const invited = token !== null || pass !== null ? { name: getPendingInviteExtras().name } : undefined;
+    return (
+      <IosHomeScreen
+        copy={iosHomeScreenCopy} frame={onboardingCopy.frame} invited={invited} link={openedLink()} address={window.location.href}
+        kind={isIosTooOld() ? "too-old" : isIosInAppBrowser() ? "in-app" : "steps"}
+        copyText={(text) => navigator.clipboard.writeText(text).then(() => true, () => false)}
+      />
+    );
+  }
   if (joinMode && !useExisting) {
     return (
       <JoinInvite
@@ -636,15 +650,9 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
       />
     );
   }
-  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} />;
-  // iPhone and iPad in a browser tab: the Home Screen app keeps its own storage, so an account made here would not be there (ADR-UIUX-0020).
-  // Not on an invite: the invitation lives in this tab's address and would be lost on the way.
-  if (homeScreenFirst !== null) {
-    const past = (): void => { skipHomeScreenFirst(); setHomeScreenFirst(null); };
-    return homeScreenFirst === "ios"
-      ? <HomeScreenFirst copy={homeScreenFirstCopy} frame={onboardingCopy.frame} onContinueAnyway={past} />
-      : <AndroidHomeScreenFirst onDone={past} />;
-  }
+  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} {...(first && isIosHomeScreenApp() ? { underStart: <PasteInvite onOpened={() => { setStarted(true); }} /> } : {})} />;
+  // An Android browser tab is offered the Home Screen too, and can carry on (ADR-UIUX-0022).
+  if (homeScreenFirst) return <AndroidHomeScreenFirst onDone={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
   const invitedBy = pass !== null || token !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : groupLink !== null ? joinInviteCopy.groupHeading : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.

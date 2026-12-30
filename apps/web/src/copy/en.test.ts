@@ -227,11 +227,12 @@ describe("waiting lines (operator, 2026-12-21)", () => {
   });
 });
 
-describe("Home Screen first (ADR-UIUX-0020)", () => {
+describe("iPhone Home Screen step (ADR-UIUX-0029)", () => {
   it("one-line text has no full stop, and nothing on the page names a vendor or uses setup jargon", async () => {
-    const { homeScreenFirstCopy: c } = await import("./en");
-    for (const line of [c.heading, ...c.steps, c.continueAnyway, c.whyLabel]) expect(line.endsWith(".")).toBe(false);
-    expect([c.heading, ...c.steps, ...c.why, c.continueAnyway].join(" ")).not.toMatch(/relay|Beacon|Cloudflare|delivery service|PWA|storage/i);
+    const { iosHomeScreenCopy: c, iosPasteCopy: p } = await import("./en");
+    const lines = [c.heading, c.invited("Ana"), c.line, ...c.steps, c.whyLabel, ...Object.values(c.invite), ...c.inApp.steps, c.inApp.heading, c.inApp.line, c.inApp.copy, c.inApp.copied, c.tooOld.heading, c.tooOld.line, ...Object.values(p)];
+    for (const line of lines) expect(line.endsWith(".")).toBe(false);
+    expect([...lines, ...c.why].join(" ")).not.toMatch(/relay|Beacon|Cloudflare|delivery service|PWA|storage/i);
   });
 });
 

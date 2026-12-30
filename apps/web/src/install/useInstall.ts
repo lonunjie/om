@@ -56,8 +56,8 @@ export function useInstall(): InstallState {
 }
 
 /**
- * iPhone or iPad in a browser tab, not the Home Screen app (ADR-UIUX-0020). The two keep separate storage on iOS, so first run asks
- * for the Home Screen app before any setup. Any iOS browser counts: they all share Safari's engine and its storage split.
+ * iPhone or iPad in a browser tab, not the Home Screen app. The two keep separate storage on iOS, so setup happens only in the
+ * Home Screen app (ADR-UIUX-0029). Any iOS browser counts: they all share Safari's engine and its storage split.
  */
 export const isIosBrowserTab = (): boolean => {
   try { return isIos() && !isStandalone(); } catch { return false; }
@@ -73,7 +73,20 @@ export const isIosHomeScreenApp = (): boolean => {
   try { return isIos() && isStandalone(); } catch { return false; }
 };
 
+/**
+ * A browser inside another app on iPhone or iPad (a chat or social app): it cannot add to the Home Screen. Safari and the
+ * other iOS browsers name "Safari/" in what they send; a view inside an app mostly does not, or names its app.
+ */
+export const isIosInAppBrowser = (ua: string = navigator.userAgent): boolean =>
+  /FBAN|FBAV|FB_IAB|FBIOS|Instagram|MicroMessenger|Line\/|Twitter|TikTok|musical_ly|BytedanceWebview|Snapchat|LinkedInApp|Pinterest|GSA\//i.test(ua) || !/Safari\//.test(ua);
+
+/** Older than iOS 16.4, the first that lets a Home Screen app notify. An iPad that says it is a Mac names no version: let it through. */
+export const isIosTooOld = (ua: string = navigator.userAgent): boolean => {
+  const v = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/.exec(ua);
+  return v !== null && (Number(v[1]) < 16 || (Number(v[1]) === 16 && Number(v[2]) < 4));
+};
+
 const SKIP_KEY = "om-home-screen-first-skipped-v1";
-/** The person chose to set up in the browser anyway: not asked again in this browser. */
+/** Set when a person passed the step: Android's "Not now". On iPhone and iPad nothing on screen sets it (ADR-UIUX-0029); tests do. */
 export const homeScreenFirstSkipped = (): boolean => { try { return globalThis.localStorage.getItem(SKIP_KEY) === "1"; } catch { return false; } };
 export const skipHomeScreenFirst = (): void => { try { globalThis.localStorage.setItem(SKIP_KEY, "1"); } catch { /* storage refused: asked again next time */ } };

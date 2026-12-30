@@ -31,8 +31,8 @@ const firefoxMediaPrefs = {
 };
 const OTHER_ENGINE_IGNORE = /(chromium|live-relay|live-invite)\.spec\.ts/;
 
-// A phone browser tab is first asked to add OM to the Home Screen (ADR-UIUX-0020, -0022). The phone-size runs start as someone
-// who chose to carry on in the browser; phone-first-run.spec.ts checks the step itself.
+// A phone browser tab is first asked to add OM to the Home Screen (ADR-UIUX-0022, -0029). The phone-size runs start as someone
+// who is past that step; phone-first-run.spec.ts and ios-home-screen.spec.ts check the step itself.
 const homeScreenAnswered = {
   cookies: [],
   origins: [4174, 4175, 4176, 4177, 4178, 4179, 4180, 4181].map((port) => ({ origin: `http://localhost:${String(port)}`, localStorage: [{ name: "om-home-screen-first-skipped-v1", value: "1" }] })),

@@ -1,6 +1,6 @@
 # Design summary: ux_accessibility_personalization
 
-<!-- sources: 1cd85b56923cd2d00d3ba062f8f0c3e0a80e32c0e19cac6741fbece7585710cf -->
+<!-- sources: 30a7b9ef495eace83465c1b491e39d07904664f864328c2a2905f78f657664d2 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. UI behaviour you alter needs the originals in full.
@@ -21,6 +21,8 @@
 - Omnibar: typing or focusing sends nothing to any provider; learned ranking is per profile, local, clearable, keeps no raw query history; exact and pinned matches stay reachable; a late result never moves under Enter; destructive actions never auto-run or become default. [NAVIGATION_AND_OMNIBAR §Local adaptive ranking; NAVIGATION_AND_OMNIBAR §Command safety; ADR-0162]
 - Layout follows window size (Compact, Split, Expanded, Multi-pane; seeds 600/840/1200 px), not device names. [ADR-0052; UI_UX_SYSTEM §Navigation doctrine]
 - First run is invite-first with no address-book upload, and still states the Home tier facts (sponsor or co-resident observation, migration, client origin). [RECONCILED_INTERACTION_MODEL §11]
+
+- On iPhone and iPad a browser goes no further than the Home Screen step, invited or not; an invitation is carried over by Copy in the browser and "I have an invite" in the app. [AGENT_UX_BRIEF §4. First run: the budget]
 
 ## Settings and alerts
 
