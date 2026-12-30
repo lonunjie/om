@@ -88,6 +88,8 @@ export interface GroupChatProps {
   readonly onChanged?: () => void;
   /** The background states of the group carriage (from `useGroupEvents`); without it no state line is shown. */
   readonly events?: GroupEventsState;
+  /** "Send anyway" for what waits for Wi-Fi (ADR-0332 rule 5); without it the line only says they wait. */
+  readonly onSendAnyway?: (() => void) | undefined;
   readonly rejoinReviews?: readonly GroupRejoinReviewView[];
   /** Starts a reply to a message (the composer owns the quote chip). Without it no Reply control is offered. */
   readonly onReply?: (target: ReplyTarget) => void;
@@ -129,7 +131,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
-export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo, topicAttention }: GroupChatProps) {
+export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo, topicAttention, onSendAnyway }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
   const touch = useTouchScreen();
@@ -595,7 +597,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       </div>
       <JumpToNewest state={stick} copy={c.jump} />
       {events === undefined ? null : (
-        <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} />
+        <GroupStatus copy={copy} states={events.states} scope={{ groupId, groupName: group }} onDismissUndeliverable={events.dismissUndeliverable} onDismissSettingBlocked={events.dismissSettingBlocked} onDismissAdmitBlocked={events.dismissAdmitBlocked} onSendAnyway={onSendAnyway} />
       )}
       {detail.canSend ? null : <p className="om-group-paused" role="status">{c.paused}</p>}
       {mayPost && paused === null && limitedLine !== null ? <p className="om-group-paused" role="status">{limitedLine}</p> : null}

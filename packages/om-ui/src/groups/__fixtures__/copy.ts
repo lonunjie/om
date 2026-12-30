@@ -211,7 +211,7 @@ export const groupsTestCopy: GroupsCopy = {
     held: { title: "Waiting for a group update", body: "A group update is waiting." },
     undeliverable: { title: (n) => `${String(n)} not delivered`, body: "Send again.", dismiss: "OK" },
     settingBlocked: { title: (g) => `Settings change in ${g} blocked`, dismiss: "OK" },
-    deliveryDown: { title: (g) => `${g} Beacon down`, direct: "Sending directly.", waiting: "Waiting for Wi-Fi." },
+    deliveryDown: { title: (g) => `${g} Beacon down`, direct: "Sending directly.", waiting: "Waiting for Wi-Fi.", sendAnyway: "Send anyway" },
     admitBlocked: { title: (w) => `${w} not added yet`, dismiss: "OK" },
     reason: (code, kind) => `${kind}: ${code}`,
   },

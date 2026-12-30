@@ -88,6 +88,7 @@ import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
 import { GuestBar } from "../join/GuestBar";
+import { sendAnyway } from "./queueHost";
 import { GuestsList } from "../join/GuestsList";
 import { AlertsAsk } from "./AlertsAsk";
 import { setInviterName, type GuestStage } from "../join/guest";
@@ -1534,7 +1535,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 copy={groupsCopy} states={groupEvents.states} scope="all"
                 inviteName={(id) => { const i = groups.invites.find((x) => x.id === id); return i === undefined ? null : (list.status === "ready" ? (() => { const c = list.value.find((x) => x.id === i.relationshipId); return c === undefined ? null : shownName(c); })() : null); }}
                 groupName={(id) => groups.groups.find((g) => g.conversationId === id)?.name ?? null}
-                onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked}
+                onDismissUndeliverable={groupEvents.dismissUndeliverable} onDismissSettingBlocked={groupEvents.dismissSettingBlocked} onDismissAdmitBlocked={groupEvents.dismissAdmitBlocked} onSendAnyway={sendAnyway}
               />
             ) : null}
             {alerts === undefined || alertShowing ? null : <AlertsAsk alerts={sound.alerts ?? alerts} ready={(chatRows?.length ?? 0) > 0 || [...digests.values()].some((d) => d.incomingAt.length > 0)} />}
@@ -1615,6 +1616,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         detail={
           selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : channelOpen ? channelSurface.detail : selectedIsGroup(selected) ? (
             <GroupChat
+              onSendAnyway={sendAnyway}
               sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => { askGroupPasses(text, true); return webGroupLink(text, globalThis.location.origin, groupPassesFor(text, true)); }, ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}

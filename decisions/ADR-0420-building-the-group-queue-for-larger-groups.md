@@ -90,7 +90,7 @@ phone has to be measured against before any release (ADR-0332, "What a phone mus
    256 devices, with the same words before the button, and can turn it off again.
 2. **Only the admin's own Beacon** can be chosen. A group whose Beacon stops responding shows a notice until it answers.
 3. **Not built:** ADR-0332 rule 4.4's "to anyone before they join" (the invitation carries no Beacon yet, so a person
-   learns it on the group's page after joining); "send anyway" on mobile data; the request for the capability over the
+   learns it on the group's page after joining); "send anyway" on mobile data (built 2026-12-30, below); the request for the capability over the
    direct route (rule 5).
 
 ### Slice 5: alerts while the app is closed
@@ -107,6 +107,12 @@ phone has to be measured against before any release (ADR-0332, "What a phone mus
    while it has no socket open; batches of 40 per alarm run.
 5. **Limits:** the Beacon cannot tell a message from a key or membership change, so such a change can ring too, and a
    person's other devices can ring for what they wrote themselves. Direct delivery rings for the former as well.
+
+### "Send anyway" (2026-12-30, ADR-0332 rule 5)
+
+The waiting line on the group and on the chat list has a "Send anyway" button. A tap lets what waits go to each device over
+mobile data for one minute, so messages written later wait again. The tap is not per group: it covers every group waiting at
+that moment (in practice one, as only groups above 512 devices wait).
 
 ## Where did authority go?
 

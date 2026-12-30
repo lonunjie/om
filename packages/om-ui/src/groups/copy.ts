@@ -606,7 +606,7 @@ export interface GroupsCopy {
     /** Someone said yes but the add is not done. */
     readonly admitBlocked: { readonly title: (who: string) => string; readonly dismiss: string };
     /** The group's Beacon is not taking or giving messages (ADR-0332); `group` may be "". */
-    readonly deliveryDown: { readonly title: (group: string) => string; readonly direct: string; readonly waiting: string };
+    readonly deliveryDown: { readonly title: (group: string) => string; readonly direct: string; readonly waiting: string; readonly sendAnyway: string };
     /** Plain words for the reason codes of the two blocked states. */
     readonly reason: (code: string, kind: "admit" | "setting") => string;
     readonly label: string;
