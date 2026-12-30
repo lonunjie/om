@@ -4543,6 +4543,19 @@ export const joinInviteCopy = {
   retry: "Try again",
 } as const;
 
+/** Joining through a group link before setting up, on the sharer's delivery service (ADR-0451). The name is the group's. */
+export const joinGroupCopy = {
+  ...joinInviteCopy,
+  heading: (group: string | null): string => (group === null ? "You\u2019re invited to a group" : `Join ${group}`),
+  nameMissing: "Type the name the group should see.",
+  info: [
+    "Until you finish setting up, messages go through the delivery service of whoever shared this link. It sees who and when, never what you write.",
+    "Finishing takes a minute and moves it all to yours.",
+  ],
+  joiningLines: (): readonly string[] => ["Getting you ready", "Making your keys", "Almost there"],
+  full: (): string => "This link can\u2019t add anyone new right now. You can still join after setting up.",
+};
+
 /** "What is a Beacon?" under the setup heading, for everyone who reaches setup (ADR-0376). Plain enough for a child, and true. */
 export const beaconExplainerCopy: BeaconExplainerCopy = {
   open: "What is a Beacon?",

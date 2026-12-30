@@ -457,3 +457,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0448 — Both release modules carry bots in groups (delegated; packaging)](ADR-0448-both-release-modules-carry-bots-in-groups.md)
 - [ADR-0449 — Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon](ADR-0449-the-seven-day-wait-is-real-time-limited-by-the-contacts-own-beacon.md)
 - [ADR-0450 — Photos in channel posts, public like the posts (operator decision)](ADR-0450-public-photos-in-channel-posts.md)
+- [ADR-0451 — Joining a group by link before setting up, on the sharer's Beacon (operator decision)](ADR-0451-joining-a-group-by-link-before-setting-up.md)

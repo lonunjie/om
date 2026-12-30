@@ -13,7 +13,7 @@ import { createHomesProviderFor, resolveHomeSet, type HomeSet, type HomesProvide
 import { RealApp } from "./RealApp";
 import { createRelaySetup } from "./relaySetup";
 import { createJoinHost, setJoinHost } from "../join/host";
-import { topUpPasses } from "../join/guest";
+import { topUpGroupPasses, topUpPasses } from "../join/guest";
 import { browserSignInHost } from "./cloudflareSetup";
 import { updateBeforeLeaving } from "../sw/register";
 import { TRUST_ROOT } from "../sw/trust-root";
@@ -68,7 +68,10 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     if (state.k !== "ready" || state.env === undefined) { setJoinHost(undefined); return; }
     setJoinHost(createJoinHost(state.env, reconnect));
     const main = state.choice?.config.baseUrl;
-    if (main !== undefined) void topUpPasses({ baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) }).catch(() => undefined);
+    if (main !== undefined) {
+      const pool = { baseUrl: main, indexedDB: state.env.indexedDB, ...(state.env.fetch === undefined ? {} : { fetch: state.env.fetch }) };
+      void topUpPasses(pool).then(() => topUpGroupPasses(pool)).catch(() => undefined);
+    }
   }, [state, reconnect]);
   const relaySetup = useMemo(
     () => (state.k === "ready" && state.env !== undefined ? createRelaySetup({ env: state.env, baseUrl: state.choice?.config.baseUrl, deployUrl: import.meta.env.VITE_OM_RELAY_DEPLOY_URL, reconnect, signIn: browserSignInHost(import.meta.env, TRUST_ROOT, updateBeforeLeaving) }) : undefined),

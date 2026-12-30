@@ -3441,6 +3441,19 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// Returns how many relationships have no other route and so stay on it.
     pub fn retire_home(&mut self, relay_uri: &str, emergency: bool) -> usize {
         self.offers.retain(|o| o.relay_uri != relay_uri);
+        self.room_offers.retain(|o| o.route.relay_uri != relay_uri);
+        // A Room's route there is replaced too (ADR-0451): it is owed like after a removal, the host mints one elsewhere
+        // and tells the Room, and the old one is still polled for its overlap.
+        let carriage = &mut self.st.app.group_carriage;
+        for (room, routes) in &carriage.mine {
+            let here = |e: &RelayEntry| e.relay_uri == relay_uri;
+            if (routes.iter())
+                .any(|r| r.retired_at.is_none() && r.entries.first().is_some_and(here))
+                && !carriage.replace_owed.contains(room)
+            {
+                carriage.replace_owed.push(room.clone());
+            }
+        }
         let convs: Vec<String> = self
             .st
             .app

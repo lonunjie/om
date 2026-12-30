@@ -257,6 +257,9 @@ export async function createHomesProviderFor(env: ProviderEnv, set: HomeSet): Pr
       const first = live[0];
       return first === undefined ? Promise.resolve([]) : createHomesProvider(live).allocateRoutes(count, held);
     },
+    // The same for a Room's route (ADR-0451): the replacement is made on a service that stays.
+    prepareRoomRoute: () => (offered.find((h) => !leaving.has(h.baseUrl)) ?? inner).prepareRoomRoute(),
+    mintRoomRoute: (plan) => ([...leaving].some((url) => `${url}/` === plan.relayUri) ? Promise.resolve(undefined) : inner.mintRoomRoute(plan)),
   };
 }
 

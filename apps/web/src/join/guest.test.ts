@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
 import { encode, map, toBase64Url } from "@om/home-wire";
-import { GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, guestStage, inviteBeacon, noteGuestClosing, readGuest, redeemPass, releaseGuestPlace, writeGuest } from "./guest";
-import { adoptAdmission, createMemorySecretStore, pendingAdmissionHash } from "@om/provider-http";
+import { GROUP_POOL_SIZE, GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, groupLinkHost, groupPassesFor, guestStage, inviteBeacon, noteGuestClosing, readGuest, redeemPass, releaseGuestPlace, topUpGroupPasses, writeGuest } from "./guest";
+import { adoptAdmission, createIndexedDbSecretStore, createMemorySecretStore, pendingAdmissionHash } from "@om/provider-http";
 
 const tokenFor = (uri: string): string => toBase64Url(Uint8Array.from([...new Uint8Array(48).fill(7), ...encode([map([[0, uri]])])]));
 
@@ -65,3 +66,41 @@ describe("redeemPass against a Beacon that predates guest places", () => {
   });
 });
 
+
+describe("guest places on a group link (ADR-0451)", () => {
+  const beacon = "https://b.example";
+  const groupLink = (service: string, name: string): string => `om:group/${toBase64Url(Uint8Array.from(encode(map([[0, 1], [3, [service]], [4, name]]))))}`;
+
+  it("reads the sharer's service and the group's name, without direction characters", () => {
+    expect(groupLinkHost(groupLink(`${beacon}/`, "Trail \u202ecrew"))).toEqual({ beacon, name: "Trail crew" });
+    expect(groupLinkHost(groupLink("http://evil.example/", "x"))).toBeNull();
+    expect(groupLinkHost("om:group/not-cbor")).toBeNull();
+  });
+
+  it("keeps five places for links of the own service, and renews one for each guest who joins", async () => {
+    const indexedDB = new IDBFactory();
+    const secrets = createIndexedDbSecretStore(indexedDB);
+    await pendingAdmissionHash(secrets);
+    expect(await adoptAdmission(secrets, beacon)).toBe(true);
+    const m = new Map<string, string>();
+    const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+    let minted = 0;
+    const guests: { redeemed_at: number }[] = [];
+    const fetch = ((url: string) => Promise.resolve(new Response(JSON.stringify(url.endsWith("/guests") ? guests : { pass: String(++minted).padStart(32, "0") }), { status: 200 }))) as unknown as typeof globalThis.fetch;
+    let now = 1_000_000_000_000;
+    const env = { baseUrl: beacon, indexedDB, fetch, store, now: () => now };
+    await topUpGroupPasses(env);
+    expect(minted).toBe(GROUP_POOL_SIZE);
+    await topUpGroupPasses(env);
+    expect(minted).toBe(GROUP_POOL_SIZE);
+    const link = groupLink(`${beacon}/`, "g");
+    expect(groupPassesFor(link, false, store, now)).toHaveLength(GROUP_POOL_SIZE);
+    expect(groupPassesFor(groupLink("https://other.example/", "g"), false, store, now)).toEqual([]);
+    now += 60_000;
+    guests.push({ redeemed_at: now / 1000 });
+    await topUpGroupPasses(env);
+    expect(minted).toBe(GROUP_POOL_SIZE + 1);
+    expect(groupPassesFor(link, false, store, now)[0]).toBe(String(minted).padStart(32, "0"));
+    expect(groupPassesFor(link, false, store, now)).toHaveLength(GROUP_POOL_SIZE);
+  });
+});

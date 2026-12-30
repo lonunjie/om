@@ -2480,6 +2480,36 @@ fn a_quiet_room_renews_its_routes_and_still_delivers_after_the_first_ones_end() 
     talk_both_ways(&mut ps, &conv, "day 31 from");
 }
 
+/// ADR-0451: leaving a delivery service (a guest moving to their own) replaces the Room's routes there too.
+#[test]
+fn leaving_a_delivery_service_replaces_the_rooms_route_there() {
+    let mut ps = trio();
+    let conv = join_all(&mut ps, 0, &[1, 2], room::RECOMMENDED);
+    let hexconv = hex(&conv);
+    let routes = |p: &P| p.carriage()["mine"][&hexconv].as_array().unwrap().clone();
+    let old = routes(&ps[1]).last().unwrap()["entries"][0]["relayUri"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    ps[1].rt.homes = vec![1];
+    let ctx = ps[1].ctx.clone();
+    let (_, step) = ps[1].rt.core.retire_home(&ctx, &old, false).unwrap();
+    assert!(ps[1].rt.settle(&step));
+    assert!(ps[1].status().route_owed.contains(&hexconv));
+    assert_eq!(ps[1].renew_routes(), 2, "one route_update per other device");
+    drain(&mut ps, 1);
+    let mine = routes(&ps[1]);
+    let new = mine.last().unwrap();
+    assert!(new["retiredAt"].is_null());
+    assert_ne!(new["entries"][0]["relayUri"].as_str(), Some(old.as_str()));
+    assert!(
+        mine[..mine.len() - 1]
+            .iter()
+            .all(|r| !r["retiredAt"].is_null())
+    );
+    talk_both_ways(&mut ps, &conv, "after the move from");
+}
+
 /// Bob is away from day 0 to day 26. Alice and Carol renew on day 18; their route_update to Bob ends unread on day 25.
 /// Back on day 26, Bob renews through their old routes, and each answers with the route he missed, so on day 32, when
 /// every first route has ended, all three still reach each other.

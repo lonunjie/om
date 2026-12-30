@@ -185,6 +185,95 @@ export function passFor(coreLink: string, store: Store | null = local(), now: nu
 
 export const resetGuestPassesForTest = (): void => { linkPasses = new Map(); nameHint = null; };
 
+// ---------------------------------------------------------------------------------------------- group links (ADR-0451)
+
+/** A group link's first delivery service (its sharer's) and the group's name, or null when this build cannot use it. */
+export function groupLinkHost(link: string, allowLoopbackHttp = false): { readonly beacon: string; readonly name: string | null } | null {
+  try {
+    const value: CborValue = decode(fromBase64Url(link.slice("om:group/".length)));
+    if (!(value instanceof Map)) return null;
+    const map = value as ReadonlyMap<number | string, CborValue>;
+    const services = map.get(3);
+    const first: unknown = Array.isArray(services) ? services[0] : undefined;
+    if (typeof first !== "string") return null;
+    const r = checkProviderUrl(first, { allowLoopbackHttp });
+    if (!r.ok) return null;
+    const raw = map.get(4);
+    // Shown before Core has read the link, so cleaned the same way: no control or direction characters, not too long.
+    const name = typeof raw === "string" ? Array.from(raw.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()).slice(0, 40).join("") : "";
+    return { beacon: r.config.baseUrl, name: name === "" ? null : name };
+  } catch { return null; }
+}
+
+const GROUP_POOL_KEY = "om.group-passes-v1";
+/** How many places one shared group link offers. */
+export const GROUP_POOL_SIZE = 5;
+const GROUP_PASS_SECONDS = 14 * 24 * 60 * 60 - 60 * 60; // a Beacon takes 14 days at most
+/** A pass with less than this left is not put in a link: whoever gets it needs time to open it. */
+const GROUP_PASS_LEFT_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface GroupPool { readonly beacon: string; readonly mintedAt: number; readonly passes: readonly PooledPass[] }
+const readGroupPool = (store: Store | null): GroupPool | null => {
+  try {
+    const v = JSON.parse(store?.getItem(GROUP_POOL_KEY) ?? "null") as Partial<GroupPool> | null;
+    return typeof v?.beacon === "string" && typeof v.mintedAt === "number" && Array.isArray(v.passes) ? (v as GroupPool) : null;
+  } catch { return null; }
+};
+
+/** Mints one pass on the owner's Beacon, or null when it gives none (not offered, too many open, offline). */
+async function mintPass(env: PoolEnv, secret: Uint8Array, expiresAt: number): Promise<string | null> {
+  try {
+    const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${env.baseUrl}/v1/sponsorship/passes`, {
+      method: "POST", headers: { "content-type": "application/json", "om-admission": toBase64Url(secret) },
+      body: JSON.stringify({ request_id: toBase64Url(crypto.getRandomValues(new Uint8Array(16))), expires_at: expiresAt }),
+    });
+    const body = r.status === 200 ? ((await r.json().catch(() => null)) as { pass?: unknown } | null) : null;
+    return typeof body?.pass === "string" ? body.pass : null;
+  } catch { return null; }
+}
+
+/**
+ * Keeps the passes that go in shared group links. A Beacon does not say which pass a guest used, so for every guest who has
+ * joined since the last look, one new pass goes first and the oldest drops off the end.
+ */
+export async function topUpGroupPasses(env: PoolEnv): Promise<void> {
+  const store = env.store === undefined ? local() : env.store;
+  const now = (env.now ?? Date.now)();
+  if (readGuest(store) !== null) return;
+  const secret = await readAdmission(createIndexedDbSecretStore(env.indexedDB), env.baseUrl);
+  if (secret === undefined) return;
+  let pool = readGroupPool(store);
+  if (pool !== null && pool.beacon !== env.baseUrl) pool = null;
+  let used = 0;
+  if (pool !== null) {
+    let guests: unknown;
+    try {
+      const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${env.baseUrl}/v1/sponsorship/guests`, { headers: { "om-admission": toBase64Url(secret) } });
+      guests = r.status === 200 ? await r.json() : null;
+    } catch { return; }
+    const since = Math.floor(pool.mintedAt / 1000);
+    if (Array.isArray(guests)) used = (guests as readonly { redeemed_at?: unknown }[]).filter((g) => typeof g.redeemed_at === "number" && g.redeemed_at >= since).length;
+  }
+  const kept = (pool?.passes ?? []).filter((p) => p.expires > now + GROUP_PASS_LEFT_MS);
+  const wanted = Math.min(GROUP_POOL_SIZE, Math.max(used, GROUP_POOL_SIZE - kept.length));
+  const fresh: PooledPass[] = [];
+  while (fresh.length < wanted) {
+    const pass = await mintPass(env, secret, Math.floor(now / 1000) + GROUP_PASS_SECONDS);
+    if (pass === null) break;
+    fresh.push({ pass, expires: now + GROUP_PASS_SECONDS * 1000 });
+  }
+  if (fresh.length === 0) return;
+  const passes = [...fresh, ...kept].slice(0, GROUP_POOL_SIZE);
+  try { store?.setItem(GROUP_POOL_KEY, JSON.stringify({ beacon: env.baseUrl, mintedAt: now, passes } satisfies GroupPool)); } catch { /* links then carry none */ }
+}
+
+/** The passes to share with this group link: only for a link whose first service is the Beacon they were made on. */
+export function groupPassesFor(link: string, allowLoopbackHttp = false, store: Store | null = local(), now: number = Date.now()): readonly string[] {
+  const pool = readGroupPool(store);
+  if (pool === null || groupLinkHost(link, allowLoopbackHttp)?.beacon !== pool.beacon) return [];
+  return pool.passes.filter((p) => p.expires > now + 60 * 60 * 1000).map((p) => p.pass);
+}
+
 /**
  * Tells the inviter's service this person has left (their own secret, nothing else), after their routes moved to their own service: `moved=1`
  * makes the old mailbox answer a typed `moved`, so contacts that missed the new route send there instead (R-266, PC-D06). A failure is

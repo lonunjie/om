@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHarness } from "@om/core-harness";
 import type { EncryptedKv, ProfileId } from "@om/platform-api";
-import { beaconExplainerCopy, joinInviteCopy, onboardingCopy } from "../copy/en";
+import { beaconExplainerCopy, joinGroupCopy, joinInviteCopy, onboardingCopy } from "../copy/en";
 import { createCloudflareSetup } from "../core/cloudflareSetup";
 import { RealApp } from "../core/RealApp";
 import { setPendingInvite } from "../invite/pendingInvite";
@@ -45,7 +45,7 @@ function load(kept: Map<string, string>, pageUrl: string) {
   return { view, go, fetchFn };
 }
 
-beforeEach(() => { sessionStorage.clear(); setJoinHost({ beacon: () => "https://inviter.example", join: () => Promise.resolve("unavailable"), save: () => Promise.resolve(false), reconnect: () => undefined }); });
+beforeEach(() => { sessionStorage.clear(); setJoinHost({ beacon: () => "https://inviter.example", group: () => null, join: () => Promise.resolve("unavailable"), save: () => Promise.resolve(false), reconnect: () => undefined }); });
 afterEach(() => { cleanup(); setJoinHost(undefined); setPendingInvite(null); setPendingGroupLink(null); });
 
 async function roundTrip(button: string, chooseOwn: boolean): Promise<void> {
@@ -76,6 +76,21 @@ it("an invite without a pass finishes the setup after the sign-in", async () => 
 it("a group link finishes the setup after the sign-in", async () => {
   setPendingGroupLink("https://app.example/#group/x");
   await roundTrip(words.start, false);
+});
+
+it("a group link with guest places asks only for a name, and tries the next place when one is used", async () => {
+  const user = userEvent.setup();
+  const tried: string[] = [];
+  setJoinHost({ beacon: () => null, group: () => ({ beacon: "https://inviter.example", name: "Trail crew" }), join: (_beacon, pass) => { tried.push(pass); return Promise.resolve("full"); }, save: () => Promise.resolve(false), reconnect: () => undefined });
+  setPendingGroupLink("om:group/x", ["used", "also-used"]);
+  load(new Map(), "https://app.example/");
+  expect(await screen.findByRole("heading", { name: joinGroupCopy.heading("Trail crew") })).toBeTruthy();
+  await user.type(screen.getByRole("textbox"), "Bea");
+  await user.click(screen.getByRole("button", { name: joinGroupCopy.join }));
+  expect(await screen.findByRole("heading", { name: joinGroupCopy.full() })).toBeTruthy();
+  expect(tried).toEqual(["used", "also-used"]);
+  await user.click(screen.getByRole("button", { name: joinGroupCopy.normalSetup }));
+  expect(await screen.findByRole("button", { name: words.start })).toBeTruthy();
 });
 
 it("a pass holder who chose their own setup is not sent back to the Join screen by a reload on the Other ways path", async () => {

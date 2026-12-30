@@ -7,6 +7,7 @@ import { channelOfRow, useChannelSurface } from "../channels/screens";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
+import { groupPassesFor } from "../join/guest";
 import { parseChannelLink, parsePosterLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
@@ -1594,7 +1595,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         detail={
           selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : channelOpen ? channelSurface.detail : selectedIsGroup(selected) ? (
             <GroupChat
-              sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => webGroupLink(text, globalThis.location.origin), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
+              sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => webGroupLink(text, globalThis.location.origin, groupPassesFor(text, true)), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}
               expressive={expressive} attachmentCopy={conversationCopy.attachments} forwardCopy={conversationCopy.forward}
