@@ -116,6 +116,8 @@ deploy/android-release.sh <version> --build 1 --dry-run   # checks and builds; s
 deploy/android-release.sh <version> --build 1             # asks for the keystore password, then uploads to internal testing
 ```
 
+- Except for a dry run, it first stops unless the checkout's commit passed its checks ([`require-checks.mjs`](require-checks.mjs); needs `gh`).
+
 - Give a version, a release folder or the release zip. `release-sign-and-stage.sh` keeps each new release in
   `apps/web/release/`; older ones are read from the website repository.
 - Play takes each version code once. Raise `--build` to upload the same web version again.

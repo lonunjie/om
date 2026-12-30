@@ -6,6 +6,8 @@
 #
 # Run it from an OM checkout on the machine that holds the agents' vault (deploy/CUTOVER.md, step 1). It:
 #   1. checks the tools, fetches, and checks that <commit> (frozen by an agent after make verify) is on origin/main and carries <version>;
+#   1b. stops unless that exact commit has passed its checks on GitHub, running first the ones that have not run (require-checks.mjs:
+#      verify, browser, Android emulator, real phones, iOS Simulator; this can take over an hour). There is no way past it;
 #   2. builds that commit in a fresh temporary worktree and signs it with the online key read in memory from the vault
 #      (build/release.mjs --sign-from-vault --append-digest-log), then runs the release's own verify.mjs --require-signed;
 #   2b. builds and signs the relay release of the same commit (infra/cloudflare-home/release/build.mjs, same key and log rules) when its
@@ -37,7 +39,7 @@ om=$(git rev-parse --show-toplevel 2>/dev/null) || die "run this from an OM chec
 site=${3:-"$om/../om.lonunjie.org"}
 
 say "Checking tools"
-for t in git node pnpm zip curl; do command -v "$t" >/dev/null || die "$t is not installed"; done
+for t in git node pnpm zip curl gh; do command -v "$t" >/dev/null || die "$t is not installed"; done
 node_major=$(node -p 'process.versions.node.split(".")[0]')
 [ "$node_major" -ge 24 ] || die "Node 24 or newer is needed (found $(node -v))"
 [ -z "$(git -C "$om" status --porcelain)" ] || die "the OM checkout has uncommitted changes; commit or stash them first"
@@ -51,6 +53,9 @@ if existing=$(git -C "$om" rev-parse -q --verify "refs/tags/$tag^{commit}"); the
   [ "$existing" = "$commit" ] || die "tag $tag already exists on another commit ($existing)"
 fi
 printf 'release %s is commit %s\n' "$version" "$commit"
+
+say "Checking that this commit passed its checks"
+node "$om/deploy/require-checks.mjs" "$commit" --checkout "$om" || die "nothing was built or signed"
 
 work=$(mktemp -d)
 cleanup() { git -C "$om" worktree remove --force "$work/om" >/dev/null 2>&1 || true; rm -rf "$work"; }
