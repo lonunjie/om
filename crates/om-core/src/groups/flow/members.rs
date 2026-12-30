@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Services and bridges as Room members (ADR-0309 slice 1). Engineering builds only (`scope-engines`, ADR-0268).
+//! Services and bridges as Room members (ADR-0309 slice 1). Feature `services` (both release modules, ADR-0446).
 //!
 //! A service or bridge joins a Room through the ordinary `control.member.admit` with principal kind 2 or 3: one MLS
 //! leaf per endpoint, at most [`MAX_ENDPOINTS_PER_MEMBER`]. Each leaf is proven against the one accepted, unforked

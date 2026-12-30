@@ -189,7 +189,7 @@ export const groupsTestCopy: GroupsCopy = {
     loosened: "Less strict",
     field: { name: "the group name", photo: "the group photo", description: "the description", members_may_invite: "who can add people", members_may_send: "who can send messages", join_rule: "how new people join", new_device_policy: "new devices", _: "a setting" },
     value: (f, c) => (f === "name" ? c : f === "members_may_send" ? (c === "everyone" ? "everyone" : "only admins") : f === "members_may_invite" ? (c === "anyone" ? "anyone in the group" : "only admins") : f === "join_rule" ? (c === "admin_approval" ? "an admin approves" : "automatic") : f === "new_device_policy" ? c : null),
-    memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`, memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"}`, adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do`,
+    memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`, memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"}`, botAdded: (who) => `${who} added a bot. It can read everything said here.`, botRemoved: (who) => `${who} removed a bot`, adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do`,
     person: {
       person_blocked: (who, whom) => `${who} blocked ${whom ?? "you"} from the group`,
       person_unblocked: (who, whom) => `${who} unblocked ${whom ?? "you"}`,
@@ -228,14 +228,14 @@ export const groupsTestCopy: GroupsCopy = {
     placeholder: (t) => `Message in ${t}`,
   },
   scope: {
-    title: "Bots and bridges", note: "Test build only. Changes anyone in the group makes show here.",
-    services: "Bots", noServices: "No bots in this group.", bridges: "Bridges", noBridges: "No bridges in this group.",
+    title: "Bots", titleWithBridges: "Bots and bridges",
+    noServices: "No bots in this group.", bridges: "Bridges",
     version: (n) => `Version ${String(n)}`,
     frozen: "Paused. Two different updates arrived, so OM uses neither until its owner publishes a new one.",
     endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
     bot: {
-      mark: "Bot", unnamed: "Unnamed bot", reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
+      mark: "Bot", unnamed: "Unnamed bot", listTitle: "Bots in your groups", listEmpty: "No bots in your groups.", inGroup: (g) => `In ${g}`, addedBy: (who, date) => `Added by ${who} on ${date}`, here: (n) => (n === 1 ? "A bot reads everything said here." : `${String(n)} bots read everything said here.`), reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
       add: "Add a bot", link: "Bot link", linkHint: "Whoever runs the bot gives you this link. It starts with om:bot/.", check: "Check link",
       confirm: (name) => `Add ${name}?`,
       warning: "Whoever runs this bot can read everything said in this group from now on, and it can post here. Only add a bot from someone you trust.",

@@ -452,3 +452,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0443 — A bot program and its side of a group (ADR-0309 slice 3; by delegation)](ADR-0443-a-bot-program-and-its-side-of-a-group.md)
 - [ADR-0444 — A bot's link, and adding a bot from a group (ADR-0309 slice 4; by delegation)](ADR-0444-a-bot-link-and-adding-a-bot-from-a-group.md)
 - [ADR-0445 — A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5; by delegation)](ADR-0445-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md)
+- [ADR-0446 — Both release modules carry bots in groups (delegated; packaging)](ADR-0446-both-release-modules-carry-bots-in-groups.md)

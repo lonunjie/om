@@ -1093,7 +1093,7 @@ export interface AppStrings {
   readonly settingsSearch: { readonly label: string; readonly none: (query: string) => string };
   readonly settingsRows: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string };
   /** Words a person might type for a row that its title does not contain. */
-  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string; readonly pool: string; readonly agent: string };
+  readonly settingsKeywords: { readonly devices: string; readonly recovery: string; readonly protection: string; readonly backup: string; readonly alerts: string; readonly delivery: string; readonly lock: string; readonly display: string; readonly help: string; readonly addProfile: string; readonly deleteIdentity: string; readonly plugins: string; readonly history: string; readonly diagnostics: string; readonly rawEditor: string; readonly about: string; readonly madeOf: string; readonly support: string; readonly beaconSees: string; readonly storageUsed: string; readonly pool: string; readonly agent: string; readonly bots: string };
   /** The Settings pages of ADR-UIUX-0019: title (no full stop), one-line hint, and search words that keep the old names. */
   readonly settingsPages: Readonly<Record<SettingsPageId, { readonly title: string; readonly hint: string; readonly words: string }>>;
   /** Search words for each registered setting or action (`core/settingsRegistry.ts`). */
@@ -1663,6 +1663,8 @@ export const groupsCopy: GroupsCopy = {
     },
     memberAdded: (who, whom) => `${who} added ${whom ?? "you"}`,
     memberRemoved: (who, whom) => `${who} removed ${whom ?? "you"} from the group`,
+    botAdded: (who) => `${who} added a bot. It can read everything said here.`,
+    botRemoved: (who) => `${who} removed a bot`,
     adminRights: (who, whom) => `${who} changed what ${whom ?? "you"} can do as admin`,
     person: {
       person_blocked: (who, whom) => `${who} blocked ${whom ?? "you"} from the group`,
@@ -1710,14 +1712,14 @@ export const groupsCopy: GroupsCopy = {
     placeholder: (t) => `Message in ${t}`,
   },
   scope: {
-    title: "Bots and bridges", note: "Test build only. Changes anyone in the group makes show here.",
-    services: "Bots", noServices: "No bots in this group.", bridges: "Bridges", noBridges: "No bridges in this group.",
+    title: "Bots", titleWithBridges: "Bots and bridges",
+    noServices: "No bots in this group.", bridges: "Bridges",
     version: (n) => `Version ${String(n)}`,
     frozen: "Paused. Two different updates arrived, so OM uses neither until its owner publishes a new one.",
     endpoints: (n) => (n === 1 ? "1 address in use" : `${String(n)} addresses in use`),
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
     bot: {
-      mark: "Bot", unnamed: "Unnamed bot", reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
+      mark: "Bot", unnamed: "Unnamed bot", listTitle: "Bots in your groups", listEmpty: "No bots in your groups.", inGroup: (g) => `In ${g}`, addedBy: (who, date) => `Added by ${who} on ${date}`, here: (n) => (n === 1 ? "A bot reads everything said here." : `${String(n)} bots read everything said here.`), reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
       add: "Add a bot", link: "Bot link", linkHint: "Whoever runs the bot gives you this link. It starts with om:bot/.", check: "Check link",
       confirm: (name) => `Add ${name}?`,
       warning: "Whoever runs this bot can read everything said in this group from now on, and it can post here. Only add a bot from someone you trust.",
@@ -1900,6 +1902,7 @@ export const appStrings: AppStrings = {
     storageUsed: "storage space used size",
     pool: "storage own files keep copies nas s3 r2 cloud drive videos",
     agent: "ai agent bot assistant mcp api connected services",
+    bots: "bot bots group connected services reads remove",
   },
   settingsPages: {
     profile: { title: "Profile", hint: "Name, address and profiles", words: "me my name address account identity profile photo picture avatar switch" },
@@ -1943,6 +1946,7 @@ export const appStrings: AppStrings = {
     "storage.importExport": "import export archive history move another app",
     "devices.linked": "devices add link remove suspend phone computer",
     "devices.agent": "ai agent assistant bot mcp api claude chatgpt connect connected services automation access",
+    "devices.bots": "bot bots group connected services reads posts remove",
     "devices.useExisting": "already use om existing account other device switch connect",
     "appearance.theme": "theme dark light auto mode",
     "appearance.textSize": "text size font bigger larger",
@@ -1996,6 +2000,7 @@ export const appStrings: AppStrings = {
     "storage.importExport": "Import and export",
     "devices.linked": "Your devices",
     "devices.agent": "Agent access",
+    "devices.bots": "Bots in your groups",
     "devices.useExisting": "Use my existing OM instead",
     "appearance.theme": "Light or dark",
     "appearance.textSize": "Text size",

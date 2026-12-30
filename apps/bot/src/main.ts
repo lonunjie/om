@@ -24,8 +24,9 @@ const stop = (message: string): never => {
 };
 
 async function deps(config: Config): Promise<BotDeps> {
-  const module = process.env["OM_BOT_WASM"] ?? new URL("../../../packages/om-core-wasm/dist/om_wasm_scope.wasm", import.meta.url);
-  const home = parseProviderUrl(config.home) ?? stop("The Beacon address must start with https://");
+  const module = process.env["OM_BOT_WASM"] ?? new URL("../../../packages/om-core-wasm/dist/om_wasm_groups.wasm", import.meta.url);
+  // Plain http is for a Beacon on this computer, in tests, and only when asked for.
+  const home = parseProviderUrl(config.home, { allowLoopbackHttp: process.env["OM_BOT_ALLOW_LOOPBACK"] === "1" }) ?? stop("The Beacon address must start with https://");
   const provider = createHttpProvider({
     config: home,
     secrets: fileSecretStore(dir),

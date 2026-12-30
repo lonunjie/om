@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Room service and bridge control heads and installation records carried in the Room itself (ADR-0303 slice 3, wire
-//! ADR-0307: `ConversationEvent` kinds 19 and 20). Engineering builds only (`scope-engines`, ADR-0268).
+//! ADR-0307: `ConversationEvent` kinds 19 and 20). Feature `services` (both release modules, ADR-0446).
 //!
 //! The member who relays an event adds no trust to it. A control head is trusted only after every controller signature
 //! resolves to an active control device of an account Core already holds (ours or a contact's) and the per-object

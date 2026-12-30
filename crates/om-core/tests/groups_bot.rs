@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A bot and its side of a group (ADR-0443), with two real Cores for the people and the bot module for the bot. Every
 //! frame travels sealed to a route, exactly the bytes a host would deposit. The engine is the test-only fake by default
-//! and stock OpenMLS with `--features groups-openmls`.
-#![cfg(feature = "scope-engines")]
+//! and stock OpenMLS with `--features groups-openmls`. Feature `services` is what both release modules carry (ADR-0446);
+//! `scope-engines` turns it on too.
+#![cfg(feature = "services")]
 
 use om_codec::cbor::unhex;
 use om_core::api::*;
@@ -668,6 +669,26 @@ fn a_bot_added_from_its_link_posts_at_once_and_a_wrong_link_adds_nothing() {
     let announce: Vec<Sealed> = steps.into_iter().flat_map(|s| s.out).collect();
     from_bot(&mut p, &announce);
 
+    // both are told in the chat that one more reads it
+    for x in &p {
+        let GroupView::Notices(notices) =
+            x.rt.core
+                .group_query(
+                    &x.ctx,
+                    GroupQuery::Notices {
+                        conversation_id: conv.clone(),
+                    },
+                )
+                .unwrap()
+                .unwrap()
+        else {
+            panic!("notices")
+        };
+        assert!(
+            (notices.iter().flat_map(|n| &n.changes)).any(|c| c.field == "bot_added" && c.loosened)
+        );
+    }
+
     // both people see it by name, able to post, without another step
     for x in &p {
         let GroupView::Scope(scope) =
@@ -704,6 +725,35 @@ fn a_bot_added_from_its_link_posts_at_once_and_a_wrong_link_adds_nothing() {
         })
         .unwrap_err();
     assert_eq!(e.0, "already_member");
+}
+
+// Bridges are not in a release (ADR-0345): the release feature set starts nothing for one.
+#[cfg(not(feature = "scope-engines"))]
+#[test]
+fn a_release_build_starts_nothing_for_a_bridge() {
+    let (mut p, conv) = group();
+    for intent in [
+        GroupIntent::PublishScopeHead {
+            conversation_id: conv.clone(),
+            object: 2,
+            signed: vec![],
+        },
+        GroupIntent::AnnounceScopeRecord {
+            conversation_id: conv.clone(),
+            object: 2,
+            record: vec![],
+            head: None,
+        },
+        GroupIntent::AdmitScopeMember {
+            conversation_id: conv.clone(),
+            object: 2,
+            id: vec![7; 32],
+            key_packages: vec![],
+            routes: vec![],
+        },
+    ] {
+        assert_eq!(p[0].dob(intent).unwrap_err().0, "not_in_this_build");
+    }
 }
 
 #[test]

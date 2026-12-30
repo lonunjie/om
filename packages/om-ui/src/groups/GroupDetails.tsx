@@ -148,6 +148,8 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
   const label = (account: string): string => list.rows.find((r) => r.p.account === account)?.text ?? names.nameOf(account) ?? copy.members.someone(names.unnamedNumber(account));
 
   const photo = photoOf(detail.summary.conversationId, detail.summary.photoTag);
+  // A bot whose keys were withdrawn reads nothing (ADR-0445).
+  const bots = (detail.automated ?? []).filter((m) => m.kind === "service" && m.endpoints > 0).length;
 
   return (
     <Sheet title={title[view.k]} closeLabel={copy.members.close} onClose={onClose}>
@@ -194,6 +196,8 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
                 : (a.access === "read" ? t.theirs : a.access === "send" ? t.theirsSends : t.theirsWrites)(names.nameOf(a.account) ?? copy.notices.someone);
               return <SecurityNoticeBanner key={`${a.account}-${String(a.you)}`} reasonCode={a.you ? "agent_yours" : "agent_theirs"} label={label} />;
             })}
+            {/* And who has a bot: it reads what they say (ADR-0446). */}
+            {bots === 0 ? null : <SecurityNoticeBanner reasonCode="group_bot" label={copy.scope.bot.here(bots)} />}
             {photo === undefined ? null : <div className="om-group-photo"><Avatar name={detail.summary.name} size="lg" photo={photo} /></div>}
             {detail.canManageProfile === true || !detail.description ? null : <Text as="p"><bdi>{detail.description}</bdi></Text>}
             {may.you?.owner === true && owners === 1 && members > 1 ? <Text as="p" size="sm" tone="secondary">{c.secondOwner}</Text> : null}

@@ -80,7 +80,7 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter @om/web e2e:build
-          tar -cf "$RUNNER_TEMP/bundles.tar" apps/web/dist apps/web/dist-harness apps/web/dist-e2e apps/web/dist-core-e2e apps/web/dist-groups-e2e apps/web/dist-relay-e2e apps/web/dist-setup-e2e packages/*/dist
+          tar -cf "$RUNNER_TEMP/bundles.tar" apps/web/dist apps/web/dist-harness apps/web/dist-e2e apps/web/dist-core-e2e apps/web/dist-groups-e2e apps/web/dist-relay-e2e apps/web/dist-setup-e2e apps/bot/dist packages/*/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundles

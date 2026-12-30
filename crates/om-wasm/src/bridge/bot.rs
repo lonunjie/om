@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The bot program's commands (ADR-0443; feature `scope-engines`). Stateless: each call takes the bot's saved state and
+//! The bot program's commands (ADR-0443; feature `services`). Stateless: each call takes the bot's saved state and
 //! answers with the new one, so the program around it holds the only copy and writes it where its owner keeps secrets.
 
 use super::{sealed_json, unhex};

@@ -302,7 +302,8 @@
         "expressive_media",
         "portability",
         "local_delivery",
-        "communities_publications"
+        "communities_publications",
+        "services_bots"
       ],
       "distribution_kind": "project_pwa_origin",
       "claims": [],
@@ -313,6 +314,8 @@
       "portability_waiver_adr": "ADR-0347",
       "local_delivery_waiver_adr": "ADR-0347",
       "communities_publications_waiver_adr": "ADR-0347",
+      "services_bots_waiver_adr": "ADR-0347",
+      "services_bots_note": "Bots as full members of a group only (ADR-0446). No bot platform or catalog, no bot in a one-to-one chat, no bridge.",
       "communities_publications_note": "Channels only (ADR-0365). Spaces, topics and delegated moderation have no screens and are not part of this release."
     }
   ]

@@ -745,7 +745,7 @@ pub(crate) fn parse_agent(bytes: &[u8]) -> Option<AgentEvent> {
 
 /// The same `message.create`, authored by the service itself (ADR-0443): key 5 the service, key 6 its endpoint, no
 /// representation. A bot posts as itself and acts for no account.
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub(crate) fn as_service(account_event: &[u8], service: &[u8; 32]) -> Option<Vec<u8>> {
     let v = cbor::decode(account_event).ok()?;
     let principal = V::M(vec![
@@ -762,7 +762,7 @@ pub(crate) fn as_service(account_event: &[u8], service: &[u8; 32]) -> Option<Vec
 /// A received `message.create` a service authored as itself: the event with the ServiceID in the account position, so
 /// the caller's conversation and device checks apply unchanged, and that ServiceID. `None` for anything else, a
 /// representation included.
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub(crate) fn parse_service(bytes: &[u8]) -> Option<(Event, [u8; 32])> {
     let v = cbor::decode(bytes).ok()?;
     let principal = v.opt(5)?;

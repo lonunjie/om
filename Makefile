@@ -53,6 +53,9 @@ core-check: ## core_kernel: cargo fmt + clippy (native and wasm32) + tests (repl
 	# The scoped engineering reducers are off by default (ADR-0268), so check and test them explicitly.
 	cargo clippy -p om-core -p om-wasm --all-targets --features om-wasm/scope-engines -- -D warnings
 	cargo test -p om-core -p om-wasm --features om-wasm/scope-engines
+	# The bot code exactly as both release modules carry it (ADR-0446), without the engineering scopes.
+	cargo test -p om-core --features services --test groups_bot
+	cargo test -p om-core --features services,groups-openmls --test groups_bot
 
 core-wasm: ## core_kernel: build packages/om-core-wasm/dist/om_wasm.wasm (release, wasm32-unknown-unknown) and re-run the marker guard
 	pnpm --filter @om/core-wasm build:wasm

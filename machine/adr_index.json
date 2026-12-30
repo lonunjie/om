@@ -3517,7 +3517,8 @@
       "path": "decisions/ADR-0303-room-scope-data-travels-in-the-room.md",
       "amends": [],
       "amended_by": [
-        "ADR-0366"
+        "ADR-0366",
+        "ADR-0446"
       ]
     },
     {
@@ -5026,6 +5027,17 @@
       "path": "decisions/ADR-0445-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
       "amends": [],
       "index_title": "A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5; by delegation)",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0446",
+      "title": "Both release modules carry bots in groups (delegated; packaging)",
+      "status": "Accepted (delegated packaging decision, on the operator's go-ahead of 2026-12-29, \"Bots can be started\", for",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0446-both-release-modules-carry-bots-in-groups.md",
+      "amends": [
+        "ADR-0303"
+      ],
       "amended_by": []
     }
   ]

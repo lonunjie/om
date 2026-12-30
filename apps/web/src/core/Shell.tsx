@@ -16,7 +16,7 @@ import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type
 import {
   AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
-  CommunityList, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  CommunityList, GroupBots, roomScopeApiOf, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile } from "@om/ui";
 import { OmMark, useScheduledSender } from "@om/ui";
 import { PhotoPicker, PhotoSourceContext, type PreparedPhoto } from "@om/ui";
@@ -824,7 +824,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     addProfile: onAddProfile !== undefined, delete: onIdentityClosed !== undefined, alerts: alerts !== undefined, lock: lock !== undefined,
     protection: true, recovery: true, backup: backup !== undefined, history: portability !== undefined, devices: true, display: display !== undefined,
     delivery: home !== undefined, help: true, plugins: plugins !== undefined, diagnostics: true, rawEditor: true,
-    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true, pool: pool !== undefined, agent: agentStore !== undefined,
+    about: true, madeOf: true, support: true, beaconSees: home !== undefined, storageUsed: true, pool: pool !== undefined, agent: agentStore !== undefined, bots: roomScopeApiOf(services) !== null,
   };
   // A registered setting is offered when its section is, and (for these) when the host supplies what it needs.
   const keyNeeds: Readonly<Partial<Record<SettingKey, boolean>>> = {
@@ -1264,6 +1264,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           </>
         );
         case "agent": return agentStore === undefined ? null : <Tiered setting="devices.agent"><AgentSettings services={services} host={agent} /></Tiered>;
+        case "bots": return <Tiered setting="devices.bots"><GroupBots services={services} copy={groupsCopy} /></Tiered>;
         // Lock and Appearance hold settings of two tiers; each screen shows only the current pass's own.
         case "lock": return lock === undefined ? null : <LockScreen services={lock} />;
         case "display": return display === undefined ? null : <DisplayScreen services={display} />;
@@ -1321,7 +1322,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     // These parts have no title of their own at level one (lock and appearance drop theirs under "More"), so moving their
     // headings down under the page's title would skip a level.
     const headsAtTwo = (pass: SettingsPass, section: SettingsSection): boolean =>
-      ["beaconSees", "storageUsed", "pool", "agent", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
+      ["beaconSees", "storageUsed", "pool", "agent", "bots", "diagnostics", "rawEditor", "support", "about"].includes(section) || (pass === "more" && (section === "lock" || section === "display"));
     // A page showing only such a part still needs its own level-one heading.
     const titled = second || settings === "profile" || shown.length > 1 || shown.some((s) => headsAtTwo("top", s));
     // Every part carries its own heading, so a section adds none (two headings with one name would read twice).
@@ -1699,6 +1700,7 @@ const sectionTitles = (): Readonly<Record<SettingsSection, { readonly title: str
   storageUsed: { title: t.storageUsed.heading, words: t.settingsKeywords.storageUsed },
   pool: { title: t.settingsNames["storage.pool"], words: t.settingsKeywords.pool },
   agent: { title: t.settingsNames["devices.agent"], words: t.settingsKeywords.agent },
+  bots: { title: t.settingsNames["devices.bots"], words: t.settingsKeywords.bots },
   plugins: { title: t.settingsPlugins, words: t.settingsKeywords.plugins },
   diagnostics: { title: t.settingsNames["advanced.diagnostics"], words: t.settingsKeywords.diagnostics },
   rawEditor: { title: t.settingsNames["advanced.editAll"], words: t.settingsKeywords.rawEditor },

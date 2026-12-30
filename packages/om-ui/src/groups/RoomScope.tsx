@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import type { GroupApi, GroupDetailView, GroupId, GroupScopeView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
@@ -25,7 +25,7 @@ export function roomScopeApiOf(s: ConversationServices): ScopeApi | null {
 const NONE: readonly never[] = [];
 
 /**
- * A Room's services and bridges (ADR-0303 slice 4), engineering build only. Everything is read from Core's Room state, which every
+ * A group's bots (ADR-0303, ADR-0446), and in engineering builds its bridges (ADR-0345). Everything is read from Core's Room state, which every
  * member's device builds from the same messages, so a change another member makes shows here once it arrives (the change feed re-reads).
  */
 export function RoomScope({ services, copy, detail }: RoomScopeProps) {
@@ -49,23 +49,93 @@ export function RoomScope({ services, copy, detail }: RoomScopeProps) {
   const bridgeRows = scope.filter((v) => v.object === "bridge");
   const admin = detail.canManageRoles ?? detail.canManageProfile === true;
 
+  const adding = admin && api.botFromLink !== undefined;
+  const bridged = bridgeRows.length > 0;
+  // Nothing to show and nothing to do: most people in most groups.
+  if (!adding && !bridged && serviceRows.length === 0) return null;
+
   return (
     <section className="om-room-scope" aria-labelledby="om-room-scope-title">
-      <Text as="h3" size="md" weight="bold" id="om-room-scope-title">{c.title}</Text>
-      <Text as="p" size="sm" tone="secondary">{c.note}</Text>
-      <Text as="h4" size="md" weight="bold">{c.services}</Text>
+      <Text as="h3" size="md" weight="bold" id="om-room-scope-title">{bridged ? c.titleWithBridges : c.title}</Text>
+      {bridged ? <Text as="h4" size="md" weight="bold">{c.title}</Text> : null}
       {serviceRows.length === 0 ? <Text as="p">{c.noServices}</Text> : (
         <ul className="om-room-scope__list">
           {serviceRows.map((v) => <BotRow key={v.id} services={services} copy={copy} id={id} bot={v} gone={members.get(v.id) === 0} admin={admin} onChanged={reread} />)}
         </ul>
       )}
-      {admin && api.botFromLink !== undefined ? <AddBot services={services} copy={copy} api={api} id={id} onChanged={reread} /> : null}
-      <ScopeList copy={copy} heading={c.bridges} empty={c.noBridges} rows={bridgeRows} count={c.mappings} />
+      {adding ? <AddBot services={services} copy={copy} api={api} id={id} onChanged={reread} /> : null}
+      {bridged ? <ScopeList copy={copy} heading={c.bridges} rows={bridgeRows} count={c.mappings} /> : null}
     </section>
   );
 }
 
-function BotRow({ services, copy, id, bot, gone, admin, onChanged }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly gone: boolean; readonly admin: boolean; readonly onChanged: () => void }) {
+interface Listed {
+  readonly id: GroupId;
+  readonly group: string;
+  readonly bot: GroupScopeView;
+  readonly gone: boolean;
+  readonly admin: boolean;
+  /** Who added it and when, where this device saw that happen. */
+  readonly added: string | null;
+}
+
+/** Every bot in the person's groups. */
+function listedBots(api: ScopeApi, services: ConversationServices, copy: GroupsCopy): readonly Listed[] {
+  return api.list(services.ctx).flatMap((g) => {
+    const detail = api.get(services.ctx, g.conversationId);
+    const members = new Map((detail?.automated ?? []).filter((m) => m.kind === "service").map((m) => [m.id, m.endpoints]));
+    if (detail === null || members.size === 0) return [];
+    const notices = api.notices(services.ctx, g.conversationId);
+    return api.scope(services.ctx, g.conversationId).filter((v) => v.object === "service" && members.has(v.id)).map((bot) => {
+      const notice = [...notices].reverse().find((n) => n.changes.some((c) => c.field === "bot_added" && c.to === bot.id));
+      const by = detail.people.find((p) => p.account === notice?.byAccount);
+      const who = by?.you === true ? copy.notices.youChanged : by?.display ?? copy.notices.someone;
+      return {
+        id: g.conversationId, group: detail.summary.name, bot, gone: members.get(bot.id) === 0,
+        admin: detail.canManageRoles ?? detail.canManageProfile === true,
+        added: notice === undefined ? null : copy.scope.bot.addedBy(who, new Date(notice.atMs).toLocaleDateString()),
+      };
+    });
+  });
+}
+
+/**
+ * The bots in all of the person's groups, for Settings (ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE section 2 rule 7): where each is, who
+ * added it and when, what it reads and can send, and Remove for whoever manages that group.
+ */
+export function GroupBots({ services, copy }: { readonly services: ConversationServices; readonly copy: GroupsCopy }) {
+  const api = roomScopeApiOf(services);
+  const b = copy.scope.bot;
+  const headingId = useId();
+  const [tick, setTick] = useState(0);
+  const reread = useCallback(() => { setTick((n) => n + 1); }, []);
+  useChangeFeed(api ?? undefined, services.ctx.profileId, api !== null, reread, false);
+  const rows = useMemo((): readonly Listed[] => {
+    // `tick` is a re-read trigger, not an input.
+    // eslint-disable-next-line @typescript-eslint/no-meaningless-void-operator
+    void tick;
+    if (api === null) return NONE;
+    try { return listedBots(api, services, copy); } catch { return NONE; }
+  }, [api, services, copy, tick]);
+  if (api === null) return null;
+  return (
+    <section className="om-room-scope" aria-labelledby={headingId}>
+      <Text as="h3" size="md" weight="bold" id={headingId}>{b.listTitle}</Text>
+      {rows.length === 0 ? <Text as="p">{b.listEmpty}</Text> : (
+        <ul className="om-room-scope__list">
+          {rows.map((r) => (
+            <BotRow key={`${r.id}-${r.bot.id}`} services={services} copy={copy} id={r.id} bot={r.bot} gone={r.gone} admin={r.admin} onChanged={reread}>
+              <Text as="p" size="sm" tone="secondary"><bdi>{b.inGroup(r.group)}</bdi></Text>
+              {r.added === null ? null : <Text as="p" size="sm" tone="secondary"><bdi>{r.added}</bdi></Text>}
+            </BotRow>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function BotRow({ services, copy, id, bot, gone, admin, onChanged, children }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly gone: boolean; readonly admin: boolean; readonly onChanged: () => void; readonly children?: ReactNode }) {
   const c = copy.scope;
   const b = c.bot;
   const [asking, setAsking] = useState(false);
@@ -82,6 +152,7 @@ function BotRow({ services, copy, id, bot, gone, admin, onChanged }: { readonly 
   return (
     <li className="om-room-scope__row">
       <Text as="p" weight="bold"><bdi>{name}</bdi></Text>
+      {children}
       {bot.frozen || bot.headVersion === null ? <Text as="p">{c.frozen}</Text> : null}
       <Text as="p" size="sm">{gone ? b.withdrawn : <>{b.reads} {bot.posts === true ? b.posts : b.silent}</>}</Text>
       {!admin ? null : !asking ? <Button variant="quiet" onClick={() => { setAsking(true); }}>{b.remove}</Button> : (
@@ -108,6 +179,7 @@ function AddBot({ services, copy, api, id, onChanged }: { readonly services: Con
   const [card, setCard] = useState<{ readonly link: string; readonly name: string; readonly blob: string } | null>(null);
   const [status, setStatus] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const check = async (e: { preventDefault: () => void }): Promise<void> => {
     e.preventDefault();
     const text = link.trim();
@@ -126,6 +198,7 @@ function AddBot({ services, copy, api, id, onChanged }: { readonly services: Con
     setBusy(false);
     if (r.ok) { setCard(null); setLink(""); setStatus({ ok: true, text: b.added }); onChanged(); } else setStatus({ ok: false, text: copy.refused(r.refused) });
   };
+  if (!open) return <Button variant="quiet" onClick={() => { setOpen(true); }}>{b.add}</Button>;
   return (
     <>
       {card === null ? (
@@ -152,22 +225,20 @@ function AddBot({ services, copy, api, id, onChanged }: { readonly services: Con
   );
 }
 
-function ScopeList({ copy, heading, empty, rows, count }: { readonly copy: GroupsCopy; readonly heading: string; readonly empty: string; readonly rows: readonly GroupScopeView[]; readonly count: (n: number) => string }) {
+function ScopeList({ copy, heading, rows, count }: { readonly copy: GroupsCopy; readonly heading: string; readonly rows: readonly GroupScopeView[]; readonly count: (n: number) => string }) {
   const c = copy.scope;
   return (
     <>
       <Text as="h4" size="md" weight="bold">{heading}</Text>
-      {rows.length === 0 ? <Text as="p">{empty}</Text> : (
-        <ul className="om-room-scope__list">
-          {rows.map((v) => (
-            <li key={v.id} className="om-room-scope__row">
-              <Text as="p" weight="bold"><code>{v.id.slice(0, 12)}</code></Text>
-              {v.frozen || v.headVersion === null ? <Text as="p">{c.frozen}</Text> : <Text as="p" size="sm">{c.version(v.headVersion)} · {c.endpoints(v.usableEndpoints)}</Text>}
-              <Text as="p" size="sm" tone="secondary">{count(v.records.length)}</Text>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="om-room-scope__list">
+        {rows.map((v) => (
+          <li key={v.id} className="om-room-scope__row">
+            <Text as="p" weight="bold"><code>{v.id.slice(0, 12)}</code></Text>
+            {v.frozen || v.headVersion === null ? <Text as="p">{c.frozen}</Text> : <Text as="p" size="sm">{c.version(v.headVersion)} · {c.endpoints(v.usableEndpoints)}</Text>}
+            <Text as="p" size="sm" tone="secondary">{count(v.records.length)}</Text>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

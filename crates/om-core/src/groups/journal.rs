@@ -798,7 +798,7 @@ impl crate::state::AppState {
     /// The removal names a bot this device holds no leaf of: all its endpoints were withdrawn (ADR-0445).
     fn bot_without_leaves(&self, conv: &[u8], intent: &Intent) -> R<bool> {
         let (who, _) = super::target_of(&intent.args)?;
-        Ok(cfg!(feature = "scope-engines")
+        Ok(cfg!(feature = "services")
             && who.kind == super::PRINCIPAL_SERVICE
             && !self
                 .group_scope_members

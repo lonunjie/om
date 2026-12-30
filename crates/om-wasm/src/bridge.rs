@@ -15,7 +15,7 @@ use om_core::crypto::rng::{self, CryptoRng, RngCore};
 use om_core::direct::{DirectFrame, ErrorCode, FetchState, TRANSFER_ID_LEN};
 #[cfg(feature = "expressive-media")]
 use om_core::expressive as media;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 mod bot;
 #[cfg(feature = "local-delivery")]
 mod lan;
@@ -433,7 +433,7 @@ enum Command {
         op: communities::SpaceOp,
     },
     /// The bot program's side of its groups (ADR-0443). Needs no `init`: it holds no profile.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     BotDo {
         state: Option<String>,
         now_ms: u64,
@@ -443,7 +443,7 @@ enum Command {
     },
     /// Reads a bot's `om:bot/` link (ADR-0444): where its card is, or, with the fetched `blob`, its name. Needs no
     /// `init`: it reads no profile.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     BotLink {
         link: String,
         #[serde(default)]
@@ -2972,14 +2972,14 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                     .community_handles
                     .space_do(&ctx, &handle, op, &accounts, reader))
             }
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "services")]
             Command::BotDo {
                 state,
                 now_ms,
                 offers,
                 op,
             } => bot::run(state.as_deref(), now_ms, offers, op),
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "services")]
             Command::BotLink { link, blob, now_ms } => {
                 bot::read_link(&link, blob.as_deref(), now_ms)
             }

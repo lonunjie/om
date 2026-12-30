@@ -118,9 +118,9 @@ impl core::fmt::Display for GroupError {
 impl std::error::Error for GroupError {}
 
 pub mod binding;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub mod bot;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub mod bot_card;
 pub mod carriage;
 pub mod carry;
@@ -246,7 +246,7 @@ fn admin_grants(w1: &[String]) -> Vec<String> {
     grants.extend(moderation::ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants.push(room::CAP_START_CALL.into());
     grants.extend(flow::TOPIC_CAPS_ADMIN.iter().map(|c| c.to_string()));
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants
 }
@@ -1562,7 +1562,7 @@ fn apply_with_device_evidence(
             let (who, incarnation) = target_of(args)?;
             // A bot's withdrawn endpoint is removed like a revoked device (ADR-0445); no other change to a service's
             // endpoints is made this way.
-            let bot = cfg!(feature = "scope-engines")
+            let bot = cfg!(feature = "services")
                 && intent.operation == op::DEVICE_REMOVE_REVOKED
                 && who.kind == PRINCIPAL_SERVICE;
             if !device_evidence

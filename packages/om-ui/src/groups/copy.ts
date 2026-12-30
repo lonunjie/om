@@ -574,6 +574,9 @@ export interface GroupsCopy {
     /** `whom` is null for the person using this device. */
     readonly memberAdded: (who: string, whom: string | null) => string;
     readonly memberRemoved: (who: string, whom: string | null) => string;
+    /** A bot coming or going changes who reads the group (ADR-0446). */
+    readonly botAdded: (who: string) => string;
+    readonly botRemoved: (who: string) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
     /** What an admin did to one person; `whom` is null for the person reading. */
     readonly person: Readonly<Record<"person_blocked" | "person_unblocked" | "person_paused" | "person_unpaused" | "person_limits", (who: string, whom: string | null) => string>>;
@@ -661,12 +664,10 @@ export interface GroupsCopy {
   /** A Room's services and bridges (ADR-0303). Shown only in the engineering build, whose client exposes them. */
   readonly scope: {
     readonly title: string;
-    /** Says once that this is a test-build section and that everyone's changes show here. */
-    readonly note: string;
-    readonly services: string;
+    /** The title where the group also has a bridge (engineering builds only, ADR-0345). */
+    readonly titleWithBridges: string;
     readonly noServices: string;
     readonly bridges: string;
-    readonly noBridges: string;
     readonly version: (n: number) => string;
     /** Two different updates of one service or bridge arrived: it is paused until its owner publishes a new one. */
     readonly frozen: string;
@@ -677,6 +678,13 @@ export interface GroupsCopy {
       /** Beside every message a bot wrote. */
       readonly mark: string;
       readonly unnamed: string;
+      /** The list of every bot in Settings (ADR-0446). */
+      readonly listTitle: string;
+      readonly listEmpty: string;
+      readonly inGroup: (group: string) => string;
+      readonly addedBy: (who: string, date: string) => string;
+      /** On the group's first page while it has bots. */
+      readonly here: (count: number) => string;
       readonly reads: string;
       readonly posts: string;
       readonly silent: string;

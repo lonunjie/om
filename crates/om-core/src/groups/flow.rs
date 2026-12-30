@@ -53,12 +53,12 @@ pub use links::{
     GroupLinkRec, LinkAsk, LinkJoin, LinkPreview, LinkServer, LinkState, LinkView, ViaLink,
 };
 pub(super) use member_invite::MemberInvite;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 mod members;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 mod scope;
 mod topics;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub(crate) use topics::ADMIN_EXTRA as SCOPE_ADMIN_CAPS;
 pub(crate) use topics::TOPIC_CAPS_ADMIN;
 
@@ -1853,9 +1853,9 @@ fn carriage_event(plain: &[u8]) -> Option<events::Event> {
     if let Some(ev) = community::parse_carry(plain) {
         return Some(ev);
     }
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     return scope::parse_carriage(plain);
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     {
         let _ = plain;
         None
@@ -1867,9 +1867,9 @@ fn carriage_capabilities(kind: u64) -> Option<V> {
     if kind == community::K_SPACE_LINK {
         return Some(community::required_capabilities());
     }
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     return scope::is_carriage_kind(kind).then(scope::required_capabilities);
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     {
         let _ = kind;
         None
@@ -1889,7 +1889,7 @@ enum Applied {
     /// The Room's topics changed (ADR-0303).
     Topics,
     /// The Room's services or bridges changed (ADR-0303 slice 3).
-    #[cfg_attr(not(feature = "scope-engines"), allow(dead_code))]
+    #[cfg_attr(not(feature = "services"), allow(dead_code))]
     Scope,
     Nothing,
     Refused(&'static str),
@@ -1931,7 +1931,7 @@ fn has_automated(g: &GroupState) -> bool {
 }
 
 /// Builds without `scope-engines` hold no service or bridge member: an admit of one is never proven (fail closed).
-#[cfg(not(feature = "scope-engines"))]
+#[cfg(not(feature = "services"))]
 impl AppState {
     fn group_endpoint_app_in(
         &mut self,
@@ -4129,7 +4129,31 @@ impl AppState {
         rep: &mut GroupReply,
     ) {
         // Every change of a Room setting is announced to every member and kept as a Room notice: never silent.
-        let changes = room::diff(before, after);
+        #[cfg_attr(not(feature = "services"), allow(unused_mut))]
+        let mut changes = room::diff(before, after);
+        // A bot coming or going changes who reads the group, so it is said in the chat too (ADR-0446). One more reader is a loosening.
+        #[cfg(feature = "services")]
+        {
+            let bots = |g: &GroupState| -> BTreeSet<Vec<u8>> {
+                (g.membership.iter())
+                    .filter(|x| x.principal.kind == super::PRINCIPAL_SERVICE)
+                    .map(|x| x.principal.id.clone())
+                    .collect()
+            };
+            let (had, has) = (bots(before), bots(after));
+            changes.extend(has.difference(&had).map(|id| Change {
+                field: "bot_added".into(),
+                from: String::new(),
+                to: h(id),
+                loosened: true,
+            }));
+            changes.extend(had.difference(&has).map(|id| Change {
+                field: "bot_removed".into(),
+                from: h(id),
+                to: String::new(),
+                loosened: false,
+            }));
+        }
         if !changes.is_empty() {
             let log = self.group_notices.entry(h(conv)).or_default();
             log.push(Notice {
@@ -4297,13 +4321,23 @@ impl AppState {
     }
 
     /// Services and bridges in the Room (ADR-0303, ADR-0309): engineering builds only.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     fn group_scope_intent(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         intent: GroupIntent,
         rep: &mut GroupReply,
     ) -> R<()> {
+        // Bridges stay in engineering builds (ADR-0345): a release starts nothing for one, though it can remove it.
+        #[cfg(not(feature = "scope-engines"))]
+        if matches!(
+            intent,
+            GroupIntent::PublishScopeHead { object: 2, .. }
+                | GroupIntent::AnnounceScopeRecord { object: 2, .. }
+                | GroupIntent::AdmitScopeMember { object: 2, .. }
+        ) {
+            return err("not_in_this_build");
+        }
         match intent {
             GroupIntent::PublishScopeHead {
                 conversation_id,
@@ -4354,7 +4388,7 @@ impl AppState {
         }
     }
 
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     fn group_scope_intent(
         &mut self,
         _ctx: &mut GroupCtx<'_>,
@@ -5252,7 +5286,7 @@ impl AppState {
             };
             // A service's control head queued ahead of this device's own Commit keeps its epoch and its place: a member
             // drops an admit whose head it does not hold (ADR-0309 rule 3), so the head has to arrive first (ADR-0444).
-            #[cfg(feature = "scope-engines")]
+            #[cfg(feature = "services")]
             if carriage_event(&plain).is_some_and(|ev| ev.kind == scope::K_CONTROL_HEAD)
                 && self.group_commit_queued_behind(&key, &r.conversation_id)
             {
@@ -5305,7 +5339,7 @@ impl AppState {
     }
 
     /// Whether a Commit of `conversation` waits in the outbox behind the application frame `key`.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     fn group_commit_queued_behind(&self, key: &str, conversation: &str) -> bool {
         self.group_carriage
             .outbox
@@ -5442,7 +5476,7 @@ impl AppState {
         if ev.kind == community::K_SPACE_LINK {
             return Applied::Nothing;
         }
-        #[cfg(feature = "scope-engines")]
+        #[cfg(feature = "services")]
         if scope::is_carriage_kind(ev.kind) {
             return self.group_apply_carriage(conv, author, ev);
         }
@@ -7217,9 +7251,9 @@ impl AppState {
                 Ok(GroupView::Topics(self.group_topics(&conversation_id, &me)))
             }
             GroupQuery::Scope { conversation_id } => {
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "services")]
                 let scope = self.group_scope(&conversation_id);
-                #[cfg(not(feature = "scope-engines"))]
+                #[cfg(not(feature = "services"))]
                 let scope = {
                     let _ = conversation_id;
                     Vec::new()
