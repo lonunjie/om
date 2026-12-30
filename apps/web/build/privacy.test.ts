@@ -10,7 +10,8 @@ describe("the privacy policy page", () => {
 
   it("is made from the one policy text, with no script and nothing inline", () => {
     expect(page).toContain("<h1>OM privacy policy</h1>");
-    expect(page).toContain("<h2>Google Drive</h2>");
+    expect(page).toContain("<h2>Files in your own storage</h2>");
+    expect(page).toContain("<h3>Google Drive</h3>");
     expect(page).toContain("<code>drive.file</code>");
     expect(page).toContain('<th scope="col">Age</th>');
     expect(page).not.toMatch(/<script|style=|\son[a-z]+=|\*\*|\]\(/);
@@ -23,7 +24,7 @@ describe("the privacy policy page", () => {
 
   it("refuses Markdown it cannot render and escapes what looks like HTML", () => {
     expect(() => renderPolicyBody("1. one")).toThrow();
-    expect(() => renderPolicyBody("### deep")).toThrow();
+    expect(() => renderPolicyBody("#### deep")).toThrow();
     expect(renderPolicyBody("a <b> & [x](javascript:alert)")).toBe("<p>a &lt;b&gt; &amp; [x](javascript:alert)</p>");
   });
 });
