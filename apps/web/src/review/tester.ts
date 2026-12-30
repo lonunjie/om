@@ -3,7 +3,7 @@
 // profiles, Tester A and Tester B, share it. The app talks to that Beacon alone; the Beacon enforces the account's limits and lifetime.
 import { toBase64Url } from "@om/home-wire";
 import type { DeviceVault } from "@om/platform-api";
-import { adoptAdmission, createIndexedDbSecretStore, pendingAdmissionHash, readAdmission } from "@om/provider-http";
+import { adoptAdmission, createIndexedDbSecretStore, createMemorySecretStore, pendingAdmissionHash, readAdmission } from "@om/provider-http";
 import { saveRelayUrl, type ProviderEnv } from "../core/providerConfig";
 import type { TestLink } from "./link";
 
@@ -26,13 +26,17 @@ const doFetch = (env: ProviderEnv): typeof fetch => env.fetch ?? globalThis.fetc
 
 /** `gone`: the link was revoked, expired or is unknown. `unavailable`: try again. */
 export async function joinAsTester(env: ProviderEnv, link: TestLink, fragment: string): Promise<"joined" | "gone" | "unavailable"> {
-  const secrets = createIndexedDbSecretStore(env.indexedDB);
-  const hash = await pendingAdmissionHash(secrets);
+  // A secret of its own, held in memory until the account exists. The stored pending one may already be the main secret of a Beacon this person
+  // is setting up, and a link must never be able to have that sent to the address it names.
+  const fresh = createMemorySecretStore();
+  const hash = await pendingAdmissionHash(fresh);
   let r: Response;
   try {
     r = await doFetch(env)(`${link.beacon}/v1/review/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: link.token, admission_hash: hash }) });
   } catch { return "unavailable"; }
   if (r.status !== 200) return r.status >= 500 || r.status === 429 ? "unavailable" : "gone";
+  const kept = createIndexedDbSecretStore(env.indexedDB);
+  const secrets = { get: (name: string) => fresh.get(name), put: (name: string, value: Uint8Array) => (value.length === 0 ? fresh : kept).put(name, value) }; // the used-up pending slot stays in memory
   if (!(await adoptAdmission(secrets, link.beacon)) || !(await saveRelayUrl(env, link.beacon))) return "unavailable";
   writeTester({ beacon: link.beacon, link: fragment, paired: false });
   return "joined";
