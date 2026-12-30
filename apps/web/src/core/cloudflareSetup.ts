@@ -189,6 +189,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     startPending: session.startPending,
     isReturn: session.isReturn,
     ...(profile.calls === undefined ? {} : { asksForCalls: true }),
+    ...(profile.storage === undefined ? {} : { asksForStorage: true }),
     choose: (choice) => { remember({ choice, at: Date.now(), ...(found === undefined ? {} : { target: found }) }); },
     chosen,
     forgetChoice,
@@ -227,7 +228,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
         deleting: (name) => { deleted = true; if (pick !== undefined && target !== undefined) remember({ ...pick, target: { ...target, script: name }, deleted: true }); },
       };
       const otherThan = input.otherThan?.();
-      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }), ...(profile.calls === undefined ? {} : { calls: profile.calls }) });
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }), ...(profile.calls === undefined ? {} : { calls: profile.calls }), ...(profile.storage === undefined ? {} : { storage: true }) });
       // A choice of account or Beacon keeps the permission for the next step; every other answer ends it.
       if (d.kind === "choose_account") {
         for (const a of d.accounts) names.set(a.id, a.name);

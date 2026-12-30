@@ -1,6 +1,7 @@
-# 2026-12-30 PHT — A button for files on your Beacon (not released, off until OM's Cloudflare sign-in allows it)
+# 2026-12-30 PHT — Files on your Beacon, set up by sign-in (not released)
 
-- **Settings > Your Beacon > More can set up file storage** in your own Cloudflare account, instead of adding it by hand ([ADR-0425](decisions/ADR-0425-the-beacon-keeps-the-pool.md)). Cloudflare may ask for a payment card. It stays hidden until OM's sign-in may ask for that permission.
+- **Settings > Your Beacon > More can set up file storage** in your own Cloudflare account, instead of adding it by hand ([ADR-0425](decisions/ADR-0425-the-beacon-keeps-the-pool.md)). Cloudflare may ask for a payment card.
+- **Setup and update ask for the storage permission too**, and you can switch it off on Cloudflare's screen. Without it, or without R2 in your account, your Beacon is made as before.
 - Tried in tests, not against a live Cloudflare account. Nothing was signed or published.
 
 # 2026-12-30 PHT — Channel alerts, follower count and names by choice (not released)

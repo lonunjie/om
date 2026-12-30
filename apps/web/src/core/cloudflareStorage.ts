@@ -1,6 +1,7 @@
 // Files kept on the Beacon (ADR-0425, amendment 2026-12-30): an R2 bucket in the person's own Cloudflare account, bound to their Beacon
-// as OM_STORE by the same short sign-in. Asked for only from its own card, never during setup. OM never turns on R2, subscribes to
-// anything or adds a way to pay: where the account has no R2, the person is told and nothing changes.
+// as OM_STORE by the same short sign-in. Asked for at setup and update and from its own card, and never required: a person may decline
+// it on Cloudflare's screen. OM never turns on R2, subscribes to anything or adds a way to pay: where the account has no R2, the Beacon
+// is made without it, and the card says why when pressed.
 
 /** The build's part of it. Without it nothing is asked for, made or said. */
 export interface StorageProfile {
@@ -25,15 +26,20 @@ const ALREADY_OWNED = 10004;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const ok = (r: Answer): boolean => r.status >= 200 && r.status < 300 && r.body?.success !== false;
 
+/** The upload's metadata with the bucket in it. */
+export const withStorage = (metadata: Record<string, unknown>, p: PreparedStorage | undefined): Record<string, unknown> =>
+  (p?.ok !== true || p.bindings.length === 0 ? metadata : { ...metadata, bindings: [...((metadata.bindings ?? []) as unknown[]), ...p.bindings] });
+
 export type PreparedStorage =
   /** Added to the upload; none when the Beacon has the binding already. A bucket made and then not bound stays, empty and free. */
   | { readonly ok: true; readonly bindings: readonly { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }[] }
   /** The account said no (R2 not turned on, or not allowed), or did not answer. Nothing was changed. */
   | { readonly ok: false };
 
-export async function prepareStorage(call: Call, accountId: string, script: string): Promise<PreparedStorage> {
-  const settings = await call("GET", `/accounts/${accountId}/workers/scripts/${script}/settings`);
-  const bound = ok(settings) && isRecord(settings.body?.result) && Array.isArray(settings.body.result.bindings) ? (settings.body.result.bindings as unknown[]) : undefined;
+/** `existing`: the Beacon is in the account already, so what is bound to it is read first. */
+export async function prepareStorage(call: Call, accountId: string, script: string, existing: boolean): Promise<PreparedStorage> {
+  const settings = existing ? await call("GET", `/accounts/${accountId}/workers/scripts/${script}/settings`) : undefined;
+  const bound = settings === undefined ? [] : ok(settings) && isRecord(settings.body?.result) && Array.isArray(settings.body.result.bindings) ? (settings.body.result.bindings as unknown[]) : undefined;
   if (bound === undefined) return { ok: false }; // not known: the owner's own bucket must not be replaced
   if (bound.some((b) => isRecord(b) && b.name === STORE_BINDING)) return { ok: true, bindings: [] };
   const name = bucketName(script);

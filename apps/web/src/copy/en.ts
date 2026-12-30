@@ -949,6 +949,7 @@ const onboardingBase: OnboardingCopy = {
         account: "No account? Make a free one there. Stop if Cloudflare asks for payment details.",
         calls: "OM also turns on help for calls, so big group calls work on more networks. 1,000 GB a month is free; OM stops at 900. In direct calls, Cloudflare sees your internet address and when you call. The keys pass through OM's website, which keeps nothing. The permission covers all your Cloudflare Realtime; OM changes only what it makes.",
         callsOff: "Help for calls stayed off, so some calls may fail. Try again under Your Beacon in Settings.",
+        storage: "OM also makes space for your files, if your account has Cloudflare's R2 storage. You can switch that off on Cloudflare's screen. The permission covers all your storage buckets; OM touches only its own.",
         learnMore: "More about this sign-in",
         start: "Continue to Cloudflare",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
