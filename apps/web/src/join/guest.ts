@@ -120,7 +120,11 @@ export interface JoinEnv { readonly indexedDB: IDBFactory; readonly fetch?: type
 
 /** Redeems the pass and binds this device's admission secret to the inviter's Beacon. `joined` means the address can be saved as this install's service. */
 export async function joinOnBeacon(env: JoinEnv, beacon: string, pass: string): Promise<"joined" | RedeemOutcome> {
-  const secrets = createIndexedDbSecretStore(env.indexedDB);
+  const store = createIndexedDbSecretStore(env.indexedDB);
+  // The pending secret is kept apart for each inviter's service. The ordinary one may already be the main secret of a Beacon this person is setting
+  // up, and must never be sent to the address in a link. It is stored, so asking again after a lost answer still gets the same single-use place.
+  const slot = (name: string): string => (name.endsWith(`:${beacon}`) ? name : `guest-${name}:${beacon}`);
+  const secrets = { get: (name: string) => store.get(slot(name)), put: (name: string, value: Uint8Array) => store.put(slot(name), value) };
   const hash = await pendingAdmissionHash(secrets);
   const out = await redeemPass(beacon, pass, hash, env.fetch ?? globalThis.fetch.bind(globalThis));
   if (out !== "ok") return out;

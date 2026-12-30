@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
-import { encode, map, toBase64Url } from "@om/home-wire";
-import { GROUP_POOL_SIZE, GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, groupLinkHost, groupPassesFor, guestStage, inviteBeacon, noteGuestClosing, readGuest, redeemPass, releaseGuestPlace, topUpGroupPasses, writeGuest } from "./guest";
-import { adoptAdmission, createIndexedDbSecretStore, createMemorySecretStore, pendingAdmissionHash } from "@om/provider-http";
+import { admissionHash, encode, map, toBase64Url } from "@om/home-wire";
+import { GROUP_POOL_SIZE, GUEST_BAR_AFTER_MS, GUEST_SEND_WAITS_AFTER_MS, groupLinkHost, groupPassesFor, guestStage, inviteBeacon, joinOnBeacon, noteGuestClosing, readGuest, redeemPass, releaseGuestPlace, topUpGroupPasses, writeGuest } from "./guest";
+import { adoptAdmission, createIndexedDbSecretStore, createMemorySecretStore, pendingAdmissionHash, readAdmission } from "@om/provider-http";
 
 const tokenFor = (uri: string): string => toBase64Url(Uint8Array.from([...new Uint8Array(48).fill(7), ...encode([map([[0, uri]])])]));
 
@@ -66,6 +66,30 @@ describe("redeemPass against a Beacon that predates guest places", () => {
   });
 });
 
+
+describe("the secret a guest place is made with", () => {
+  it("is never the one of a Beacon the person is setting up, nor another inviter's, and a lost answer asks again with the same one", async () => {
+    const indexedDB = new IDBFactory();
+    const secrets = createIndexedDbSecretStore(indexedDB);
+    const own = await pendingAdmissionHash(secrets); // shown to the person, and perhaps already deployed
+    const sent: string[] = [];
+    let lost = true;
+    const fetch = ((_: string, init: RequestInit) => {
+      sent.push((JSON.parse(init.body as string) as { admission_hash: string }).admission_hash);
+      return lost ? Promise.reject(new TypeError("offline")) : Promise.resolve(new Response("{}", { status: 200 }));
+    }) as unknown as typeof globalThis.fetch;
+    const env = { indexedDB, fetch };
+    expect(await joinOnBeacon(env, "https://a.example", "p")).toBe("unavailable");
+    lost = false;
+    expect(await joinOnBeacon(env, "https://b.example", "p")).toBe("joined");
+    expect(await joinOnBeacon(env, "https://a.example", "p")).toBe("joined");
+    expect(sent[2]).toBe(sent[0]);
+    expect(new Set([own, ...sent]).size).toBe(3);
+    expect(await admissionHash((await readAdmission(secrets, "https://a.example")) ?? new Uint8Array(0))).toBe(sent[0]);
+    expect(await admissionHash((await readAdmission(secrets, "https://b.example")) ?? new Uint8Array(0))).toBe(sent[1]);
+    expect(await pendingAdmissionHash(secrets)).toBe(own); // their own setup goes on as before
+  });
+});
 
 describe("guest places on a group link (ADR-0453)", () => {
   const beacon = "https://b.example";
