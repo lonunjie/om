@@ -37,6 +37,9 @@ function fake(withScope = true) {
   return { state, services, arrive };
 }
 
+/** Press and let what it started finish. */
+const click = (el: Element): Promise<void> => act(() => { fireEvent.click(el); return Promise.resolve(); });
+
 describe("RoomScope (ADR-0303 slice 4, engineering build)", () => {
   it("shows nothing on a client without the Room's scope view", () => {
     const { services } = fake(false);
@@ -69,18 +72,18 @@ describe("RoomScope (ADR-0303 slice 4, engineering build)", () => {
     const { container } = render(<RoomScope services={f.services} copy={copy} detail={admin} />);
     const input = screen.getByLabelText(copy.scope.bot.link);
     fireEvent.change(input, { target: { value: "nonsense" } });
-    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.check)); });
+    await click(screen.getByText(copy.scope.bot.check));
     expect(screen.getByRole("alert").textContent).toBe(copy.refused("bot_link_invalid"));
     fireEvent.change(input, { target: { value: " om:bot/ok " } });
-    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.check)); });
+    await click(screen.getByText(copy.scope.bot.check));
     expect(screen.getByText(copy.scope.bot.warning)).toBeTruthy();
     expect(done).toEqual([]);
-    await act(async () => { fireEvent.click(screen.getByText(copy.scope.bot.yes)); });
+    await click(screen.getByText(copy.scope.bot.yes));
     expect(done).toEqual([{ kind: "add_bot", conversationId: GID, link: "om:bot/ok", blob: "00ff" }]);
     f.state.scope = [service];
     f.arrive();
     fireEvent.click(screen.getByText(copy.scope.bot.remove));
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: copy.scope.bot.remove })); });
+    await click(screen.getByRole("button", { name: copy.scope.bot.remove }));
     expect(done[1]).toEqual({ kind: "remove_scope_member", conversationId: GID, object: 1, id: service.id });
     const r = await axe.run(container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
     expect(r.violations.map((v) => v.id)).toEqual([]);
