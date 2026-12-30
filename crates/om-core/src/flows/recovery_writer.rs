@@ -480,6 +480,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             NetCall::RecoveryPut {
                 host: kit.host.clone(),
                 port: kit.port,
+                scope: hex(&kit.scope),
                 locator: kit.locator().to_vec(),
                 write_cap: kit.write_cap.to_vec(),
                 request_id,
@@ -746,6 +747,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             NetCall::RecoveryPut {
                 host: kit.host.clone(),
                 port: kit.port,
+                scope: hex(&kit.scope),
                 locator: kit.locator().to_vec(),
                 write_cap: kit.write_cap.to_vec(),
                 request_id,
@@ -1021,6 +1023,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             NetCall::RecoveryPut {
                 host: kit.host.clone(),
                 port: kit.port,
+                scope: hex(&kit.scope),
                 locator: kit.locator().to_vec(),
                 write_cap: kit.write_cap.to_vec(),
                 request_id,

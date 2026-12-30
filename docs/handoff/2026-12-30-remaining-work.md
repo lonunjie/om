@@ -58,7 +58,7 @@ Many new screens have not been looked at by eye.
 | Sending a file in pieces straight to the other person (no store) | S-M | ADR-0422; Core's limit on live direct offers needs a decision |
 | Storage pool: desktop and Android devices as places that keep files, with selective sync | M-L | Needs a design decision: ADR-0419 leaves it open. Keeping from group chats is built |
 | "Send anyway" for groups above 512 devices | S | ADR-0420 |
-| Replacing a safety code with two main devices; Beacon capability check for the recovery kit | M | ADR-0451 |
+| Replacing a safety code with two main devices: Core is built and switched off | M | ADR-0459. Left: the specialist sign-off (ADR-0231, ADR-0236), CDDL and label registration, the screens |
 | Referral tokens | S-M | ADR-0435 |
 | Translations (Spanish and Chinese first, Hosted Weblate) | M | |
 | Plugins and bridges | L | When users ask (ADR-0345) |

@@ -17,7 +17,7 @@
 
 ## Departures
 
-- ADR-0237 asks to check the Home's advertised scope before using the place. Core has no capability fetch; a Home that does not serve the place refuses the writes and the status shows it.
+- ADR-0237 asks to check the Home's advertised scope before using the place. It was not built here; [ADR-0459](ADR-0459-the-beacon-is-asked-for-the-certified-place-before-the-recovery-kit-uses-it.md) builds it.
 - ADR-0232 words the month-old warning as "main device needs setup"; the existing "needs attention" status is shown. No screen changed.
 - The vectors are [`recovery-kit-delivery-v1.json`](../verification/vectors/recovery-kit-delivery-v1.json) (Python encoder and Core, sharing the signature primitive). They replace `KITS-01` to `KITS4-04` as admission evidence: those are offline fixtures with other kind numbers, type numbers and no secrets digest.
 

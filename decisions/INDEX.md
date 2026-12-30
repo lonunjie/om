@@ -463,3 +463,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0454 — Several Beacons can be deleted together and one new one made](ADR-0454-delete-every-beacon-and-start-new.md)
 - [ADR-0456 — Scheduling into a reply thread, and following, muting and listing threads](ADR-0456-scheduling-following-and-listing-reply-threads.md)
 - [ADR-0457 — Ask again for a missed group photo](ADR-0457-ask-again-for-a-missed-group-photo.md)
+- [ADR-0459 — The Beacon is asked for the certified place before the recovery kit uses it](ADR-0459-the-beacon-is-asked-for-the-certified-place-before-the-recovery-kit-uses-it.md)

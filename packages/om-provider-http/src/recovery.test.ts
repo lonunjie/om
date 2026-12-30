@@ -31,6 +31,10 @@ const typed = (name: ConstructorParameters<typeof HomeError>[0], status = 400, r
   new Response(encodeHomeError(new HomeError(name, retryAfterSeconds === undefined ? {} : { retryAfterSeconds })) as BodyInit, { status, headers: { "content-type": "application/cbor" } });
 const empty = (etag?: Uint8Array): Response => new Response(null, { status: 204, headers: etag ? { ETag: `"${toBase64Url(etag)}"` } : {} });
 const secret = rand(32);
+const SCOPE = rand(32);
+const capabilities = (scope: Uint8Array = SCOPE, features: string[] = [FEATURES.recoveryStore]): Response => Response.json({ features, recovery_scope_id: toBase64Url(scope) });
+/** A Home that advertises the certified scope, and answers everything else with `rest`. */
+const placed = <S extends { url: string }>(rest: (s: S) => Response) => (s: S): Response => (s.url.endsWith("/om-provider-capabilities") ? capabilities() : rest(s));
 
 describe("record put", () => {
   it("a create sends If-None-Match and the owner's admission, the write capability only as a bearer, and returns the ETag", async () => {
@@ -245,26 +249,25 @@ describe("the Core transport adapter for the record (recovery_put, recovery_get,
     new Response(encodeHomeError(new HomeError(name)) as BodyInit, { status, headers: { "content-type": "application/cbor" } });
   const provider = (handler: (s: { url: string; method: string; headers: Headers }) => Response, admission?: Uint8Array): HttpProvider =>
     createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, ...(admission ? { admission } : {}), fetch: (i, init) => Promise.resolve(handler({ url: urlOf(i), method: init?.method ?? "GET", headers: new Headers(init?.headers) })) });
-  const put = (extra: object = {}): NetCall => ({ call: "recovery_put", host: "home.example", locator: toHex(rand(32)), writeCap: toHex(rand(32)), requestId: toHex(rand(16)), bytes: toHex(rand(64)), ...extra });
+  const put = (extra: object = {}): NetCall => ({ call: "recovery_put", host: "home.example", scope: toHex(SCOPE), locator: toHex(rand(32)), writeCap: toHex(rand(32)), requestId: toHex(rand(16)), bytes: toHex(rand(64)), ...extra });
   const expectedScope = rand(32);
   const get = (host = "home.example") => ({ call: "recovery_get" as const, host, locator: toHex(rand(32)), readCap: toHex(rand(32)), scope: toHex(expectedScope) });
-  const capabilities = (scope: Uint8Array, features = [FEATURES.recoveryStore]): Response => Response.json({ features, recovery_scope_id: toBase64Url(scope) });
 
   it("a put answers the new ETag as the hex of its string, and a moved ETag is stale_state (Core reads to settle it)", async () => {
     const etag = rand(32);
-    const ok = await provider(() => empty(etag)).perform(put());
+    const ok = await provider(placed(() => empty(etag))).perform(put());
     expect(ok).toEqual({ result: "bytes", bytes: toHex(new TextEncoder().encode(toBase64Url(etag))) });
-    expect(await provider(() => typedErr("stale_generation")).perform(put({ ifMatch: toBase64Url(rand(32)) }))).toEqual({ result: "err", error: { kind: "rejected", reason: "stale_state" } });
+    expect(await provider(placed(() => typedErr("stale_generation"))).perform(put({ ifMatch: toBase64Url(rand(32)) }))).toEqual({ result: "err", error: { kind: "rejected", reason: "stale_state" } });
   });
 
   it("a record over the Home's limit is too_large, so Core says so instead of trying the same bytes again", async () => {
-    expect(await provider(() => typedErr("payload_too_large", 413)).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "too_large" } });
-    expect(await provider(() => typedErr("invalid_request", 400)).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "invalid" } });
+    expect(await provider(placed(() => typedErr("payload_too_large", 413))).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "too_large" } });
+    expect(await provider(placed(() => typedErr("invalid_request", 400))).perform(put())).toEqual({ result: "err", error: { kind: "rejected", reason: "invalid" } });
   });
 
   it("the ETag Core hands back is sent as a quoted If-Match; a first write is If-None-Match", async () => {
     const seen: Headers[] = [];
-    const p = provider((s) => { seen.push(s.headers); return empty(rand(32)); });
+    const p = provider(placed((s) => { seen.push(s.headers); return empty(rand(32)); }));
     const tag = toBase64Url(rand(32));
     await p.perform(put({ ifMatch: tag }));
     await p.perform(put());
@@ -293,6 +296,24 @@ describe("the Core transport adapter for the record (recovery_put, recovery_get,
         return doc();
       });
       expect((await p.perform(get("moved.example"))).result).toBe("err");
+      expect(seen).toEqual([["https://moved.example/.well-known/om-provider-capabilities", null]]);
+    }
+  });
+
+  it("writes a record and registers an inbox only after the named Home confirms its feature and the certified scope", async () => {
+    const at = { host: "moved.example", scope: toHex(SCOPE) };
+    const calls: NetCall[] = [put(at), { call: "recovery_inbox_register", ...at, accountId: toHex(rand(32)), cap: toHex(rand(32)) }];
+    const refused = { result: "err", error: { kind: "rejected", reason: "unsupported" } };
+    const answers: [() => Response, unknown][] = [
+      [() => capabilities(rand(32)), refused],
+      [() => capabilities(SCOPE, []), refused],
+      [() => Response.json({ features: [FEATURES.recoveryStore] }), refused],
+      [() => new Response("busy", { status: 503 }), { result: "err", error: { kind: "unavailable" } }],
+    ];
+    for (const call of calls) for (const [doc, answer] of answers) {
+      const seen: [string, string | null][] = [];
+      const p = provider(({ url, headers }) => { seen.push([url, headers.get("authorization")]); return doc(); }, secret);
+      expect(await p.perform(call)).toEqual(answer);
       expect(seen).toEqual([["https://moved.example/.well-known/om-provider-capabilities", null]]);
     }
   });
@@ -345,8 +366,8 @@ describe("the Core transport adapter for the owner flow (request, veto, board, i
     const cap = rand(32);
     const item = { id: rand(16), kind: 2 as const, bytes: rand(40) };
     const seen: string[] = [];
-    const p = provider((s) => { seen.push(`${s.method} ${new URL(s.url).pathname.split("/").slice(-1)[0] ?? ""}`); return s.url.endsWith("/drain") ? new Response(encodeInboxDrainResponse({ items: [item] }) as BodyInit, { status: 200 }) : empty(); });
-    expect(await p.perform({ call: "recovery_inbox_register", ...hostOf, accountId: toHex(accountId), cap: toHex(cap) })).toEqual({ result: "ok" });
+    const p = provider(placed((s) => { seen.push(`${s.method} ${new URL(s.url).pathname.split("/").slice(-1)[0] ?? ""}`); return s.url.endsWith("/drain") ? new Response(encodeInboxDrainResponse({ items: [item] }) as BodyInit, { status: 200 }) : empty(); }));
+    expect(await p.perform({ call: "recovery_inbox_register", ...hostOf, scope: toHex(SCOPE), accountId: toHex(accountId), cap: toHex(cap) })).toEqual({ result: "ok" });
     const drained = await p.perform({ call: "recovery_inbox_drain", ...hostOf, accountId: toHex(accountId), cap: toHex(cap) });
     expect(drained.result).toBe("many");
     const m = decode(fromHexLocal(drained.result === "many" ? drained.items[0] ?? "" : ""));
@@ -372,7 +393,8 @@ describe("a Home that refuses a recovery call is not asked again at once", () =>
   const refusing = (name: "quota" | "rate_limited", retryAfterSeconds?: number) => {
     let asked = 0;
     let refuse = true;
-    const p = createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, fetch: () => {
+    const p = createHttpProvider({ config: cfg(), secrets: createMemorySecretStore(), timeoutMs: 1000, fetch: (i) => {
+      if (urlOf(i).endsWith("/om-provider-capabilities")) return Promise.resolve(capabilities());
       asked += 1;
       if (!refuse) return Promise.resolve(new Response(null, { status: 204 }));
       const body = encodeHomeError(new HomeError(name, retryAfterSeconds === undefined ? {} : { retryAfterSeconds }));
@@ -380,7 +402,7 @@ describe("a Home that refuses a recovery call is not asked again at once", () =>
     } });
     return { p, asked: () => asked, accept: () => { refuse = false; } };
   };
-  const register = (accountId: string): NetCall => ({ call: "recovery_inbox_register", host: "home.example", accountId, cap: toHex(rand(32)) });
+  const register = (accountId: string): NetCall => ({ call: "recovery_inbox_register", host: "home.example", scope: toHex(SCOPE), accountId, cap: toHex(rand(32)) });
   const unavailable = { result: "err", error: { kind: "unavailable" } };
 
   it("waits longer after each quota answer, and starts over once it succeeds", async () => {

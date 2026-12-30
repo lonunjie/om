@@ -56,6 +56,10 @@ core-check: ## core_kernel: cargo fmt + clippy (native and wasm32) + tests (repl
 	# The bot code exactly as both release modules carry it (ADR-0448), without the engineering scopes.
 	cargo test -p om-core --features services --test groups_bot
 	cargo test -p om-core --features services,groups-openmls --test groups_bot
+	# A new safety code with two main devices: gated, refused by a production build (ADR-0459).
+	cargo clippy -p om-core --all-targets --features recovery-replace-quorum -- -D warnings
+	cargo test -p om-core --features recovery-replace-quorum --lib controller_
+	cargo test -p om-core --features recovery-replace-quorum --test recovery_replace_quorum --test device_link --test recovery_replace
 
 core-wasm: ## core_kernel: build packages/om-core-wasm/dist/om_wasm.wasm (release, wasm32-unknown-unknown) and re-run the marker guard
 	pnpm --filter @om/core-wasm build:wasm

@@ -1,6 +1,6 @@
 # Design summary: identity_control_recovery
 
-<!-- sources: 7734a9f3f6124545922fbf56639cb2d350d183b000b63d67631b6f00c9d66246 -->
+<!-- sources: bec50f2928d301961a5018015a6425ac6d82d50b82450baf5548d4cc2a134df7 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Code that authorizes account changes or recovery reads the originals in full. These lines are what neighbouring work must not break.
@@ -39,4 +39,6 @@
 - The recovery inbox and its capability belong to a recovery epoch, renewed at least every 30 days; a refused registration shows needs attention, remedied by a new safety code. An open request is re-sent at least every 4 days; refreshing an open request never changes the signed request or any verifier's timer. [ADR-0226 §Decision]
 - A veto board returning 8 or more entries is incomplete evidence, never "no veto"; controller-capability and public posts have separate capacity and hourly limits. [ADR-0226 §Decision; ADR-0234 §Ruling]
 - A kit certified by the recovery method reaches another main device over their own session; only eligible main devices receive it, ACK only after the vault write, debt durable; never for a policy a recovery brought in. [ADR-0451 §What is built]
+- Before a record is written or an inbox registered, the Home must advertise the kit's certified scope; otherwise nothing is sent and the status asks for attention. [ADR-0459 §What is built]
+- A second main device's vote for a new safety code is built behind a Core feature that production builds refuse; it stays off until the specialist sign-off, so shipped builds still refuse the replacement. [ADR-0459 §Replacing the safety code with two main devices: built, switched off; ADR-0236 §Gate]
 - The kit is sent as in-session kinds 29 and 30, the certified form as object type 77 (kind 19 is the session reset answer). [ADR-0451 §What is built; ADR-0285 §Decision]

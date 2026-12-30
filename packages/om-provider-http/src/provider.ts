@@ -307,9 +307,21 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     if (f.kind === "home") return mapError({ name: f.name, code: 0, retryable: f.retryable, ...(f.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: f.retryAfterSeconds }) }, key);
     return mutating ? unknownOutcome(t) : UNAVAILABLE; // an unknown outcome of a write is retried with the same id and bytes
   };
+  /**
+   * Whether the Home advertises the store with the scope of the account's recovery kit (ADR-0237 section 2, ADR-0459). Asked before a
+   * record is written or an inbox registered, so neither a capability nor the account id reaches a Home that is not the certified place.
+   * A Home that cannot be asked is `unavailable`; one that says otherwise is `unsupported`. Undefined: it is the place.
+   */
+  async function wrongPlace(client: RecoveryStoreClient, t: Target, scope: string): Promise<NetResult | undefined> {
+    const held = await client.advertised();
+    if (!held.ok) return await fromFailure(held.failure, t, false, undefined);
+    return held.value !== null && toHex(held.value.scopeId) === scope ? undefined : rejected("unsupported");
+  }
   async function recoveryPut(c: Extract<NetCall, { call: "recovery_put" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
+    const wrong = await wrongPlace(r.client, r.t, c.scope);
+    if (wrong !== undefined) return wrong;
     const res = await r.client.putRecord({ locator: fromHex(c.locator), writeCap: fromHex(c.writeCap), envelope: fromHex(c.bytes), requestId: fromHex(c.requestId), ...(c.ifMatch === undefined ? {} : { ifMatch: fromBase64Url(c.ifMatch) }) });
     if (!res.ok) {
       if (res.failure.kind === "home" && res.failure.name === "admission_denied" && r.t.own) admissionDenied = true;
@@ -357,6 +369,13 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
       if (typeof now === "number" && Number.isSafeInteger(now) && now > 0) return { result: "bytes", bytes: now.toString(16).padStart(16, "0") };
     } catch { /* not an answer */ }
     return UNAVAILABLE;
+  }
+  async function recoveryInboxRegister(c: Extract<NetCall, { call: "recovery_inbox_register" }>): Promise<NetResult> {
+    const r = recoveryClient(c.host, c.port);
+    if (r === undefined) return rejected("invalid");
+    const wrong = await wrongPlace(r.client, r.t, c.scope);
+    if (wrong !== undefined) return wrong;
+    return await recoveryOk(c, true, (s) => s.registerInbox({ accountId: fromHex(c.accountId), cap: fromHex(c.cap), recoveryEpoch: c.recoveryEpoch ?? 0, ...(c.requestId === undefined ? {} : { requestId: fromHex(c.requestId) }) }));
   }
   async function recoveryInboxDrain(c: Extract<NetCall, { call: "recovery_inbox_drain" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
@@ -935,7 +954,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
         case "recovery_veto_post": return await recoveryOk(call, true, (c) => c.postVeto(fromHex(call.bytes), call.cap === undefined ? undefined : fromHex(call.cap)));
         case "recovery_veto_read": return await recoveryVetoRead(call);
         case "beacon_time": return await beaconTime(call);
-        case "recovery_inbox_register": return await recoveryOk(call, true, (c) => c.registerInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0, ...(call.requestId === undefined ? {} : { requestId: fromHex(call.requestId) }) }));
+        case "recovery_inbox_register": return await recoveryInboxRegister(call);
         case "recovery_inbox_drain": return await recoveryInboxDrain(call);
         case "recovery_inbox_ack": return await recoveryOk(call, true, (c) => c.ackInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0 }, call.itemIds.map(fromHex)));
         // No Home endpoint exists for recovery fan-out yet (stub): refused, Core drops it.

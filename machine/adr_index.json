@@ -5165,6 +5165,15 @@
       "path": "decisions/ADR-0457-ask-again-for-a-missed-group-photo.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0459",
+      "title": "The Beacon is asked for the certified place before the recovery kit uses it",
+      "status": "Accepted (delegated; it builds what [ADR-0237](ADR-0237-recoverykit-place-binding-signed-by-the-recovery-method-and-current-policy-carriage.",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0459-the-beacon-is-asked-for-the-certified-place-before-the-recovery-kit-uses-it.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

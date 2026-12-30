@@ -31,6 +31,8 @@ pub(crate) use address::{address_views, lookup_view};
 mod blobs;
 mod ceremony;
 pub(crate) mod controller_change;
+#[cfg(feature = "recovery-replace-quorum")]
+mod controller_replace;
 mod device_admission;
 mod expressive;
 mod group_links;
@@ -997,7 +999,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return Ok(());
         }
         if !self.st.app.acs_forks.is_empty()
-            && matches!(
+            && (matches!(
                 intent.body,
                 IntentBody::OfferDeviceLink
                     | IntentBody::ApproveDeviceLink { .. }
@@ -1012,7 +1014,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     | IntentBody::JoinControllerChange { .. }
                     | IntentBody::ConfirmControllerChange { .. }
                     | IntentBody::CloseIdentity { .. }
-            )
+            ) || kind == "OfferRecoveryReplacement")
         {
             self.record(op, kind, rejected(RejectReason::Conflict), None);
             return Ok(());
@@ -1383,6 +1385,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             | IntentBody::PinNavigationTarget { .. } => OutcomeClass::Committed,
             IntentBody::OfferControllerChange { device_id, remove } => {
                 self.offer_controller_change(op, device_id, *remove)
+            }
+            #[cfg(feature = "recovery-replace-quorum")]
+            IntentBody::OfferRecoveryReplacement { device_id } => {
+                self.offer_recovery_replacement(op, device_id)
             }
             IntentBody::JoinControllerChange { link } => self.join_controller_change(op, link),
             IntentBody::ConfirmControllerChange { request_id, .. } => {
