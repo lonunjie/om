@@ -9979,20 +9979,6 @@
       "authority": "decision_index"
     },
     {
-      "path": "decisions/INDEX.md",
-      "class": "index",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_index"
-    },
-    {
-      "path": "decisions/INDEX.md",
-      "class": "index",
-      "domain": "architecture_decisions",
-      "license": "CC-BY-SA-4.0",
-      "authority": "decision_index"
-    },
-    {
       "path": "deploy/ANDROID_PLAY.md",
       "class": "architecture_doc",
       "domain": "architecture_process",
@@ -17693,20 +17679,6 @@
       "authority": "machine_truth"
     },
     {
-      "path": "machine/adr_index.json",
-      "class": "machine_truth",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
-      "path": "machine/adr_index.json",
-      "class": "machine_truth",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
       "path": "machine/architecture_design_queue.jsonl",
       "class": "machine_truth",
       "domain": "architecture_process",
@@ -17772,20 +17744,6 @@
     {
       "path": "machine/engineering_scope_contracts.json",
       "class": "machine_truth",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
-      "path": "machine/file_registry.json",
-      "class": "machine_contract",
-      "domain": "architecture_process",
-      "license": "Apache-2.0",
-      "authority": "machine_truth"
-    },
-    {
-      "path": "machine/file_registry.json",
-      "class": "machine_contract",
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "machine_truth"
