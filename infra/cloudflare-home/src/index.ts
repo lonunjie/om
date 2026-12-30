@@ -13,10 +13,11 @@ import {
 } from "@om/home-wire";
 import { version as RELEASE } from "../package.json";
 import { mediaOwnerHash } from "./media-owner";
-import { admissionConfigured, admissionHashes, blobsOn, poolOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
+import { admissionConfigured, admissionHashes, blobsOn, poolOn, capabilitiesDocument, devicesOn, mediaCapabilities, publicationsOn, pushOn, recoveryOn, reviewOn, roomsOn, sfuOn, sponsorshipOn, wakeOn } from "./capabilities";
 import type { Env } from "./env";
 import { bearer, fail, fromReply, json, notModified, ok, okEtag, preflight, privateJson, readBody } from "./http";
-import { DAY, GUEST_LIMITS, LIMITS, POOL_LIMITS, blobLimitsOf } from "./limits";
+import { DAY, GUEST_LIMITS, LIMITS, POOL_LIMITS, TESTER_LIMITS, blobLimitsOf } from "./limits";
+import { reviewPage } from "./review-page";
 import { UsageMeter, ceilings, classify, shedLevel, usageDocument, usageOn, type LeaseOutcome, type LeaseRecord, type ShedLevel, type UsageSnapshot } from "./usage";
 import { UsageBatch, batchSizeOf } from "./usage-batch";
 import type { Reply } from "./util";
@@ -136,7 +137,17 @@ async function admittedAs(request: Request, env: Env, key: string): Promise<Admi
   if (await admitted(request, env)) return OWNER;
   const reg = devicesOn(env) ? registryOf(env) : undefined; // guest hosting needs the same registry and owner admission
   const got = reg === undefined ? undefined : await presented(request);
-  return reg === undefined || got === undefined ? false : reg.admit(got, key, nowS(), sponsorshipOn(env));
+  return reg === undefined || got === undefined ? false : reg.admit(got, key, nowS(), sponsorshipOn(env), reviewOn(env));
+}
+/**
+ * The owner's everyday acts that a tester account may also do (ADR-0461): putting a file, registering push, taking a call relay lease.
+ * Testers exist only where review links are on; everywhere else this is `admittedOwn`.
+ */
+async function admittedOwnOrTester(request: Request, env: Env): Promise<boolean> {
+  if ((await admittedOwn(request, env)) !== false) return true;
+  const reg = reviewOn(env) ? registryOf(env) : undefined;
+  const got = reg === undefined ? undefined : await presented(request);
+  return reg !== undefined && got !== undefined && (await reg.testerOf(got, nowS())) !== false;
 }
 const nowS = (): number => Math.floor(Date.now() / 1000);
 
@@ -241,6 +252,50 @@ async function devices(request: Request, env: Env, path: string): Promise<Respon
   if (!isAdmissionHash(hash)) return fail("not_found");
   if (request.method !== "DELETE") return fail("invalid_request");
   await reg.removeDevice(hash, nowS());
+  return ok(new Uint8Array(0));
+}
+
+/** Review and tester links (om.review.links.v1, home-api.md section 12, ADR-0461). Making, listing and revoking take the main secret alone. */
+async function review(request: Request, env: Env, path: string): Promise<Response> {
+  const reg = reviewOn(env) ? registryOf(env) : undefined;
+  if (reg === undefined) return fail("not_found");
+  const m = request.method;
+  if (path === "/v1/review/redeem") {
+    if (m !== "POST") return fail("invalid_request");
+    const b = await jsonBody(request, 512);
+    let token: Uint8Array | undefined;
+    try { token = typeof b["token"] === "string" ? fromBase64Url(b["token"]) : undefined; } catch { token = undefined; }
+    const adm = hexKey(b["admission_hash"], 64);
+    if (token?.length !== 32 || adm === undefined) return fail("invalid_request");
+    const o = await reg.redeemReview(hex(await sha256(token)), adm, nowS());
+    return o.ok ? privateJson({ ...o.value, limits: { queue_items: GUEST_LIMITS.maxQueueItems, queue_bytes: GUEST_LIMITS.maxQueueBytes, deposit_bytes: GUEST_LIMITS.maxDepositBytes, resources: TESTER_LIMITS.resources } }) : fail(o.error);
+  }
+  if (path === "/v1/review/self") {
+    if (m !== "GET") return fail("invalid_request");
+    const got = await presented(request);
+    const state = got === undefined ? undefined : await reg.testerState(got, nowS());
+    return state === undefined ? fail("unauthorized") : privateJson(state);
+  }
+  if (!(await admitted(request, env))) return fail("unauthorized");
+  if (path === "/v1/review/links") {
+    if (m === "GET") return privateJson({ links: await reg.links(nowS()) });
+    if (m !== "POST") return fail("invalid_request");
+    const b = await jsonBody(request, 512);
+    const label = b["label"], limit = b["limit"] ?? TESTER_LIMITS.defaultLiveAccounts;
+    // Absent: the default life. null: no expiry.
+    const expires = b["expires_at"] === undefined ? nowS() + TESTER_LIMITS.linkDays * DAY : b["expires_at"];
+    if (typeof label !== "string" || label.length > TESTER_LIMITS.labelChars) return fail("invalid_request");
+    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 2 || limit > TESTER_LIMITS.maxLiveAccounts) return fail("invalid_request");
+    if (expires !== null && (typeof expires !== "number" || !Number.isSafeInteger(expires))) return fail("invalid_request");
+    const token = new Uint8Array(32);
+    crypto.getRandomValues(token);
+    const made = await reg.makeLink(hex(await sha256(token)), label, expires, limit, nowS());
+    return made.ok ? privateJson({ id: made.value.id, token: toBase64Url(token) }) : fail(made.error);
+  }
+  const link = /^\/v1\/review\/links\/([0-9a-f]{32})$/.exec(path);
+  if (link === null) return fail("not_found");
+  if (m !== "DELETE") return fail("invalid_request");
+  await reg.revokeLink(link[1] ?? "", nowS());
   return ok(new Uint8Array(0));
 }
 
@@ -389,7 +444,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     const backend = turnBackendOf(env);
     if (!backend || !mediaCapabilities(env)) return fail("not_found");
     if (m !== "POST") return fail("invalid_request");
-    if ((await admittedOwn(request, env)) === false) return fail("unauthorized");
+    if (!(await admittedOwnOrTester(request, env))) return fail("unauthorized");
     const id = hex(parse(decodeTurnRequest, await body(request, 128)));
     // ADR-0228 s4: an attempt the Home has seen is answered from its own table and never gated by the budget again, so a
     // reservation made before the meter turned hard stays retrievable by its exact retry and costs nothing further.
@@ -469,6 +524,8 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
 
   // ----------------------------------------------------------------------------------------------- relay
   if (path.startsWith("/v1/sponsorship/")) return guests(request, env, path);
+  if (path.startsWith("/v1/review/")) return review(request, env, path);
+  if (path === "/review") return reviewOn(env) && m === "GET" ? reviewPage(env.OM_REVIEW_APP ?? "") : fail("not_found");
   if (path === DEVICES_PATH || path.startsWith(`${DEVICES_PATH}/`)) return devices(request, env, path);
   if (path === "/v1/relay/queues") {
     if (m !== "POST") return fail("invalid_request");
@@ -540,7 +597,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (!spool) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
     if (path === "/v1/blobs") {
       if (m !== "POST") return fail("invalid_request");
-      if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // before the body is read: a stranger costs no memory
+      if (!(await admittedOwnOrTester(request, env))) return fail("unauthorized"); // before the body is read: a stranger costs no memory
       const expected = parseBlobDigestHeader(request.headers.get(BLOB_DIGEST_HEADER));
       if (!expected) return fail("invalid_request");
       const req = parse(decodeBlobPutRequest, await body(request, blobLimitsOf(env).maxBlobBytes + 2048));
@@ -609,7 +666,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (m !== "PUT" && m !== "DELETE") return fail("invalid_request");
     // Registering is an owner act (admission) by the holder of the mailbox's receive capability; removing needs the capability only, so a device can always leave.
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 16) || (m === "PUT" && (await admittedOwn(request, env)) === false)) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 16) || (m === "PUT" && !(await admittedOwnOrTester(request, env)))) return fail("unauthorized");
     const raw = await readBody(request, 1024);
     if (raw === undefined) return fail("payload_too_large");
     const endpoint = parsePushRequest(new TextDecoder().decode(raw));

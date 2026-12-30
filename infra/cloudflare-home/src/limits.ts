@@ -238,3 +238,16 @@ export const blobLimitsOf = (env: ProfileEnv & { readonly OM_STORE?: unknown }):
   (env.OM_STORE === undefined ? { maxBlobBytes: LIMITS.maxBlobBytes, maxBlobSpoolBytes: limitsOf(env).maxBlobSpoolBytes, maxBlobs: limitsOf(env).maxBlobs } : STORE_BLOB_LIMITS);
 
 export const limitsOf = (env: ProfileEnv): Limits => (profileOf(env) === "personal" ? { ...LIMITS, ...PERSONAL_LIMITS } : LIMITS);
+
+/** Review and tester links (om.review.links.v1, ADR-0461). Tester queues take the guest quotas above; these are the rest. */
+export const TESTER_LIMITS = {
+  accountDays: 7,
+  /** A link's default life; the owner may choose another, or none (the store review link). */
+  linkDays: 14,
+  defaultLiveAccounts: 20,
+  maxLiveAccounts: 100,
+  maxLinks: 16,
+  /** Queues, key pools, descriptors and introduction services one tester account may make. */
+  resources: 24,
+  labelChars: 40,
+} as const;

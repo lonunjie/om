@@ -5174,6 +5174,15 @@
       "path": "decisions/ADR-0459-the-beacon-is-asked-for-the-certified-place-before-the-recovery-kit-uses-it.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0461",
+      "title": "Review and tester links, on a Beacon kept for review (operator decision)",
+      "status": "Accepted. The operator asked for it and approved building it; the choices below are by the agent under",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0461-review-and-tester-links.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

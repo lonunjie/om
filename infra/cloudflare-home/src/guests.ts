@@ -7,7 +7,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { HomeError, MAX_DEVICE_ADMISSIONS, type HomeErrorName } from "@om/home-wire";
 import type { Env } from "./env";
-import { GUEST_LIMITS } from "./limits";
+import { GUEST_LIMITS, TESTER_LIMITS } from "./limits";
 import { all, one, run, metered, type Metered } from "./sql";
 
 const DAY = 86_400;
@@ -28,9 +28,19 @@ const TELL_BATCH = 200;
 /** An ended device admission is remembered this long after everything it made has closed, so that a late repeat cannot bring it back. */
 const ENDED_DEVICE_SECONDS = 2 * GUEST_LIMITS.closureFloorSeconds;
 
+/** A review link as the owner sees it (om.review.links.v1, ADR-0461). The token itself is never kept, only its hash. */
+export interface ReviewLinkRow { readonly id: string; readonly label: string; readonly created_at: number; readonly expires_at: number | null; readonly limit: number; readonly live: number; readonly state: "live" | "expired" | "revoked" }
+export interface TesterResult { readonly tester_id: string; readonly expires_at: number }
+
 interface Ending { readonly guest_id: string; readonly ended_at: number; readonly moved: number }
 
 export interface RedeemResult { readonly guest_id: string; readonly expires_at: number }
+
+/** How long a tester account lasts: `OM_REVIEW_ACCOUNT_DAYS` (1 to 30), 7 where unset. */
+const testerSeconds = (env: Env): number => {
+  const d = Number(env.OM_REVIEW_ACCOUNT_DAYS);
+  return (Number.isInteger(d) && d >= 1 && d <= 30 ? d : TESTER_LIMITS.accountDays) * DAY;
+};
 
 const hex = (n: number): string => {
   const b = new Uint8Array(n);
@@ -61,6 +71,9 @@ export class GuestRegistry extends DurableObject<Env> {
     // lapsed: not counted and able to make nothing new. Nothing is closed, so an approval later on brings it back.
     this.sql.exec("CREATE TABLE IF NOT EXISTS unapproved_passes (hash TEXT PRIMARY KEY)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS unapproved (guest_id TEXT PRIMARY KEY, keep_by INTEGER NOT NULL)");
+    // ADR-0461: review links and the throwaway tester accounts made from them. Used only on a Home with OM_REVIEW=1.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS review_links (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER, max_live INTEGER NOT NULL, revoked_at INTEGER)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS testers (id TEXT PRIMARY KEY, adm TEXT NOT NULL UNIQUE, link_id TEXT NOT NULL, made_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, ended_at INTEGER)");
     // After an upgrade nothing else may set an alarm for endings an older version already finished.
     if (one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 1") !== undefined) void this.store.setAlarm(Date.now() + 1000);
   }
@@ -166,7 +179,7 @@ export class GuestRegistry extends DurableObject<Env> {
    * moved. Grants that ran out are noticed here too. What cannot be reached now is tried again by the alarm, so the floor never depends on one call.
    */
   private async tell(now: number): Promise<void> {
-    for (const g of all<{ id: string; expires_at: number }>(this.sql, "SELECT id, expires_at FROM guests WHERE expires_at <= ? AND id NOT IN (SELECT guest_id FROM endings)", now)) this.ended(g.id, g.expires_at, false);
+    for (const g of all<{ id: string; expires_at: number }>(this.sql, "SELECT id, expires_at FROM (SELECT id, expires_at FROM guests UNION ALL SELECT id, expires_at FROM testers) WHERE expires_at <= ? AND id NOT IN (SELECT guest_id FROM endings)", now)) this.ended(g.id, g.expires_at, false);
     let failed = false;
     for (const e of all<Ending>(this.sql, "SELECT guest_id, ended_at, moved FROM endings WHERE told < 2 LIMIT 16")) {
       try {
@@ -196,7 +209,7 @@ export class GuestRegistry extends DurableObject<Env> {
   /** The next moment something has to be told: a grant running out, or a retry of something that could not be reached. */
   private async schedule(now: number, retry: boolean): Promise<void> {
     const waiting = one(this.sql, "SELECT 1 AS x FROM endings WHERE told < 2") !== undefined;
-    const next = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM guests WHERE expires_at > ? AND id NOT IN (SELECT guest_id FROM endings)", now)?.t ?? undefined;
+    const next = one<{ t: number | null }>(this.sql, "SELECT MIN(expires_at) AS t FROM (SELECT id, expires_at FROM guests UNION ALL SELECT id, expires_at FROM testers) WHERE expires_at > ? AND id NOT IN (SELECT guest_id FROM endings)", now)?.t ?? undefined;
     const due = retry || waiting ? now + 60 : next;
     if (due === undefined) { await this.ctx.storage.deleteAlarm(); return; }
     await this.store.setAlarm(due * 1000 + 1000);
@@ -248,13 +261,95 @@ export class GuestRegistry extends DurableObject<Env> {
     return one<{ id: string }>(this.sql, "SELECT id FROM devices WHERE adm = ? AND removed_at IS NULL", admHash)?.id ?? false;
   }
 
-  /** May this admission secret create this resource, as one of the owner's devices (the owner's ordinary limits) or, where `guests`, as a guest? */
-  admit(admHash: string, key: string, now: number, guests = true): Admitted | false {
+  // ------------------------------------------------------------------------------------------------ review links and testers (ADR-0461)
+
+  /** The owner makes a link. Only the hash of its token is kept. */
+  makeLink(tokenHash: string, label: string, expiresAt: number | null, limit: number, now: number): Outcome<{ id: string }> {
+    return attempt(() => {
+      if (expiresAt !== null && expiresAt <= now) throw new HomeError("expired");
+      // Revoked and long-expired links are forgotten once nothing they made is left to close.
+      run(this.sql, "DELETE FROM review_links WHERE COALESCE(revoked_at, expires_at) < ? AND id NOT IN (SELECT link_id FROM testers)", now - GUEST_LIMITS.closureFloorSeconds);
+      if ((one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM review_links WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)", now)?.n ?? 0) >= TESTER_LIMITS.maxLinks) throw new HomeError("quota");
+      const id = hex(16);
+      run(this.sql, "INSERT INTO review_links (id, hash, label, created_at, expires_at, max_live) VALUES (?, ?, ?, ?, ?, ?)", id, tokenHash, label, now, expiresAt, limit);
+      return { id };
+    });
+  }
+
+  links(now: number): ReviewLinkRow[] {
+    return all<{ id: string; label: string; created_at: number; expires_at: number | null; max_live: number; revoked_at: number | null; live: number }>(this.sql,
+      "SELECT l.id, l.label, l.created_at, l.expires_at, l.max_live, l.revoked_at, (SELECT COUNT(*) FROM testers t WHERE t.link_id = l.id AND t.ended_at IS NULL AND t.expires_at > ?) AS live FROM review_links l ORDER BY l.created_at DESC LIMIT 64", now)
+      .map((l) => ({ id: l.id, label: l.label, created_at: l.created_at, expires_at: l.expires_at, limit: l.max_live, live: l.live, state: l.revoked_at !== null ? "revoked" : l.expires_at !== null && l.expires_at <= now ? "expired" : "live" }));
+  }
+
+  /**
+   * Revoking a link: no new accounts, and every account it made ends at once (creates nothing more). Their mailboxes close after the
+   * same 30-day floor as a guest's (R-266): the floor is not skipped for testers.
+   */
+  async revokeLink(id: string, now: number): Promise<void> {
+    run(this.sql, "UPDATE review_links SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now, id);
+    for (const t of all<{ id: string }>(this.sql, "SELECT id FROM testers WHERE link_id = ? AND ended_at IS NULL", id)) this.endTester(t.id, now);
+    await this.tell(now);
+  }
+
+  private endTester(id: string, now: number): void {
+    run(this.sql, "UPDATE testers SET ended_at = ? WHERE id = ? AND ended_at IS NULL", now, id);
+    this.ended(id, now, false);
+  }
+
+  /** One tester account from a link's token. A repeat with the same hash answers the same account; at the link's limit the oldest ends. */
+  async redeemReview(tokenHash: string, admHash: string, now: number): Promise<Outcome<TesterResult>> {
+    const out = attempt(() => this.redeemReviewNow(tokenHash, admHash, now));
+    if (out.ok) await this.tell(now); // ends what was dropped and sets the alarm for this account's end
+    return out;
+  }
+
+  private redeemReviewNow(tokenHash: string, admHash: string, now: number): TesterResult {
+    const link = one<{ id: string; expires_at: number | null; max_live: number; revoked_at: number | null }>(this.sql, "SELECT id, expires_at, max_live, revoked_at FROM review_links WHERE hash = ?", tokenHash);
+    if (link === undefined) throw new HomeError("unauthorized");
+    if (link.revoked_at !== null) throw new HomeError("revoked");
+    if (link.expires_at !== null && link.expires_at <= now) throw new HomeError("expired");
+    const known = one<{ id: string; link_id: string; expires_at: number; ended_at: number | null }>(this.sql, "SELECT id, link_id, expires_at, ended_at FROM testers WHERE adm = ?", admHash);
+    if (known !== undefined) {
+      if (known.link_id !== link.id || known.ended_at !== null || known.expires_at <= now) throw new HomeError("revoked");
+      return { tester_id: known.id, expires_at: known.expires_at };
+    }
+    // Long-closed accounts are forgotten.
+    run(this.sql, "DELETE FROM resources WHERE guest_id IN (SELECT id FROM testers WHERE COALESCE(ended_at, expires_at) < ?)", now - ENDED_DEVICE_SECONDS);
+    run(this.sql, "DELETE FROM endings WHERE told = 2 AND guest_id IN (SELECT id FROM testers WHERE COALESCE(ended_at, expires_at) < ?)", now - ENDED_DEVICE_SECONDS);
+    run(this.sql, "DELETE FROM testers WHERE COALESCE(ended_at, expires_at) < ? AND id NOT IN (SELECT guest_id FROM endings)", now - ENDED_DEVICE_SECONDS);
+    const live = all<{ id: string }>(this.sql, "SELECT id FROM testers WHERE link_id = ? AND ended_at IS NULL AND expires_at > ? ORDER BY made_at, rowid", link.id, now);
+    for (const t of live.slice(0, Math.max(0, live.length - link.max_live + 1))) this.endTester(t.id, now);
+    const id = hex(16);
+    const own = now + testerSeconds(this.env);
+    const expiresAt = link.expires_at === null ? own : Math.min(own, link.expires_at);
+    run(this.sql, "INSERT INTO testers (id, adm, link_id, made_at, expires_at) VALUES (?, ?, ?, ?, ?)", id, admHash, link.id, now, expiresAt);
+    return { tester_id: id, expires_at: expiresAt };
+  }
+
+  /** The id of the live tester account this secret's hash belongs to. */
+  testerOf(admHash: string, now: number): string | false {
+    return one<{ id: string }>(this.sql, "SELECT id FROM testers WHERE adm = ? AND ended_at IS NULL AND expires_at > ?", admHash, now)?.id ?? false;
+  }
+
+  /** What a tester account is told about itself, so the app can say it ended. Undefined: not a tester's secret. */
+  testerState(admHash: string, now: number): { state: "live" | "ended"; expires_at: number } | undefined {
+    const t = one<{ expires_at: number; ended_at: number | null }>(this.sql, "SELECT expires_at, ended_at FROM testers WHERE adm = ?", admHash);
+    return t === undefined ? undefined : { state: t.ended_at === null && t.expires_at > now ? "live" : "ended", expires_at: t.expires_at };
+  }
+
+  /**
+   * May this admission secret create this resource, as one of the owner's devices (the owner's ordinary limits), as a tester where
+   * `testers` (a guest's small limits), or where `guests`, as a guest?
+   */
+  admit(admHash: string, key: string, now: number, guests = true, testers = false): Admitted | false {
     const device = this.deviceOf(admHash);
     if (device !== false) {
       run(this.sql, "INSERT OR IGNORE INTO resources (guest_id, key) VALUES (?, ?)", device, key);
       return { id: device, guest: false };
     }
+    const tester = testers ? this.testerOf(admHash, now) : false;
+    if (tester !== false) return this.count(tester, key, TESTER_LIMITS.resources) ? { id: tester, guest: true } : false;
     const id = guests ? this.admitGuest(admHash, key, now) : false;
     return id === false ? false : { id, guest: true };
   }
@@ -263,10 +358,14 @@ export class GuestRegistry extends DurableObject<Env> {
   private admitGuest(admHash: string, key: string, now: number): string | false {
     const g = one<{ id: string; expires_at: number; removed_at: number | null }>(this.sql, "SELECT id, expires_at, removed_at FROM guests WHERE adm = ?", admHash);
     if (g === undefined || g.removed_at !== null || g.expires_at < now || this.lapsed(g.id, now)) return false;
-    if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ? AND key = ?", g.id, key) !== undefined) return g.id;
-    const n = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM resources WHERE guest_id = ?", g.id)?.n ?? 0;
-    if (n >= GUEST_LIMITS.resources) return false;
-    run(this.sql, "INSERT INTO resources (guest_id, key) VALUES (?, ?)", g.id, key);
-    return g.id;
+    return this.count(g.id, key, GUEST_LIMITS.resources) ? g.id : false;
+  }
+
+  /** Counts a new resource against a budget; the same one again is free. */
+  private count(id: string, key: string, budget: number): boolean {
+    if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ? AND key = ?", id, key) !== undefined) return true;
+    if ((one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM resources WHERE guest_id = ?", id)?.n ?? 0) >= budget) return false;
+    run(this.sql, "INSERT INTO resources (guest_id, key) VALUES (?, ?)", id, key);
+    return true;
   }
 }

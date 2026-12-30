@@ -6,12 +6,14 @@ import { inviteTokenFromFragment } from "@om/platform-api";
 import { watchAddressFragment } from "../core/addressFragment";
 import { channelLinkFromFragment } from "../channels/link";
 import { groupLinkFromFragment } from "../invite/groupLink";
+import { testLinkFromFragment } from "../review/link";
 
 const KEY = "om.opened-link";
 let current: string | null | undefined;
 
-/** Whether a fragment is one of OM's links: an invitation, a group link or a channel link. */
-export const isOmFragment = (fragment: string): boolean => inviteTokenFromFragment(fragment) !== null || groupLinkFromFragment(fragment) !== null || channelLinkFromFragment(fragment) !== null;
+/** Whether a fragment is one of OM's links: an invitation, a group link, a channel link or a test link. */
+export const isOmFragment = (fragment: string): boolean => inviteTokenFromFragment(fragment) !== null || groupLinkFromFragment(fragment) !== null || channelLinkFromFragment(fragment) !== null
+  || testLinkFromFragment(fragment, import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1") !== null;
 
 export function openedLink(): string | null {
   if (current === undefined) {

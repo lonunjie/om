@@ -69,6 +69,8 @@ export const FEATURES = {
   mediaSfu: MEDIA_SFU_FEATURE,
   /** Guest passes and hosted guests (ADR-0354, home-api.md section 3.4); offered only where the Home has owner admission and the guest registry. */
   sponsorship: "om.sponsorship.v1",
+  /** Review and tester links: throwaway accounts from a link (ADR-0461, home-api.md section 12). Only on a Beacon kept for review. */
+  reviewLinks: "om.review.links.v1",
   /** One person's linked devices share this Home, each with an admission of its own (ADR-0377, home-api.md section 3.7); offered only where the Home has owner admission and the registry. */
   deviceAdmissions: DEVICES_FEATURE,
   /** The pages of a channel's append-only logs (ADR-0365, home-api.md section 9); offered only where the Home has owner admission. */
