@@ -1,7 +1,7 @@
 # Builds OM's Android host (apps/android, ADR-0355) UNSIGNED and uploads the APK and AAB as a workflow artifact.
 # No signing key or release secret is in GitHub (operator decision 2026-12-12): sign on the operator's machine with deploy/android-sign.sh.
 #   push to main touching the host  -> packages a development web bundle built from that commit (unsigned web bundle, dev mode)
-#   manual run (any branch)          -> also boots an emulator and checks a debug-signed build (job "emulator")
+#   manual run (any branch), and nightly.yml on main -> also boots an emulator and checks a debug-signed build (job "emulator")
 #   manual run with a release zip   -> packages that signed web release after the repository's own verifier accepts it
 #                                      (verify-release.mjs at this commit pins the release roots; the zip's own verify.mjs is not used)
 name: android
@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
     paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_call:
   workflow_dispatch:
     inputs:
       signed_web_release_url:
@@ -22,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   build:
@@ -76,10 +77,10 @@ jobs:
       - name: Build unsigned APK and AAB
         run: gradle -p apps/android --no-daemon :app:assembleRelease :app:bundleRelease "-PomWebDir=$APP_WEB_DIR" "-PomBuild=$APP_BUILD_NUMBER"
       - name: Debug-signed APK for the emulator job
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name != 'push' }}
         run: gradle -p apps/android --no-daemon :app:assembleDebug "-PomWebDir=$APP_WEB_DIR" "-PomBuild=$APP_BUILD_NUMBER"
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name != 'push' }}
         with:
           name: om-android-debug-${{ github.sha }}
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
@@ -106,7 +107,7 @@ jobs:
           path: ${{ runner.temp }}/out/
           retention-days: 14
   emulator:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name != 'push' }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -152,3 +153,65 @@ jobs:
           name: om-android-emulator-${{ github.sha }}
           path: ${{ runner.temp }}/emulator/
           retention-days: 14
+  testlab:
+    # Robo test on real phones in Firebase Test Lab (ADR-0116, amended 2026-12-30), main only, free daily quota (5 phone runs).
+    # Skipped until tools/testlab_setup.sh has been run and its two values, which are not secrets, are filled in below.
+    # Sign-in is keyless (workload identity federation), accepted by Google only from this file on main.
+    if: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT: ""
+      GCP_PROJECT_NUMBER: ""
+    steps:
+      - name: Not set up yet
+        if: ${{ env.GCP_PROJECT == '' }}
+        run: echo "::notice::Firebase Test Lab is not set up (tools/testlab_setup.sh); skipped."
+      - uses: actions/download-artifact@v4
+        if: ${{ env.GCP_PROJECT != '' }}
+        with:
+          name: om-android-debug-${{ github.sha }}
+          path: apk
+      - name: Sign in to Google without a key
+        if: ${{ env.GCP_PROJECT != '' }}
+        run: |
+          set -eu
+          provider="projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/om"
+          gcloud iam workload-identity-pools create-cred-config "$provider" \
+            --service-account="om-testlab@$GCP_PROJECT.iam.gserviceaccount.com" \
+            --credential-source-url="$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://iam.googleapis.com/$provider" \
+            --credential-source-headers="Authorization=bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --credential-source-type=json --credential-source-field-name=value \
+            --output-file="$RUNNER_TEMP/google.json"
+          gcloud auth login --quiet --cred-file="$RUNNER_TEMP/google.json"
+          gcloud config set project "$GCP_PROJECT"
+      - name: Robo test on three phones
+        if: ${{ env.GCP_PROJECT != '' }}
+        run: |
+          set -eu
+          # Model names change as Google retires phones, so they are picked from today's list: a new Pixel, a new Samsung, an old phone.
+          devices=$(gcloud firebase test android models list --format=json | python3 -c '
+          import json, sys
+          phones = []
+          for m in json.load(sys.stdin):
+              v = [int(x) for x in m.get("supportedVersionIds", []) if x.isdigit() and int(x) >= 26]
+              if v and m.get("form") == "PHYSICAL" and m.get("formFactor", "PHONE") == "PHONE" and "deprecated" not in m.get("tags", []):
+                  phones.append((m["id"], m.get("manufacturer", ""), min(v), max(v)))
+          picks = []
+          for want in ("Google", "Samsung"):
+              of = sorted((p for p in phones if p[1].lower() == want.lower()), key=lambda p: (p[3], p[0]))
+              if of:
+                  picks.append((of[-1][0], of[-1][3]))
+          rest = sorted((p for p in phones if p[0] not in [i for i, _ in picks]), key=lambda p: (p[2], p[0]))
+          if rest:
+              picks.append((rest[0][0], rest[0][2]))
+          print(" ".join(f"--device model={i},version={v}" for i, v in picks))
+          ')
+          [ -n "$devices" ] || { echo "no phone found in Test Lab's list"; exit 1; }
+          echo "$devices"
+          # No Google account on the phone: the crawler gets nothing it could sign in with.
+          gcloud firebase test android run --type robo --app apk/app-debug.apk --timeout 5m --no-auto-google-login $devices
