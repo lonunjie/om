@@ -184,6 +184,10 @@ export interface GroupsCopy {
       readonly replies: (n: number, fresh: number) => string;
       /** Above the messages while a thread has replies not seen yet. */
       readonly fresh: string;
+      /** The list of every thread in the group. */
+      readonly all: string;
+      /** Under follow and mute for one thread. */
+      readonly followNote: string;
     };
     /** Shared pins: everyone in the group sees them. */
     readonly star: { readonly star: string; readonly unstar: string; readonly marked: string };

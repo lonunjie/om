@@ -105,7 +105,7 @@ export interface GroupChatProps {
   readonly mute?: MuteControl | undefined;
   /** Archive this group on this device (ADR-0316 amendment), offered on the group's page; without it no archive is offered. */
   readonly archive?: ArchiveControl | undefined;
-  /** Follow and mute one topic for yourself (ADR-0434); without it neither is offered. */
+  /** Follow and mute one topic (ADR-0434) or reply thread (ADR-0456) for yourself; without it neither is offered. */
   readonly topicAttention?: TopicAttentionControl | undefined;
   /** Pin and mark unread on this device (ADR-0384), offered on the group's page. */
   readonly organize?: OrganizeControl | undefined;
@@ -126,6 +126,55 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
   const all: Entry[] = [...messages.map((m): Entry => ({ kind: "message", m })), ...notices.map((n): Entry => ({ kind: "notice", n }))];
   const at = (e: Entry): number => (e.kind === "message" ? e.m.atMs : e.n.atMs);
   return all.map((e, i) => ({ e, i })).sort((a, b) => at(a.e) - at(b.e) || a.i - b.i).map((x) => x.e);
+}
+
+/** Follow or mute the open thread, for yourself (ADR-0456). */
+function ThreadAttention({ copy, control, rootId, onChanged }: { readonly copy: GroupsCopy; readonly control: TopicAttentionControl; readonly rootId: string; readonly onChanged: () => void }) {
+  const asks = control.get(rootId);
+  return (
+    <div className="om-group-thread__attention">
+      <div className="om-topics__actions">
+        {(["follow", "mute"] as const).map((v) => (
+          <button key={v} type="button" className="om-topics__chip" aria-pressed={asks === v} onClick={() => { control.set(rootId, asks === v ? null : v); onChanged(); }}>
+            <Icon name={v === "follow" ? "bell" : "bellOff"} size={16} />{v === "follow" ? copy.topics.follow : copy.topics.mute}
+          </button>
+        ))}
+      </div>
+      <Text as="p" size="sm" tone="secondary">{copy.chat.thread.followNote}</Text>
+    </div>
+  );
+}
+
+interface ThreadRow {
+  readonly id: string;
+  readonly who: string;
+  readonly gist: string;
+  readonly replies: string;
+}
+
+/** Every thread of the group, the one replied to last first. */
+function ThreadList({ copy, rows, attention, onOpen, onClose }: { readonly copy: GroupsCopy; readonly rows: readonly ThreadRow[]; readonly attention: TopicAttentionControl | undefined; readonly onOpen: (rootId: string) => void; readonly onClose: () => void }) {
+  return (
+    <Sheet title={copy.chat.thread.all} closeLabel={copy.topics.close} onClose={onClose}>
+      <ul className="om-group-navs">
+        {rows.map((r) => {
+          const asks = attention?.get(r.id) ?? null;
+          return (
+            <li key={r.id}>
+              <button type="button" className="om-group-nav" onClick={() => { onOpen(r.id); }}>
+                <span className="om-group-nav__text">
+                  <bdi>{r.who}</bdi>
+                  <Text as="span" size="sm" tone="secondary"><bdi>{r.gist}</bdi></Text>
+                  <Text as="span" size="sm" tone="secondary">{r.replies}</Text>
+                </span>
+                {asks === null ? null : <><Icon name={asks === "follow" ? "bell" : "bellOff"} size={16} /><span className="om-visually-hidden">{asks === "follow" ? copy.topics.follow : copy.topics.mutedMark}</span></>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
+  );
 }
 
 /** A group is an ordinary conversation with more people: the same header, bubbles and rhythm as a chat, plus who said it and a people sheet. */
@@ -162,6 +211,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const [forwardSaid, setForwardSaid] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [listing, setListing] = useState(false);
   const topics = useTopics(services, groupId);
   const topicId = topics.open?.id ?? null;
   const openedThread = useThread(services, groupId);
@@ -196,7 +246,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const isNew = !m.outgoing && since !== undefined && m.atMs > Math.max(since, seen.get(of) ?? 0);
     threadCounts.set(of, { n: had.n + 1, fresh: had.fresh + (isNew ? 1 : 0), at: isNew ? Math.max(had.at, m.atMs) : had.at });
   }
-  const freshThread = [...threadCounts].filter(([, t]) => t.fresh > 0).sort((a, b) => b[1].at - a[1].at)[0]?.[0];
+  // A muted thread does not call for you.
+  const freshThread = [...threadCounts].filter(([id, t]) => t.fresh > 0 && topicAttention?.get(id) !== "mute").sort((a, b) => b[1].at - a[1].at)[0]?.[0];
   // Leaving the group's screen leaves the thread: it opens on the group again.
   useEffect(() => () => { openThread(services, groupId, null); }, [services, groupId]);
   useEffect(() => {
@@ -453,6 +504,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
           </div>
         </header>
       )}
+      {root === undefined || topicAttention === undefined ? null : <ThreadAttention copy={copy} control={topicAttention} rootId={root.id} onChanged={() => { setBump((n) => n + 1); }} />}
       {callBar}
       {rejoinReviews.map((review) => (
         <GroupRejoinReview key={review.id} services={services} copy={copy} chats={chats} review={review} onChanged={() => { onChanged?.(); }} />
@@ -623,9 +675,18 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       {expressive !== undefined && receivedPack !== null && messages.some((m) => m.attachmentMessageId === receivedPack.messageId && !m.outgoing)
         ? <ExpressivePickerSheet services={services} surface={expressive} receivedPack={receivedPack} onClose={() => { setReceivedPack(null); }} /> : null}
       <p className="om-visually-hidden" role="status">{said}</p>
+      {listing ? (
+        <ThreadList copy={copy} attention={topicAttention} onClose={() => { setListing(false); }} onOpen={(id) => { setListing(false); openThread(services, groupId, id); }}
+          rows={[...threadCounts].flatMap(([id, t]) => {
+            const first = messages.find((m) => m.id === id);
+            if (first === undefined) return [];
+            const latest = Math.max(...messages.filter((m) => inThread.get(m.id) === id).map((m) => m.atMs));
+            return [{ id, latest, who: names.isYou(first.senderAccount) ? copy.members.you : senderLabel(first.senderAccount), gist: gistOf(first.text, c.reply.attachment), replies: c.thread.replies(t.n, t.fresh) }];
+          }).sort((a, b) => b.latest - a.latest)} />
+      ) : null}
       {sheet ? (
         <GroupDetails services={services} copy={copy} detail={detail} names={names} invites={invites} notices={notices} chats={chats} onChanged={changed}
-          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} onNewTopic={detail.canSend ? () => { setSheet(false); setStarting(true); } : undefined} onSelectMessages={() => { setSheet(false); select(); }} />
+          onClose={() => { setSheet(false); }} onLeft={() => { setSheet(false); setSaid(copy.done.left); onLeft(); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} sharing={sharing} onNewTopic={detail.canSend ? () => { setSheet(false); setStarting(true); } : undefined} onSelectMessages={() => { setSheet(false); select(); }} onThreads={threadCounts.size === 0 ? undefined : () => { setSheet(false); setListing(true); }} />
       ) : null}
     </section>
   );

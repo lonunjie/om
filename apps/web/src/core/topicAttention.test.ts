@@ -33,3 +33,14 @@ describe("a followed topic in a muted group", () => {
     expect(out.digests).toBe(digests);
   });
 });
+
+describe("a followed or muted reply thread", () => {
+  it("wins over the topic's choice", () => {
+    const replies = [
+      { outgoing: false, atMs: 1, topicId: "t", threadRootId: "r1" },
+      { outgoing: false, atMs: 2, threadRootId: "r2" },
+    ];
+    const asked = new Map([["t", "mute" as const], ["r1", "follow" as const], ["r2", "mute" as const]]);
+    expect(heardTimes(replies, asked, [])).toEqual({ counted: [1], followed: [1] });
+  });
+});

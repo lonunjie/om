@@ -78,6 +78,7 @@
 .om-group-pins__rest { display: flex; flex-direction: column; flex-basis: 100%; max-block-size: 40vh; overflow-y: auto; }
 
 /* Reply threads under a message (ADR-0426). */
+.om-group-thread__attention { display: grid; gap: var(--om-space-2); padding: var(--om-space-2) var(--om-space-4); }
 .om-group-thread__open { display: inline-flex; align-items: center; gap: var(--om-space-2); align-self: flex-start; min-block-size: var(--om-target-min); padding: 0 var(--om-space-2); border: 0; background: none; color: var(--om-color-text-secondary); font: inherit; font-size: var(--om-text-sm-size); cursor: pointer; }
 .om-conv-view__item[data-direction="outgoing"] .om-group-thread__open { align-self: flex-end; }
 .om-group-thread__open[data-fresh="true"] { color: var(--om-color-text-primary); font-weight: 600; }

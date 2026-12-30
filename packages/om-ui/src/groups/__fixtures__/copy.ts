@@ -54,7 +54,7 @@ export const groupsTestCopy: GroupsCopy = {
     forwardedFrom: "Forwarded from",
     label: "Group messages", back: "Back", people: (n) => `${String(n)} people`, openPeople: (g, count) => `People in ${g}, ${count}`, empty: "No messages yet", incoming: "From", outgoing: "You said",
     formatTime: (ms) => `t${String(ms)}`, jump: { newest: "Newest message", fresh: "New messages" }, day: (ms) => `day${String(ms)}`, unread: "Unread messages", composerLabel: "Message the group", placeholder: "Message", send: "Send", more: "More", moreClose: "Close", sendFailed: "Not sent", paused: "Updating", adminsOnly: "Only admins can send messages", notSent: "Not sent to everyone",
-    thread: { action: "Reply in thread", title: "Thread", placeholder: "Reply in thread", replies: (n, fresh) => `${n === 1 ? "1 reply" : `${String(n)} replies`}${fresh === 0 ? "" : `, ${String(fresh)} new`}`, fresh: "New replies in a thread" },
+    thread: { action: "Reply in thread", title: "Thread", placeholder: "Reply in thread", replies: (n, fresh) => `${n === 1 ? "1 reply" : `${String(n)} replies`}${fresh === 0 ? "" : `, ${String(fresh)} new`}`, fresh: "New replies in a thread", all: "Threads", followNote: "While OM is open, Follow alerts you even in a muted group and Mute silences the thread" },
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "Pin failed" },
     removed: "Removed by a moderator",

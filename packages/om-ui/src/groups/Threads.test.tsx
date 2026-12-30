@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Reply threads under a group message (ADR-0426). The harness keeps the group; a wrapper says what Core would report.
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { testCopy } from "../conversations/__fixtures__/copy";
 import { groupsTestCopy as copy } from "./__fixtures__/copy";
 import { GroupChat, GroupComposer } from "./GroupChat";
 import type { ScheduleControl } from "../conversations/Schedule";
+import type { TopicAttention, TopicAttentionControl } from "./Topics";
 
 const ME = asProfileId("me");
 const ANA = asConversationId("c-ana");
@@ -27,7 +28,7 @@ const message = (id: string, text: string, atMs: number, threadRootId?: string):
   id, senderAccount: "acct-ana", outgoing: false, atMs, text, ...(threadRootId === undefined ? {} : { threadRootId }),
 }) as GroupMessageView;
 
-async function open(messages: readonly GroupMessageView[], readUpTo?: number, more: { readonly schedule?: ScheduleControl } = {}) {
+async function open(messages: readonly GroupMessageView[], readUpTo?: number, more: { readonly schedule?: ScheduleControl; readonly attention?: TopicAttentionControl } = {}) {
   const h = createHarness({ env: {}, clock: () => 5000 });
   h.seedProfile({ profileId: ME, label: "Me", conversations: [{ id: ANA, personId: asPersonId("p-ana"), displayName: "Ana", messages: [] }] });
   h.groups.simulateInvite(h.contextFor(ME), ANA, "Family");
@@ -42,7 +43,7 @@ async function open(messages: readonly GroupMessageView[], readUpTo?: number, mo
   if (gid === undefined) throw new Error("no group");
   function Screen() {
     const [draft, setDraft] = useState("");
-    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} onReply={() => undefined} readUpTo={readUpTo}
+    return <GroupChat services={services} copy={copy} groupId={gid as GroupId} chats={[]} onLeft={() => undefined} onReply={() => undefined} readUpTo={readUpTo} topicAttention={more.attention}
       footer={<GroupComposer services={services} copy={copy} groupId={gid as GroupId} draft={draft} onDraftChange={(next) => { setDraft(next); }} attachmentCopy={testCopy.attachments} {...(more.schedule === undefined ? {} : { schedule: more.schedule })} />} />;
   }
   return { sent, view: render(<Screen />) };
@@ -109,5 +110,22 @@ describe("reply threads in a group", () => {
     await user.click(screen.getByRole("button", { name: testCopy.schedule.action }));
     await user.click(screen.getByRole("button", { name: testCopy.schedule.confirm }));
     expect(add).toHaveBeenCalledWith(expect.anything(), "later then", expect.any(Number), expect.objectContaining({ threadRootId: "m1" }), undefined);
+  });
+
+  it("lists the threads, and follows or mutes one", async () => {
+    const asked = new Map<string, TopicAttention>();
+    const attention: TopicAttentionControl = { get: (id) => asked.get(id) ?? null, set: (id, v) => { if (v === null) asked.delete(id); else asked.set(id, v); } };
+    await open(thread, 1500, { attention });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /members|people/i }));
+    await user.click(await screen.findByRole("button", { name: copy.chat.thread.all }));
+    await user.click(await within(screen.getByRole("dialog", { name: copy.chat.thread.all })).findByRole("button", { name: /dinner at six/ }));
+    expect(await screen.findByText("I can bring rice")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: copy.topics.mute }));
+    expect(asked.get("m1")).toBe("mute");
+    expect(screen.getByRole("button", { name: copy.topics.mute }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(back());
+    // A muted thread's new reply is not announced above the messages.
+    expect(screen.queryByRole("button", { name: copy.chat.thread.fresh })).toBeNull();
   });
 });

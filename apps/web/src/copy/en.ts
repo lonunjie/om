@@ -1448,6 +1448,8 @@ export const groupsCopy: GroupsCopy = {
       placeholder: "Reply in thread",
       replies: (n: number, fresh: number) => `${n === 1 ? "1 reply" : `${String(n)} replies`}${fresh === 0 ? "" : `, ${String(fresh)} new`}`,
       fresh: "New replies in a thread",
+      all: "Threads",
+      followNote: "While OM is open, Follow alerts you even in a muted group and Mute silences the thread",
     },
     star: { star: "Star", unstar: "Unstar", marked: "Starred" },
     pin: { pin: "Pin for everyone", unpin: "Unpin for everyone", label: "Pinned messages", pinned: "Pinned", attachment: "Attachment", all: (n) => `All pinned (${String(n)})`, failed: "That pin did not change. Try again." },

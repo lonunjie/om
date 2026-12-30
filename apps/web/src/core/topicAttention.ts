@@ -1,5 +1,6 @@
 // Group topics this person follows or has muted, for themselves (ADR-0434). Kept sealed on the device and carried to their
 // other devices (ADR-0429); nobody else learns it. It only changes what counts as unread and what makes a sound here.
+// A reply thread is followed or muted the same way, under its first message's id (ADR-0456).
 import type { TopicAttention } from "@om/ui";
 
 /** A stored entry is "chat\ntopic\nfollow" or "chat\ntopic\nmute". */
@@ -23,18 +24,20 @@ interface Arrived {
   readonly outgoing: boolean;
   readonly atMs: number;
   readonly topicId?: string;
+  readonly threadRootId?: string;
 }
 
 /**
  * The times of the messages that count as new in one group, and of those in followed topics (which count even while the group
- * is muted). A muted topic counts only where it names this person.
+ * is muted). A muted topic counts only where it names this person. A choice about a thread wins over one about its topic.
  */
 export function heardTimes(messages: readonly Arrived[], topics: ReadonlyMap<string, TopicAttention> | undefined, mentionedAt: readonly number[]): { readonly counted: readonly number[]; readonly followed: readonly number[] } {
   const counted: number[] = [];
   const followed: number[] = [];
   for (const m of messages) {
     if (m.outgoing) continue;
-    const asked = m.topicId === undefined ? undefined : topics?.get(m.topicId);
+    const asked = (m.threadRootId === undefined ? undefined : topics?.get(m.threadRootId))
+      ?? (m.topicId === undefined ? undefined : topics?.get(m.topicId));
     if (asked !== "mute" || mentionedAt.includes(m.atMs)) counted.push(m.atMs);
     if (asked === "follow") followed.push(m.atMs);
   }

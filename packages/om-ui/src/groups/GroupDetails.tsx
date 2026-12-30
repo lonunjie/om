@@ -55,6 +55,8 @@ export interface GroupDetailsProps {
   readonly organize?: OrganizeControl | undefined;
   /** Start the group's next topic (ADR-0412); offered to whoever may. */
   readonly onNewTopic?: (() => void) | undefined;
+  /** Opens the list of reply threads; absent while the group has none. */
+  readonly onThreads?: (() => void) | undefined;
   readonly onMarkedUnread?: (() => void) | undefined;
   readonly sharing?: GroupSharing | undefined;
 }
@@ -75,7 +77,7 @@ export function mayOf(detail: GroupDetailView) {
  * The group's page (ADR-0369): at most five rows, the rest under "More controls" in plain groups. A control the person may not use is
  * not shown. One sheet; each row opens a page inside it with a way back.
  */
-export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing, onNewTopic, onSelectMessages }: GroupDetailsProps) {
+export function GroupDetails({ services, copy, detail, names, invites, notices, chats, onChanged, onClose, onLeft, mute, archive, organize, onMarkedUnread, sharing, onNewTopic, onSelectMessages, onThreads }: GroupDetailsProps) {
   const c = copy.page;
   const rows = copy.settings.rows;
   const [path, setPath] = useState<readonly View[]>([{ k: "top" }]);
@@ -206,6 +208,9 @@ export function GroupDetails({ services, copy, detail, names, invites, notices, 
               {detail.community === undefined ? null : nav(copy.community.title, "community", detail.community.name)}
               {may.full ? nav(rows.send.title, "send", p.membersMaySend !== false ? rows.send.everyone : rows.send.admins) : null}
               {may.full ? nav(rows.add.title, "add", p.membersMayInvite ? rows.add.anyone : rows.add.admins) : null}
+              {onThreads === undefined ? null : (
+                <li><button type="button" className="om-group-nav" onClick={onThreads}><span className="om-group-nav__text">{copy.chat.thread.all}</span><Icon name="chat" size={16} /></button></li>
+              )}
               {onNewTopic === undefined || detail.canCreateTopics !== true ? null : (
                 <li><button type="button" className="om-group-nav" onClick={onNewTopic}><span className="om-group-nav__text">{copy.topics.create}</span><Icon name="plus" size={16} /></button></li>
               )}
