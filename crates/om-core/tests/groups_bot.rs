@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A bot and its side of a group (ADR-0443), with two real Cores for the people and the bot module for the bot. Every
+//! A bot and its side of a group (ADR-0444), with two real Cores for the people and the bot module for the bot. Every
 //! frame travels sealed to a route, exactly the bytes a host would deposit. The engine is the test-only fake by default
-//! and stock OpenMLS with `--features groups-openmls`. Feature `services` is what both release modules carry (ADR-0446);
+//! and stock OpenMLS with `--features groups-openmls`. Feature `services` is what both release modules carry (ADR-0447);
 //! `scope-engines` turns it on too.
 #![cfg(feature = "services")]
 

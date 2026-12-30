@@ -380,7 +380,7 @@ impl crate::state::AppState {
                 | op::TOPIC_MODERATOR_REMOVE,
                 CommitPlan::Update,
             ) => {}
-            // A bot with no leaf left goes from the roster alone (ADR-0445).
+            // A bot with no leaf left goes from the roster alone (ADR-0446).
             (op::MEMBER_REMOVE, CommitPlan::Update)
                 if self.bot_without_leaves(&conv, &intent)? => {}
             // A ban takes a member out in the same Commit; every other moderation change moves no leaf (ADR-0371).
@@ -795,7 +795,7 @@ impl crate::state::AppState {
 
 impl crate::state::AppState {
     /// Whether this intent bans someone who is a member of `head`.
-    /// The removal names a bot this device holds no leaf of: all its endpoints were withdrawn (ADR-0445).
+    /// The removal names a bot this device holds no leaf of: all its endpoints were withdrawn (ADR-0446).
     fn bot_without_leaves(&self, conv: &[u8], intent: &Intent) -> R<bool> {
         let (who, _) = super::target_of(&intent.args)?;
         Ok(cfg!(feature = "services")

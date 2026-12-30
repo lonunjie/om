@@ -1,4 +1,4 @@
-// A bot in a group, end to end (ADR-0443, ADR-0444, ADR-0446): the real app with the groups module, the bot program as a person would run it
+// A bot in a group, end to end (ADR-0444, ADR-0445, ADR-0447): the real app with the groups module, the bot program as a person would run it
 // (`node apps/bot/dist/om-bot.mjs`, on the same release module), and a local Beacon of the bot's owner. The person makes the group, adds
 // the bot from the link it prints, the two talk, and the person removes it. Nothing here reads Core's state.
 import { spawn, execFile, type ChildProcessByStdio } from "node:child_process";

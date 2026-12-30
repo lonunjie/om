@@ -40,7 +40,7 @@ function fake(withScope = true) {
 /** Press and let what it started finish. */
 const click = (el: Element): Promise<void> => act(() => { fireEvent.click(el); return Promise.resolve(); });
 
-describe("RoomScope (ADR-0303 slice 4, ADR-0446)", () => {
+describe("RoomScope (ADR-0303 slice 4, ADR-0447)", () => {
   it("shows nothing on a client without the Room's scope view", () => {
     const { services } = fake(false);
     const { container } = render(<RoomScope services={services} copy={copy} detail={detail} />);

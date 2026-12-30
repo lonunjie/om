@@ -25,7 +25,7 @@ export function roomScopeApiOf(s: ConversationServices): ScopeApi | null {
 const NONE: readonly never[] = [];
 
 /**
- * A group's bots (ADR-0303, ADR-0446), and in engineering builds its bridges (ADR-0345). Everything is read from Core's Room state, which every
+ * A group's bots (ADR-0303, ADR-0447), and in engineering builds its bridges (ADR-0345). Everything is read from Core's Room state, which every
  * member's device builds from the same messages, so a change another member makes shows here once it arrives (the change feed re-reads).
  */
 export function RoomScope({ services, copy, detail }: RoomScopeProps) {
@@ -170,7 +170,7 @@ function BotRow({ services, copy, id, bot, gone, admin, onChanged, children }: {
   );
 }
 
-/** Paste the bot's link, see whose it is and what adding it means, then say yes (ADR-0444). */
+/** Paste the bot's link, see whose it is and what adding it means, then say yes (ADR-0445). */
 function AddBot({ services, copy, api, id, onChanged }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly api: GroupApi; readonly id: GroupId; readonly onChanged: () => void }) {
   const b = copy.scope.bot;
   const inputId = useId();

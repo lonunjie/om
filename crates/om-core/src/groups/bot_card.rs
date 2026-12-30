@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A bot's card and the `om:bot/` link to it (ADR-0444, `spec/cddl/service-card.cddl`). The bot signs a card with its
+//! A bot's card and the `om:bot/` link to it (ADR-0445, `spec/cddl/service-card.cddl`). The bot signs a card with its
 //! endpoint key: its service and endpoint IDs, its name, a single-use KeyPackage and a route. The card is too large to
 //! paste, so it is sealed once and kept in the bot's BlobStore, and the link names it. Whoever holds the link can read
 //! the card; the bot's owner gives the link to the person who adds it.
@@ -107,7 +107,7 @@ impl Card {
         };
         let card = Card {
             service_id: bytes(2)?.try_into().map_err(|_| bad())?,
-            // the group's endpoint directory keys leaves by 16 bytes (ADR-0443)
+            // the group's endpoint directory keys leaves by 16 bytes (ADR-0444)
             endpoint_id: bytes(3)?.try_into().map_err(|_| bad())?,
             endpoint_key: bytes(4)?,
             name: b
@@ -139,7 +139,7 @@ impl Card {
     }
 }
 
-/// The bot's first `ServiceControlState` (ADR-0444): controlled by the person who adds it, listing the one endpoint the
+/// The bot's first `ServiceControlState` (ADR-0445): controlled by the person who adds it, listing the one endpoint the
 /// card names, mode `remote_om`. Built from the card alone, so adding the same card again gives the same head.
 pub fn control_head(card: &Card, account: &[u8]) -> Vec<u8> {
     cbor::encode(&V::M(vec![

@@ -40,7 +40,7 @@ if (!scope) features.push("local-delivery");
 // Channels (`publications`, ADR-0365) are packaged into both release modules: the pinned reader and the one-device writer.
 // The scope artifact already carries them through `scope-engines`.
 if (!scope) features.push("publications");
-// Bots (`services_bots`, ADR-0446) are packaged into both release modules: adding one to a group, and the bot program's commands.
+// Bots (`services_bots`, ADR-0447) are packaged into both release modules: adding one to a group, and the bot program's commands.
 // The scope artifact already carries them through `scope-engines`.
 if (!scope) features.push("services");
 // `--expressive` keeps its own file name for the browser-path fuzz suite (V-012); it is now the same build as `--groups`.

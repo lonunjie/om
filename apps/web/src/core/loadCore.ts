@@ -112,7 +112,7 @@ export async function startCore(opts: { readonly vault: DeviceVault; readonly in
     // Group calls need the groups module, so they count only with it (ADR-0300).
     groupCalls: groups && GROUP_CALLS_ON,
     ...(LARGE_ROOMS_ON ? { largeRooms: true } : {}),
-    // Bots in groups (ADR-0303, ADR-0446). The engineering entry always shows them.
+    // Bots in groups (ADR-0303, ADR-0447). The engineering entry always shows them.
     ...(BOTS_ON || opts.engineeringModule !== undefined ? { roomScope: true } : {}),
     expressiveMedia,
     ...(expressiveMedia ? {

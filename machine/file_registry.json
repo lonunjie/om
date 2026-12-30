@@ -732,6 +732,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/build/privacy.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/build/privacy.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/build/provenance.d.mts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -4932,6 +4946,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/flows/recovery_second_code.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/flows/recovery_watch.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -6417,6 +6438,13 @@
     },
     {
       "path": "crates/om-core/tests/recovery_sheet_vectors.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/tests/recovery_two_codes.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
       "license": "MPL-2.0",
@@ -9825,28 +9853,35 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0443-a-bot-program-and-its-side-of-a-group.md",
+      "path": "decisions/ADR-0443-the-second-written-code-and-the-record-segment-reviewed-by-ai.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0444-a-bot-link-and-adding-a-bot-from-a-group.md",
+      "path": "decisions/ADR-0444-a-bot-program-and-its-side-of-a-group.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0445-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
+      "path": "decisions/ADR-0445-a-bot-link-and-adding-a-bot-from-a-group.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0446-both-release-modules-carry-bots-in-groups.md",
+      "path": "decisions/ADR-0446-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0447-both-release-modules-carry-bots-in-groups.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -21488,6 +21523,13 @@
     },
     {
       "path": "packages/om-ui/src/recovery/ApproveRecovery.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/recovery/ContactCode.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

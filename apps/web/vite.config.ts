@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { build as viteBuild, defineConfig, loadEnv, type Plugin, type UserConfig } from "vite";
+import { privacyPlugin } from "./build/privacy.ts";
 import { landingPlugin } from "./build/landing.ts";
 import { licensesPlugin } from "./build/licenses.ts";
 import { moduleTable } from "./build/modules-table.ts";
@@ -68,7 +69,7 @@ function localRelayCsp(): Record<string, string> {
 
 const config = (): UserConfig => ({
   plugins: [
-    react(), landingPlugin(), emitHeaders(), serviceWorker(version),
+    react(), landingPlugin(), privacyPlugin(), emitHeaders(), serviceWorker(version),
     // licenses.txt for Settings > Help and about, from what is really in this build (a signed release must list the Core's crates too).
     licensesPlugin({ repo: fileURLToPath(new URL("../..", import.meta.url)), strict: process.env["OM_RELEASE_BUILD"] === "1" }),
     ...(dev ? [] : [scopeReleaseGuard()]),

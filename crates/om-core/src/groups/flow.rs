@@ -348,7 +348,7 @@ pub struct GroupMsg {
     /// Set only in the answer to a query: this person may remove it as a moderator of its topic (ADR-0434).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moderated_here: bool,
-    /// Written by a bot in the group, not by a person (ADR-0443): `sender_account` is its ServiceID. Always shown as such.
+    /// Written by a bot in the group, not by a person (ADR-0444): `sender_account` is its ServiceID. Always shown as such.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automated: bool,
     /// Ours, and still queued when this person stopped being allowed to send it: the queued frames were dropped, so it
@@ -549,10 +549,10 @@ pub struct GroupScopePending {
     pub principal: String,
     /// (endpoint id, endpoint key), hex.
     pub endpoints: Vec<(String, String)>,
-    /// Their signed `GroupRouteRecord`s, hex (ADR-0443).
+    /// Their signed `GroupRouteRecord`s, hex (ADR-0444).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<String>,
-    /// A bot added from its card (ADR-0444): the installation to announce once the admit is accepted.
+    /// A bot added from its card (ADR-0445): the installation to announce once the admit is accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install: Option<GroupBotInstall>,
 }
@@ -601,9 +601,9 @@ pub struct GroupScopeView {
     pub observed_at_ms: u64,
     /// The live installations (a service) or mappings (a bridge) of this Room: (id, latest version).
     pub records: Vec<(String, u64)>,
-    /// The name a service gives itself in its head; a claim, never identity (ADR-0444).
+    /// The name a service gives itself in its head; a claim, never identity (ADR-0445).
     pub name: Option<String>,
-    /// A live installation lets this service post (ADR-0443).
+    /// A live installation lets this service post (ADR-0444).
     pub posts: bool,
 }
 
@@ -1019,7 +1019,7 @@ pub enum GroupIntent {
     },
     /// `control.member.admit` of service (`object` 1) or bridge (2) `id` whose accepted control head the Room holds, with
     /// one KeyPackage per endpoint (ADR-0309). Engineering builds only.
-    /// Add the bot an `om:bot/` link names (ADR-0444): `blob` is the sealed card fetched from where the link says.
+    /// Add the bot an `om:bot/` link names (ADR-0445): `blob` is the sealed card fetched from where the link says.
     AddBot {
         conversation_id: Vec<u8>,
         link: String,
@@ -1030,7 +1030,7 @@ pub enum GroupIntent {
         object: u8,
         id: Vec<u8>,
         key_packages: Vec<Vec<u8>>,
-        /// One signed `GroupRouteRecord` per endpoint, so the Welcome and the Room's frames reach it (ADR-0443). Empty
+        /// One signed `GroupRouteRecord` per endpoint, so the Welcome and the Room's frames reach it (ADR-0444). Empty
         /// when whoever adds the service carries the Welcome there.
         routes: Vec<Vec<u8>>,
     },
@@ -1513,7 +1513,7 @@ pub enum GroupWire {
         welcome: String,
         state: String,
         directory: Vec<(String, String, String)>,
-        /// What the newcomer checks the group's bots with (ADR-0445). Filled as the frame is read.
+        /// What the newcomer checks the group's bots with (ADR-0446). Filled as the frame is read.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bots: Option<super::carriage::BotEvidence>,
     },
@@ -1576,7 +1576,7 @@ pub enum GroupWire {
         commit: String,
     },
     /// To a service endpoint just added to the group: the Welcome as the `welcome` frame (kind 4), sealed to the route it
-    /// gave (ADR-0443).
+    /// gave (ADR-0444).
     ScopeWelcome {
         conversation_id: String,
         welcome: String,
@@ -2068,7 +2068,7 @@ impl AppState {
     }
 
     /// Who holds a leaf of the Room and is sent what every leaf needs (Commits, messages, new routes): the people's
-    /// devices, and each service endpoint whose route this device holds and that has not ended (ADR-0443). An
+    /// devices, and each service endpoint whose route this device holds and that has not ended (ADR-0444). An
     /// endpoint's "account" is its ServiceID.
     pub(crate) fn group_leaf_targets(
         &self,
@@ -2177,7 +2177,7 @@ impl AppState {
                 let mut got = ci.removed.clone();
                 want.sort();
                 got.sort();
-                // A bot whose endpoints were all withdrawn has no leaf left to take out (ADR-0445).
+                // A bot whose endpoints were all withdrawn has no leaf left to take out (ADR-0446).
                 (!want.is_empty() || target.kind != super::PRINCIPAL_ACCOUNT) && got == want
             }
             op::DEVICE_REMOVE_REVOKED => {
@@ -2927,7 +2927,7 @@ impl AppState {
         if self.group_needs_yes(&inv, &g) {
             return err("join_needs_approval");
         }
-        // A newcomer can prove a bot's leaf (ADR-0445), not yet a bridge's (ADR-0309 rule 12).
+        // A newcomer can prove a bot's leaf (ADR-0446), not yet a bridge's (ADR-0309 rule 12).
         if has_bridge(&g) {
             return err("room_has_service_member");
         }
@@ -3717,7 +3717,7 @@ impl AppState {
                 };
                 let args = QueueHome::value(want.as_ref());
                 QueueHome::parse(&args)?;
-                // A queue serves people's devices only (ADR-0443): a group with a bot in it stays off queues.
+                // A queue serves people's devices only (ADR-0444): a group with a bot in it stays off queues.
                 if want.is_some() && has_automated(g) {
                     return err("room_has_service_member");
                 }
@@ -4131,7 +4131,7 @@ impl AppState {
         // Every change of a Room setting is announced to every member and kept as a Room notice: never silent.
         #[cfg_attr(not(feature = "services"), allow(unused_mut))]
         let mut changes = room::diff(before, after);
-        // A bot coming or going changes who reads the group, so it is said in the chat too (ADR-0446). One more reader is a loosening.
+        // A bot coming or going changes who reads the group, so it is said in the chat too (ADR-0447). One more reader is a loosening.
         #[cfg(feature = "services")]
         {
             let bots = |g: &GroupState| -> BTreeSet<Vec<u8>> {
@@ -5285,7 +5285,7 @@ impl AppState {
                 continue;
             };
             // A service's control head queued ahead of this device's own Commit keeps its epoch and its place: a member
-            // drops an admit whose head it does not hold (ADR-0309 rule 3), so the head has to arrive first (ADR-0444).
+            // drops an admit whose head it does not hold (ADR-0309 rule 3), so the head has to arrive first (ADR-0445).
             #[cfg(feature = "services")]
             if carriage_event(&plain).is_some_and(|ev| ev.kind == scope::K_CONTROL_HEAD)
                 && self.group_commit_queued_behind(&key, &r.conversation_id)
@@ -6416,7 +6416,7 @@ impl AppState {
         let eps = mls(ctx.engine.welcome_endpoints(&un(welcome)?))?;
         // the invite room: pins this Welcome's carriage proved are held under it until the Room id is known
         let room = super::carry::invite_room(invite_id);
-        // A bot's leaves are proven by its head, everyone else's by a person's (ADR-0445).
+        // A bot's leaves are proven by its head, everyone else's by a person's (ADR-0446).
         let (eps, bot_leaves) = self.group_bots_check(&st, &eps, bots, &room, ctx.now_ms)?;
         let bound = self.group_bind(&room, &eps, None)?;
         for (d, a, pk) in directory {

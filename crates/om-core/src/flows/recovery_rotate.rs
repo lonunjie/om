@@ -85,6 +85,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .clone()
                 .map(|p| (p.scope, p.host.clone(), p.port)),
         };
+        // Maximum Privacy gets the second written code (ADR-0230, ADR-0443), where there is a record to keep at all.
+        let second = (self.st.app.privacy_level == Some(crate::api::PrivacyPolicyLevel::Maximum)
+            && place.is_some())
+        .then(|| zeroize::Zeroizing::new(arr32(self.rng)));
+        let mut relationship_sheet = None;
         let (sheet, kit) = match place {
             Some((scope, host, port)) => {
                 let checkpoint = OwnerCheckpoint {
@@ -95,6 +100,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 let sheet = Sheet::full_v2(*root_bytes, scope, port, &host, checkpoint)
                     .ok()
                     .map(|s| s.to_sheet_form());
+                relationship_sheet = second.as_ref().and_then(|key| {
+                    Sheet::relationship(**key, scope, port, &host, checkpoint)
+                        .ok()
+                        .map(|s| s.to_sheet_form())
+                });
                 let kit = crate::recovery_record::RecoveryKit::make(
                     root_bytes,
                     scope,
@@ -102,7 +112,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     port,
                     policy.epoch(),
                     arr32(self.rng),
-                    true,
+                    relationship_sheet
+                        .is_some()
+                        .then(|| second.as_deref().copied())
+                        .flatten(),
                 );
                 (sheet, Some(SecretHex::from(hex(&kit.to_bytes()))))
             }
@@ -119,11 +132,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             policy: hex(&policy.body()),
             kit,
             pool_slot,
+            relationship_code: relationship_sheet.is_some(),
         });
         self.st.app.recovery_key = Some(RecoveryKeyRec {
             key_operation_id: op.clone(),
             groups: recovery_groups(root_bytes),
             sheet: sheet.map(SecretHex::from),
+            relationship_sheet: relationship_sheet.map(SecretHex::from),
+            safety_confirmed: false,
         });
         OutcomeClass::Committed
     }
@@ -196,6 +212,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             pool.set_recovery_slot(slot);
         }
         self.st.app.recovery_key_saved = true;
+        self.st.app.relationship_code = pending.relationship_code && pending.kit.is_some();
         self.st.app.recovery_kit = pending.kit;
         // The writer starts over under the new kit. The acknowledged replacement unlocks retirement.
         self.discard_recovery_puts();

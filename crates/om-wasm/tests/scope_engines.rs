@@ -202,7 +202,7 @@ fn the_bot_commands_keep_the_bot_in_the_state_they_answer() {
     );
     assert!(junk["ok"]["refused"].is_string(), "{junk}");
 
-    // a card, the link to it once it is stored, and what a member's app reads from both (ADR-0444)
+    // a card, the link to it once it is stored, and what a member's app reads from both (ADR-0445)
     let carded = call(
         &mut b,
         json!({ "cmd": "bot_do", "state": about["ok"]["state"], "nowMs": now, "offers": offers, "op": { "kind": "card", "profile": 2, "name": "Weather bot" } }),

@@ -8592,7 +8592,7 @@
             "ref": "GroupBotEvidence"
           },
           "req": false,
-          "note": "what a newcomer checks the group's bots with (ADR-0445); absent in a group without one"
+          "note": "what a newcomer checks the group's bots with (ADR-0446); absent in a group without one"
         }
       ]
     },
@@ -9438,6 +9438,21 @@
           },
           "req": true,
           "note": "canonical RecoveryPolicy body; hashes to the head's recovery_policy_commitment"
+        },
+        {
+          "key": 4,
+          "name": "anchor_segment",
+          "type": {
+            "array": {
+              "signed": "AccountControlState"
+            },
+            "n": [
+              0,
+              56
+            ]
+          },
+          "req": false,
+          "note": "ADR-0230 section 5 and ADR-0443: the states before the tail back to the saved checkpoint, oldest first; the last links to the oldest tail state"
         }
       ]
     },

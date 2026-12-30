@@ -66,3 +66,19 @@ A `kind = 0x01` QR is secret-handled like the text. A scan that does not parse i
 A `kind = 0x01` or `0x02` result is used only after the client fetches `https://host[:port]/.well-known/om-provider-capabilities` and finds
 `recovery_scope_id` equal to `scope_id` and the feature `om.recovery.store.v1`. A different `recovery_scope_id` stops the attempt with
 "this address is out of date" and moves to the fallback of ADR-0200 section 6; it is never overridden by the Home's value.
+
+## Version 2 and the second code (ADR-0203 section 1, ADR-0230 section 2, ADR-0443)
+
+Version `0x02` uses the layout of section 1 with one `OwnerRecoveryCheckpoint` (82 to 90 canonical bytes) between `host` and
+`check`. It exists for two kinds:
+
+| `kind` | Secret at offset 2 | Entered as |
+|---|---|---|
+| `0x01` | the RecoveryRoot | the safety code |
+| `0x03` | the `RelationshipRecoveryKey`, 32 independent random bytes | "Relationship code (contacts only)" |
+
+A `kind = 0x03` string is a secret of class `om.recovery_secret`. It opens one encrypted contact list and nothing else: the
+safety-code entry and the place-only entry refuse it, and its own entry refuses every other kind. It is accepted only when its
+scope, port, host and checkpoint bytes equal those of the entered safety-code sheet. There is no version 1 `kind = 0x03` and no
+version 2 place-only string. Text, sheet form and QR are those of sections 3 and 4, with the same checks. Vectors:
+[`verification/vectors/recovery-extension-v1.json`](../../verification/vectors/recovery-extension-v1.json) (`RK2-01`, `RK2-03`) and [`recovery-extension-v5.json`](../../verification/vectors/recovery-extension-v5.json) (`RK2-02`).

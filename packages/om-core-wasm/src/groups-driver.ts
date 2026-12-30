@@ -75,7 +75,7 @@ export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone
   held(ctx: ProfileExecutionContext): HeldGroupInvitations;
   /** Alerts from a queued group while the app is closed, on or off for this device (ADR-0332 rule 6). */
   queueAlerts?(ctx: ProfileExecutionContext, conversationId: GroupId, on: boolean): Promise<GroupStep>;
-  /** ADR-0444: where a bot link's card is (no `blob`), or whose card the fetched `blob` is. Engineering module only. */
+  /** ADR-0445: where a bot link's card is (no `blob`), or whose card the fetched `blob` is. Engineering module only. */
   botLink?(link: string, blob?: string): BotLinkAnswer;
   ackHeldOverflow(ctx: ProfileExecutionContext): Promise<void>;
   outbox(ctx: ProfileExecutionContext): readonly GroupOutItem[];
@@ -271,7 +271,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     return { moved, retry };
   }
 
-  /** ADR-0444: fetch the card a bot link names and read whose it is, before anyone is asked to add it. */
+  /** ADR-0445: fetch the card a bot link names and read whose it is, before anyone is asked to add it. */
   async function botFromLink(link: string): Promise<BotFromLink> {
     const place = core.botLink?.(link);
     if (place === undefined || !("locations" in place)) return { ok: false, refused: place !== undefined && "refused" in place ? place.refused : "unsupported" };

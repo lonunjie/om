@@ -130,6 +130,7 @@ impl Fresh {
         let out = self.go(
             "begin",
             IntentBody::BeginRecovery {
+                relationship_code: None,
                 recovery_key: sheet.into(),
                 home: String::new(),
                 place: None,
@@ -181,6 +182,7 @@ fn a_replacement_place_keeps_the_full_sheets_checkpoint() {
         &f.ctx,
         "begin",
         IntentBody::BeginRecovery {
+            relationship_code: None,
             recovery_key: w.sheet,
             home: String::new(),
             place: Some(updated.to_compact()),
@@ -659,6 +661,7 @@ fn a_full_floor_table_keeps_all_existing_lineages() {
         &f.ctx,
         "begin-with-full-table",
         IntentBody::BeginRecovery {
+            relationship_code: None,
             recovery_key: w.sheet,
             home: String::new(),
             place: None,
@@ -955,6 +958,7 @@ fn cancelling_before_request_clears_the_lookup_and_secret() {
         &f.ctx,
         "start",
         IntentBody::BeginRecovery {
+            relationship_code: None,
             recovery_key: w.sheet,
             home: String::new(),
             place: None,

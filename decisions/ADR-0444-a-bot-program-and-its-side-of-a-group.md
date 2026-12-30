@@ -1,4 +1,4 @@
-# ADR-0443 — A bot program and its side of a group (ADR-0309 slice 3)
+# ADR-0444 — A bot program and its side of a group (ADR-0309 slice 3)
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent, under [`PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md`](../docs/constitution/PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md)
@@ -34,7 +34,7 @@ post. This says how.
    its route under the key the head lists.
 5. **Only its owner adds it, for now.** A head is checked against the controller accounts a device knows: its own, its
    contacts, and (new here) accounts it knows only from that group. A member who cannot check the head drops the admit,
-   as ADR-0309 rule 3 says. Job 2 (ADR-0444) makes the person who adds a bot its controller in that group, so any bot can be added by the link its
+   as ADR-0309 rule 3 says. Job 2 (ADR-0445) makes the person who adds a bot its controller in that group, so any bot can be added by the link its
    owner gives out.
 6. **When a bot may post.** A member takes a bot's message only if all of this holds: the leaf is a current endpoint of
    that service and usable under the head; the group holds a live full-member installation of it that grants

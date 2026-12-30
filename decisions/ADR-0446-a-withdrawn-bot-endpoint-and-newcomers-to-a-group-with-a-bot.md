@@ -1,4 +1,4 @@
-# ADR-0445 — A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5)
+# ADR-0446 — A bot's withdrawn endpoint, and newcomers to a group with a bot (ADR-0309 slices 2 and 5)
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent; the operator may change them. Independent review belongs to the stability phase (ADR-0347).
@@ -6,10 +6,10 @@
 - **Class:** Core behaviour, screens and one added wire field, engineering only (`scope-engines`, ADR-0268). No new
   object type, operation or label. The frozen `frame-body-welcome` gains the optional key 5 (`group-bot-evidence`), with
   vectors.
-- **Builds on:** ADR-0309 rules 9 and 12, ADR-0128 rule 1, ADR-0129 rule 6, ADR-0443, ADR-0444 and
+- **Builds on:** ADR-0309 rules 9 and 12, ADR-0128 rule 1, ADR-0129 rule 6, ADR-0444, ADR-0445 and
   [`SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md`](../docs/architecture/ecosystem/SERVICE_PRINCIPALS_BOTS_AGENTS_AND_LLMS.md)
   ("Endpoint revocation reaches every Room").
-- **Design sources read:** as in ADR-0443.
+- **Design sources read:** as in ADR-0444.
 
 ## Context
 
@@ -42,7 +42,7 @@ bot. And a group holding a bot took in nobody new.
    inviter's word is only that the group bound the service's ID, as it already takes the group's state.
 8. **So a group with a bot takes newcomers again:** invitations, links and a member's new device. A bot learns a
    newcomer from the Commit that added them. A group holding a bridge still takes nobody (rule 12 of ADR-0309), and a
-   group with a bot still stays off Beacon delivery (ADR-0443).
+   group with a bot still stays off Beacon delivery (ADR-0444).
 
 ## Limits
 

@@ -574,7 +574,7 @@ export interface GroupsCopy {
     /** `whom` is null for the person using this device. */
     readonly memberAdded: (who: string, whom: string | null) => string;
     readonly memberRemoved: (who: string, whom: string | null) => string;
-    /** A bot coming or going changes who reads the group (ADR-0446). */
+    /** A bot coming or going changes who reads the group (ADR-0447). */
     readonly botAdded: (who: string) => string;
     readonly botRemoved: (who: string) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
@@ -673,12 +673,12 @@ export interface GroupsCopy {
     readonly frozen: string;
     readonly endpoints: (n: number) => string;
     readonly mappings: (n: number) => string;
-    /** Bots (ADR-0444): a member program that reads everything, added from its `om:bot/` link. */
+    /** Bots (ADR-0445): a member program that reads everything, added from its `om:bot/` link. */
     readonly bot: {
       /** Beside every message a bot wrote. */
       readonly mark: string;
       readonly unnamed: string;
-      /** The list of every bot in Settings (ADR-0446). */
+      /** The list of every bot in Settings (ADR-0447). */
       readonly listTitle: string;
       readonly listEmpty: string;
       readonly inGroup: (group: string) => string;

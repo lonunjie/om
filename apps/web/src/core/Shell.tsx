@@ -43,7 +43,7 @@ import type { CallLog } from "@om/ui";
 import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolder } from "@om/ui";
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
-import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
+import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, lostDevicesCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { QrArea } from "../qr/QrArea";
@@ -338,6 +338,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const offered = useRef<IncomingShare | null>(null);
   const reconnect = useLiveQuery(services, { kind: "GetRelationshipRestore", ctx: services.ctx }, "reconnect");
   const reconnectContacts = reconnect.status === "ready" ? reconnect.value.value : [];
+  // A recovery that finished without the Relationship code keeps the contacts sealed until it is typed (ADR-0443).
+  const recoveryNow = useLiveQuery(services, { kind: "GetRecoveryStatus", ctx: services.ctx }, "locked-contacts");
+  const lockedContacts = recoveryNow.status === "ready" && recoveryNow.value.value.lockedContacts === true;
   // What each row shows beyond name and time: the latest message, and what has arrived since the chat was last shown here.
   const groups = useGroups(services);
   // Invitations held before this device has the group files (D70): listed by a base-module query, never accepted.
@@ -1495,8 +1498,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               </section>
             ) : null}
             {invite === undefined ? null : (
-              <div className="om-page" hidden={reconnectContacts.length === 0}>
-                <ReconnectContacts services={services} copy={reconnectCopy} contacts={reconnectContacts} inviteLink={invite.shareLink ?? ((link) => link)} copyText={copyText} onOpen={select} />
+              <div className="om-page" hidden={reconnectContacts.length === 0 && !lockedContacts}>
+                <ReconnectContacts services={services} copy={reconnectCopy} contacts={reconnectContacts} inviteLink={invite.shareLink ?? ((link) => link)} copyText={copyText} onOpen={select} {...(lockedContacts ? { locked: { ...lostDevicesCopy.contacts, locked: reconnectCopy.locked } } : {})} />
               </div>
             )}
             <RequestsOnTop services={services} requests={requests} contacts={requestContacts} heading={t.requestsHeading} onOpen={() => { go({ kind: "requests" }); }} />

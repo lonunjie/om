@@ -538,6 +538,14 @@ pub enum IntentBody {
     ConfirmRecoveryKeyStored {
         key_operation_id: OperationId,
     },
+    /// The second written code of the same pair is saved too (ADR-0443): the pair comes into force.
+    ConfirmRelationshipCodeStored {
+        key_operation_id: OperationId,
+    },
+    /// Type the Relationship code of the entered safety code, during a recovery or after it (ADR-0443).
+    AddRelationshipCode {
+        code: String,
+    },
     CreateInvite,
     ReconnectContact {
         account_id: String,
@@ -586,6 +594,9 @@ pub enum IntentBody {
         /// With a key-only sheet: the place-only string (ADR-0200) that says where the account is saved.
         #[serde(default)]
         place: Option<String>,
+        /// The second written code, when the person has one (ADR-0443). Optional: recovery works without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relationship_code: Option<String>,
     },
     /// On a recovering device whose record was found: ask for the account back (ADR-0202). Explicit user action only. It
     /// stages a tentative device, signs the request and the successor, delivers them to the Homes and the contacts the
@@ -820,6 +831,8 @@ impl IntentBody {
             IntentBody::RestoreHistory { .. } => "RestoreHistory",
             IntentBody::CreateIdentityProfile { .. } => "CreateIdentityProfile",
             IntentBody::ConfirmRecoveryKeyStored { .. } => "ConfirmRecoveryKeyStored",
+            IntentBody::ConfirmRelationshipCodeStored { .. } => "ConfirmRelationshipCodeStored",
+            IntentBody::AddRelationshipCode { .. } => "AddRelationshipCode",
             IntentBody::CreateInvite => "CreateInvite",
             IntentBody::ReconnectContact { .. } => "ReconnectContact",
             IntentBody::AcceptInvitation { .. } => "AcceptInvitation",
@@ -1951,6 +1964,12 @@ pub struct RecoveryKeyView {
     /// The key sheet text (ADR-0200) when this account has a recovery place; absent when the key is shown alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sheet: Option<String>,
+    /// The second written code (ADR-0443): present under Maximum Privacy, saved and confirmed after the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_sheet: Option<String>,
+    /// The safety code is confirmed; the second code is what is left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub safety_confirmed: bool,
 }
 
 impl core::fmt::Debug for RecoveryKeyView {
@@ -2309,6 +2328,12 @@ pub struct RecoveryStatusView {
     /// (ADR-0225 section 4.3).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reconnection_limited: bool,
+    /// The current safety code has a second code (ADR-0443): contacts come back only with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub relationship_code: bool,
+    /// A recovery finished with the contacts still sealed: the second code opens them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked_contacts: bool,
 }
 
 /// Current recovery inbox health on a main device (ADR-0226 §1).
@@ -2362,6 +2387,20 @@ pub struct RecoveringView {
     /// The approval exchange with a surviving controller, once this device joined one (ADR-0203).
     #[serde(default)]
     pub approval: Option<RecoveryApprovalView>,
+    /// The sealed contact list of a two-code record (ADR-0443); absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_list: Option<ContactListCode>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContactListCode {
+    /// Sealed, and no second code was typed.
+    Locked,
+    /// The typed second code opens it.
+    Open,
+    /// The typed second code belongs to the sheet, but no saved copy opens with it.
+    Unreadable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

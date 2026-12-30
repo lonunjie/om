@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// What the bot program does with its Home (ADR-0443): the protocol is Core's (`bot_do`), this only moves bytes. It reads
+// What the bot program does with its Home (ADR-0444): the protocol is Core's (`bot_do`), this only moves bytes. It reads
 // the bot's mailboxes, saves what Core answered before it acknowledges anything, and deposits what Core sealed. A crash
 // therefore repeats work, never loses it: a frame handled twice is refused by Core and a deposit repeated is dropped.
 import { randomBytes } from "node:crypto";
@@ -117,7 +117,7 @@ export class BotRunner {
   }
 
   /**
-   * The link a member adds this bot with (ADR-0444): a card named `name`, sealed and put in the Beacon's file store, good
+   * The link a member adds this bot with (ADR-0445): a card named `name`, sealed and put in the Beacon's file store, good
    * for one group and seven days. Only the link opens it.
    */
   async card(name: string, profile = GROUP_PROFILE): Promise<string> {

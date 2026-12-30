@@ -44,7 +44,12 @@ pub const TAG_LEN: usize = 16;
 pub const MAX_ENVELOPE_BYTES: usize = 1_048_576;
 pub const MAX_PLAINTEXT_BYTES: usize = 1_048_000;
 pub const MAX_KIT_BYTES: usize = 4096;
+/// The newest states of the carried chain: the tail (up to 8) and the head.
 pub const MAX_STATES: usize = 9;
+/// States between the anchor and the oldest tail state (`anchor_segment`, ADR-0230 section 5).
+pub const MAX_SEGMENT: usize = 56;
+/// The whole carried chain: segment, tail and head.
+pub const MAX_CHAIN: usize = MAX_STATES + MAX_SEGMENT;
 pub const MAX_CREDENTIALS: usize = 320;
 pub const MAX_CREDENTIAL_BYTES_TOTAL: usize = 700_000;
 pub const MAX_RELATIONSHIPS: usize = 256;
@@ -207,6 +212,23 @@ pub struct AcsEvidence {
     pub credentials: Vec<Vec<u8>>,
     /// The canonical `RecoveryPolicy` body the head's `recovery_policy_commitment` names.
     pub policy: Vec<u8>,
+    /// The states before the tail that reach back to the saved checkpoint (key 4, ADR-0443), oldest first; empty
+    /// when the tail already does, or when they do not fit.
+    pub anchor_segment: Vec<Vec<u8>>,
+}
+
+impl AcsEvidence {
+    /// Every carried state, oldest first: the segment, the tail, then the head.
+    pub fn carried(&self) -> impl Iterator<Item = &Vec<u8>> {
+        self.anchor_segment
+            .iter()
+            .chain(&self.tail)
+            .chain(std::iter::once(&self.head))
+    }
+
+    pub fn carried_chain(&self) -> Vec<Vec<u8>> {
+        self.carried().cloned().collect()
+    }
 }
 
 /// Where a Home keeps recovery records: what the host's provider adapter reports (host, port, `recovery_scope_id`).
@@ -458,18 +480,19 @@ impl RecoveryRecord {
             (2, V::U(self.generation)),
             (3, V::U(self.recovery_epoch)),
             (4, self.head.to_v()),
-            (
-                5,
-                V::M(vec![
+            (5, {
+                let list = |l: &[Vec<u8>]| V::A(l.iter().map(|b| V::B(b.clone())).collect());
+                let mut e = vec![
                     (0, V::B(ev.head.clone())),
-                    (1, V::A(ev.tail.iter().map(|b| V::B(b.clone())).collect())),
-                    (
-                        2,
-                        V::A(ev.credentials.iter().map(|b| V::B(b.clone())).collect()),
-                    ),
+                    (1, list(&ev.tail)),
+                    (2, list(&ev.credentials)),
                     (3, V::B(ev.policy.clone())),
-                ]),
-            ),
+                ];
+                if !ev.anchor_segment.is_empty() {
+                    e.push((4, list(&ev.anchor_segment)));
+                }
+                V::M(e)
+            }),
             (
                 6,
                 V::M(vec![(
@@ -527,6 +550,7 @@ impl RecoveryRecord {
                 tail: strs(ev.get(1)?)?,
                 credentials: strs(ev.get(2)?)?,
                 policy: ev.get(3)?.b()?.to_vec(),
+                anchor_segment: ev.opt(4).map(strs).transpose()?.unwrap_or_default(),
             },
             providers,
             relationships,
@@ -680,7 +704,7 @@ pub fn open_snapshot_layer(
 #[derive(Debug)]
 pub struct Verified {
     pub head: Acs,
-    /// Tail states then the head, oldest first (decoded bodies).
+    /// Every carried state, oldest first (decoded bodies): the anchor segment, the tail, then the head.
     pub states: Vec<Acs>,
     pub policy: RecoveryPolicy,
     pub credentials: Vec<Credential>,
@@ -701,9 +725,12 @@ impl RecoveryRecord {
         if ev.tail.len() > MAX_STATES - 1 {
             return Err(Error::Binding("record: tail longer than 8"));
         }
+        if ev.anchor_segment.len() > MAX_SEGMENT {
+            return Err(Error::Binding("record: segment longer than 56"));
+        }
         let mut states = Vec::new();
         let mut hashes = Vec::new();
-        for s in ev.tail.iter().chain(std::iter::once(&ev.head)) {
+        for s in ev.carried() {
             let acs = Acs::from_body(&signed_body(s)?)?;
             hashes.push(acs.hash());
             states.push(acs);
@@ -850,7 +877,7 @@ impl RecoveryKit {
         port: Option<u16>,
         epoch: u64,
         inbox_cap: [u8; 32],
-        with_snapshot_key: bool,
+        relationship_key: Option<[u8; 32]>,
     ) -> Self {
         let k = RecordKeys::derive(root, &scope);
         RecoveryKit {
@@ -861,7 +888,8 @@ impl RecoveryKit {
             write_cap: k.write_cap,
             record_key: k.record_key,
             inbox_cap,
-            snapshot_key: with_snapshot_key.then_some(k.snapshot_key),
+            // Field 9 is the key of the second written code, never one derived from the root (ADR-0443).
+            snapshot_key: relationship_key,
             epoch,
         }
     }

@@ -1,4 +1,4 @@
-; OM services_bots: a bot's card and the link to it (ADR-0444). Use together with common.cddl.
+; OM services_bots: a bot's card and the link to it (ADR-0445). Use together with common.cddl.
 ; OM-CBOR-v1, no null, maps with only assigned keys.
 ; The card travels as SignedEnvelope {1: canonical body bstr, 2: [1*16 signature]}, role device, the signer the
 ; endpoint ID in key 3, the key the one in key 4, label OM-SERVICE-CARD-SIG-v1. Its hash is

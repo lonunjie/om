@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Room service and bridge control heads and installation records carried in the Room itself (ADR-0303 slice 3, wire
-//! ADR-0307: `ConversationEvent` kinds 19 and 20). Feature `services` (both release modules, ADR-0446).
+//! ADR-0307: `ConversationEvent` kinds 19 and 20). Feature `services` (both release modules, ADR-0447).
 //!
 //! The member who relays an event adds no trust to it. A control head is trusted only after every controller signature
 //! resolves to an active control device of an account Core already holds (ours or a contact's) and the per-object
@@ -761,7 +761,7 @@ impl AppState {
     ) -> Result<(Vec<GroupScopeRec>, bool), &'static str> {
         let mut accounts = room_control::known_accounts(self);
         // A member whose account this device knows only from the Room (ADR-0189 1.4(c)) controls a service too
-        // (ADR-0443): a group member need not be the bot owner's contact to check the bot.
+        // (ADR-0444): a group member need not be the bot owner's contact to check the bot.
         accounts.extend(room_control::pinned_accounts(self, &h(conv)));
         let object = uint(body.opt(0)).ok_or("unsupported_event")?;
         let bytes = |k| body.opt(k).and_then(|b| b.b().ok());
@@ -837,7 +837,7 @@ impl AppState {
         }
     }
 
-    /// Take one head or installation that came with a Welcome: the checks of one sent into the group (ADR-0445). The
+    /// Take one head or installation that came with a Welcome: the checks of one sent into the group (ADR-0446). The
     /// member who let this person in vouches that the group bound the id.
     pub(super) fn group_scope_take(
         &mut self,
@@ -969,7 +969,7 @@ impl AppState {
         self.group_emit_with_extensions(ctx, conv, kind, body, None, &g, None, rep)
     }
 
-    /// Adds the bot a link names (ADR-0444): signs its head with this account, which controls it from here on, and
+    /// Adds the bot a link names (ADR-0445): signs its head with this account, which controls it from here on, and
     /// admits it. The installation follows once the admit is accepted.
     pub(super) fn group_add_bot(
         &mut self,
@@ -986,7 +986,7 @@ impl AppState {
             .as_slice()
             .try_into()
             .map_err(|_| GroupError("malformed"))?;
-        // Only a control device can sign for the account (ADR-0444).
+        // Only a control device can sign for the account (ADR-0445).
         let accounts = room_control::known_accounts(self);
         if room_control::controller_device(&accounts, &my_dev)
             .is_none_or(|(a, _)| a.head.account_id.as_slice() != ctx.my_account)
@@ -1057,7 +1057,7 @@ impl AppState {
         chain.head().map(|s| s.hash)
     }
 
-    /// Lets an added bot post (ADR-0444). A refusal here leaves it a member that only reads, which the group shows.
+    /// Lets an added bot post (ADR-0445). A refusal here leaves it a member that only reads, which the group shows.
     pub(super) fn group_bot_install(
         &mut self,
         ctx: &mut GroupCtx<'_>,

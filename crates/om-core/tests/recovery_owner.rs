@@ -114,6 +114,7 @@ impl Fresh {
             &self.ctx,
             "begin",
             IntentBody::BeginRecovery {
+                relationship_code: None,
                 recovery_key: key.into(),
                 home: home.into(),
                 place: place.map(str::to_string),

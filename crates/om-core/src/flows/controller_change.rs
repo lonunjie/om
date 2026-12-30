@@ -365,7 +365,14 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .and_then(|k| unhex(k).ok())
             && kit_for_head(&child, &policy, &kit)
         {
-            let kit = zeroize::Zeroizing::new(kit);
+            // Field 9 goes to another device only as the key of a second code (ADR-0443).
+            let kit = match RecoveryKit::from_bytes(&kit) {
+                Ok(mut parsed) if !self.st.app.relationship_code => {
+                    parsed.snapshot_key = None;
+                    zeroize::Zeroizing::new(parsed.to_bytes())
+                }
+                _ => zeroize::Zeroizing::new(kit),
+            };
             let mut randomness = zeroize::Zeroizing::new([0u8; 64]);
             self.rng.fill_bytes(&mut randomness[..]);
             let (ss, enc) = hpke::encaps_derand(&pk, &randomness).map_err(|_| IntegrityFailure)?;
@@ -529,12 +536,16 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if let Some((policy, kit)) = transfer {
             self.st.app.recovery_policy = Some(hex(policy));
+            self.st.app.relationship_code =
+                RecoveryKit::from_bytes(&kit).is_ok_and(|k| k.snapshot_key.is_some());
             self.st.app.recovery_kit = Some(hex(&kit).into());
             self.st.app.recovery_key_saved = true;
             self.st.app.recovery_writer.enabled = true;
         } else if c.remove {
             self.discard_recovery_puts();
             self.st.app.recovery_kit = None;
+            self.st.app.relationship_code = false;
+            self.st.app.locked_contacts = None;
             self.st.app.recovery_writer = RecoveryWriter::default();
         }
         self.sync_own_head();
