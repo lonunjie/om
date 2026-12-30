@@ -1,0 +1,47 @@
+# The device checks that used to be started by hand (ADR-0116, amended 2026-12-30): once a night on main, when it has changed, it runs
+# the browser suite, the Android emulator and Firebase Test Lab checks and the iOS Simulator check. Each can still be started by hand on any branch.
+# A failed scheduled run notifies whoever last changed the cron line, if their GitHub notification settings allow it.
+# Public repository: standard runners are free, logs are public, no secrets are used.
+name: nightly
+on:
+  schedule:
+    - cron: "17 18 * * *"   # 02:17 in Manila
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read   # to see whether this commit has already been checked
+jobs:
+  changed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Skipped when this commit already has a finished nightly run, passed or failed. If GitHub cannot be asked, run.
+            done_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&status=completed" \
+              -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | length') || done_runs=0
+            [ "$done_runs" = 0 ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+  browser:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/browser-tests.yml
+  android:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/android.yml
+    permissions:
+      contents: read
+      id-token: write   # for the Test Lab job's keyless sign-in to Google
+  ios:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    uses: ./.github/workflows/ios-simulator.yml

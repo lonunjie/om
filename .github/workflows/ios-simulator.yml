@@ -1,4 +1,4 @@
-# Smoke check of the web app in real Mobile Safari on the iOS Simulator (manual start). The Linux job builds the web
+# Smoke check of the web app in real Mobile Safari on the iOS Simulator (by hand, and every night from nightly.yml). The Linux job builds the web
 # bundle that talks to the local test Beacon; the macOS job serves it and the Beacon (the same test rig as the browser
 # suite) and runs apps/web/ci/ios-simulator-check.mjs on the narrowest and the widest iPhone the runner offers.
 # A simulator is not a phone: no real touch or keyboard, camera, push, or Home Screen install. Standard runners only.
@@ -6,10 +6,11 @@
 name: ios-simulator
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: ios-simulator-${{ github.ref }}
+  group: ios-simulator-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   bundle:

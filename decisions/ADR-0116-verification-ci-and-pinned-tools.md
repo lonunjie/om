@@ -40,3 +40,13 @@ commit is no longer asked.
 - It asks nothing of the person and gates nothing, so it fits the construction phase (ADR-0340). The batched full check
   before the first real release is unchanged.
 
+
+## Amendment (2026-12-30)
+
+Decided by operator ("We want almost all checks to be automated is possible").
+
+**Decision.** The browser suite, the Android emulator check and the iOS Simulator check, until now started by hand, also run
+once a night on `main` when it has changed ([`nightly.yml`](../.github/workflows/nightly.yml)), on standard runners, with no
+secrets. The same run sends the Android build to Firebase Test Lab (real phones, free daily quota) with keyless sign-in
+accepted only from `main`, once the operator has set it up. Each can still be started by hand on any branch. A failure is fixed or recorded the next working session and blocks
+no commit. No release or store upload is automated by this.
