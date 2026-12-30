@@ -48,7 +48,7 @@ import type { ExpressiveSurface } from "../expressive/host";
 import type { ReplyTarget } from "../conversations/ConversationView";
 import { DeleteConfirm, EditForm, Quote, ReactionChips, ReactionControl, ReplyChip, gistOf } from "../conversations/chatContext";
 import { asksEditLast, keyHint, useMessageKeys, type MessageCommand } from "../conversations/messageKeys";
-import { TouchBubble, type MessageAction, type MessageMenuOrigin } from "../conversations/touchActions";
+import { TouchBubble, useTouchScreen, type MessageAction, type MessageMenuOrigin } from "../conversations/touchActions";
 import { MessageMenu } from "../conversations/MessageMenu";
 import { MessageInfoSheet } from "../conversations/MessageInfo";
 import { EmojiSheet } from "../conversations/EmojiSheet";
@@ -132,6 +132,7 @@ function timeline(messages: readonly GroupMessageView[], notices: readonly Group
 export function GroupChat({ services, copy, groupId, chats, footer, callBar, onBack, onLeft, refreshKey = 0, onChanged, events, rejoinReviews = [], onReply, replyingTo, onReplyGone, onCopyText, focusMessageId, expressive, attachmentCopy, mute, archive, organize, stars, pageRequest = 0, sharing, forwardCopy, readUpTo, topicAttention }: GroupChatProps) {
   const c = copy.chat;
   const api = groupApiOf(services);
+  const touch = useTouchScreen();
   const [bump, setBump] = useState(0);
   const { detail, messages: held, notices } = useGroupChat(services, groupId, refreshKey + bump + (events?.version ?? 0));
   // A disappearing message is hidden the moment its time passes, without waiting for Core's next step to delete it.
@@ -520,7 +521,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                       <ReactionControl
                         copy={c.react} gist={gist} open={picking === m.id} onToggle={() => { setPicking((p) => (p === m.id ? null : m.id)); }} onClose={() => { setPicking(null); }}
                         onPick={react} isMine={(key) => isMine(m, key)}
-                        custom={<Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(m.id); }}>{c.react.any.more}</Button>}
+                        custom={!touch ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(m.id); }}>{c.react.any.more}</Button>}
                       />
                     )}
                     {!can.canPin ? null : (

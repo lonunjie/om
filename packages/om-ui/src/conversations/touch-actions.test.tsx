@@ -158,7 +158,7 @@ describe("message actions on a touch screen (ADR-UIUX-0021)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByRole("button", { name: "Edit: See you there" });
     fireEvent.keyDown(box, { key: "ArrowUp" });
-    expect((screen.getByRole("textbox", { name: testCopy.change.editLabel }) as HTMLTextAreaElement).value).toBe("See you there");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: testCopy.change.editLabel }).value).toBe("See you there");
   });
 
   it("a tap opens the message's menu, the same actions as its buttons, and Reply starts a quote", async () => {

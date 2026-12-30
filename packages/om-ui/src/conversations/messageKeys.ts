@@ -50,7 +50,7 @@ export function useMessageKeys(run: (id: string, command: MessageCommand, item: 
     const onItem = e.target === item;
     if (e.ctrlKey || e.metaKey) {
       // Copy the whole message, unless words are selected: then the browser copies those.
-      if (onItem && key === "c" && (document.getSelection?.()?.isCollapsed ?? true) && run(item.dataset.message ?? "", "copy", item)) e.preventDefault();
+      if (onItem && key === "c" && (document.getSelection()?.isCollapsed ?? true) && run(item.dataset.message ?? "", "copy", item)) e.preventDefault();
       return;
     }
     if (key === "arrowup" || key === "arrowdown" || (onItem && (key === "home" || key === "end"))) {

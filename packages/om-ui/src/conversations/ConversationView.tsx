@@ -35,7 +35,7 @@ import { ReportSheet } from "./Report";
 import { MAX_SELECTED, SelectionBar, tapToPick } from "./Selection";
 import { PhotoViewer, photosOf } from "./PhotoViewer";
 import { PeerRecovery } from "./PeerRecovery";
-import { TouchBubble, type MessageAction, type MessageMenuOrigin } from "./touchActions";
+import { TouchBubble, useTouchScreen, type MessageAction, type MessageMenuOrigin } from "./touchActions";
 import { MessageMenu } from "./MessageMenu";
 import { asksEditLast, keyHint, useMessageKeys, type MessageCommand } from "./messageKeys";
 import { EmojiSheet } from "./EmojiSheet";
@@ -129,6 +129,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
   const [selected, setSelected] = useState<ReadonlySet<MessageId> | null>(null);
   const [reporting, setReporting] = useState<MessageId | null>(null);
   const [changeFailed, setChangeFailed] = useState<string | null>(null);
+  // A screen that cannot hover keeps the row's buttons for screen readers, and its picker offers any emoji.
+  const touch = useTouchScreen();
   // A message's actions also open from the message itself; this is the one whose menu is open.
   const toast = useToast();
   const [actionsFor, setActionsFor] = useState<{ readonly id: MessageId; readonly origin: MessageMenuOrigin } | null>(null);
@@ -452,8 +454,8 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                       copy={copy.react} gist={messageGist(item, copy)} open={picking === item.messageId}
                       onToggle={() => { setPicking((p) => (p === item.messageId ? null : item.messageId)); }} onClose={() => { setPicking(null); }}
                       onPick={(key, present) => { react(item.messageId, key, present); }} isMine={(key) => item.reactions?.some((r) => r.key === key && r.mine) ?? false}
-                      custom={<>
-                        <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(item.messageId); }}>{copy.react.any.more}</Button>
+                      custom={expressive === undefined && !touch ? null : <>
+                        {!touch ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setPicking(null); setAnyEmojiFor(item.messageId); }}>{copy.react.any.more}</Button>}
                         {expressive === undefined ? null : <Button variant="quiet" aria-haspopup="dialog" onClick={() => { setCustomReaction(item.messageId); }}>{expressive.copy.reactions}</Button>}
                       </>}
                     />

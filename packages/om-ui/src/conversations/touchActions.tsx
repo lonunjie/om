@@ -182,7 +182,7 @@ export function TouchBubble({ onOpenActions, onSwipeReply, onSwipeDetails, child
       // A right click. With words selected, or with Shift, the browser's own menu is the one wanted.
       if (e.shiftKey || selection.current) return;
       e.preventDefault();
-      document.getSelection?.()?.removeAllRanges();
+      document.getSelection()?.removeAllRanges();
       onOpenActions({ element: e.currentTarget, point: null, via: "mouse" });
       return;
     }
