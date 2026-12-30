@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHECKS, passedChecks, sameCode } from "./require-checks.mjs";
+import { CHECKS, iosCouldNotRun, passedChecks, sameCode } from "./require-checks.mjs";
 
 const gate = fileURLToPath(new URL("./require-checks.mjs", import.meta.url));
 const job = (name, conclusion = "success", steps = []) => ({ name, conclusion, steps: steps.map(([n, c]) => ({ name: n, conclusion: c })) });
@@ -57,6 +57,33 @@ test("a partial run does not count", () => {
   assert.deepEqual(ids({ run: run("browser-tests.yml"), jobs: ["design", "core", "web"].map((n) => job(n)) }), []);
 });
 
+// iPhone jobs as GitHub lists them: one it found no Mac for has no runner and no steps, and a note that says so.
+const noMac = (name, noRunner = true) => ({ ...job(name, "cancelled"), id: 900, runner_id: 0, noRunner });
+const ranAndFailed = (name, conclusion = "failure") => ({ ...job(name, conclusion, [["Check the app in Safari", conclusion]]), runner_id: 7 });
+const iosRun = (...jobs) => ({ run: run("ios-simulator.yml", { status: "completed" }), jobs: [job("bundle"), ...jobs] });
+
+test("an iPhone check that got no Mac does not hold a release", () => {
+  assert.equal(iosCouldNotRun([iosRun(noMac("small iPhone"), job("large iPhone"))]), true);
+  assert.equal(iosCouldNotRun([iosRun(noMac("small iPhone"), noMac("large iPhone"))]), true);
+});
+
+test("an iPhone check that ran and did not pass still holds it, whatever came after", () => {
+  assert.equal(iosCouldNotRun([iosRun(ranAndFailed("small iPhone"), noMac("large iPhone"))]), false);
+  // Timed out on a Mac (GitHub calls that cancelled), then no Mac on the next try.
+  assert.equal(iosCouldNotRun([iosRun(ranAndFailed("small iPhone", "cancelled")), iosRun(noMac("small iPhone"))]), false);
+  // The bundle it tests did not build.
+  const broken = { run: run("ios-simulator.yml", { status: "completed" }), jobs: [ranAndFailed("bundle"), job("small iPhone", "skipped")] };
+  assert.equal(iosCouldNotRun([broken, iosRun(noMac("small iPhone"))]), false);
+});
+
+test("only GitHub's no-Mac note excuses it, and only once nothing is under way", () => {
+  assert.equal(iosCouldNotRun([]), false);
+  assert.equal(iosCouldNotRun([iosRun(noMac("small iPhone", false))]), false); // cancelled while waiting, for another reason
+  assert.equal(iosCouldNotRun([iosRun(job("small iPhone", "skipped"))]), false);
+  const waiting = { run: run("ios-simulator.yml", { status: "queued" }), jobs: [job("bundle", null)] };
+  assert.equal(iosCouldNotRun([iosRun(noMac("small iPhone")), waiting]), false);
+});
+
 // A throwaway repository: one code commit, then a release-log-only commit.
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "om-gate-"));
@@ -103,6 +130,8 @@ if (args[0] === "workflow") {
   const sha = url.match(/head_sha=([0-9a-f]+)/)[1];
   const found = state.runs.filter((r) => r.sha === sha).map((r) => r.run);
   out = { total_count: found.length, workflow_runs: found };
+} else if (url.endsWith("/annotations")) {
+  out = [{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }];
 } else if (url.includes("/jobs?")) {
   out = { jobs: state.runs.find((r) => String(r.id) === url.match(/runs\\/(\\d+)\\/jobs/)[1]).jobs };
 } else if (url.endsWith("/branches/main")) {
@@ -158,6 +187,13 @@ test("a check that fails stops the release after one try", () => {
   assert.equal(done.status, 1, done.out);
   assert.deepEqual(done.started, ["verify.yml"]);
   assert.match(done.out, /failed or was cancelled/);
+});
+
+test("a release goes on when GitHub has no Mac for the iPhone check, and says so", () => {
+  const stuck = [job("bundle"), { ...job("small iPhone", "cancelled"), id: 900, runner_id: 0 }, job("large iPhone")];
+  const done = release({ runs: [verify()], fails: { "ios-simulator.yml": stuck } });
+  assert.equal(done.status, 0, done.out);
+  assert.match(done.out, /not run\s+iOS Simulator/);
 });
 
 test("--no-run starts nothing", () => {

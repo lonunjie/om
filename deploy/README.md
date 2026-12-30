@@ -43,6 +43,9 @@ scripts call it; it reuses passed runs and starts the ones that have not run (it
 does not count. Real phones are tested only on the newest commit of `main`, so an older commit can be released only if it was
 tested then. A commit that only adds release-log lines counts as the commit under it. There is no flag to skip it.
 
+While no iOS app is released, one thing is lenient (operator, 2026-12-30): an iOS Simulator check that GitHub could not run,
+because it had no free Mac, does not stop a release, and the output says so. One that ran and did not pass still does.
+
 ```sh
 node deploy/require-checks.mjs <commit>            # run what is missing and wait
 node deploy/require-checks.mjs <commit> --no-run   # only look
