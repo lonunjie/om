@@ -63,12 +63,20 @@ describe("no link-based way to set the Home", () => {
     return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [p] : [];
   });
 
-  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text), and by the one guest join (ADR-0354), which stores the inviter's service only after the person tapped Join and that service accepted their pass, and by 'I already use OM' (ADR-0377), from the device link the person scanned or typed on that page", () => {
+  it("the stored choice is written only by saveRelayUrl, which only the Settings screen's services and the first-run setup page's services call (both from typed text), and by the one guest join (ADR-0354), which stores the inviter's service only after the person tapped Join and that service accepted their pass, and by 'I already use OM' (ADR-0377), from the device link the person scanned or typed on that page, and by a test link (ADR-0461), only after the person pressed Start test", () => {
     const callers = files(join(here, "..")).filter((f) => /saveRelayUrl/.test(readFileSync(f, "utf8"))).map((f) => f.slice(join(here, "..").length + 1));
-    expect(callers.sort()).toEqual(["core/existingBeacon.ts", "core/homeSettings.ts", "core/leaving.ts", "core/providerConfig.ts", "core/relaySetup.ts", "join/host.ts"]);
+    expect(callers.sort()).toEqual(["core/existingBeacon.ts", "core/homeSettings.ts", "core/leaving.ts", "core/providerConfig.ts", "core/relaySetup.ts", "join/host.ts", "review/tester.ts"]);
     // Deleting a profile only ever forgets the address (ADR-0377 decision 3).
     const forgets = readFileSync(join(here, "leaving.ts"), "utf8").match(/saveRelayUrl\([^)]*\)/g) ?? [];
     expect(new Set(forgets)).toEqual(new Set(["saveRelayUrl(env, undefined)"]));
+  });
+
+  it("a test link joins only from the screen with the Start test button", () => {
+    const callers = files(join(here, "..")).filter((f) => /joinAsTester/.test(readFileSync(f, "utf8"))).map((f) => f.slice(join(here, "..").length + 1));
+    expect(callers.sort()).toEqual(["review/start.tsx", "review/tester.ts"]);
+    // It stores the link's Beacon when joining and forgets it when the account ended, and does nothing else with the address.
+    const uses = readFileSync(join(here, "..", "review", "tester.ts"), "utf8").match(/saveRelayUrl\([^()]*\)/g) ?? [];
+    expect(uses).toEqual(["saveRelayUrl(env, link.beacon)", "saveRelayUrl(env, undefined)"]);
   });
 
   it("services are added or left only by the Settings screen's services (typed text, then a tap), never by a link", () => {

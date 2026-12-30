@@ -3644,6 +3644,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/review/copy.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/review/link.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -3666,6 +3673,20 @@
     },
     {
       "path": "apps/web/src/review/screens.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/review/start.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/review/start.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

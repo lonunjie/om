@@ -25,6 +25,11 @@ guest pass cannot do it: it is single use, and a guest gets no file storage, pus
 5. **Ending keeps the floor.** Removal, revocation and expiry end an account at once: it creates nothing more. What it
    made closes after the 30 days a guest's does (R-266, ADR-0130 rule 9). Tester accounts are not an exception.
 6. **The protocol is** [`home-api.md`](../spec/protocol/home-api.md) section 12.
+7. **A link alone does nothing** (added 2026-12-31). Whoever writes a test link chooses the Beacon it names, so a
+   crafted one could put a new user on a stranger's Beacon. The app first shows a small screen saying that this makes
+   throwaway test accounts, with "Start test" and "Not now". Nothing is sent to the Beacon and no account or Beacon
+   address is saved until the person presses "Start test"; until then the link is held for this tab only. A new account
+   after one has ended is asked for the same way.
 
 ## Where did authority go?
 

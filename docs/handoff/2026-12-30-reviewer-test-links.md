@@ -53,7 +53,8 @@ Answer "Yes" (part of the app is restricted), then:
 OM is a private messenger. No sign-up or password is needed.
 1. Open OM and tap "Have an invite?".
 2. Paste this link: <review link>
-3. OM makes two test accounts, Tester A and Tester B, already connected.
-4. Send a message from Tester A, then switch to Tester B to read and reply.
+3. Tap "Start test".
+4. OM makes two test accounts, Tester A and Tester B, already connected.
+5. Send a message from Tester A, then switch to Tester B to read and reply.
 The link works at all times and can be used again.
 ```

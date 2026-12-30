@@ -5,15 +5,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { browserVaultEnv } from "@om/web-platform";
 import { Text } from "@om/ui";
-import { createWebDeviceVault } from "@om/web-platform";
 import { testerCopy } from "../copy/en";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { clearPendingInvite, usePendingInvite } from "../invite/pendingInvite";
 import { groupLinkHost, inviteBeacon } from "../join/guest";
 import { setPendingTestLink, testLinkFromFragment, usePendingTestLink } from "../review/link";
-import { TesterFrame, TesterWait } from "../review/screens";
-import { forgetTester, joinAsTester, onlyBeacon, readTester, testerEnded } from "../review/tester";
-import { createProfileRegistry } from "./registry";
+import { TesterEnded, TesterStart } from "../review/start";
+import { onlyBeacon, readTester, testerEnded } from "../review/tester";
 import { appStrings as t } from "../copy/en";
 import { forgetAbandonedBeacon } from "./existingBeacon";
 import { createLeaving } from "./leaving";
@@ -135,33 +133,7 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
   useEffect(() => { if (tester !== null && !ended && testFragment !== null) setPendingTestLink(null); }, [tester, ended, testFragment]);
   if (state.k === "pending") return <Text>{t.coreLoading}</Text>;
   if (testLink !== null && testFragment !== null && tester === null && state.env !== undefined) return <TesterStart key={testFragment} env={state.env} fragment={testFragment} link={testLink} chosen={state.choice?.source === "chosen"} onJoined={() => { setPendingTestLink(null); reconnect(); }} />;
-  if (ended && tester !== null && state.env !== undefined) {
-    const env = state.env;
-    return <TesterFrame {...testerCopy.ended} onAction={() => {
-      const vault = browserVaultEnv("OM");
-      if (vault === undefined) return;
-      void forgetTester(env, createWebDeviceVault(vault), createProfileRegistry(env.indexedDB)).then((done) => {
-        if (!done) return;
-        setPendingTestLink(tester.link);
-        globalThis.location.reload();
-      });
-    }} />;
-  }
+  if (ended && tester !== null && state.env !== undefined) return <TesterEnded env={state.env} link={tester.link} />;
   const notice = refused ? <>{banner}<p role="status" className="om-notice-bar">{testerCopy.outside}</p></> : banner;
   return <RealApp provider={state.provider} providerEnv={state.env} {...(notice === undefined ? {} : { banner: notice })} {...(pollMs === undefined ? {} : { pollMs })} {...(home === undefined ? {} : { home })} {...(alerts === undefined ? {} : { alerts })} {...(relaySetup === undefined ? {} : { relaySetup })} {...(leaving === undefined ? {} : { leaving })} />;
-}
-
-/** A test link on a device that has not used OM: make the account, with no setup screen. Anywhere else it changes nothing. */
-function TesterStart({ env, link, fragment, chosen, onJoined }: { readonly env: ProviderEnv; readonly link: NonNullable<ReturnType<typeof testLinkFromFragment>>; readonly fragment: string; readonly chosen: boolean; readonly onJoined: () => void }) {
-  const [state, setState] = useState<"working" | "gone" | "not_fresh">("working");
-  const work = useCallback(async (): Promise<void> => {
-    if (chosen || (await createProfileRegistry(env.indexedDB).list()).length > 0) { setState("not_fresh"); return; }
-    const r = await joinAsTester(env, link, fragment);
-    if (r === "unavailable") throw new Error("unavailable");
-    if (r === "gone") setState("gone");
-    else onJoined();
-  }, [env, link, fragment, chosen, onJoined]);
-  if (state === "gone") return <TesterFrame {...testerCopy.gone} />;
-  if (state === "not_fresh") return <TesterFrame {...testerCopy.notFresh} onAction={() => { setPendingTestLink(null); }} />;
-  return <TesterWait work={work} />;
 }
