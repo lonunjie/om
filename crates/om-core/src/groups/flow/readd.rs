@@ -50,6 +50,7 @@ impl AppState {
             || self.group_member_invites_due(now_ms)
             || self.group_links_due(now_ms)
             || self.group_own_due(now_ms)
+            || self.group_scope_due(now_ms)
             || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
     }
 
@@ -102,8 +103,14 @@ impl AppState {
                 continue;
             }
             let id = self.group_prepare_intent(ctx, &body, &CommitPlan::Update, &me.id, None)?;
-            rep.out
-                .extend(self.group_commit_wires(conv, &device, &id, &device, vec![])?);
+            rep.out.extend(self.group_commit_wires(
+                conv,
+                &device,
+                &id,
+                &device,
+                vec![],
+                ctx.now_ms / 1000,
+            )?);
             rep.events
                 .push(GroupEvent::CommitPrepared { intent_id: id });
             return Ok(());
@@ -130,7 +137,7 @@ impl AppState {
         unhex(conv).is_ok_and(|c| self.group_behind(&c))
     }
 
-    fn group_busy(&self, conv: &str) -> bool {
+    pub(in crate::groups) fn group_busy(&self, conv: &str) -> bool {
         self.group_journal
             .values()
             .any(|e| e.conversation_id == conv && !e.state.is_terminal())
@@ -214,6 +221,7 @@ impl AppState {
         if self.group_own_due(ctx.now_ms) {
             all.extend(self.group_own_step(ctx)?);
         }
+        all.extend(self.group_scope_step(ctx)?);
         Ok(all)
     }
 
@@ -423,7 +431,7 @@ impl AppState {
             ctx.signer,
         )?;
         let me = h(ctx.engine.device_id());
-        for (d, r) in self.group_dir(&conv) {
+        for (d, r) in self.group_leaf_targets(&h(&conv), ctx.now_ms / 1000) {
             if d == me {
                 continue;
             }
@@ -871,7 +879,8 @@ impl AppState {
                 | GroupWire::Migration { conversation_id, .. }
                 | GroupWire::Recovery { conversation_id, .. }
                 | GroupWire::ReaddRequest { conversation_id, .. }
-                | GroupWire::ReaddWelcome { conversation_id, .. } if *conversation_id == key)
+                | GroupWire::ReaddWelcome { conversation_id, .. }
+                | GroupWire::ScopeWelcome { conversation_id, .. } if *conversation_id == key)
         });
         self.group_carriage.forget_sent_apps();
         let gid = self.group_mls_id(conv)?;
@@ -890,6 +899,8 @@ impl AppState {
         room: &str,
     ) -> R<()> {
         let eps = mls(ctx.engine.welcome_endpoints(welcome))?;
+        // The bots' heads are those this device already holds (ADR-0447).
+        let (eps, bot_leaves) = self.group_bots_check(st, &eps, None, room, ctx.now_ms)?;
         let bound = self.group_bind(room, &eps, None)?;
         let listed = |d: &str, a: &str, pk: &str| {
             directory.iter().any(|x| x.0 == d && x.1 == a && x.2 == pk)
@@ -913,6 +924,7 @@ impl AppState {
         for b in &bound {
             self.group_register(conv, &b.device, &b.account, &b.pk);
         }
+        self.group_bots_record(conv, &bot_leaves, None, room, ctx.now_ms)?;
         self.group_crypto_save(&*ctx.engine);
         Ok(())
     }
@@ -1055,8 +1067,14 @@ impl AppState {
                 let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
                 let id = self.group_prepare_intent(ctx, &body, &plan, &mine, None)?;
                 let my_dev = ctx.engine.device_id().to_vec();
-                rep.out
-                    .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+                rep.out.extend(self.group_commit_wires(
+                    conv,
+                    &my_dev,
+                    &id,
+                    &my_dev,
+                    vec![],
+                    ctx.now_ms / 1000,
+                )?);
                 rep.events
                     .push(GroupEvent::CommitPrepared { intent_id: id });
                 Ok(())

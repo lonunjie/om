@@ -241,6 +241,8 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const t = setTimeout(() => { setMarked((m) => (m === focusMessageId ? null : m)); }, 2400);
     return () => { clearTimeout(t); };
   }, [focusMessageId, hasFocus]);
+  // A bot writes under its own id; its name is what its head says (ADR-0446). Release clients have no such view yet.
+  const bots = useMemo(() => new Map((detail === null ? [] : api?.scope?.(services.ctx, groupId) ?? []).filter((v) => v.object === "service").map((v) => [v.id, v.name ?? copy.scope.bot.unnamed])), [api, services.ctx, groupId, detail, copy]);
   // A group this person is no longer in (left, or removed) has no screen: back to the list.
   useEffect(() => { if (api !== null && detail === null) onLeft(); }, [api, detail, onLeft]);
   // Set on each render that has the group: the keys need what each message offers.
@@ -249,7 +251,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   if (detail === null) return <div className="om-conv-view" aria-busy="true" />;
   const group = detail.summary.name;
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
-  const senderLabel = (a: string): string => { const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
+  const senderLabel = (a: string): string => { const bot = bots.get(a); if (bot !== undefined) return bot; const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
   const entries = timeline(inView, whole ? notices : []);
   // Core's answer, never a role label: replies, edits and the composer need it; reactions do not.
   const mayPost = detail.canPost !== false;
@@ -260,7 +262,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const limitsEnd = you?.limitsUntil == null ? null : copy.moderation.about(you.limitsUntil * 1000);
   const limitedLine = limits.length === 0 ? null : copy.moderation.youLimited(limits.map((l) => copy.moderation.limit[l]), limitsEnd);
   const why = paused !== null ? copy.moderation.youPaused(copy.moderation.about(paused * 1000)) : limits.includes("post") && limitedLine !== null ? limitedLine : c.adminsOnly;
-  const whoLabel = (a: string): string => (names.isYou(a) ? copy.notices.youChanged : shown(a, names.nameOf(a) ?? copy.notices.someone));
+  const whoLabel = (a: string): string => (names.isYou(a) ? copy.notices.youChanged : bots.get(a) ?? shown(a, names.nameOf(a) ?? copy.notices.someone));
   /** One typed step on a message (react, edit, delete). A refusal is said once, plainly; the message stays as it was. */
   const act = (actionId: string, params: Readonly<Record<string, unknown>>, fail: string, done?: () => void): void => {
     void runGroupAction(services, actionId, { conversationId: groupId, ...params }).then((r) => {
@@ -514,6 +516,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
                           }} />
                       )}
                       {m.agent === 1 ? <span className="om-conv-view__agent" data-by-agent="true">{c.byAgent}</span> : null}
+                      {m.automated === true ? <span className="om-conv-view__agent" data-by-bot="true">{copy.scope.bot.mark}</span> : null}
                       {expressive !== undefined && m.expressiveFallback === true ? <Text as="p" size="sm" tone="secondary">{expressive.copy.roomFallback}</Text> : null}
                     </TouchBubble>
                     {selected !== null ? null : <div className="om-conv-view__acts">

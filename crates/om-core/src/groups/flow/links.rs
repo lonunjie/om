@@ -340,7 +340,7 @@ impl AppState {
         if !g.capabilities_of(&me).contains(CAP_ADMIT) || self.group_leaving.contains(&conv) {
             return err("not_authorized");
         }
-        if has_automated(g) {
+        if has_bridge(g) {
             return err("room_has_service_member");
         }
         if self.group_links.len() >= MAX_ANSWERED_LINKS {

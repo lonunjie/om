@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: fef1ef687ec449dcc3584573862e9c75137cef9d583e72dccf29c37cf739246a -->
+<!-- sources: ccc6a54a255af8a44c356e274a5e7dda090368cc25609da65903a9d5c169d134 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 

@@ -18,7 +18,7 @@
 // It never reads a wire, never decides anything about a group and never builds one. Nothing here is a transport of its own:
 // the carriage is the sealed delivery the provider already offers (deposit, poll, acknowledge).
 import type {
-  EncryptedKv, GroupApi, GroupEvent, GroupId, GroupIntent, GroupSender, GroupStep, GroupTarget, GroupWire, HeldGroupInvitations, ProfileExecutionContext, ProfileId,
+  BotFromLink, EncryptedKv, GroupApi, GroupEvent, GroupId, GroupIntent, GroupSender, GroupStep, GroupTarget, GroupWire, HeldGroupInvitations, ProfileExecutionContext, ProfileId,
 } from "@om/platform-api";
 import type { DepositRevocation, Provider, QueueRetirement } from "./types";
 import { fromHex, toHex } from "./types";
@@ -64,11 +64,19 @@ export interface LargePieceRef { readonly locations: readonly string[]; readonly
 /** ADR-0317: where a received large frame's blob is (the content keys stay in Core); the top-level fields are the first piece, `pieces` all of them (ADR-0336). */
 export interface LargeFrameRef extends LargePieceRef { readonly pieces?: readonly LargePieceRef[] }
 
+/** What Core reads from a bot's link: where its card is, whose it is, or why neither. */
+export type BotLinkAnswer =
+  | { readonly locations: readonly string[]; readonly readCap: string; readonly digest: string; readonly length: number }
+  | { readonly name: string; readonly serviceId: string }
+  | { readonly refused: string };
+
 /** The low-level Core calls the driver needs; `createCoreRuntime` implements them over the wasm module (each one durable before it resolves). */
 export interface GroupCore extends GroupApi, Partial<Omit<QueueCore, "outboxDone">> {
   held(ctx: ProfileExecutionContext): HeldGroupInvitations;
   /** Alerts from a queued group while the app is closed, on or off for this device (ADR-0332 rule 6). */
   queueAlerts?(ctx: ProfileExecutionContext, conversationId: GroupId, on: boolean): Promise<GroupStep>;
+  /** ADR-0446: where a bot link's card is (no `blob`), or whose card the fetched `blob` is. Engineering module only. */
+  botLink?(link: string, blob?: string): BotLinkAnswer;
   ackHeldOverflow(ctx: ProfileExecutionContext): Promise<void>;
   outbox(ctx: ProfileExecutionContext): readonly GroupOutItem[];
   status(ctx: ProfileExecutionContext): GroupCarriageStatus;
@@ -261,6 +269,19 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
       if (kept) emit(ctx.profileId, [{ kind: "history_received", conversationId: w.conversationId as GroupId }]);
     }
     return { moved, retry };
+  }
+
+  /** ADR-0446: fetch the card a bot link names and read whose it is, before anyone is asked to add it. */
+  async function botFromLink(link: string): Promise<BotFromLink> {
+    const place = core.botLink?.(link);
+    if (place === undefined || !("locations" in place)) return { ok: false, refused: place !== undefined && "refused" in place ? place.refused : "unsupported" };
+    let r;
+    try { r = await provider.perform({ call: "get_blob", ...place }); } catch { return { ok: false, refused: "bot_link_unavailable" }; }
+    // A card the store no longer has has ended, as one past its time has.
+    if (r.result !== "bytes") return { ok: false, refused: r.result === "err" && (r.error.kind === "unavailable" || r.error.kind === "timeout") ? "bot_link_unavailable" : "bot_link_expired" };
+    const card = core.botLink?.(link, r.bytes);
+    if (card === undefined || !("name" in card)) return { ok: false, refused: card !== undefined && "refused" in card ? card.refused : "bot_link_invalid" };
+    return { ok: true, name: card.name, blob: r.bytes };
   }
 
   type Fetched = { readonly blob: string | readonly string[] } | "retry" | "gone";
@@ -587,6 +608,7 @@ export function createGroupDriver(opts: GroupDriverOptions): GroupDriver {
     ...(core.communities === undefined ? {} : { communities: (ctx: ProfileExecutionContext) => (available() ? core.communities?.(ctx) ?? [] : []) }),
     ...(core.topics === undefined ? {} : { topics: (ctx: ProfileExecutionContext, id: GroupId) => (available() ? core.topics?.(ctx, id) ?? [] : []) }),
     ...(core.scope === undefined ? {} : { scope: (ctx: ProfileExecutionContext, id: GroupId) => (available() ? core.scope?.(ctx, id) ?? [] : []) }),
+    ...(core.botLink === undefined ? {} : { botFromLink: (_ctx: ProfileExecutionContext, link: string) => (available() ? botFromLink(link) : Promise.resolve({ ok: false as const, refused: "groups_unavailable" })) }),
     settle: (ctx) => (available() ? run(ctx, () => core.settle(ctx)) : Promise.resolve(refused("groups_unavailable"))),
     // The feed belongs to Core's commit stream; the driver only passes it on (a Core without one reports nothing).
     ...(core.onChange === undefined ? {} : { onChange: (l: (profileId: ProfileId) => void) => core.onChange?.(l) ?? (() => undefined) }),

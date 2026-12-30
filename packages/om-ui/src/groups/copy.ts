@@ -575,6 +575,9 @@ export interface GroupsCopy {
     /** `whom` is null for the person using this device. */
     readonly memberAdded: (who: string, whom: string | null) => string;
     readonly memberRemoved: (who: string, whom: string | null) => string;
+    /** A bot coming or going changes who reads the group (ADR-0448). */
+    readonly botAdded: (who: string) => string;
+    readonly botRemoved: (who: string) => string;
     readonly adminRights: (who: string, whom: string | null) => string;
     /** What an admin did to one person; `whom` is null for the person reading. */
     readonly person: Readonly<Record<"person_blocked" | "person_unblocked" | "person_paused" | "person_unpaused" | "person_limits", (who: string, whom: string | null) => string>>;
@@ -662,18 +665,45 @@ export interface GroupsCopy {
   /** A Room's services and bridges (ADR-0303). Shown only in the engineering build, whose client exposes them. */
   readonly scope: {
     readonly title: string;
-    /** Says once that this is a test-build section and that everyone's changes show here. */
-    readonly note: string;
-    readonly services: string;
+    /** The title where the group also has a bridge (engineering builds only, ADR-0345). */
+    readonly titleWithBridges: string;
     readonly noServices: string;
     readonly bridges: string;
-    readonly noBridges: string;
     readonly version: (n: number) => string;
     /** Two different updates of one service or bridge arrived: it is paused until its owner publishes a new one. */
     readonly frozen: string;
     readonly endpoints: (n: number) => string;
-    readonly installs: (n: number) => string;
     readonly mappings: (n: number) => string;
+    /** Bots (ADR-0446): a member program that reads everything, added from its `om:bot/` link. */
+    readonly bot: {
+      /** Beside every message a bot wrote. */
+      readonly mark: string;
+      readonly unnamed: string;
+      /** The list of every bot in Settings (ADR-0448). */
+      readonly listTitle: string;
+      readonly listEmpty: string;
+      readonly inGroup: (group: string) => string;
+      readonly addedBy: (who: string, date: string) => string;
+      /** On the group's first page while it has bots. */
+      readonly here: (count: number) => string;
+      readonly reads: string;
+      readonly posts: string;
+      readonly silent: string;
+      readonly withdrawn: string;
+      readonly add: string;
+      readonly link: string;
+      readonly linkHint: string;
+      readonly check: string;
+      readonly confirm: (name: string) => string;
+      /** What adding does, said before the yes. */
+      readonly warning: string;
+      readonly yes: string;
+      readonly added: string;
+      readonly remove: string;
+      readonly removeAsk: (name: string) => string;
+      readonly removeNote: string;
+      readonly cancel: string;
+    };
   };
   /** Plain words for what Core refused; `code` is its machine code. */
   readonly refused: (code: string) => string;

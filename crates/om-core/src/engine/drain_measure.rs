@@ -183,6 +183,7 @@ fn drain_of_a_large_group() {
                     record: hex(&record),
                     credential: credential.clone(),
                     expires_at: expires,
+                    endpoint_pk: String::new(),
                 },
             );
         st.app

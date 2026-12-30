@@ -624,6 +624,18 @@ def struct_vectors():
     add(W, "neg/heads-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 4, []), "invalid")
     add(W, "neg/heads-is-a-map", "reject", "wrong_type", mset(BODY_WELCOME_HEADS, 4, ACCOUNT_HEAD), "invalid")
     add(W, "neg/head-credentials-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 4, [mset(ACCOUNT_HEAD, 3, [])]), "invalid")
+    # ADR-0447: what a newcomer checks the group's bots with.
+    record = M([0, 19], [1, 1], [2, B(det("bot-head", 3600))])
+    bots = M([0, [record, M([0, 20], [1, 1], [2, B(det("bot-install", 3700))])]], [1, [route_bytes(ROUTES["typical"])]])
+    add(W, "with-bot-evidence", "accept", None, mset(BODY_WELCOME_HEADS, 5, bots), "valid")
+    add(W, "bot-evidence-without-routes", "accept", None, mset(BODY_WELCOME_HEADS, 5, mset(bots, 1, [])), "valid",
+        "a bot whose endpoints were all withdrawn has no route")
+    add(W, "neg/bot-records-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 5, mset(bots, 0, [])), "invalid")
+    add(W, "neg/bot-routes-missing", "reject", "missing_field", mset(BODY_WELCOME_HEADS, 5, mdel(bots, 1)), "invalid")
+    add(W, "neg/bot-record-kind-21", "reject", "value_range", mset(BODY_WELCOME_HEADS, 5, mset(bots, 0, [mset(record, 0, 21)])), "invalid")
+    add(W, "neg/bot-record-object-3", "reject", "value_range", mset(BODY_WELCOME_HEADS, 5, mset(bots, 0, [mset(record, 1, 3)])), "invalid")
+    add(W, "neg/bot-record-empty", "reject", "value_range", mset(BODY_WELCOME_HEADS, 5, mset(bots, 0, [mset(record, 2, B(b""))])), "invalid")
+    add(W, "neg/bot-evidence-unknown-key-2", "reject", "unknown_field", mset(BODY_WELCOME_HEADS, 5, mset(bots, 2, 1)), "invalid")
     add(A, "with-chain", "accept", None, ACCOUNT_HEAD_CHAIN, "valid")
     add(A, "neg/chain-empty", "reject", "value_range", mset(ACCOUNT_HEAD, 4, []), "invalid")
     add(A, "neg/chain-too-long", "reject", "value_range", mset(ACCOUNT_HEAD, 4, [B(b"s")] * 66), "invalid")
