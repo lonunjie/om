@@ -42,26 +42,42 @@ devices it is for collect it.
 - **Reporting a problem or a person** opens GitHub in your browser. The link fills in the app version and device type, which you can change. Nothing is sent until
   you send it, and nothing from your chats is added for you.
 
-## Google Drive
+## Files in your own storage
 
-You can choose to keep copies of files in your own Google Drive. It is off unless you add it, and the Android app does not
-offer it yet.
+You can choose to keep copies of files in storage of your own: your Beacon, S3 storage or a NAS, or Google Drive. It is off
+unless you turn it on. All of them work the same way; what differs is below.
 
-- **What OM can reach:** only the files OM itself creates there (Google's `drive.file` permission). It cannot see the rest
-  of your Drive.
+- **Sealed:** files are encrypted on your device before they leave it, and the storage service never gets a key. Only your
+  devices can open the stored copies, or someone with your recovery key (or the files code OM shows you instead).
+- **Pieces, not files:** a file over 16 MB is stored as several pieces, and each of your devices adds a sealed list of the
+  files. Small files are not joined together.
+- **What the service can see:** your account, how many objects there are, how big each one is, when they are written and
+  your internet address. It cannot see what is in them or your file names.
+- **Where it goes:** your device talks to your storage directly. None of it reaches us, so we cannot read, sell or share it,
+  use it for ads or train AI on it.
+- **Never stored:** view-once files and files with a disappearing timer.
+- **Removing:** when you remove a file from your storage, or delete its message, OM deletes the stored copies the next time it
+  can reach each place. Removing a place, or turning storage off, leaves the sealed files there until you delete them.
+
+### Your Beacon
+
+Files go to storage in your own Cloudflare account. Unlike waiting messages, they stay until you remove them.
+
+### S3 storage or a NAS
+
+The keys you enter stay on your device. The sealed list records only where the storage is.
+
+### Google Drive
+
+The Android app does not offer it yet.
+
+- **What OM can reach:** only the files OM itself creates there (Google's `drive.file` permission), in a folder named
+  "OM storage". It cannot see the rest of your Drive.
 - **What OM reads:** Google's ID number for your account, to tell your Drive apart from another. Not your name or email
   address.
-- **What is stored there:** sealed pieces of the files you keep, and a sealed list of them, in a folder named "OM storage".
-  Google cannot read what is in them or your file names. It can see your account, how many objects there are, their sizes,
-  when they are written and your internet address.
-- **Where it goes:** your device talks to Google directly. None of it passes through us or reaches us, so we cannot read,
-  sell or share it, use it for ads or train AI on it.
 - **Signing in:** Google gives the app a key that lasts one hour. The app keeps it in memory only and forgets it when you
   close the app.
-- **Removing:** when you remove a file from your storage, or delete its message, OM deletes its copy in Drive the next time
-  you are signed in. Removing Google Drive from OM stops OM using it, but the sealed files stay until you delete the
-  "OM storage" folder. To take back the permission itself, remove OM in your
-  [Google Account](https://support.google.com/accounts/answer/13533235).
+- **Taking back permission:** remove OM in your [Google Account](https://support.google.com/accounts/answer/13533235).
 
 OM's use of information received from Google APIs follows the
 [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including its

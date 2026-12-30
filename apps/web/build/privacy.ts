@@ -27,7 +27,7 @@ export function renderPolicyBody(markdown: string): string {
   for (const block of markdown.trim().split(/\n{2,}/)) {
     const lines = block.split("\n");
     const first = lines[0] ?? "";
-    const heading = /^(#{1,2}) (.+)$/.exec(first);
+    const heading = /^(#{1,3}) (.+)$/.exec(first);
     if (heading && lines.length === 1) {
       const level = String(heading[1]?.length ?? 1);
       out.push(`<h${level}>${inline(heading[2] ?? "")}</h${level}>`);
@@ -73,7 +73,7 @@ ${renderPolicyBody(markdown)}
 const STYLE = `:root { color-scheme: light dark; }
 body { margin: 0 auto; max-width: 42rem; padding: 1rem 1.25rem 3rem; font: 1rem/1.6 system-ui, sans-serif; overflow-wrap: break-word; }
 nav a { font-weight: 700; text-decoration: none; }
-h1, h2 { line-height: 1.25; }
+h1, h2, h3 { line-height: 1.25; }
 h2 { margin-top: 2rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border: 1px solid GrayText; padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
