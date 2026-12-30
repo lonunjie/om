@@ -104,7 +104,7 @@ export async function startPerson(browser: Browser, name: string, baseURL = GROU
 }
 
 /** A first-time person on the first-run setup bundle with their own locked Home (the one Home that holds files), on the invite screen. */
-export async function startLockedPerson(browser: Browser, name: string): Promise<Person> {
+export async function startLockedPerson(browser: Browser, name: string, home = { address: LOCKED_RELAY, secret: E2E_ADMISSION_SECRET }): Promise<Person> {
   const { page, context } = await newPage(browser, SETUP_APP);
   const p = watch(name, page, context);
   await page.goto("/");
@@ -118,10 +118,10 @@ export async function startLockedPerson(browser: Browser, name: string): Promise
       tx.oncomplete = () => { open.result.close(); resolve(); };
       tx.onerror = () => { open.result.close(); reject(new Error("seed failed")); };
     };
-  }), E2E_ADMISSION_SECRET.toString("hex"));
+  }), home.secret.toString("hex"));
   await page.getByRole("button", { name: "Say hi" }).click();
   await chooseOwnRelay(page);
-  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
+  await page.getByLabel("Address of your Beacon").fill(home.address);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible({ timeout: 30_000 });
   await walkSetup(page, { stopAt: "invite", name });

@@ -1,11 +1,17 @@
-# 2026-12-30 PHT — A button for files on your Beacon (not released, off until OM's Cloudflare sign-in allows it)
+# 2026-12-30 PHT — Channel alerts in the Android app (not released)
 
-- **Settings > Your Beacon > More can set up file storage** in your own Cloudflare account, instead of adding it by hand ([ADR-0425](decisions/ADR-0425-the-beacon-keeps-the-pool.md)). Cloudflare may ask for a payment card. It stays hidden until OM's sign-in may ask for that permission.
+- **The Android app can alert you about new channel posts.** The phone looks about every half hour, so the channel's service sees your network address that often; follower alerts stay off until you turn them on ([ADR-0364](decisions/ADR-0364-android-host-bridge-and-persistent-wake.md)).
+- It adds one permission, to stay awake for a minute at most while it looks. Not tried on a real phone. Nothing was signed or published.
+
+# 2026-12-30 PHT — Files on your Beacon, set up by sign-in (not released)
+
+- **Settings > Your Beacon > More can set up file storage** in your own Cloudflare account, instead of adding it by hand ([ADR-0425](decisions/ADR-0425-the-beacon-keeps-the-pool.md)). Cloudflare may ask for a payment card.
+- **Setup and update ask for the storage permission too**, and you can switch it off on Cloudflare's screen. Without it, or without R2 in your account, your Beacon is made as before.
 - Tried in tests, not against a live Cloudflare account. Nothing was signed or published.
 
 # 2026-12-30 PHT — Channel alerts, follower count and names by choice (not released)
 
-- **Alerts while OM is closed.** For posts others make in your channel (on), and for channels you follow (off until you turn them on, for one channel or all, after a warning). Your own delivery service does the watching, so it needs this update. Not in the Android app yet.
+- **Alerts while OM is closed.** For posts others make in your channel (on), and for channels you follow (off until you turn them on, for one channel or all, after a warning). Your own delivery service does the watching, so it needs this update.
 - **A channel's owner sees about how many follow.** A follower's name shows only if they allow it, for one channel or all.
 - New design rule: a choice about many things gets one setting for all and one on each thing ([ADR-UIUX-0027](docs/ux-design/design-decisions/ADR-UIUX-0027-blanket-and-per-item-choices.md)).
 - Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.

@@ -1,4 +1,4 @@
-# ADR-0452 — Several Beacons can be deleted together and one new one made (operator decision)
+# ADR-0454 — Several Beacons can be deleted together and one new one made (operator decision)
 
 - **Status:** Accepted by the operator (Majal, 2026-12-30: "what if i want to delete both and start new?"). No security claim.
 - **Date:** 2026-12-30

@@ -951,6 +951,7 @@ const onboardingBase: OnboardingCopy = {
         account: "No account? Make a free one there. Stop if Cloudflare asks for payment details.",
         calls: "OM also turns on help for calls, so big group calls work on more networks. 1,000 GB a month is free; OM stops at 900. In direct calls, Cloudflare sees your internet address and when you call. The keys pass through OM's website, which keeps nothing. The permission covers all your Cloudflare Realtime; OM changes only what it makes.",
         callsOff: "Help for calls stayed off, so some calls may fail. Try again under Your Beacon in Settings.",
+        storage: "OM also makes space for your files, if your account has Cloudflare's R2 storage. You can switch that off on Cloudflare's screen. The permission covers all your storage buckets; OM touches only its own.",
         learnMore: "More about this sign-in",
         start: "Continue to Cloudflare",
         // Shown on the loading screen while it works (operator, 2026-12-20): light wording, one line per real step, no jargon.
@@ -4569,6 +4570,19 @@ export const joinInviteCopy = {
   retry: "Try again",
 } as const;
 
+/** Joining through a group link before setting up, on the sharer's delivery service (ADR-0453). The name is the group's. */
+export const joinGroupCopy = {
+  ...joinInviteCopy,
+  heading: (group: string | null): string => (group === null ? "You\u2019re invited to a group" : `Join ${group}`),
+  nameMissing: "Type the name the group should see.",
+  info: [
+    "Until you finish setting up, messages go through the delivery service of whoever shared this link. It sees who and when, never what you write.",
+    "Finishing takes a minute and moves it all to yours.",
+  ],
+  joiningLines: (): readonly string[] => ["Getting you ready", "Making your keys", "Almost there"],
+  full: (): string => "This link can\u2019t add anyone new right now. You can still join after setting up.",
+};
+
 /** "What is a Beacon?" under the setup heading, for everyone who reaches setup (ADR-0376). Plain enough for a child, and true. */
 export const beaconExplainerCopy: BeaconExplainerCopy = {
   open: "What is a Beacon?",
@@ -4922,6 +4936,18 @@ export const channelsCopy = {
     deleting: "Not deleted yet. OM finishes when it can reach the delivery service",
     retryAt: (time: string) => `Try again after ${time}`,
   },
+  /** Photos in posts (ADR-0452). */
+  photo: {
+    add: "Add a photo",
+    remove: "Remove photo",
+    chosen: "Chosen photo",
+    warning: "Public. Anyone with the channel link can see this photo, and copies they save stay",
+    alt: "Photo",
+    loading: "Loading photo",
+    missing: "Photo not available",
+    not_a_photo: "That file can't be used. Choose a still photo",
+    heic_unsupported: "This browser can't open that photo. Save it as JPEG and try again",
+  },
   composer: {
     label: "New post",
     placeholder: "Write a post",
@@ -4949,9 +4975,10 @@ export const channelsCopy = {
     off: "Off",
     warn: "Your Beacon will check for new posts while OM is closed. If the owner or a poster altered their Beacon, they could learn your Beacon's web address, which may include your name",
     turnOn: "Turn on",
+    warnPhone: "Your phone will check for new posts about every half hour while OM is closed. The channel's service sees your network address each time",
     keepOff: "Keep off",
     notificationsOff: "Turn on notifications in Settings to get these",
-    none: "These need your own updated Beacon and OM in a browser. The Android app can't yet",
+    none: "These need your own updated Beacon",
   },
   showName: {
     label: "Show my name to the owner",

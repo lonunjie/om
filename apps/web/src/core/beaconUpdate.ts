@@ -119,6 +119,7 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
       startPending: session.startPending,
       isReturn: session.isReturn,
       ...(profile.calls === undefined || origin === "beacon_repair" || forStorage ? {} : { asksForCalls: true }),
+    ...(profile.storage === undefined || origin !== "beacon_update" ? {} : { asksForStorage: true }),
       async finish(progress) {
         const token = await session.permission(progress);
         if (typeof token !== "string") return token;
@@ -135,7 +136,8 @@ function create(input: BeaconUpdateInput, origin: "beacon_update" | "beacon_repa
         if (!allowed) return { kind: "failed", reason: "cannot_update", revokeFailed: await session.giveBack() };
         progress("deploying");
         const u = await updateRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, v.release, baseUrl,
-          profile.calls === undefined || origin === "beacon_repair" || forStorage ? undefined : { profile: profile.calls, only: forCalls }, forStorage);
+          profile.calls === undefined || origin === "beacon_repair" || forStorage ? undefined : { profile: profile.calls, only: forCalls },
+          profile.storage === undefined || origin === "beacon_repair" || forCalls ? undefined : { only: forStorage });
         const revokeFailed = await session.giveBack();
         const lost = u.kind === "failed" && u.step === "upload" && (u.status === 0 || u.status >= 500);
         if (u.kind === "uploaded" || lost) {

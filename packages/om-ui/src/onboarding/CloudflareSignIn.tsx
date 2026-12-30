@@ -75,6 +75,8 @@ export interface CloudflareSignInServices {
   readonly startPending?: () => boolean;
   /** The sign-in also asks to set up help for calls, so the page says so before it (ADR-0381). */
   readonly asksForCalls?: boolean;
+  /** This build asks for file storage too (ADR-0425). */
+  readonly asksForStorage?: boolean;
   /** Finishes the return (no `accountId`) or carries on after the person chose an account, or one of its Beacons; `confirmed` after `confirm_other`. */
   readonly finish: (progress: (step: CloudflareSetupStep) => void, accountId?: string, scriptName?: string, confirmed?: boolean, deleteAll?: readonly string[]) => Promise<CloudflareSetupOutcome>;
   /** The person said no at `confirm_other`: hands the permission back, changes nothing. */
@@ -114,7 +116,7 @@ export interface ExistingBeaconCopy {
     readonly pick: Readonly<Record<ReplaceAction, string>>;
     /** Hands the permission back and changes nothing. */
     readonly back: string;
-    /** Every one of them deleted and a new one made (ADR-0452): the button, then what is asked before it happens. */
+    /** Every one of them deleted and a new one made (ADR-0454): the button, then what is asked before it happens. */
     readonly all: { readonly button: string; readonly heading: string; readonly body: string; readonly yes: string; readonly no: string };
   };
   /** The button that acts on a named Beacon says what happens to it. */
@@ -141,6 +143,8 @@ export interface CloudflareSignInCopy {
   readonly calls: string;
   /** After setup, when the account did not give it. */
   readonly callsOff: string;
+  /** Said with the permission where file storage is asked for. */
+  readonly storage: string;
   /** Behind the info button: the free account, and to stop if payment details are asked. */
   readonly account: string;
   /** Accessible name of the info button. */
@@ -261,7 +265,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="" data-state={state.k}>
       <h3 id={h} className="om-visually-hidden">{copy.heading}</h3>
       {state.k === "idle" ? (
-        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, ...(services.asksForCalls === true ? [copy.calls] : []), copy.account]} infoLabel={copy.learnMore} onChoose={() => { services.forgetChoice?.(); start(); }} />
+        <SetupChoice primary label={copy.start} line={copy.line} info={[copy.intro, copy.permission, ...(services.asksForCalls === true ? [copy.calls] : []), ...(services.asksForStorage === true ? [copy.storage] : []), copy.account]} infoLabel={copy.learnMore} onChoose={() => { services.forgetChoice?.(); start(); }} />
       ) : null}
       {state.k === "working" ? <Text as="p" role="status">{state.step === "opening" ? copy.opening : copy.steps[state.step]}</Text> : null}
       {state.k === "choose" ? (

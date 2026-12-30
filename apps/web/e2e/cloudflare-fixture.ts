@@ -79,6 +79,8 @@ async function answer(context: BrowserContext, account: FakeAccount): Promise<vo
       account.realtime[kind].push(made);
       return ok({ ...made, secret: randomBytes(32).toString("hex") });
     }
+    // Files on the Beacon (ADR-0425): a bucket is made beside it, so it is not one of `changes` either.
+    if (path.endsWith("/r2/buckets")) return ok({});
     if (method !== "GET") account.changes.push(`${method} ${path}`);
     if (path.startsWith("/accounts?")) return ok([{ id: ACCOUNT, name: "Test account" }]);
     const script = /\/workers\/scripts\/([a-z0-9-]+)/.exec(path)?.[1];

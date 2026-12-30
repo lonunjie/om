@@ -141,7 +141,7 @@ export function SystemAlerts({ freeUse, update, onUpdate, repair, onRepair, onMo
   // The button opens the sign-in itself, so what the card says before it (ADR-0130 rule 2: the permission) is behind the info button here.
   if (updateReady) {
     const words = beaconUpdateCopy.signIn;
-    const more = [beaconUpdateCopy.body, words.intro, words.permission, ...(update?.signIn.asksForCalls === true ? [words.calls] : []), words.account];
+    const more = [beaconUpdateCopy.body, words.intro, words.permission, ...(update?.signIn.asksForCalls === true ? [words.calls] : []), ...(update?.signIn.asksForStorage === true ? [words.storage] : []), words.account];
     active.push({ id: "beacon.update", occurrence: "ready", line: c.updateLine, more, action: { label: c.updateAction, run: onUpdate } });
   }
   if (guest !== undefined) active.push({ id: guest.closing ? "guest.closing" : "guest.finish", occurrence: guest.occurrence, body: guest.body });

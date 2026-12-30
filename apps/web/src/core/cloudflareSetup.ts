@@ -69,7 +69,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** The account and Beacon a choice was confirmed for. No `script`: the account had several and the person has not said which yet. */
 interface Target { readonly accountId: string; readonly accountName?: string; readonly script?: string }
 /** What the person picked on "You already use OM", for which Beacon, and how far a "start over" got (`deleted`, then `done`). */
-interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly target?: Target; readonly deleted?: true; readonly done?: true; /** "Delete all and start new" (ADR-0452): the Beacons the person was shown. */ readonly all?: readonly string[] }
+interface Picked { readonly choice: ExistingChoice; readonly at: number; readonly target?: Target; readonly deleted?: true; readonly done?: true; /** "Delete all and start new" (ADR-0454): the Beacons the person was shown. */ readonly all?: readonly string[] }
 
 const readTarget = (v: unknown): Target | undefined => {
   if (typeof v !== "object" || v === null) return undefined;
@@ -190,6 +190,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
     startPending: session.startPending,
     isReturn: session.isReturn,
     ...(profile.calls === undefined ? {} : { asksForCalls: true }),
+    ...(profile.storage === undefined ? {} : { asksForStorage: true }),
     choose: (choice) => { remember({ choice, at: Date.now(), ...(found === undefined ? {} : { target: found }) }); },
     chosen,
     forgetChoice,
@@ -234,7 +235,7 @@ export function createCloudflareSetup(input: CloudflareSetupInput): CloudflareSi
         deleting: (name) => { deleted = true; if (pick !== undefined && target !== undefined) remember({ ...pick, target: { ...target, script: name }, deleted: true }); },
       };
       const otherThan = input.otherThan?.();
-      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }), ...(profile.calls === undefined ? {} : { calls: profile.calls }) });
+      const d = await deployRelay({ apiBase: profile.apiBase, token, fetch: input.fetch }, release, hex, { ...(accountId === undefined ? {} : { accountId }), stopIfPresent: ask !== undefined, madeHere, ...(replace === undefined ? {} : { replace }), ...(otherThan === undefined ? {} : { otherThan }), ...(profile.calls === undefined ? {} : { calls: profile.calls }), ...(profile.storage === undefined ? {} : { storage: true }) });
       // A choice of account or Beacon keeps the permission for the next step; every other answer ends it.
       if (d.kind === "choose_account") {
         for (const a of d.accounts) names.set(a.id, a.name);

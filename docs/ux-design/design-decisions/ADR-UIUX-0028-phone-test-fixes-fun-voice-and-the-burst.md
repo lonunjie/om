@@ -2,7 +2,7 @@
 
 **Status:** Accepted (operator, 2026-12-30, from testing the Android app: "make all our wordings fun and modern, but still
 understandable. i also like the party like pops or flow that telegram or google have"). UI/UX track; it changes no Core
-authority, protocol or wire format. The delete-all choice for Beacons is [`ADR-0452`](../../../decisions/ADR-0452-delete-every-beacon-and-start-new.md).
+authority, protocol or wire format. The delete-all choice for Beacons is [`ADR-0454`](../../../decisions/ADR-0454-delete-every-beacon-and-start-new.md).
 
 ## Voice
 
