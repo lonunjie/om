@@ -17,7 +17,7 @@ import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
 import { getPendingGroupPasses, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, iosHomeScreenCopy, joinCopy, joinInviteCopy, joinGroupCopy, loadingLines, mixLines, ownershipLines, safariSetupCopy, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
+import { appStrings as t, iosHomeScreenCopy, joinCopy, joinInviteCopy, joinGroupCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -684,7 +684,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
   if (first && waitingServices !== undefined) return (
     <>
-      <RelaySetup services={waitingServices} linkPage={{ copy: useExisting && joinMode ? { ...joinCopy, cancel: useExistingCopy.toInvite } : joinCopy, scanQr: linkScan.scanQr }} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(isIosHomeScreenApp() ? { fromBrowser: safariSetupCopy } : {})} {...(useExisting ? { existingFirst: { onLeave: () => { clearUseExisting(); setUseExisting(false); } } } : {})} {...(invitedBy === undefined ? {} : { invitedBy })} />
+      <RelaySetup services={waitingServices} linkPage={{ copy: useExisting && joinMode ? { ...joinCopy, cancel: useExistingCopy.toInvite } : joinCopy, scanQr: linkScan.scanQr }} copy={onboardingCopy.relay} frame={onboardingCopy.frame} platform={platform} registry={registry} ctx={pending.ctx} explainer={beaconExplainerCopy} {...(useExisting ? { existingFirst: { onLeave: () => { clearUseExisting(); setUseExisting(false); } } } : {})} {...(invitedBy === undefined ? {} : { invitedBy })} />
       {linkScan.dialog}
     </>
   );

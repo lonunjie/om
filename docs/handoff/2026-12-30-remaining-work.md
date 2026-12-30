@@ -114,5 +114,4 @@ Left to do:
 | Friendlier wording beyond the everyday screens | M | Only the most visible lines were reworded; warnings and settings text stay plain on purpose |
 | Look at screens added by the channel photo and join-by-link work at phone size | S | They landed after the sweep |
 | Group chat header: the call buttons and beta line still take much room | S | |
-| "Already set up in Safari?" on iPhone is now only for accounts made before ADR-UIUX-0029 | S | Remove when no such account is left |
 

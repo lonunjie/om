@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (additive). It makes no security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-25
+- **Amended 2026-12-31:** decisions 1, 2 and 4 are withdrawn. Since [ADR-UIUX-0029](../docs/ux-design/design-decisions/ADR-UIUX-0029-iphone-needs-the-home-screen.md) nobody sets OM up in an iPhone browser, and no earlier account needs carrying over. The "Copy link" button (decision 3) and "I already use OM" stay.
 - **Decided by:** agent, under constitution P-09 (ADR-0379). It builds [ADR-UIUX-0020](../docs/ux-design/design-decisions/ADR-UIUX-0020-iphone-home-screen-first.md) decision 4, which waited for a second device to get onto the person's Beacon; [ADR-0377](ADR-0377-one-beacon-per-person-and-nothing-left-behind.md) built that.
 
 ## Decision

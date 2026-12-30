@@ -4875,20 +4875,6 @@ export const androidHomeScreenCopy: HomeScreenFirstCopy = {
   install: t("androidHomeScreenCopy.install", "Install OM"),
 };
 
-/** iPhone and iPad Home Screen app, first run: someone who set OM up in Safari links this app to it (ADR-0389). */
-export const safariSetupCopy = {
-  choice: t("safariSetupCopy.choice", "Already set up in Safari?"),
-  line: t("safariSetupCopy.line", "Link this app to it"),
-  whyLabel: t("safariSetupCopy.whyLabel", "How to link it"),
-  steps: [
-    t("safariSetupCopy.steps.0", "In Safari, open OM, then Settings, Devices, Add a device"),
-    t("safariSetupCopy.steps.1", "Show the code, then copy the link"),
-    t("safariSetupCopy.steps.2", "Come back here, choose this and paste the link"),
-    t("safariSetupCopy.steps.3", "Go back to Safari, check the codes match and approve"),
-  ],
-  linkBody: t("safariSetupCopy.linkBody", "In Safari, open OM, then Settings, Devices, Add a device. Copy the link it shows and paste it here."),
-};
-
 /** A sign-in begun in the Android app came back to the browser (ADR-0364). */
 export const appReturnCopy = {
   title: t("appReturnCopy.title", "Almost done"),

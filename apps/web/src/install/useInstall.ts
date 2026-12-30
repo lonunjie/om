@@ -68,7 +68,7 @@ export const isAndroidBrowserTab = (): boolean => {
   try { return /android/i.test(navigator.userAgent) && !isStandalone(); } catch { return false; }
 };
 
-/** iPhone or iPad, opened from the Home Screen: its storage is empty even for someone who set OM up in Safari (ADR-0389). */
+/** iPhone or iPad, opened from the Home Screen: its storage is separate from the browser's (ADR-UIUX-0029). */
 export const isIosHomeScreenApp = (): boolean => {
   try { return isIos() && isStandalone(); } catch { return false; }
 };
