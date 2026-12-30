@@ -45,7 +45,8 @@ async function openLink(page: Page, link: string, dialog: string): Promise<void>
   const found = page.getByRole("dialog", { name: dialog });
   const unlock = page.getByRole("button", { name: "Open my chats", exact: true });
   await expect(found.or(unlock).first()).toBeVisible({ timeout: 60_000 });
-  if (await unlock.isVisible()) await unlock.click();
+  // The key may open by itself just then, taking the button away under the press.
+  if (await unlock.isVisible()) await unlock.click({ timeout: 5_000 }).catch(() => undefined);
   await expect(found).toBeVisible({ timeout: 30_000 });
 }
 

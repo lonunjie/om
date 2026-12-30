@@ -61,6 +61,7 @@ export function createWindowTurn(deps: WindowTurnDeps): WindowTurn {
   let round = 0;
   let answer: "coming" | "kept" | undefined;
   let giving = false;
+  let gaveAt = -Infinity;
 
   const set = (next: WindowTurnState): void => {
     if (next === state) return;
@@ -129,6 +130,7 @@ export function createWindowTurn(deps: WindowTurnDeps): WindowTurn {
       say({ t: "coming", to });
       set("elsewhere");
       await deps.settled().catch(() => undefined);
+      gaveAt = Date.now();
       letGo();
     } finally { giving = false; }
   };
@@ -149,7 +151,9 @@ export function createWindowTurn(deps: WindowTurnDeps): WindowTurn {
     win.addEventListener("pagehide", hide);
     win.addEventListener("pageshow", shown);
     // The other window may simply be closed: this one carries on by itself.
-    look = setInterval(() => { if (state === "elsewhere" && visible() && !giving) void grab(); }, LOOK_MS);
+    // Not just after giving way: the lock is free for a moment before the window that asked takes it, and grabbing it back then
+    // would leave the person's new window saying OM is elsewhere.
+    look = setInterval(() => { if (state === "elsewhere" && visible() && !giving && Date.now() - gaveAt > answerMs) void grab(); }, LOOK_MS);
     if (visible()) void ask(false); else void grab().then((ok) => { if (!ok && !stopped && state === "asking") { set("elsewhere"); shown(); } });
   }
 

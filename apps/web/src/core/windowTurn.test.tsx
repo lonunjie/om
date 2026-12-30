@@ -66,6 +66,15 @@ describe("one window runs OM", () => {
     expect([first.turn.state(), second.turn.state()]).toEqual(["here", "elsewhere"]);
   });
 
+  it("does not take it back from the window it just gave way to, however the timing falls", async () => {
+    const b = browser();
+    const first = b.open();
+    await pass(1990); // just before the first window next looks for a free lock
+    const second = b.open();
+    await pass(500);
+    expect([first.turn.state(), second.turn.state()]).toEqual(["elsewhere", "here"]);
+  });
+
   it("never runs in two windows at once: the next starts only after the last wrote everything", async () => {
     const b = browser();
     let done = (): void => undefined;
