@@ -226,6 +226,21 @@ describe("a group's files, cards and forwarding", () => {
     expect(s.sent).toHaveLength(1);
   });
 
+  it("keeps a group's file in your files when they are turned on, and never a disappearing one", async () => {
+    const going = message("g1", { ...photo, id: "g1", expiresAt: Date.now() + 3_600_000, text: "for now" });
+    const s = await setup((d) => d, [{ ...photo, text: "the sea" }, going]);
+    const keep = vi.fn(() => Promise.resolve(true));
+    render(<GroupChat services={{ ...s.services, keepFile: { on: () => true, keep } }} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} />);
+    const kept = copy.chat.messageActions.keep;
+    fireEvent.contextMenu(screen.getByText("for now"));
+    expect(within(screen.getByRole("dialog", { name: copy.chat.messageActions.title })).queryByRole("button", { name: kept })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: copy.chat.messageActions.close }));
+    fireEvent.contextMenu(screen.getByText("the sea"));
+    await userEvent.click(within(screen.getByRole("dialog", { name: copy.chat.messageActions.title })).getByRole("button", { name: kept }));
+    expect(keep).toHaveBeenCalledWith("room/g/p1", 1);
+    expect(await screen.findByText(copy.chat.messageActions.kept)).toBeTruthy();
+  });
+
   it("offers a group as a place to forward a chat's message to", async () => {
     const s = await setup();
     render(<ForwardPicker services={s.services} sourceConversationId={ANA} messageId={asMessageId("m1")} copy={testCopy.forward} onClose={() => undefined} />);

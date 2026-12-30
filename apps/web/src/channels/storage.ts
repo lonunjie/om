@@ -13,6 +13,8 @@ export interface OwnRecord {
   readonly deleting?: boolean;
   /** When posters' logs were last asked for, ms (ADR-0444). */
   readonly checkedAt?: number;
+  /** How many of the posters' posts the owner has had on screen. */
+  readonly seen?: number;
 }
 
 export interface FollowRecord {

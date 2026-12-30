@@ -4886,6 +4886,10 @@ export const channelsCopy = {
     removed: "The owner removed you from posting",
     full: "Ask to post again to keep posting",
     unfollowKeeps: "What you posted stays in the channel. Take it back first if you don't want that",
+    stop: "Stop sharing my posts",
+    stopTitle: "Stop sharing your posts?",
+    stopBody: "Your delivery service deletes them, so new readers won't see them. Some may keep copies. You can't post here again from this delivery service",
+    stopConfirm: "Stop sharing",
     qr: "Request QR code",
   },
   /** The owner's side of it. */
@@ -4960,6 +4964,7 @@ export const channelsCopy = {
     not_listed: "You can't post in this channel yet",
     not_yours: "This link asks to post in a channel you don't run",
     posters_full: "This channel has as many posters as it can. Remove one first",
+    stopped: "You stopped sharing your posts here, so you can't post in this channel from this delivery service again",
     cannot_add: "This link can't be used. Ask them for a new one",
   },
   /** For the Create sheet, where `invalid` is about what was typed. */

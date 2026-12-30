@@ -72,6 +72,12 @@ function shownPosts(e: Entry, posts: readonly CorePost[]): ChannelPost[] {
   });
 }
 const unreadAfter = (e: Entry, posts: readonly CorePost[], read: number): number => shownPosts(e, posts).slice(read).filter((p) => !p.retracted && !p.mine).length;
+/** Posters' posts in the owner's own channel. Counted, not placed: one collected late can sort before what was already read. */
+const posters = (posts: readonly CorePost[]): readonly CorePost[] => posts.filter((p) => !!p.writer);
+const unreadOwn = (posts: readonly CorePost[], seen: number): number => {
+  const theirs = posters(posts);
+  return Math.max(0, Math.min(theirs.filter((p) => !p.retracted).length, theirs.length - seen));
+};
 
 export function createChannelStore(ports: ChannelPorts): ChannelStore {
   const storage = createChannelStorage(ports.kv);
@@ -108,7 +114,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       ...(discussion === undefined ? {} : { discussion }),
       link: beacon === "" ? "" : webChannelLink({ id: e.id, pin, beacon }, ports.origin),
       posts,
-      unread: own !== undefined ? 0 : loaded ? unreadAfter(e, e.posts, read) : (e.follow?.unread ?? 0),
+      unread: own !== undefined ? (loaded ? unreadOwn(e.posts, own.record?.seen ?? 0) : (own.record?.unread ?? 0)) : loaded ? unreadAfter(e, e.posts, read) : (e.follow?.unread ?? 0),
       readCount: read,
       lastPost: last === undefined ? undefined : shownPosts(e, [last])[0],
       problem: e.problem,
@@ -243,8 +249,10 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     const { posts } = view;
     const record = e.own?.record;
     const last = lastShown(posts);
-    if (record === undefined || (record.total === posts.length && JSON.stringify(record.last) === JSON.stringify(last))) return;
-    await saveOwn(e, withLast({ ...record, total: posts.length }, last));
+    if (record === undefined) return;
+    const unread = unreadOwn(posts, record.seen ?? 0);
+    if (record.total === posts.length && (record.unread ?? 0) === unread && JSON.stringify(record.last) === JSON.stringify(last)) return;
+    await saveOwn(e, withLast({ ...record, total: posts.length, unread }, last));
   }
 
   async function tail(id: string, log: string): Promise<{ page: number; bytes: Uint8Array; entries: readonly string[] } | undefined> {
@@ -565,6 +573,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         if (mine === undefined) return { problem: "no_beacon" };
         const checked = checkProviderUrl(mine, urlOptions);
         const own = checked.ok ? checked.config.baseUrl : mine;
+        if ((await storage.get<string>(`stopped/${id}`)) === own) return { problem: "stopped" };
         if (e.posting === undefined) {
           const answer = await (await ports.beacon(own)).supported();
           if (answer !== "yes") return { problem: answer === "no" ? "beacon_old" : "offline" };
@@ -584,6 +593,44 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         return { link: webPosterLink({ id, keyRef: state.keyRef, beacon: state.ownBeacon }, ports.origin) };
       } catch (error) {
         setProblem(e, error, follow.beacon);
+        emit();
+        return { problem: problemFrom(error) };
+      }
+    });
+  }
+
+  /**
+   * A poster takes their log off their own Beacon (ADR-0444). The Beacon keeps a mark that it was removed, so this channel
+   * cannot be posted to from that Beacon again.
+   */
+  async function stopServing(id: string): Promise<{ problem?: ChannelProblem }> {
+    await init();
+    return locked(id, async () => {
+      const e = entries.get(id);
+      if (!isPosting(e)) return { problem: "failed" as const };
+      const { ownBeacon, publishCap, keyRef } = e.posting;
+      try {
+        checkHeld("write", ownBeacon, id);
+        const r = await (await ports.beacon(ownBeacon)).remove(fromHex(id), fromHex(publishCap));
+        if (!r.ok && !(r.failure.kind === "home" && r.failure.name === "revoked")) {
+          const error = failureError(r.failure);
+          await backOff(error, "write", ownBeacon, id);
+          throw error;
+        }
+        await storage.put(`stopped/${id}`, ownBeacon);
+        await ports.core({ kind: "delete", channel: id });
+        // The copies kept here of this device's own logs, older keys included, or they would still be shown to it.
+        const logs = new Set([keyRef, ...(e.writers ?? []).flatMap((w) => (w.location === ownBeacon ? [w.keyRef] : []))]);
+        for (const log of logs) for (let n = await storage.lastPage(id, log); n >= 0; n--) await storage.deletePage(id, log, n);
+        await mirror.close(id);
+        (e as Entry).posting = undefined;
+        const follow: Follow = { ...e.follow };
+        delete (follow as { posting?: unknown }).posting;
+        await saveFollow(e, { ...follow, checkedAt: 0 });
+        await refresh(id, true);
+        return {};
+      } catch (error) {
+        setProblem(e, error, ownBeacon);
         emit();
         return { problem: problemFrom(error) };
       }
@@ -748,6 +795,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     edit: (id, postId, text) => change(id, () => ports.core({ kind: "edit", channel: id, postId, text })),
     retract: (id, postId) => change(id, () => ports.core({ kind: "retract", channel: id, postId })),
     requestPost,
+    stopServing,
     async addPoster(link, name) {
       await init();
       const asked = parsePosterLink(link, urlOptions);
@@ -858,6 +906,14 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       await init();
       await locked(id, async () => {
         const e = entries.get(id);
+        const record = e?.own?.record;
+        if (e !== undefined && record !== undefined) {
+          const seen = e.posts.length > 0 ? posters(e.posts).length : (record.seen ?? 0);
+          if (seen === (record.seen ?? 0) && (record.unread ?? 0) === 0) return;
+          await saveOwn(e, { ...record, seen, unread: 0 });
+          emit();
+          return;
+        }
         if (e?.follow === undefined) return;
         const read = e.posts.length > 0 ? e.posts.length : (e.follow.total ?? e.follow.read);
         if (read === e.follow.read && (e.follow.unread ?? 0) === 0) return;

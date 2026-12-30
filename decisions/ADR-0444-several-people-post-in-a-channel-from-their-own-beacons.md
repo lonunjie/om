@@ -100,3 +100,12 @@ first. An older build cannot restore a backup that holds a posting key.
 
 Posting from a poster's second device under the same key, names shown to readers, unread counts of posters' posts for the
 owner, and alerts.
+
+## Amendment 2026-12-30: stopping, and the owner's unread count
+
+The operator asked for the small gaps that need no choice of theirs ("Let's build what you can build", Majal, 2026-12-30).
+
+- **A poster can stop serving their posts** from the channel's About. Their Beacon removes the channel's mirror (ADR-0365
+  decision 5), which leaves a tombstone, so that Beacon can never hold posts for this channel again. The screen says so
+  before the yes. The device drops the posting key and remembers the Beacon, and refuses to ask from it again.
+- **The owner sees an unread count** of posters' posts. It is counted while OM is open; there are still no alerts.

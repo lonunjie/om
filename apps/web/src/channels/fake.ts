@@ -77,6 +77,12 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       change(id, (c) => ({ ...c, posting: c.posting === "listed" ? "listed" : "waiting" }));
       return Promise.resolve({ link: `${["https", "om.example"].join("://")}/#channel-poster/test` });
     },
+    stopServing(id) {
+      store.posterCalls.push(`stop ${id}`);
+      if (store.fail !== undefined) return Promise.resolve({ problem: store.fail });
+      change(id, (c) => ({ ...c, posting: undefined, posts: c.posts.filter((p) => !p.mine) }));
+      return Promise.resolve({});
+    },
     addPoster(link, name) {
       store.posterCalls.push(`add ${link} ${name}`);
       return Promise.resolve(store.fail === undefined ? {} : { problem: store.fail });

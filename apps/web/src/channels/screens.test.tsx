@@ -345,6 +345,19 @@ describe("several people posting, at phone size (ADR-0444)", () => {
     await waitFor(() => { expect(store.posterCalls[1]).toBe(`remove ${"ef".repeat(32)}`); });
   });
 
+  it("asks before a poster stops sharing their posts", async () => {
+    const id = "ab".repeat(32);
+    const user = userEvent.setup();
+    const store = createFakeChannelStore([fakeChannel({ id, name: "Town hall", posting: "listed" })]);
+    mount(store);
+    await user.click(await screen.findByRole("button", { name: /Town hall/ }));
+    await user.click(await screen.findByRole("button", { name: "About this channel" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop sharing my posts" }));
+    expect(store.posterCalls).toEqual([]);
+    await user.click(within(screen.getByRole("dialog", { name: "Stop sharing your posts?" })).getByRole("button", { name: "Stop sharing" }));
+    await waitFor(() => { expect(store.posterCalls).toEqual([`stop ${id}`]); });
+  });
+
   it("gives a poster the writing box, and changes only for their own posts", async () => {
     const user = userEvent.setup();
     const posts = [post(1, "Owner's words", false), post(2, "My words")];

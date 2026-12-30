@@ -305,6 +305,14 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
       if (toast === null) setSaid(c.messageActions.copied); else toast.show(c.messageActions.copied);
     }, fail);
   };
+  const keepFiles = (id: MessageId, count: number): void => {
+    setFailed(null);
+    const said = (ok: boolean): void => {
+      if (!ok) { if (toast === null) setFailed(c.messageActions.keepFailed); else toast.show(c.messageActions.keepFailed); return; }
+      if (toast === null) setSaid(c.messageActions.kept); else toast.show(c.messageActions.kept);
+    };
+    void services.keepFile?.keep(id, count).then(said, () => { said(false); });
+  };
   /** The people a message names, plus `@everyone` when its sender may use it (ADR-0396). */
   const mentionsShown = (m: GroupMessageView) => {
     const named = (m.mentions ?? []).map((x) => ({ ...x, me: names.isYou(x.account) }));
@@ -364,6 +372,10 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     if (can.canStar) { const on = stars?.has(asMessageId(m.id)) === true; actions.push({ key: "star", label: on ? c.star.unstar : c.star.star, icon: on ? "starred" : "star", run: () => { stars?.set(asMessageId(m.id), !on); } }); }
     if (mayMove(m)) actions.push({ key: "topic", label: copy.topics.move, icon: "folder", run: () => { setMoving(m.id); } });
     if (can.canCopy) actions.push({ key: "copy", label: c.messageActions.copyText, icon: "copy", hint: keyHint("copy"), run: () => { copyText(m.text); } });
+    // Never for view-once or disappearing content (ADR-0419 decision 7); Core refuses those too.
+    const files = m.attachments?.length ?? 0;
+    const stored = m.attachmentMessageId;
+    if (files > 0 && stored !== undefined && m.viewOnce === undefined && m.expiresAt === undefined && m.redacted !== true && services.keepFile?.on() === true) actions.push({ key: "keep", label: c.messageActions.keep, icon: "archive", run: () => { keepFiles(stored, files); } });
     if (can.canPin) actions.push({ key: "pin", label: m.pinnedAt === undefined ? c.pin.pin : c.pin.unpin, icon: "pin", run: () => { act("group-pin-message", { messageId: m.id, present: m.pinnedAt === undefined }, c.pin.failed); } });
     if (can.canEdit) actions.push({ key: "edit", label: c.change.edit, icon: "edit", hint: keyHint("edit"), run: () => { setDeleting(null); setEditing({ id: m.id, text: m.text }); } });
     if (can.canInfo) actions.push({ key: "info", label: c.info.action, icon: "info", hint: keyHint("info"), run: () => { setInfoFor(m.id); } });

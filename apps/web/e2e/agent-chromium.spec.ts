@@ -85,6 +85,10 @@ test("a person connects an agent: it reads one chat, asks before it sends, and t
   const marks = bob.getByRole("log").locator("[data-by-agent]");
   await expect(marks).toHaveCount(0);
   await alice.getByLabel("Access to Bob").selectOption("send");
+  // Wait until the choice has landed: a send asked for while the chat is still "ask" waits for the person's yes.
+  await expect(async () => {
+    expect((await ask("list_chats")).result).toEqual([expect.objectContaining({ name: "Bob", may: "send" })]);
+  }).toPass({ timeout: 60_000 });
   const sendsAlone = async (text: string): Promise<void> => {
     // Refused until Bob has been told, then sent once.
     await expect(async () => {
