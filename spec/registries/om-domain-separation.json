@@ -1315,7 +1315,7 @@
       "label": "OM-SERVICE-CARD-SIG-v1",
       "use": "signature",
       "construction": "DS-SIG",
-      "object": "ServiceCard (ADR-0443; role device, signer = endpoint ID, the key the card names)",
+      "object": "ServiceCard (ADR-0444; role device, signer = endpoint ID, the key the card names)",
       "wave": "W4",
       "status": "frozen"
     },
@@ -1323,7 +1323,7 @@
       "label": "OM-SERVICE-CARD-HASH-v1",
       "use": "hash",
       "construction": "DS-HASH",
-      "object": "ServiceCard body: the approval evidence of the installation the person who adds it signs (ADR-0443)",
+      "object": "ServiceCard body: the approval evidence of the installation the person who adds it signs (ADR-0444)",
       "wave": "W4",
       "status": "frozen"
     }

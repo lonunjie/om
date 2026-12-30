@@ -743,7 +743,7 @@ pub(crate) fn parse_agent(bytes: &[u8]) -> Option<AgentEvent> {
     })
 }
 
-/// The same `message.create`, authored by the service itself (ADR-0442): key 5 the service, key 6 its endpoint, no
+/// The same `message.create`, authored by the service itself (ADR-0443): key 5 the service, key 6 its endpoint, no
 /// representation. A bot posts as itself and acts for no account.
 #[cfg(feature = "scope-engines")]
 pub(crate) fn as_service(account_event: &[u8], service: &[u8; 32]) -> Option<Vec<u8>> {

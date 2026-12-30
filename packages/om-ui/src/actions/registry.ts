@@ -503,7 +503,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const i = id(p["inviteId"]);
     return !exactly(p, ["inviteId"]) || i === null ? null : { group: { kind: "decline_join", inviteId: i } };
   } },
-  // ADR-0443: add the bot whose card was fetched from its link, or take a bot out. The screen names it and asks first.
+  // ADR-0444: add the bot whose card was fetched from its link, or take a bot out. The screen names it and asks first.
   "group-add-bot": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const link = p["link"]; const blob = p["blob"];
     if (g === null || !exactly(p, ["conversationId", "link", "blob"]) || typeof link !== "string" || !link.startsWith("om:bot/") || link.length > 4096) return null;

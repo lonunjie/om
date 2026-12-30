@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The bot program's commands (ADR-0442; feature `scope-engines`). Stateless: each call takes the bot's saved state and
+//! The bot program's commands (ADR-0443; feature `scope-engines`). Stateless: each call takes the bot's saved state and
 //! answers with the new one, so the program around it holds the only copy and writes it where its owner keeps secrets.
 
 use super::{sealed_json, unhex};
@@ -25,7 +25,7 @@ pub enum BotOp {
     About,
     /// A KeyPackage and a route for one member to add the bot with.
     Offer { profile: u64 },
-    /// A card to be added with (ADR-0443), sealed for the bot's BlobStore.
+    /// A card to be added with (ADR-0444), sealed for the bot's BlobStore.
     Card { profile: u64, name: String },
     /// The link to a card once it is in the BlobStore; `receipt` is what the store answered.
     CardLink {
@@ -63,7 +63,7 @@ fn b32(h: &str) -> Result<[u8; 32], CoreError> {
         .map_err(|_| CoreError::Invalid("bot card"))
 }
 
-/// What a member's app reads from a bot's link (ADR-0443): without `blob`, where the card is; with it, whose card it is.
+/// What a member's app reads from a bot's link (ADR-0444): without `blob`, where the card is; with it, whose card it is.
 pub fn read_link(link: &str, blob: Option<&str>, now_ms: u64) -> Result<Value, CoreError> {
     let parsed = match BotLink::parse(link) {
         Ok(l) => l,

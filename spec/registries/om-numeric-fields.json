@@ -8564,7 +8564,7 @@
             "ref": "GroupBotEvidence"
           },
           "req": false,
-          "note": "what a newcomer checks the group's bots with (ADR-0444); absent in a group without one"
+          "note": "what a newcomer checks the group's bots with (ADR-0445); absent in a group without one"
         }
       ]
     },

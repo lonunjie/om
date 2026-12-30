@@ -1,4 +1,4 @@
-# ADR-0443 — A bot's link, and adding a bot from a group (ADR-0309 slice 4)
+# ADR-0444 — A bot's link, and adding a bot from a group (ADR-0309 slice 4)
 
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent, under [`PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md`](../docs/constitution/PROJECT_PHILOSOPHY_AND_ANTI_CAPTURE.md)
@@ -8,13 +8,13 @@
 - **Class:** additive wire object, Core behaviour and screens, engineering only (`scope-engines`, ADR-0268). One new
   object type (76, `ServiceCard`), two domain labels and [`spec/cddl/service-card.cddl`](../spec/cddl/service-card.cddl); no frozen object changes.
 - **Builds on:** [`SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md`](../docs/architecture/ecosystem/SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md)
-  §3 and §4 ("direct signed service card / QR / om: link"), ADR-0262, ADR-0309, ADR-0442 and ADR-0317 (large bodies in a
+  §3 and §4 ("direct signed service card / QR / om: link"), ADR-0262, ADR-0309, ADR-0443 and ADR-0317 (large bodies in a
   BlobStore).
-- **Design sources read:** as in ADR-0442.
+- **Design sources read:** as in ADR-0443.
 
 ## Context
 
-ADR-0442 gave a bot its side of a group. A person still had no way to hand a bot to OM. The design names a signed service
+ADR-0443 gave a bot its side of a group. A person still had no way to hand a bot to OM. The design names a signed service
 card, QR or link and freezes no encoding. A card holds a key package and a route, about 11 KB with the current
 post-quantum signatures: too large to paste or show as a QR code.
 

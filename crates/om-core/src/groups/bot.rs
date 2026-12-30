@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A bot's side of a group (ADR-0442; ADR-0309 slice 3). A bot is one endpoint of a `ServicePrincipal`: a program with
+//! A bot's side of a group (ADR-0443; ADR-0309 slice 3). A bot is one endpoint of a `ServicePrincipal`: a program with
 //! its own key, running on someone's computer, that is a full member of the groups it was added to. This module is all
 //! of the protocol it speaks, so the program around it only moves sealed frames and words.
 //!
@@ -274,7 +274,7 @@ impl Bot {
         })
     }
 
-    /// A card one member adds this bot with (ADR-0443): a fresh offer, the name it shows, signed and sealed for the
+    /// A card one member adds this bot with (ADR-0444): a fresh offer, the name it shows, signed and sealed for the
     /// bot's BlobStore. Good for one group, for [`bot_card::LIFETIME_S`].
     pub fn card<Rg: RngCore + CryptoRng>(
         &mut self,

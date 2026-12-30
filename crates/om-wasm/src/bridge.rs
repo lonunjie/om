@@ -432,7 +432,7 @@ enum Command {
         handle: String,
         op: communities::SpaceOp,
     },
-    /// The bot program's side of its groups (ADR-0442). Needs no `init`: it holds no profile.
+    /// The bot program's side of its groups (ADR-0443). Needs no `init`: it holds no profile.
     #[cfg(feature = "scope-engines")]
     BotDo {
         state: Option<String>,
@@ -441,7 +441,7 @@ enum Command {
         offers: Vec<RoomRouteOffer>,
         op: bot::BotOp,
     },
-    /// Reads a bot's `om:bot/` link (ADR-0443): where its card is, or, with the fetched `blob`, its name. Needs no
+    /// Reads a bot's `om:bot/` link (ADR-0444): where its card is, or, with the fetched `blob`, its name. Needs no
     /// `init`: it reads no profile.
     #[cfg(feature = "scope-engines")]
     BotLink {
@@ -1198,7 +1198,7 @@ enum GroupIntentJson {
         record: String,
         head: Option<String>,
     },
-    /// Add the bot a link names, with the sealed card fetched from where it says (ADR-0443).
+    /// Add the bot a link names, with the sealed card fetched from where it says (ADR-0444).
     AddBot {
         conversation_id: String,
         link: String,
@@ -1210,7 +1210,7 @@ enum GroupIntentJson {
         object: u8,
         id: String,
         key_packages: Vec<String>,
-        /// One signed route (hex) per endpoint, so the Welcome reaches it (ADR-0442).
+        /// One signed route (hex) per endpoint, so the Welcome reaches it (ADR-0443).
         #[serde(default)]
         routes: Vec<String>,
     },

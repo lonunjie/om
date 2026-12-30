@@ -1560,7 +1560,7 @@ fn apply_with_device_evidence(
         }
         op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED => {
             let (who, incarnation) = target_of(args)?;
-            // A bot's withdrawn endpoint is removed like a revoked device (ADR-0444); no other change to a service's
+            // A bot's withdrawn endpoint is removed like a revoked device (ADR-0445); no other change to a service's
             // endpoints is made this way.
             let bot = cfg!(feature = "scope-engines")
                 && intent.operation == op::DEVICE_REMOVE_REVOKED

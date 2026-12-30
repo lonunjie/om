@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Replays the bot card vectors (`verification/prototypes/service-card-wire/vectors.json`, ADR-0443,
+//! Replays the bot card vectors (`verification/prototypes/service-card-wire/vectors.json`, ADR-0444,
 //! `spec/cddl/service-card.cddl`), written with the services-wire Python codec, through the product codec: every
 //! positive is accepted and re-encodes to the identical bytes, every negative is refused.
 

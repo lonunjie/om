@@ -99,7 +99,7 @@ function BotRow({ services, copy, id, bot, gone, admin, onChanged }: { readonly 
   );
 }
 
-/** Paste the bot's link, see whose it is and what adding it means, then say yes (ADR-0443). */
+/** Paste the bot's link, see whose it is and what adding it means, then say yes (ADR-0444). */
 function AddBot({ services, copy, api, id, onChanged }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly api: GroupApi; readonly id: GroupId; readonly onChanged: () => void }) {
   const b = copy.scope.bot;
   const inputId = useId();

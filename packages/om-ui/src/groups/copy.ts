@@ -670,7 +670,7 @@ export interface GroupsCopy {
     readonly frozen: string;
     readonly endpoints: (n: number) => string;
     readonly mappings: (n: number) => string;
-    /** Bots (ADR-0443): a member program that reads everything, added from its `om:bot/` link. */
+    /** Bots (ADR-0444): a member program that reads everything, added from its `om:bot/` link. */
     readonly bot: {
       /** Beside every message a bot wrote. */
       readonly mark: string;

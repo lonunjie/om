@@ -1,6 +1,6 @@
 # om-bot
 
-The program a bot runs as (ADR-0442): a full member of the groups it was added to, with its own keys. **Engineering
+The program a bot runs as (ADR-0443): a full member of the groups it was added to, with its own keys. **Engineering
 builds only for now**: no release can add a bot yet, so this is not something to use.
 
 ```
@@ -11,7 +11,7 @@ node apps/bot/dist/om-bot.mjs card "Weather bot"                  # the link tha
 node apps/bot/dist/om-bot.mjs run
 ```
 
-`card` prints an `om:bot/` link (ADR-0443). Paste it in the group, under Services and bridges. It adds the bot to one
+`card` prints an `om:bot/` link (ADR-0444). Paste it in the group, under Services and bridges. It adds the bot to one
 group, works for seven days, and whoever has it can add the bot, so give it only to the person who should.
 
 `run` writes one JSON line for each thing it hears (`joined`, `message`, `removed`) and takes

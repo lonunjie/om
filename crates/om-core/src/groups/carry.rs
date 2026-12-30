@@ -1134,7 +1134,7 @@ impl AppState {
             })
             .cloned()
             .collect();
-        // Whoever added a bot signed its head, in the group still or not (ADR-0444).
+        // Whoever added a bot signed its head, in the group still or not (ADR-0445).
         let bots = self.group_bot_evidence(&st);
         for account in bots.iter().flat_map(cg::BotEvidence::controllers) {
             other_accounts.push((String::new(), hex(&account), String::new()));
@@ -1154,7 +1154,7 @@ impl AppState {
         Ok((body, conv))
     }
 
-    /// The `frame-body-welcome` for a service endpoint just added (ADR-0442): the Welcome, the head state this device
+    /// The `frame-body-welcome` for a service endpoint just added (ADR-0443): the Welcome, the head state this device
     /// signs, and the route of each person's device it holds one for. No account heads: a bot keeps no contacts to check
     /// them against, and takes the group from the device that added it.
     fn carry_scope_welcome_body<Rg: RngCore + CryptoRng>(
@@ -2686,7 +2686,7 @@ impl AppState {
         let mut endpoints = vec![];
         for r in &routes {
             let dev = cg::envelope_signer(r).ok_or(GroupError("malformed"))?;
-            // A service endpoint of the Room signs its own routes with the key its control head lists (ADR-0442).
+            // A service endpoint of the Room signs its own routes with the key its control head lists (ADR-0443).
             if let Some(e) = self
                 .group_scope_members
                 .get(room)

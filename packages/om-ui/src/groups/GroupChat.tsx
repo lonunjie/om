@@ -233,7 +233,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
     const t = setTimeout(() => { setMarked((m) => (m === focusMessageId ? null : m)); }, 2400);
     return () => { clearTimeout(t); };
   }, [focusMessageId, hasFocus]);
-  // A bot writes under its own id; its name is what its head says (ADR-0443). Release clients have no such view yet.
+  // A bot writes under its own id; its name is what its head says (ADR-0444). Release clients have no such view yet.
   const bots = useMemo(() => new Map((detail === null ? [] : api?.scope?.(services.ctx, groupId) ?? []).filter((v) => v.object === "service").map((v) => [v.id, v.name ?? copy.scope.bot.unnamed])), [api, services.ctx, groupId, detail, copy]);
   // A group this person is no longer in (left, or removed) has no screen: back to the list.
   useEffect(() => { if (api !== null && detail === null) onLeft(); }, [api, detail, onLeft]);
