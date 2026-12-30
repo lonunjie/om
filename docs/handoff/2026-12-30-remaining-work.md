@@ -69,3 +69,22 @@ phone-test list (screens, wording, celebrations, iPhone Home Screen steps, profi
 "screen fixes" job; see its commits and any leftovers below.
 
 ## Leftovers from running jobs
+
+### Channel alerts, storage permission and channel posting (done, on main, not released)
+
+Built: posting from a second device, poster names, alerts while closed for owners and followers (browser through the person's
+own Beacon; the Android app looks for itself), follower count with names by choice, and an optional R2 permission asked at
+setup and update (`workers-r2.write`, added to the OAuth client on 2026-12-30).
+
+- **Operator's choice, not built: alerts for guests in a browser.** A browser guest gets no closed-app alerts at all
+  ([ADR-0354](../../decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) decision 5: no push for a guest). Options: (a) the inviter's Beacon pushes and watches channels for
+  guests, so the inviter could see which channels a guest follows; (b) message alerts only for guests, which tells the
+  inviter nothing new about channels; (c) leave it, since finishing setup gives alerts. Needs an amendment to ADR-0354.
+- Until then a browser guest is offered "turn on notifications" for a channel and it fails; it should say to finish setup
+  first (S).
+- iPhone without OM on the Home Screen gets no alerts: Apple gives Web Push only to Home Screen apps.
+- Release notes should add: the Android app has one new permission (stay awake while it looks for channel posts), and its
+  follower alerts show the channel's service the phone's address about every half hour.
+- Not tried: channel alerts on a real phone, Beacon-to-Beacon page reads on live accounts, an account without R2, a whole
+  sign-in with the storage permission granted (Cloudflare's screen was seen to let it be switched off). Removing a Beacon
+  leaves its bucket and files in the person's account.
