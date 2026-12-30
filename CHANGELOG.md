@@ -5,6 +5,13 @@
 - **For the release note:** older builds show only the owner's posts, and cannot restore a backup that holds a posting key.
 - Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.
 
+# 2026-12-29 PHT — A forward names who wrote it (not released)
+
+- **A forwarded message says "Forwarded from" and the name the first writer chose for themselves** ([ADR-0442](decisions/ADR-0442-a-forward-names-who-wrote-it.md)). It is on unless you turn it off, in Settings > Privacy or for one forward. It never shows your name for them.
+- **You can ask not to be named:** turn off "Let forwards of my messages show my name". Other apps can ignore this, and a name on a forward cannot be checked.
+- **For the release note:** 0.4.2 and earlier show no label, may not be able to forward a message carrying the new one, and do not honour the ask not to be named.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-29 PHT — "Forwarded" on a message, if you choose (not released)
 
 - **When you forward, you can switch on "Mark as forwarded"** ([ADR-0440](decisions/ADR-0440-a-forwarded-label-when-the-forwarder-chooses.md)). The new message then shows "Forwarded". The switch is off unless you turn it on.

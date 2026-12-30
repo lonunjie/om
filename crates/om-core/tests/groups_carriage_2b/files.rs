@@ -633,3 +633,60 @@ fn a_reply_thread_reaches_every_member() {
         }
     }
 }
+
+/// ADR-0442: in a group a forward names a contact by their own name, and not once they ask not to be named. The ask
+/// travels with a text message of theirs, which holds no file.
+#[test]
+fn a_forward_from_a_group_names_the_author_until_they_ask_not_to_be() {
+    let (mut ps, conv) = pair();
+    let send = |ps: &mut [P], text: &str| {
+        ps[0]
+            .dob(GroupIntent::SendText {
+                conversation_id: conv.clone(),
+                text: text.into(),
+            })
+            .unwrap();
+        drain(ps, 0);
+    };
+    let pass_on = |ps: &mut [P], op: &str| {
+        let message_id = messages(&ps[1], &conv).pop().unwrap().id;
+        let bob = &mut ps[1];
+        bob.rt.dispatch(
+            &bob.ctx,
+            op,
+            IntentBody::ForwardMessage {
+                source_conversation_id: hex(&conv),
+                message_id,
+                conversation_id: hex(&conv),
+                attachments: vec![],
+                marked: true,
+            },
+        );
+        flush_net(bob);
+        drain(ps, 1);
+        messages(&ps[0], &conv).pop().unwrap().presentation.unwrap()
+    };
+    send(&mut ps, "news");
+    let shown = pass_on(&mut ps, "named");
+    assert!(shown.forwarded);
+    assert!(shown.forwarded_from.is_some(), "the author's own name");
+
+    let alice = &mut ps[0];
+    alice.rt.dispatch(
+        &alice.ctx,
+        "off",
+        IntentBody::SetSynced {
+            changes: vec![SyncedChange {
+                key: SyncedKey::Forwarding {
+                    name: "allowMyName".into(),
+                },
+                value: Some("off".into()),
+                base: None,
+            }],
+        },
+    );
+    send(&mut ps, "quietly");
+    let shown = pass_on(&mut ps, "unnamed");
+    assert!(shown.forwarded);
+    assert_eq!(shown.forwarded_from, None);
+}

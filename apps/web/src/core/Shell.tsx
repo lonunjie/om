@@ -25,7 +25,7 @@ import { BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portability, type 
 import { useReadReceipts } from "./useReadReceipts";
 import { LiveSharing } from "./LiveSharing";
 import { useStatusArea } from "./useStatusArea";
-import { ContactSharingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
+import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { attentionPrefix, followedThroughMute, heardTimes, readAttention } from "./topicAttention";
@@ -1258,6 +1258,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             {services.presence === undefined ? null : <Tiered setting="privacy.presence"><PresenceSetting services={services} copy={conversationCopy.presence.setting} /></Tiered>}
             <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
+            <Tiered setting="privacy.forwardSender"><ForwardingSetting services={services} name="showSender" copy={conversationCopy.forwardSettings.showSender} /></Tiered>
+            <Tiered setting="privacy.forwardMyName"><ForwardingSetting services={services} name="allowMyName" copy={conversationCopy.forwardSettings.allowMyName} /></Tiered>
             {agentAsks}
           </>
         );

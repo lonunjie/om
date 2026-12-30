@@ -33,9 +33,19 @@ pub(crate) fn has_pieces(ext: &str) -> bool {
         .and_then(|b| parse_extensions(crate::crypto::cbor::decode(&b).ok().as_ref()))
         .is_some_and(|p| p.pieces.is_some())
 }
-/// The author's own note that a message was forwarded (ADR-0440; MESSENGER_BASELINE_V1 "Forwarding and provenance"):
-/// only when the forwarder chose it. It names no source and proves nothing about one.
+/// The author's own note that a message was forwarded (ADR-0440, ADR-0442; MESSENGER_BASELINE_V1 "Forwarding and
+/// provenance"), when the forwarder chose to say so. It may carry the name the original author chose for themselves. It
+/// names no source chat, message or account, and proves nothing.
 pub const EXT_FORWARDED: &str = "om.forwarded.v1";
+/// The author asks that forwards of this message not say their name (ADR-0442). A request an app honours, not a control.
+pub const EXT_NO_NAME: &str = "om.no-forward-name.v1";
+
+/// What `om.forwarded.v1` says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Forwarded {
+    /// Whose words these were, as the forwarder says it. Only a name that reads safely (`valid_nickname`) is kept.
+    pub from: Option<String>,
+}
 pub const EXT_LOCATION: &str = "om.location-card.v1";
 pub const EXT_LINK: &str = "om.link-preview.v1";
 /// A location that follows its sender for a limited time (ADR-0405): on the `message.create` and on every edit that
@@ -129,8 +139,10 @@ pub struct Extensions {
     pub live: Option<Live>,
     /// When a status ends (wall-clock seconds).
     pub status_until_s: Option<u64>,
-    /// The author says this message was forwarded (ADR-0440).
-    pub forwarded: bool,
+    /// The author says this message was forwarded (ADR-0440), perhaps from whom (ADR-0442).
+    pub forwarded: Option<Forwarded>,
+    /// The author asks not to be named when this is forwarded (ADR-0442).
+    pub unnamed: bool,
 }
 
 // ---------------------------------------------------------------------------------------------- encoding
@@ -213,9 +225,15 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
     if let Some(v) = &ext.voice {
         m.push((EXT_VOICE.to_string(), entry(v.value())));
     }
-    if ext.forwarded {
-        let value = V::M(vec![(0, V::U(1))]);
-        m.push((EXT_FORWARDED.to_string(), entry(value)));
+    if let Some(f) = &ext.forwarded {
+        let mut value = vec![(0, V::U(1))];
+        if let Some(from) = &f.from {
+            value.push((1, V::T(from.clone())));
+        }
+        m.push((EXT_FORWARDED.to_string(), entry(V::M(value))));
+    }
+    if ext.unnamed {
+        m.push((EXT_NO_NAME.to_string(), no_name_entry()));
     }
     if ext.view_once {
         let value = V::M(vec![(0, V::U(1))]);
@@ -225,6 +243,32 @@ pub fn extensions_value(ext: &Extensions) -> Option<V> {
         ));
     }
     (!m.is_empty()).then_some(V::TM(m))
+}
+
+fn no_name_entry() -> V {
+    entry(V::M(vec![(0, V::U(1))]))
+}
+
+/// The key-23 map of a create with the request not to be named added (ADR-0442).
+pub(crate) fn ask_unnamed(extensions: Option<V>) -> Option<V> {
+    let mut m = match extensions {
+        Some(V::TM(m)) => m,
+        _ => vec![],
+    };
+    m.retain(|(id, _)| id != EXT_NO_NAME);
+    m.push((EXT_NO_NAME.to_string(), no_name_entry()));
+    Some(V::TM(m))
+}
+
+/// `{0: 1}`, or `{0: 1, 1: name}`; anything else is not a mark. A name that would not read safely is left out.
+fn parse_forwarded(v: &V) -> Option<Forwarded> {
+    if *v == V::M(vec![(0, V::U(1))]) {
+        return Some(Forwarded::default());
+    }
+    let from = v.get(1).ok()?.t().ok()?;
+    (*v == V::M(vec![(0, V::U(1)), (1, V::T(from.to_string()))])).then(|| Forwarded {
+        from: crate::state::valid_nickname(from).then(|| from.to_string()),
+    })
 }
 
 fn parse_live(v: &V) -> Option<Live> {
@@ -418,6 +462,7 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             | EXT_LIVE
             | EXT_STATUS
             | EXT_FORWARDED
+            | EXT_NO_NAME
             | crate::lists::EXT_LIST
                 if critical =>
             {
@@ -433,7 +478,8 @@ pub fn parse_extensions(key23: Option<&V>) -> Option<Extensions> {
             EXT_REFERRAL => out.referral = parse_referral(value),
             EXT_LIVE => out.live = parse_live(value),
             EXT_STATUS => out.status_until_s = value.get(0).ok().and_then(|v| v.u().ok()),
-            EXT_FORWARDED => out.forwarded = *value == V::M(vec![(0, V::U(1))]),
+            EXT_FORWARDED => out.forwarded = parse_forwarded(value),
+            EXT_NO_NAME => out.unnamed = *value == V::M(vec![(0, V::U(1))]),
             EXT_PIECES => out.pieces = value.get(0).ok().and_then(|v| v.u().ok()),
             EXT_VIDEO => {
                 out.video = (value.get(0).ok())
@@ -685,7 +731,10 @@ mod tests {
     #[test]
     fn extensions_round_trip_and_bad_values_are_ignored() {
         let ext = Extensions {
-            forwarded: false,
+            forwarded: Some(Forwarded {
+                from: Some("Carol".into()),
+            }),
+            unnamed: true,
             pieces: None,
             view_once: false,
             contact: None,

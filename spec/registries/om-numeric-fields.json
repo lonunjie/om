@@ -4264,6 +4264,34 @@
           },
           "req": true,
           "note": "ADR-0440"
+        },
+        {
+          "key": 1,
+          "name": "from",
+          "type": {
+            "tstr": [
+              1,
+              256
+            ]
+          },
+          "req": false,
+          "note": "ADR-0442: the name the original author chose for themselves, as the forwarder says it; never checked; at most 64 characters with no control or bidirectional characters, else not shown"
+        }
+      ]
+    },
+    "NoForwardNameV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "version",
+          "type": {
+            "uint": [
+              1,
+              1
+            ]
+          },
+          "req": true,
+          "note": "ADR-0442"
         }
       ]
     },
@@ -15469,7 +15497,18 @@
       },
       "wave": "W1",
       "adr": "ADR-0440",
-      "note": "non-critical: the author says this message.create was forwarded, only when they chose to; it names no source and proves nothing; meaningful only on message.create and not shown once the message is edited; an app that does not know it shows the message without the label (ADR-0155)"
+      "note": "non-critical: the author says this message.create was forwarded, only when they chose to, perhaps with the original author's own name (ADR-0442); it names no source chat, message or account and proves nothing; meaningful only on message.create and not shown once the message is edited; an app that does not know it shows the message without the label (ADR-0155)"
+    },
+    {
+      "name": "om.no-forward-name.v1",
+      "object": "ConversationEvent",
+      "critical": false,
+      "value": {
+        "ref": "NoForwardNameV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0442",
+      "note": "non-critical: the author of this message.create asks that forwards of it not say their name; a request a client honours, not something it can be made to do; meaningful only on message.create"
     },
     {
       "name": "om.publication.writers.v1",
