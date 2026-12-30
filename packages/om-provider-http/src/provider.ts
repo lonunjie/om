@@ -343,6 +343,20 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
     if (!res.ok) return fromFailure(res.failure, r.t, false, recoveryKey(c));
     return { result: "many", items: res.value.map(toHex) };
   }
+  /** The clock of one of the person's own Homes (home-api.md 3.8): 8 bytes of Posix seconds, or empty from a Home too old to say. */
+  async function beaconTime(c: Extract<NetCall, { call: "beacon_time" }>): Promise<NetResult> {
+    const authority = c.port === undefined ? c.host : `${c.host}:${String(c.port)}`;
+    const t = homeOf(`${new URL(base).protocol}//${authority}`);
+    if (t === undefined || !checkProviderUrl(t.base, { allowLoopbackHttp: true }).ok) return rejected("invalid");
+    const r = await exchange(t.http, `${t.base}/v1/time`, { method: "GET", maxReplyBytes: 64 });
+    if ((r.kind === "home" && r.error.name === "not_found") || (r.kind === "gateway" && r.status === 404)) return { result: "bytes", bytes: "" };
+    if (r.kind !== "ok") return UNAVAILABLE;
+    try {
+      const now = (JSON.parse(new TextDecoder().decode(r.body)) as { now?: unknown }).now;
+      if (typeof now === "number" && Number.isSafeInteger(now) && now > 0) return { result: "bytes", bytes: now.toString(16).padStart(16, "0") };
+    } catch { /* not an answer */ }
+    return UNAVAILABLE;
+  }
   async function recoveryInboxDrain(c: Extract<NetCall, { call: "recovery_inbox_drain" }>): Promise<NetResult> {
     const r = recoveryClient(c.host, c.port);
     if (r === undefined) return rejected("invalid");
@@ -919,6 +933,7 @@ export function createHttpProvider(opts: HttpProviderOptions): HttpProvider {
         case "recovery_request_post": return await recoveryOk(call, true, (c) => c.fanOut(fromHex(call.bytes), call.requestId === undefined ? undefined : fromHex(call.requestId)));
         case "recovery_veto_post": return await recoveryOk(call, true, (c) => c.postVeto(fromHex(call.bytes), call.cap === undefined ? undefined : fromHex(call.cap)));
         case "recovery_veto_read": return await recoveryVetoRead(call);
+        case "beacon_time": return await beaconTime(call);
         case "recovery_inbox_register": return await recoveryOk(call, true, (c) => c.registerInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0, ...(call.requestId === undefined ? {} : { requestId: fromHex(call.requestId) }) }));
         case "recovery_inbox_drain": return await recoveryInboxDrain(call);
         case "recovery_inbox_ack": return await recoveryOk(call, true, (c) => c.ackInbox({ accountId: fromHex(call.accountId), cap: fromHex(call.cap), recoveryEpoch: call.recoveryEpoch ?? 0 }, call.itemIds.map(fromHex)));

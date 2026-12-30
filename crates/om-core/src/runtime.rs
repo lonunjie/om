@@ -243,6 +243,9 @@ struct NetState {
     /// board by request digest. A Home verifies no signature, so neither does this.
     recovery_requests: Vec<Vec<u8>>,
     recovery_vetoes: BTreeMap<Vec<u8>, Vec<Vec<u8>>>,
+    /// The clock (POSIX seconds) of each loopback Beacon that answers for the time (ADR-0449). A host not named here
+    /// is an older Beacon, which cannot say.
+    beacon_clocks: BTreeMap<String, u64>,
     /// Recovery inboxes by account id: the SHA-256 of the capability that reads them and the items in arrival order
     /// (id, kind, bytes). Fan-out appends only to an inbox that exists, and answers the same either way.
     recovery_inboxes: BTreeMap<Vec<u8>, LoopInbox>,
@@ -325,6 +328,13 @@ impl LoopbackNetwork {
     }
     pub fn unblock_home(&self, relay_uri: &str) {
         self.0.borrow_mut().blocked.retain(|u| u != relay_uri);
+    }
+    /// Set what the Beacon at `host` says the time is (POSIX seconds).
+    pub fn set_beacon_clock(&self, host: &str, now_s: u64) {
+        self.0
+            .borrow_mut()
+            .beacon_clocks
+            .insert(host.to_string(), now_s);
     }
     /// Give every loopback Home a wall clock (POSIX seconds) so it refuses expired sealed wrappers; `None` stops checking.
     pub fn set_home_clock(&self, now_s: Option<u64>) {
@@ -1095,6 +1105,18 @@ impl LoopbackNetwork {
                     },
                 }
             }
+            NetCall::BeaconTime { host, .. } if s.blocked.contains(&format!("https://{host}/")) => {
+                NetResult::Err {
+                    error: NetError::Unavailable,
+                }
+            }
+            NetCall::BeaconTime { host, .. } => NetResult::Bytes {
+                bytes: s
+                    .beacon_clocks
+                    .get(host)
+                    .map(|t| t.to_be_bytes().to_vec())
+                    .unwrap_or_default(),
+            },
             NetCall::RecoveryVetoRead { request_digest, .. } => NetResult::Many {
                 items: s
                     .recovery_vetoes

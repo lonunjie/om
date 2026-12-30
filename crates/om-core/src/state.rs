@@ -1156,6 +1156,11 @@ pub enum Purpose {
         digest: String,
         round: u32,
     },
+    /// A contact's read of its own Beacon's clock, which limits the closed time it counts for a recovery (ADR-0449).
+    PeerRecoveryClock {
+        conv: String,
+        digest: String,
+    },
     PutInvite {
         operation_id: OperationId,
     },
@@ -2655,6 +2660,18 @@ pub struct WallAssist {
     /// The last round number used (rounds only rise).
     #[serde(default)]
     pub round: u32,
+    /// Posix seconds the contact's OWN Beacon gave for this request, first and latest (ADR-0449). 0: none yet. They
+    /// only limit the closed time counted; they never add to it.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub own_first_s: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub own_last_s: u64,
+    /// The contact's Beacon answered that it cannot tell the time (an older one): the phone's clock is used alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_no_time: bool,
+    /// The runtime segment and its monotonic reading when the time was last asked for (a repeat waits a pause).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_asked: Option<(Hex, u64)>,
 }
 
 impl WallAssist {

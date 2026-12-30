@@ -2710,7 +2710,7 @@ export const notifyTypesCopy = {
 export const protectionCopy: ProtectionCopy = {
   heading: "Protection",
   intro: "All levels use the same strong encryption",
-  scope: "For now it only changes whether OM asks before a contact's recovery finishes, and how your contacts are saved for yours.",
+  scope: "For now it only changes recovery: how long yours waits, whether OM asks before a contact's finishes, and how your contacts are saved.",
   loading: "Loading protection",
   loadFailed: "Protection could not be loaded. Try again in a moment.",
   levelsLabel: "Protection levels",
@@ -2723,8 +2723,8 @@ export const protectionCopy: ProtectionCopy = {
   inUse: "In use",
   use: (name) => `Use ${name}`,
   cost: {
-    hardened: "You will be asked each time a contact gets their account back.",
-    maximum: "You will be asked each time a contact gets their account back. Your contacts aren't saved for recovery until you make a new safety code, which comes with a second one.",
+    hardened: "You will be asked each time a contact gets their account back. Make a new safety code to have getting yours back wait 7 days, not 3.",
+    maximum: "You will be asked each time a contact gets their account back. Your contacts aren't saved for recovery until you make a new safety code, which comes with a second one. With that code, getting your account back waits 7 days, not 3.",
   },
   loosen: {
     title: (name) => `Use ${name} instead?`,

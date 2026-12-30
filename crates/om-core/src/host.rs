@@ -421,6 +421,13 @@ pub enum NetCall {
         #[serde(with = "hexs")]
         request_digest: Vec<u8>,
     },
+    /// Read the clock of the person's own Beacon (`GET /v1/time`, public; ADR-0449). Result: `Bytes`, the Posix
+    /// seconds as 8 big-endian bytes, or empty when the Beacon is too old to say.
+    BeaconTime {
+        host: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+    },
     /// STUB (recovery, work group E): deliver a `signed-RecoveryVeto` the same way. The Home API freezes no veto
     /// endpoint yet (see the recovery slice 3 report), so this is Core's intent only; adapters answer
     /// `Rejected{unsupported}` and the outbox drops it.

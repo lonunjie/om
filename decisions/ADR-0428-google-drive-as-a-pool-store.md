@@ -28,8 +28,8 @@ Most people have no R2 bucket or NAS. Most have Google Drive.
 4. **Each store has a cap** (ADR-0419 decision 6), kept in the list. Drive and S3 default to 10 GB and the person can
    change it when adding; the Beacon keeps its own cap (ADR-0425). Past a cap nothing is written there and nothing is
    deleted to make room.
-5. **The OAuth client is replaceable convenience.** A build without a client ID offers no Drive. The Android app does
-   not offer it yet: Google's answer would open in the phone's browser, which the app cannot hear.
+5. **The OAuth client is replaceable convenience.** A build without a client ID offers no Drive. (The Android app did
+   not offer it at first; see the amendment below.)
 6. **iCloud waits.** It needs CloudKit, which to our knowledge needs a paid Apple Developer membership and a
    container that only its holder can make.
 
@@ -38,6 +38,14 @@ Most people have no R2 bucket or NAS. Most have Google Drive.
 Google sees the account, how many objects, their sizes and when they are written, not names, contents or keys. Not yet
 tried against Google itself, only against a fake. An installed iPhone web app may open the sign-in outside itself,
 where the answer cannot reach it.
+
+## Amendment 2026-12-30: the Android app
+
+Operator: "Why isn't gdrive active on android? It should." The app opens Google's page in the person's own browser
+(ADR-0364), marked in `state` as begun in the app. Google returns to `omchat.app` in that browser, which takes the token
+out of its address and offers one press back into OM, through an address only the app's package can receive. The host
+hands it to the page that was waiting, without reloading it. The token passes through an Android intent on the same
+phone and lasts an hour; an answer whose `state` does not match the waiting sign-in is dropped. Not yet tried on a phone.
 
 ## Where did authority go?
 
