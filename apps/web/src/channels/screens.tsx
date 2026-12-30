@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
 import { Button, Icon, IconButton, publicPhoto, type PublicPhoto, type PublicPhotoProblem, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
+import { intlLocale } from "../i18n/i18n";
 import { ChannelChoice, useChannelPrefs } from "./choices";
 import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
 import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster, WatchState } from "./types";
@@ -17,7 +18,7 @@ export const channelOfRow = (rowId: string | null): string | null => (rowId?.sta
 
 /** How often followed channels are looked at while OM is on screen; the store itself asks a Beacon at most every 15 minutes. */
 const TICK_MS = 60_000;
-const clock = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(intlLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const formatTime = (ms: number): string => clock.format(new Date(ms));
 
 const problemText = (p: ChannelProblem, retryAtMs?: number): string =>

@@ -49,6 +49,7 @@ import { ChatFoldersSheet, EditFoldersSheet, FolderBar, inFolder, type ChatFolde
 import { archiveChanges, archiveMark, splitArchived, type ArchiveControl, type ArchivedMarks } from "@om/ui";
 import type { AlertsServices, ComposerCapture, ExpressiveHost, PluginsService, PortabilityService, ReplyTarget, ScheduleControl, ScheduledItem, SearchStore, StagedItem } from "@om/ui";
 import { appStrings as t, callCopy, discoveryCopy, conversationCopy, omnibarCopy, onboardingCopy, devicesCopy, guestDevicesCopy, useExistingCopy, scannerCopy, homeCopy, beaconCallsCopy, beaconStorageCopy, beaconRepairCopy, beaconUpdateCopy, freeUseCopy, protectionCopy, alertsCopy, appAlertsCopy, recoveryCopy, reconnectCopy, approveRecoveryCopy, lostDevicesCopy, replaceRecoveryCopy, shellLabels, switcherLabels, groupsCopy, groupsKeywords, groupsLoadCopy, expressiveCopy, pluginsCopy, portabilityCopy, madeOfCopy, supportCopy, channelsCopy, destinationCopy, callLogCopy } from "../copy/en";
+import { chosenLanguage } from "../i18n/i18n";
 import { QrCode } from "../qr/QrCode";
 import { useQrScanner } from "../qr/Scanner";
 import { QrArea } from "../qr/QrArea";
@@ -1244,6 +1245,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const displayRaw = (d: NonNullable<typeof display>, pref: Exclude<keyof DisplayPrefs, "tabs">, choices: readonly string[]): RawValue =>
       ({ value: d.value[pref], choices, set: (v: string) => { if (choices.includes(v)) d.set({ ...d.value, [pref]: v }); } });
     const rawValues: RawValues = {
+      "appearance.language": { value: chosenLanguage() ?? "auto" },
       ...(display === undefined ? {} : {
         "appearance.theme": displayRaw(display, "appearance", APPEARANCES), "appearance.textSize": displayRaw(display, "textSize", TEXT_SIZES),
         "appearance.density": displayRaw(display, "density", DENSITIES), "appearance.motion": displayRaw(display, "motion", MOTIONS),
