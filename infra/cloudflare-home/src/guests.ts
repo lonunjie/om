@@ -57,14 +57,19 @@ export class GuestRegistry extends DurableObject<Env> {
     // ADR-0377: the owner's linked devices, and which device made a pass (its unused passes end with it).
     this.sql.exec("CREATE TABLE IF NOT EXISTS devices (adm TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, admitted_at INTEGER NOT NULL, removed_at INTEGER)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS pass_makers (hash TEXT PRIMARY KEY, device_id TEXT NOT NULL)");
+    // ADR-0453: passes from group links, and the places made with one that nobody has approved yet. Past `keep_by` such a place is
+    // lapsed: not counted and able to make nothing new. Nothing is closed, so an approval later on brings it back.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS unapproved_passes (hash TEXT PRIMARY KEY)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS unapproved (guest_id TEXT PRIMARY KEY, keep_by INTEGER NOT NULL)");
     // After an upgrade nothing else may set an alarm for endings an older version already finished.
     if (one(this.sql, "SELECT 1 AS x FROM endings WHERE told = 1") !== undefined) void this.store.setAlarm(Date.now() + 1000);
   }
 
   /** Owner, or one of the owner's devices (`maker`): one new single-use pass. Only its hash is kept. */
-  mint(passHash: string, expiresAt: number, now: number, maker = ""): Outcome<null> {
+  mint(passHash: string, expiresAt: number, now: number, maker = "", unapproved = false): Outcome<null> {
     return attempt(() => {
       this.mintNow(passHash, expiresAt, now);
+      if (unapproved) run(this.sql, "INSERT OR IGNORE INTO unapproved_passes (hash) VALUES (?)", passHash);
       if (maker !== "") run(this.sql, "INSERT OR IGNORE INTO pass_makers (hash, device_id) VALUES (?, ?)", passHash, maker);
       return null;
     });
@@ -73,6 +78,7 @@ export class GuestRegistry extends DurableObject<Env> {
   private mintNow(passHash: string, expiresAt: number, now: number): void {
     this.sql.exec("DELETE FROM passes WHERE expires_at + ? < ? AND adm IS NULL", DAY, now);
     run(this.sql, "DELETE FROM pass_makers WHERE hash NOT IN (SELECT hash FROM passes WHERE adm IS NULL)");
+    run(this.sql, "DELETE FROM unapproved_passes WHERE hash NOT IN (SELECT hash FROM passes WHERE adm IS NULL)");
     const open = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM passes WHERE adm IS NULL AND expires_at >= ?", now)?.n ?? 0;
     if (open >= GUEST_LIMITS.maxOpenPasses) throw new HomeError("quota");
     if (expiresAt <= now) throw new HomeError("expired");
@@ -99,12 +105,13 @@ export class GuestRegistry extends DurableObject<Env> {
     if (pass.expires_at < now) throw new HomeError("expired");
     const day = Math.floor(now / DAY);
     const today = one<{ redeemed: number }>(this.sql, "SELECT redeemed FROM days WHERE day = ?", day)?.redeemed ?? 0;
-    const live = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM guests WHERE removed_at IS NULL AND expires_at >= ?", now)?.n ?? 0;
+    const live = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM guests WHERE removed_at IS NULL AND expires_at >= ? AND id NOT IN (SELECT guest_id FROM unapproved WHERE keep_by < ?)", now, now)?.n ?? 0;
     if (today >= GUEST_LIMITS.passesPerDay || live >= GUEST_LIMITS.maxGuests) throw new HomeError("quota");
     const id = hex(16);
     const expiresAt = now + GUEST_LIMITS.grantSeconds;
     run(this.sql, "INSERT INTO guests (id, adm, redeemed_at, expires_at) VALUES (?, ?, ?, ?)", id, admHash, now, expiresAt);
     run(this.sql, "UPDATE passes SET adm = ?, guest_id = ? WHERE hash = ?", admHash, id, passHash);
+    if (one(this.sql, "SELECT 1 AS x FROM unapproved_passes WHERE hash = ?", passHash) !== undefined) run(this.sql, "INSERT INTO unapproved (guest_id, keep_by) VALUES (?, ?)", id, now + GUEST_LIMITS.unapprovedSeconds);
     run(this.sql, "INSERT INTO days (day, redeemed) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET redeemed = redeemed + 1", day);
     run(this.sql, "DELETE FROM days WHERE day < ?", day - 2);
     return { guest_id: id, expires_at: expiresAt };
@@ -112,7 +119,20 @@ export class GuestRegistry extends DurableObject<Env> {
 
   list(now: number): GuestRow[] {
     return all<{ id: string; redeemed_at: number; expires_at: number; removed_at: number | null }>(this.sql, "SELECT id, redeemed_at, expires_at, removed_at FROM guests ORDER BY redeemed_at DESC LIMIT 64")
-      .map((g) => ({ guest_id: g.id, redeemed_at: g.redeemed_at, expires_at: g.expires_at, state: g.removed_at !== null ? "removed" : g.expires_at < now ? "expired" : "live" }));
+      .map((g) => ({ guest_id: g.id, redeemed_at: g.redeemed_at, expires_at: g.expires_at, state: g.removed_at !== null ? "removed" : g.expires_at < now || this.lapsed(g.id, now) ? "expired" : "live" }));
+  }
+
+  private lapsed(guestId: string, now: number): boolean {
+    return one(this.sql, "SELECT 1 AS x FROM unapproved WHERE guest_id = ? AND keep_by < ?", guestId, now) !== undefined;
+  }
+
+  /**
+   * The owner let the person behind this place into a group (`keep`), or turned their request down (ADR-0453). Turning down only ends
+   * a place nobody has approved yet, and closes nothing: the person is not told, and someone else's yes later still brings it back.
+   */
+  settle(guestId: string, keep: boolean, now: number): void {
+    if (keep) run(this.sql, "DELETE FROM unapproved WHERE guest_id = ?", guestId);
+    else run(this.sql, "UPDATE unapproved SET keep_by = MIN(keep_by, ?) WHERE guest_id = ?", now - 1, guestId);
   }
 
   /** The owner removes a guest. Nothing the guest already holds is closed: deposits and drains continue for the 30-day floor (R-266). */
@@ -242,7 +262,7 @@ export class GuestRegistry extends DurableObject<Env> {
   /** Answers the guest's id if it may. A new resource counts against the guest's budget; the same one again is free. */
   private admitGuest(admHash: string, key: string, now: number): string | false {
     const g = one<{ id: string; expires_at: number; removed_at: number | null }>(this.sql, "SELECT id, expires_at, removed_at FROM guests WHERE adm = ?", admHash);
-    if (g === undefined || g.removed_at !== null || g.expires_at < now) return false;
+    if (g === undefined || g.removed_at !== null || g.expires_at < now || this.lapsed(g.id, now)) return false;
     if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ? AND key = ?", g.id, key) !== undefined) return g.id;
     const n = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM resources WHERE guest_id = ?", g.id)?.n ?? 0;
     if (n >= GUEST_LIMITS.resources) return false;

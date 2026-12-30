@@ -136,3 +136,50 @@ describe("guest passes (ADR-0354)", () => {
     } finally { await h.dispose(); }
   });
 });
+
+describe("places from group links (ADR-0453)", () => {
+  let own: Home;
+  beforeAll(async () => { own = await startHome({ vars: { OM_ADMISSION: await admissionHash(owner), OM_ADMISSION_REQUIRED: "1" } }); }, 120_000);
+  afterAll(async () => { await own.dispose(); });
+
+  const queue = (secret: Uint8Array, c = newCaps()) =>
+    own.fetch("/v1/relay/queues", { method: "POST", headers: { "content-type": "application/cbor", ...hdr(secret) }, body: asBody(encodeQueueCreate({ requestId: rand(16), receiveCap: c.receive, depositCap: c.deposit, adminCap: c.admin })) }).then((r) => ({ status: r.status, c }));
+  const guest = async (): Promise<Uint8Array<ArrayBuffer>> => {
+    const minted = await own.fetch("/v1/sponsorship/passes", { method: "POST", headers: { ...J, ...hdr(owner) }, body: JSON.stringify({ request_id: "x", expires_at: Math.floor(Date.now() / 1000) + 3600, unapproved: true }) });
+    const { pass } = (await minted.json()) as { pass: string };
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    expect((await own.fetch("/v1/sponsorship/redeem", { method: "POST", headers: J, body: JSON.stringify({ pass, admission_hash: await admissionHash(secret) }) })).status).toBe(200);
+    return secret;
+  };
+  const settle = (cap: Uint8Array, keep: boolean, secret: Uint8Array = owner) =>
+    own.fetch("/v1/sponsorship/guests/place", { method: "POST", headers: { ...J, ...hdr(secret) }, body: JSON.stringify({ cap: toBase64Url(cap), keep }) });
+  const states = async () => ((await (await own.fetch("/v1/sponsorship/guests", { headers: hdr(owner) })).json()) as { state: string }[]).map((g) => g.state);
+
+  it("turning someone down frees the place and closes nothing; a later yes brings it back and it stays", async () => {
+    const g = await guest();
+    const { c } = await queue(g);
+    expect((await settle(c.deposit, false, g)).status).toBe(401); // the owner's call alone
+    expect((await settle(rand(48), false)).status).toBe(204); // a mailbox no guest made changes nothing
+    expect(await states()).toEqual(["live"]);
+
+    expect((await settle(c.deposit, false)).status).toBe(204);
+    expect(await states()).toEqual(["expired"]);
+    expect((await queue(g)).status).toBe(401);
+    expect((await relay.deposit(own, c.deposit, sealed())).ok).toBe(true); // they are not told
+
+    expect((await settle(c.deposit, true)).status).toBe(204);
+    expect(await states()).toEqual(["live"]);
+    expect((await settle(c.deposit, false)).status).toBe(204); // approved already: stays
+    expect(await states()).toEqual(["live"]);
+    expect((await queue(g)).status).toBe(204);
+  });
+
+  it("a guess at the mailbox's address is not enough to end a place", async () => {
+    const g = await guest();
+    const { c } = await queue(g);
+    const forged = new Uint8Array(c.deposit);
+    forged[forged.length - 1] = (forged[forged.length - 1] ?? 0) ^ 1;
+    expect((await settle(forged, false)).status).toBe(204);
+    expect((await queue(g)).status).toBe(204);
+  });
+});

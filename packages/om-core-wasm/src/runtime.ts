@@ -11,7 +11,7 @@ import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform
 import type { MessageId } from "@om/platform-api";
 import type { ChannelOp, ChannelReply } from "./channels";
 import type { PoolOp, PoolReply } from "./pool";
-import type { BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
+import type { GuestPlace, BackupHeader, BackupPlan, BlobLimits, RecoveryPlace, Commit, DirectFetchProgress, DirectFrame, ImportSummary, Inbound, NetCall, NetOp, NetResult, PollTarget, Provider, DepositRevocation, QueueRetirement, RoomRouteMint, RoomRouteOffer, Record as CoreRecord } from "./types";
 import { CoreCallError, CoreStorageError, fromHex, toHex } from "./types";
 import { type WasmCore } from "./wasm";
 import { createGroupDriver, type BotLinkAnswer } from "./groups-driver";
@@ -765,6 +765,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     ackHeldOverflow: (ctx) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_lane_overflow_ack", ctx: ctxOf(ctx) }) as { commit?: Commit | null }, ctx); }),
     outbox: (ctx) => withWires((core.call({ cmd: "group_outbox", ctx: ctxOf(ctx) }) as { items: GroupOutItem[] }).items),
     status: (ctx) => core.call({ cmd: "group_carriage_status", ctx: ctxOf(ctx) }) as GroupCarriageStatus,
+    guestPlaces: (ctx) => (core.call({ cmd: "group_guest_places", ctx: ctxOf(ctx) }) as { places: GuestPlace[] }).places,
     frameSend: (ctx, to, wire) => exclusive(async () => frames(core.call({ cmd: "group_frame_send", ctx: ctxOf(ctx), to, wire }) as never, ctx)),
     outboxDone: (ctx, ids) => exclusive(async () => { await kvCommit(core.call({ cmd: "group_outbox_done", ctx: ctxOf(ctx), ids }) as { commit?: Commit | null }, ctx); }),
     laneSend: (ctx, relationshipId, wire) => exclusive(async () => {

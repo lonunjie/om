@@ -32,11 +32,29 @@ on the inviter's Beacon and finish later.
    as after a member is removed: a new route on a remaining service, told to the Room, and the old one retired
    (ADR-0346). Before this, a moved guest's group routes stayed on the inviter's Beacon, which refuses them.
 
+## Amendment, 2026-12-30: places for people nobody lets in (operator: "Build it")
+
+6. **A group-link place lasts a day unless the person is let in.** Group passes are minted `unapproved`. A day after
+   redemption such a place no longer counts against the 10, and can make nothing new, unless the owner's device has said the
+   person was let in. The owner's device says so for every member of its groups whose mailbox is on its Beacon, whenever it
+   next runs, whoever approved them.
+7. **Turning someone down frees their place at once,** when the Beacon's owner is the one who says no (another admin's no
+   stays on that admin's device, ADR-0373; the place then lapses after the day).
+8. **How the Beacon knows which place:** the request to join already carries the mailbox the asker receives at, with a
+   deposit capability for it. The owner's device shows that capability to its own Beacon, which checks it against the
+   mailbox and finds the guest who made it. The Beacon learns only that its owner let that mailbox's guest in or turned them
+   down; no account or name, and no new field travels between people. A wrong or made-up capability changes nothing.
+9. **Nothing is closed by either rule.** The mailbox keeps taking and giving messages for the rest of the 30-day grant, so
+   the person is not told, and a later yes (another admin's, or after the day) restores the place. Turning down never ends a
+   place already kept. The daily limit of 5 new guests is not given back.
+10. **Older versions:** an older Beacon ignores `unapproved` and gives 30 days; links made by an older app carry ordinary
+    passes.
+
 ## What strangers with a link can do
 
 - Take a guest place on the sharer's Beacon without being known to them: up to 5 per copy of the link, more over time as
-  the link is copied again, within the Beacon's caps of 10 guests at a time and 5 a day. The place lasts 30 days whether
-  or not an admin lets them into the group.
+  the link is copied again, within the Beacon's caps of 10 guests at a time and 5 a day. The place counts for a day, and
+  for 30 days once they are let into a group (amendment below); their mailbox works for the 30 days either way.
 - Within a place: 12 resources, 64 waiting messages, 1 MiB in total, 133 KB each, kept 7 days; no files of their own and
   no closed-app alerts. All of it counts against the owner's free Cloudflare allowance.
 - In a group set to `open`, get into the group as before (ADR-0373), now without setting up first.
