@@ -50,6 +50,7 @@ export interface PushClient {
    * `unsupported`: the Home cannot, for example an older one.
    */
   watch?(endpoint: string, watches: readonly Watch[]): Promise<PushRefusal | undefined>;
+  watchSupported?(): Promise<boolean>;
 }
 
 export interface MailboxCap { readonly mailbox: string; readonly cap: Uint8Array }
@@ -91,6 +92,7 @@ export function createPushClient(opts: PushClientOptions): PushClient {
 
   return {
     supported,
+    async watchSupported() { return (await opts.features())?.includes(FEATURES.relayWatch) === true; },
     async watch(endpoint, watches) {
       if (!(await opts.features())?.includes(FEATURES.relayWatch)) return "unsupported";
       const r = await exchange(opts.http, `${opts.base}${WATCH_PATH}`, { method: "PUT", body: new TextEncoder().encode(JSON.stringify({ endpoint, watches })), headers: JSON_HEADERS });

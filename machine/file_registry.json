@@ -1810,6 +1810,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/channels/choices.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/channels/fake.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1860,6 +1867,13 @@
     },
     {
       "path": "apps/web/src/channels/pendingChannel.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/channels/prefs.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

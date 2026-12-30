@@ -72,6 +72,9 @@ export const SETTINGS_REGISTRY = [
   { key: "notifications.sound", kind: "setting", default: null, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0398" },
   // Which chats may wake this device (ADR-UIUX-0019 amendment): applied by quieting their mailboxes at the Beacon, as a mute does (ADR-0311).
   { key: "notifications.chats", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
+  // Channels while OM is closed (ADR-0365 amendment): off for followed channels, on for posters' posts in one's own. Each channel can differ.
+  { key: "notifications.followedChannels", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 2, adr: "ADR-0365" },
+  { key: "notifications.ownChannels", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-0365" },
   { key: "notifications.rooms", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "privacy.lockMethod", kind: "setting", default: null, page: "privacy", section: "lock", tier: 1, adr: "ADR-0180" },
@@ -85,6 +88,8 @@ export const SETTINGS_REGISTRY = [
   // Both on until turned off, and carried to the account's other devices (ADR-0442, the operator's call).
   { key: "privacy.forwardSender", kind: "setting", default: true, page: "privacy", section: "protection", tier: 2, adr: "ADR-0442" },
   { key: "privacy.forwardMyName", kind: "setting", default: true, page: "privacy", section: "protection", tier: 2, adr: "ADR-0442" },
+  // Off: a channel's owner only counts this person among followers. Each channel can differ (ADR-0365 amendment).
+  { key: "privacy.channelName", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0365" },
   { key: "privacy.recoveryKey", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0111" },
   { key: "privacy.safetyCode", kind: "action", page: "privacy", section: "recovery", tier: 1, adr: "ADR-0205" },
 

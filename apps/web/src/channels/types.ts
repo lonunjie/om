@@ -66,7 +66,16 @@ export interface Channel {
   readonly posting?: PostingState | undefined;
   /** How many other Beacons serve posts here; reading the channel asks them too. */
   readonly posterServices?: number | undefined;
+  /** This channel's own choice about alerts; undefined: the setting. */
+  readonly alerts?: boolean | undefined;
+  /** Followed channel: its own choice about showing the person's name; undefined: the setting. */
+  readonly showName?: boolean | undefined;
+  /** Own channel: about how many follow, with the names of those who show one. Undefined until the Beacon has said. */
+  readonly followers?: { readonly count: number; readonly names: readonly string[] } | undefined;
 }
+
+/** Whether channel alerts can reach this device now: `off` while notifications are off, `none` where they cannot be offered. */
+export type WatchState = "ready" | "off" | "none";
 
 /** `link`: what the person sends the owner to ask to post. */
 export type Asked = { readonly link: string } | { readonly problem: ChannelProblem };
@@ -121,4 +130,10 @@ export interface ChannelStore {
   /** The person opened the channel: shows what is kept, then asks the Beacon (own channel: reads its logs back). */
   open(id: string): Promise<void>;
   markRead(id: string): Promise<void>;
+  /** This channel's own choice; null follows the setting again. */
+  setAlerts(id: string, on: boolean | null): Promise<void>;
+  setShowName(id: string, on: boolean | null): Promise<void>;
+  /** A setting or the notifications switch changed: entries and watches are brought up to date. */
+  prefsChanged(): Promise<void>;
+  watchState(): Promise<WatchState>;
 }

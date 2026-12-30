@@ -2,6 +2,7 @@
 // The browser makes a push subscription for the Home's public key; the active Home is told its address (an opaque endpoint), and sends it an empty
 // push when something arrives and nobody is connected. The service worker shows one generic notice (sw/push.ts). This file holds the decisions only;
 // the browser objects are passed in so every way of declining is testable.
+import type { Watch } from "@om/home-wire";
 import type { PushClient, PushRegistration } from "@om/provider-http";
 
 export interface SubscriptionLike {
@@ -43,6 +44,11 @@ export interface AlertsServices {
   disable(): Promise<void>;
   /** At each start, when on: renews the Home's registration (it lapses after 30 days) and picks up a subscription the browser replaced. */
   refresh(o: { readonly maximum: boolean }): Promise<void>;
+  /** Closed-app alerts for channels: the pages this device's Home looks at for it. */
+  readonly channels?: {
+    state(): Promise<"ready" | "off" | "none">;
+    set(watches: readonly Watch[]): Promise<boolean>;
+  };
 }
 
 const PREF = "om.alerts.v1";
@@ -97,6 +103,7 @@ export function createAlertsServices(env: AlertsEnv): AlertsServices {
       const sub = await (await env.serviceWorker?.ready)?.pushManager.getSubscription();
       if (sub == null) return;
       await Promise.all([
+        env.provider?.push.watch?.(sub.endpoint, []).catch(() => undefined),
         env.provider?.push.unregister(sub.endpoint).catch(() => undefined),
         sub.unsubscribe().catch(() => false),
       ]);
@@ -141,6 +148,21 @@ export function createAlertsServices(env: AlertsEnv): AlertsServices {
       return "enabled";
     },
     disable,
+    channels: {
+      async state() {
+        const can = await availability();
+        if (can === "needs_install") return "off";
+        if (can !== "ready" || !(await env.provider?.push.watchSupported?.().catch(() => false))) return "none";
+        return readPref(env).on && permission() === "granted" ? "ready" : "off";
+      },
+      async set(watches) {
+        const p = readPref(env);
+        const push = env.provider?.push;
+        if (!p.on || !allowed(p.maxOk) || push?.watch === undefined) return false;
+        const subscribed = await (await env.serviceWorker?.ready)?.pushManager.getSubscription();
+        return subscribed != null && (await push.watch(subscribed.endpoint, watches)) === undefined;
+      },
+    },
     async refresh({ maximum: strict }) {
       const current = ++revision;
       maximum = strict;

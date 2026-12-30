@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
 import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
+import { ChannelChoice, useChannelPrefs } from "./choices";
 import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
-import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster } from "./types";
+import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster, WatchState } from "./types";
 import "./screens.css";
 
 const ROW_PREFIX = "channel:";
@@ -196,7 +197,7 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
         else if (shown.kind === "about") {
           sheets = (
             <AboutSheet
-              channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
+              store={store} channel={channel} groups={groups} onClose={close} onRemove={() => { setOpen({ kind: "remove", id: channel.id }); }}
               onDiscussion={() => { setOpen({ kind: "discussion", id: channel.id }); }}
               onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
               onAsk={() => { setOpen({ kind: "ask", id: channel.id }); }}
@@ -480,7 +481,8 @@ function OpenSheet({ store, link, onRequest, onClose, onOpened }: { readonly sto
           ) : <Text as="p">{copy.page.emptyFollowed}</Text>}
           <Text as="p" size="sm">{copy.open.privacy}</Text>
           {found.channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.open.posterServices(found.channel.posterServices)}</Text>}
-          <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+          <Text as="p" size="sm">{copy.open.counted}</Text>
+          <Text as="p" size="sm">{copy.open.alertsOff}</Text>
           {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
           <Button variant="primary" disabled={busy} onClick={() => { void follow(found); }}>{busy ? copy.open.following : copy.open.follow}</Button>
         </div>
@@ -512,8 +514,32 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
   );
 }
 
-function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster, onStopSharing }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void; readonly onStopSharing: () => void }) {
+/** Whether channel alerts can reach this device, asked when the sheet opens. */
+function useWatchState(store: ChannelStore): WatchState | undefined {
+  const [state, setState] = useState<WatchState>();
+  useEffect(() => {
+    let live = true;
+    void store.watchState().then((s) => { if (live) setState(s); }, () => undefined);
+    return () => { live = false; };
+  }, [store]);
+  return state;
+}
+
+function AboutSheet({ store, channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster, onStopSharing }: { readonly store: ChannelStore; readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void; readonly onStopSharing: () => void }) {
   const linked = groups?.list.find((g) => g.id === channel.discussion);
+  const prefs = useChannelPrefs();
+  const reach = useWatchState(store);
+  const alerts = (
+    <>
+      {reach === "none" ? <Text as="p" size="sm">{copy.alerts.none}</Text> : (
+        <ChannelChoice
+          label={channel.own ? copy.alerts.own : copy.alerts.follow} value={channel.alerts} setting={channel.own ? prefs.ownAlerts : prefs.followAlerts} warn={!channel.own}
+          onChange={(v) => { void store.setAlerts(channel.id, v).catch(() => undefined); }}
+        />
+      )}
+      {reach === "off" ? <Text as="p" size="sm">{copy.alerts.notificationsOff}</Text> : null}
+    </>
+  );
   return (
     <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
       <div className="om-channel__actions">
@@ -543,12 +569,26 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
               </ul>
             )}
             <Text as="p" size="sm">{copy.posters.how}</Text>
+            {(channel.posters ?? []).length === 0 ? null : alerts}
+            {channel.followers === undefined ? null : (
+              <>
+                <Text as="h3" size="md" weight="bold">{copy.followers.count(channel.followers.count)}</Text>
+                {channel.followers.names.length === 0 ? null : (
+                  <ul className="om-channel__posters" aria-label={copy.followers.named}>
+                    {channel.followers.names.map((n, i) => <li key={`${String(i)}-${n}`}><bdi>{n}</bdi></li>)}
+                  </ul>
+                )}
+                <Text as="p" size="sm">{copy.followers.hint}</Text>
+              </>
+            )}
             <Button variant="danger" disabled={channel.deleting} onClick={onRemove}>{copy.about.remove}</Button>
           </>
         ) : (
           <>
             {channel.posterServices === undefined ? null : <Text as="p" size="sm">{copy.about.posterServices(channel.posterServices)}</Text>}
-            <Text as="p" size="sm">{copy.open.noAlerts}</Text>
+            {alerts}
+            <ChannelChoice label={copy.showName.label} value={channel.showName} setting={prefs.showName} onChange={(v) => { void store.setShowName(channel.id, v).catch(() => undefined); }} />
+            <Text as="p" size="sm">{copy.showName.hint}</Text>
             {channel.posting === undefined ? null : <Text as="p" size="sm">{copy.ask[channel.posting]}</Text>}
             {channel.posting === "listed" ? <Text as="p" size="sm">{copy.ask.unfollowKeeps}</Text> : <Button onClick={onAsk}>{channel.posting === "waiting" ? copy.ask.showLink : copy.ask.open}</Button>}
             {channel.posting === undefined || (channel.posting === "waiting" && !channel.posts.some((p) => p.mine && !p.retracted)) ? null : <Button variant="danger" onClick={onStopSharing}>{copy.ask.stop}</Button>}

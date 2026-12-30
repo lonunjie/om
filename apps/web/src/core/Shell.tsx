@@ -4,6 +4,8 @@ import type { CallMediaProvider } from "@om/provider-http";
 import { hostBridge } from "@om/web-platform";
 import type { PickedFile } from "@om/platform-api";
 import { channelOfRow, useChannelSurface } from "../channels/screens";
+import { ChannelSetting } from "../channels/choices";
+import { channelPrefs } from "../channels/prefs";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
@@ -297,6 +299,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Link previews (ADR-0327): off unless turned on in Settings; the composer then offers a card built from what this device holds.
   const [linkPreviews, setLinkPreviewsState] = useState<boolean>(readLinkPreviews);
   const setLinkPreviews = (on: boolean): void => { writeLinkPreviews(on); setLinkPreviewsState(on); };
+  const channelsChanged = (): void => { void channels?.prefsChanged().catch(() => undefined); };
   // Scheduled send (ADR-0224): the queue lives on this device only, sealed with the identity's other private state, and is released into the
   // ordinary send path at the time chosen, or at the next opportunity if OM was not open then.
   const [scheduled, setScheduledItems] = useState<readonly ScheduledItem[]>([]);
@@ -859,6 +862,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
 
     // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
     "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
+    "notifications.followedChannels": channels !== undefined, "notifications.ownChannels": channels !== undefined, "privacy.channelName": channels !== undefined,
   };
   const keyOn = (key: SettingKey): boolean => {
     const e = settingEntry(key);
@@ -1243,6 +1247,11 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         "appearance.tabs": { value: display.value.tabs.join(", ") || "none" },
       }),
       "privacy.linkPreviews": { value: String(linkPreviews) },
+      ...(channels === undefined ? {} : {
+        "notifications.followedChannels": { value: String(channelPrefs.get().followAlerts) },
+        "notifications.ownChannels": { value: String(channelPrefs.get().ownAlerts) },
+        "privacy.channelName": { value: String(channelPrefs.get().showName) },
+      }),
       ...(lock === undefined ? {} : { "privacy.idleLock": { value: String(lock.idleMinutes()) } }),
     };
     // Each part of Settings, as it was before ADR-UIUX-0019, now a headed section of its page. Every rendered setting carries
@@ -1284,6 +1293,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
             <Tiered setting="privacy.forwardSender"><ForwardingSetting services={services} name="showSender" copy={conversationCopy.forwardSettings.showSender} /></Tiered>
             <Tiered setting="privacy.forwardMyName"><ForwardingSetting services={services} name="allowMyName" copy={conversationCopy.forwardSettings.allowMyName} /></Tiered>
+            {channels === undefined ? null : <Tiered setting="privacy.channelName"><ChannelSetting name="showName" onChanged={channelsChanged} /></Tiered>}
             {agentAsks}
           </>
         );
@@ -1297,6 +1307,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <>
             <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
             <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
+            {channels === undefined ? null : (
+              <>
+                <Tiered setting="notifications.followedChannels"><ChannelSetting name="followAlerts" onChanged={channelsChanged} /></Tiered>
+                <Tiered setting="notifications.ownChannels"><ChannelSetting name="ownAlerts" onChanged={channelsChanged} /></Tiered>
+              </>
+            )}
             {keyOn("notifications.chats") ? <Tiered setting="notifications.chats"><NotificationTypes value={notifyTypes} onChange={setNotifyTypes} groups={keyOn("notifications.rooms")} /></Tiered> : null}
             {agentAsks}
           </>

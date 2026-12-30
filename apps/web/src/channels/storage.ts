@@ -15,6 +15,10 @@ export interface OwnRecord {
   readonly checkedAt?: number;
   /** How many of the posters' posts the owner has had on screen. */
   readonly seen?: number;
+  /** This channel's own choice about alerts for posters' posts; absent: the setting. */
+  readonly alerts?: boolean | undefined;
+  /** As last read from the Beacon: how many follow, and the names of those who show one. */
+  readonly followers?: { readonly count: number; readonly names: readonly string[] } | undefined;
 }
 
 export interface FollowRecord {
@@ -29,6 +33,13 @@ export interface FollowRecord {
   readonly checkedAt: number;
   /** This device's standing as a poster when last read (ADR-0444). */
   readonly posting?: "waiting" | "listed" | "full" | "removed" | undefined;
+  /** This channel's own choices; absent: the setting. */
+  readonly alerts?: boolean | undefined;
+  readonly showName?: boolean | undefined;
+  /** This device's entry among the channel's followers: its id, when it was last kept and the name sealed in it. */
+  readonly follower?: { readonly id: string; readonly at: number; readonly name: string } | undefined;
+  /** The logs as last read, each with its Beacon, for alerts. */
+  readonly logs?: readonly { readonly log: string; readonly base: string }[] | undefined;
 }
 
 export interface ChannelStorage {

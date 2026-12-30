@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // TEST ONLY: a Beacon that keeps publication pages as home-api.md section 9 says, behind `fetch`.
-import { HTTP_STATUS, FEATURES, encodeHomeError, HomeError, quotaDetail, parsePublicationPath, toBase64Url, type HomeErrorName } from "@om/home-wire";
+import { HTTP_STATUS, FEATURES, encodeHomeError, HomeError, quotaDetail, parsePublicationPath, parseFollowerPath, toBase64Url, type HomeErrorName } from "@om/home-wire";
 import { publicationEtag } from "./mirror";
 
 export interface FakeBeacon {
@@ -9,6 +9,8 @@ export interface FakeBeacon {
   readonly pages: Map<string, Uint8Array>;
   /** `GET /path` and `PUT /path` in order. */
   readonly log: string[];
+  /** Follower entries by path, with what each holds. Kept apart from `log`. */
+  readonly followers: Map<string, Uint8Array>;
   old: boolean;
   offline: boolean;
   /** Reads (and writes) answered `quota` for free use. */
@@ -22,12 +24,13 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
   const pages = new Map(seed?.pages);
   const caps = new Map(seed?.caps);
   const gone = new Set(seed?.gone);
+  const followers = new Map<string, Uint8Array>();
   const url = ["https", host].join("://"); // a reserved name, never a real Beacon
   const error = (name: HomeErrorName, options: ConstructorParameters<typeof HomeError>[1] = {}): Response =>
     new Response(new Uint8Array(encodeHomeError(new HomeError(name, options))), { status: HTTP_STATUS[name], headers: { "content-type": "application/cbor" } });
 
   const beacon: FakeBeacon = {
-    url, pages, log: [], old: false, offline: false, heldReads: false, heldWrites: false, rateLimit: undefined,
+    url, pages, followers, log: [], old: false, offline: false, heldReads: false, heldWrites: false, rateLimit: undefined,
     clone: () => createFakeBeacon({ pages, caps, gone }, host),
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       if (beacon.offline) throw new TypeError("offline");
@@ -35,6 +38,17 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
       const method = init?.method ?? "GET";
       if (path === "/.well-known/om-provider-capabilities") {
         return new Response(JSON.stringify({ features: beacon.old ? [] : [FEATURES.publicationMirror] }), { status: 200 });
+      }
+      const follower = beacon.old ? undefined : parseFollowerPath(path);
+      if (follower !== undefined) {
+        if (follower.follower === undefined) {
+          const prefix = `${path}/`;
+          const mine = [...followers].filter(([k]) => k.startsWith(prefix));
+          return new Response(JSON.stringify({ count: mine.length, named: mine.filter(([, v]) => v.length > 0).map(([k, v]) => [k.slice(prefix.length), toBase64Url(v)]) }), { status: 200 });
+        }
+        if (method === "DELETE") followers.delete(path);
+        else followers.set(path, new Uint8Array(await new Response(init?.body).arrayBuffer()));
+        return new Response(null, { status: 204 });
       }
       beacon.log.push(`${method} ${path}`);
       const at = beacon.old ? undefined : (parsePublicationPath(path) as { id: Uint8Array; page?: number } | undefined);
