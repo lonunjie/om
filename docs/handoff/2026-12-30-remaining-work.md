@@ -28,7 +28,8 @@ at the end of this file; check `git log` before starting on anything they cover.
   code under Maximum Privacy or after more than 8 account changes; the recovery kit needs a new safety code on existing
   accounts.
 - Swiping a chat left now archives it on that device.
-- Anyone holding a new group link can take a guest place on the sharer's Beacon (10 at a time, 5 a day).
+- Anyone holding a new group link can take a guest place on the sharer's Beacon (10 at a time, 5 a day). It counts for a
+  day, and for the full 30 once they are let in; turning them down frees it at once (ADR-0453).
 - No security claims: not independently audited.
 
 ## Not yet tried for real
