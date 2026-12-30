@@ -60,6 +60,8 @@ export interface RecoveryStoreClient {
   readonly baseUrl: string;
   /** `undefined` when the Home does not advertise the store (or says something unusable): "no RecoveryStore here". */
   info(): Promise<RecoveryStoreInfo | undefined>;
+  /** As `info`, but a Home that could not be asked is a failure and `null` is its answer "no RecoveryStore here". */
+  advertised(): Promise<RecoveryResult<RecoveryStoreInfo | null>>;
   /** Create (no `ifMatch`) or compare-and-swap replace. The value is the new ETag. */
   putRecord(w: RecordWrite): Promise<RecoveryResult<Uint8Array>>;
   /** The sealed envelope and its ETag. A wrong capability and an absent record are the same `not_found`. */
@@ -148,6 +150,8 @@ export function createRecoveryStoreClient(opts: RecoveryStoreOptions): RecoveryS
       const r = await storeInfo();
       return r.ok ? r.value ?? undefined : undefined;
     },
+
+    advertised: storeInfo,
 
     async putRecord(w) {
       if (!cap32(w.writeCap) || w.locator.length !== 32 || (w.ifMatch !== undefined && w.ifMatch.length !== 32)) return bad();

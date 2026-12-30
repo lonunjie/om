@@ -1121,11 +1121,10 @@ fn the_controller_renews_its_inbox_after_thirty_days_across_restart() {
     w.alice.tick(30 * 24 * H);
     w.alice.recovery_tick(&w.a, &mono(2, 0));
     let calls = w.alice.core.net_ops(&w.a).unwrap();
-    assert!(
-        calls
-            .iter()
-            .any(|op| matches!(op.call, NetCall::RecoveryInboxRegister { .. }))
-    );
+    let scope = hex(&place().scope);
+    assert!(calls.iter().any(
+        |op| matches!(&op.call, NetCall::RecoveryInboxRegister { scope: s, .. } if *s == scope)
+    ));
 }
 
 #[test]

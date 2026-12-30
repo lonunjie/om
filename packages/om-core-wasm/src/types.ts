@@ -59,10 +59,11 @@ export type NetCall =
   /**
    * RecoveryStore put (ADR-0199 section 6, ADR-0201): store the sealed record envelope `bytes` at `locator` of the Home at `host[:port]`,
    * with `writeCap` as the bearer. `ifMatch` is the ETag string of the envelope being replaced (absent on the first write).
+   * `scope` must be the one the Home advertises, or nothing is sent and the answer is `rejected` `unsupported` (ADR-0459).
    * `requestId` is fixed per staged write: a retry sends the same id and the same bytes. Answer `bytes` = the new ETag as the UTF-8 hex of
    * its string; `rejected` `stale_state` when the ETag moved (Core then reads the record to settle it).
    */
-  | { readonly call: "recovery_put"; readonly host: string; readonly port?: number; readonly locator: string; readonly writeCap: string; readonly requestId: string; readonly ifMatch?: string; readonly bytes: string }
+  | { readonly call: "recovery_put"; readonly host: string; readonly port?: number; readonly scope: string; readonly locator: string; readonly writeCap: string; readonly requestId: string; readonly ifMatch?: string; readonly bytes: string }
   /** RecoveryStore get: answer `many` = [ETag string (UTF-8 hex), envelope (hex)]; a wrong capability and an absent record are both `not_found`. */
   | { readonly call: "recovery_get"; readonly host: string; readonly port?: number; readonly scope: string; readonly locator: string; readonly readCap: string }
   /** STUB (recovery): deliver a signed RecoveryRequest (`bytes`, hex) to the account's Home(s). No Home serves it yet: answer `rejected` `unsupported`. */
@@ -79,7 +80,7 @@ export type NetCall =
   /** The clock of the person's own Beacon (`GET /v1/time`). Answer `bytes`: the Posix seconds as 16 hex digits, or empty from a Beacon too old to say. */
   | { readonly call: "beacon_time"; readonly host: string; readonly port?: number }
   /** Register the controller's recovery inbox (`PUT /v1/recovery/inbox/{inbox_id}`; the inbox id is derived from `accountId`). Answer `ok`; an inbox already held is success. */
-  | { readonly call: "recovery_inbox_register"; readonly host: string; readonly port?: number; readonly accountId: string; readonly cap: string; readonly recoveryEpoch?: number; readonly requestId?: string }
+  | { readonly call: "recovery_inbox_register"; readonly host: string; readonly port?: number; readonly scope: string; readonly accountId: string; readonly cap: string; readonly recoveryEpoch?: number; readonly requestId?: string }
   /** Drain the inbox. Answer `many`: each item the canonical CBOR map `{0: item id (16 bytes), 1: kind (1 request, 2 veto), 2: signed bytes}` (hex), in arrival order. */
   | { readonly call: "recovery_inbox_drain"; readonly host: string; readonly port?: number; readonly accountId: string; readonly cap: string; readonly recoveryEpoch?: number }
   /** Acknowledge (remove) items by id (hex). An item already gone is success. Answer `ok`. */

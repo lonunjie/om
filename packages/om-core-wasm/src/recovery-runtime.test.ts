@@ -108,8 +108,8 @@ describe("the in-memory store's owner recovery calls", () => {
   const at = { host: "home.test", accountId: "ab".repeat(32), cap: "cd".repeat(32) };
   it("delivers a posted request to a registered inbox once, keeps it until acknowledged, and refuses a wrong capability", async () => {
     const p = createMemoryProvider();
-    expect(await p.perform({ call: "recovery_inbox_register", ...at })).toEqual({ result: "ok" });
-    expect(await p.perform({ call: "recovery_inbox_register", ...at })).toEqual({ result: "ok" }); // already held is success
+    expect(await p.perform({ call: "recovery_inbox_register", scope: "ef".repeat(32), ...at })).toEqual({ result: "ok" });
+    expect(await p.perform({ call: "recovery_inbox_register", scope: "ef".repeat(32), ...at })).toEqual({ result: "ok" }); // already held is success
     const bytes = "0102030405";
     await p.perform({ call: "recovery_request_post", host: at.host, bytes });
     await p.perform({ call: "recovery_request_post", host: at.host, bytes }); // an exact repeat adds nothing

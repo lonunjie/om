@@ -6,6 +6,7 @@
 mod common;
 
 use om_core::api::*;
+use om_core::crypto::hex;
 use om_core::host::NetCall;
 use om_core::recovery_record::{
     self as rr, Plain, RecordKeys, RecoveryPlace, generation_acs, generation_refresh,
@@ -146,8 +147,18 @@ fn an_acs_change_stages_the_authors_write_in_the_same_transaction() {
         .iter()
         .find_map(|o| match &o.call {
             NetCall::RecoveryPut {
-                if_match, bytes, ..
-            } => Some((if_match.clone(), bytes.clone())),
+                scope,
+                if_match,
+                bytes,
+                ..
+            } => {
+                assert_eq!(
+                    *scope,
+                    hex(&SCOPE),
+                    "the Home must advertise the kit's scope"
+                );
+                Some((if_match.clone(), bytes.clone()))
+            }
             _ => None,
         })
         .expect("a staged put");

@@ -275,6 +275,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             NetCall::RecoveryInboxRegister {
                 host,
                 port,
+                scope: hex(&kit.scope),
                 account_id,
                 recovery_epoch: epoch,
                 request_id: Some(hex(&self.rand16())),

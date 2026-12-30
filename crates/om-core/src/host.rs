@@ -315,6 +315,10 @@ pub enum NetCall {
         host: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        /// Scope the Home must advertise before anything is sent (ADR-0237 section 2, ADR-0459); otherwise the answer is
+        /// `Rejected{Unsupported}`.
+        #[serde(default)]
+        scope: String,
         #[serde(with = "hexs")]
         locator: Vec<u8>,
         #[serde(with = "hexs")]
@@ -367,6 +371,9 @@ pub enum NetCall {
         host: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        /// As for `RecoveryPut`: the scope the Home must advertise first.
+        #[serde(default)]
+        scope: String,
         #[serde(with = "hexs")]
         account_id: Vec<u8>,
         #[serde(default)]
