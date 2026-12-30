@@ -1,3 +1,11 @@
+# 2026-12-30 PHT — Keep group files, stop sharing posts, unread for channel owners (not released)
+
+- **"Keep in your files" now works on files in group chats** too, never on view-once or disappearing ones ([ADR-0419](decisions/ADR-0419-the-storage-pool-file-list-and-keys.md)).
+- **Someone who posts in another person's channel can stop sharing their posts.** Their delivery service deletes them, and they cannot post in that channel from it again ([ADR-0444](decisions/ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md)).
+- **A channel's owner sees an unread count** for what others posted.
+- Fixed a browser test that failed now and then: it asked the agent to send before the new choice had landed.
+- Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-30 PHT — Gestures on touch laptops; mouse and keyboard ways to the same actions (not released)
 
 - **A finger gets the message gestures on any screen,** a touch laptop included ([ADR-UIUX-0026](docs/ux-design/design-decisions/ADR-UIUX-0026-gestures-follow-the-pointer.md)).

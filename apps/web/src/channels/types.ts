@@ -25,12 +25,13 @@ export interface Poster {
  * shows something else than what the link names, or changed what was already read. `not_allowed`: this device may not write to the
  * Beacon (a guest, or a Beacon it did not set up). `no_beacon`: no Beacon set up. `limit`: too many channels. `full`: the channel takes no more posts (Core's or the Beacon's size limit).
  * `too_long`, `invalid`: what was typed. `not_listed`: the owner has not let this device post. `not_yours`: the link asks to post in a
- * channel this device does not own. `posters_full`: 16 posters already. `cannot_add`: the key in the link cannot be listed. `failed`: anything else.
+ * channel this device does not own. `posters_full`: 16 posters already. `cannot_add`: the key in the link cannot be listed.
+ * `stopped`: this device took its posts off this Beacon, which cannot hold them for this channel again. `failed`: anything else.
  */
 export type ChannelProblem =
   | "beacon_old" | "held" | "offline" | "not_found" | "deleted" | "link_mismatch"
   | "not_allowed" | "no_beacon" | "limit" | "full" | "too_long" | "invalid" | "failed"
-  | "not_listed" | "not_yours" | "posters_full" | "cannot_add";
+  | "not_listed" | "not_yours" | "posters_full" | "cannot_add" | "stopped";
 
 export interface Channel {
   /** PublicationID, hex. */
@@ -114,6 +115,8 @@ export interface ChannelStore {
   /** Makes (or gives again) this device's link asking to post in a followed channel. */
   requestPost(id: string): Promise<Asked>;
   /** The owner lets the person of a request link post, under a name only the owner sees. */
+  /** A poster takes their own posts off their Beacon. It cannot hold posts for this channel again. */
+  stopServing(id: string): Promise<Done>;
   addPoster(link: string, name: string): Promise<Done>;
   removePoster(id: string, keyRef: string): Promise<Done>;
   /** The person opened the channel: shows what is kept, then asks the Beacon (own channel: reads its logs back). */

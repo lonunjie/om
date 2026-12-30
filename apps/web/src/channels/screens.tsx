@@ -53,6 +53,7 @@ type Open =
   | { readonly kind: "discussion"; readonly id: string }
   | { readonly kind: "ask"; readonly id: string }
   | { readonly kind: "removePoster"; readonly id: string; readonly keyRef: string }
+  | { readonly kind: "stopSharing"; readonly id: string }
   | { readonly kind: "remove"; readonly id: string }
   | { readonly kind: "takeBack"; readonly id: string; readonly postId: string }
   | { readonly kind: "actions"; readonly id: string; readonly postId: string };
@@ -202,6 +203,7 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
               onUnfollow={() => { close(); onBack(); void store.unfollow(channel.id).catch(() => undefined); }}
               onAsk={() => { setOpen({ kind: "ask", id: channel.id }); }}
               onRemovePoster={(keyRef) => { setOpen({ kind: "removePoster", id: channel.id, keyRef }); }}
+              onStopSharing={() => { setOpen({ kind: "stopSharing", id: channel.id }); }}
             />
           );
         } else if (shown.kind === "discussion") {
@@ -210,7 +212,8 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
         else if (shown.kind === "removePoster") {
           const poster = channel.posters?.find((p) => p.keyRef === shown.keyRef);
           if (poster !== undefined) sheets = <RemovePosterSheet store={store} channel={channel} poster={poster} onClose={close} />;
-        } else if (shown.kind === "remove") sheets = <RemoveSheet store={store} channel={channel} onClose={close} onRemoved={() => { close(); onBack(); }} />;
+        } else if (shown.kind === "stopSharing") sheets = <StopSharingSheet store={store} channel={channel} onClose={close} />;
+        else if (shown.kind === "remove") sheets = <RemoveSheet store={store} channel={channel} onClose={close} onRemoved={() => { close(); onBack(); }} />;
         else {
           const post = channel.posts.find((p) => p.postId === shown.postId);
           if (post !== undefined && shown.kind === "takeBack") sheets = <TakeBackSheet store={store} channel={channel} post={post} onClose={close} onTakenBack={() => { setTakenBack(post.postId); close(); }} />;
@@ -569,7 +572,7 @@ function ShareSheet({ channel, sharing, onClose }: { readonly channel: Channel; 
   );
 }
 
-function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void }) {
+function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussion, onAsk, onRemovePoster, onStopSharing }: { readonly channel: Channel; readonly groups: ChannelGroups | undefined; readonly onClose: () => void; readonly onUnfollow: () => void; readonly onRemove: () => void; readonly onDiscussion: () => void; readonly onAsk: () => void; readonly onRemovePoster: (keyRef: string) => void; readonly onStopSharing: () => void }) {
   const linked = groups?.list.find((g) => g.id === channel.discussion);
   return (
     <Sheet title={channel.name === "" ? copy.untitled : channel.name} closeLabel={copy.close} onClose={onClose}>
@@ -605,6 +608,7 @@ function AboutSheet({ channel, groups, onClose, onUnfollow, onRemove, onDiscussi
             <Text as="p" size="sm">{copy.open.noAlerts}</Text>
             {channel.posting === undefined ? null : <Text as="p" size="sm">{copy.ask[channel.posting]}</Text>}
             {channel.posting === "listed" ? <Text as="p" size="sm">{copy.ask.unfollowKeeps}</Text> : <Button onClick={onAsk}>{channel.posting === "waiting" ? copy.ask.showLink : copy.ask.open}</Button>}
+            {channel.posting === undefined || (channel.posting === "waiting" && !channel.posts.some((p) => p.mine && !p.retracted)) ? null : <Button variant="danger" onClick={onStopSharing}>{copy.ask.stop}</Button>}
             <Button onClick={onUnfollow}>{copy.about.unfollow}</Button>
           </>
         )}
@@ -773,6 +777,32 @@ function AddPosterSheet({ store, link, channel, ready, onClose, onAdded }: { rea
         {problem === undefined ? null : <Text as="p" role="alert">{problem}</Text>}
         <Button type="submit" variant="primary" disabled={busy}>{busy ? copy.posters.adding : copy.posters.add}</Button>
       </form>
+    </Sheet>
+  );
+}
+
+function StopSharingSheet({ store, channel, onClose }: { readonly store: ChannelStore; readonly channel: Channel; readonly onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<ChannelProblem | undefined>();
+  const remember = useReturnAfterBusy(busy);
+  const stop = async (): Promise<void> => {
+    remember();
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const r = await store.stopServing(channel.id);
+      if (r.problem === undefined) { onClose(); return; }
+      setProblem(r.problem);
+    } catch { setProblem("failed"); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title={copy.ask.stopTitle} closeLabel={copy.close} onClose={onClose}>
+      <div className="om-channel__actions">
+        <Text as="p">{copy.ask.stopBody}</Text>
+        {problem === undefined ? null : <Text as="p" role="alert">{copy.problems[problem]}</Text>}
+        <Button variant="danger" disabled={busy} onClick={() => { void stop(); }}>{busy ? copy.posters.working : copy.ask.stopConfirm}</Button>
+      </div>
     </Sheet>
   );
 }

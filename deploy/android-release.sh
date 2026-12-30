@@ -5,6 +5,9 @@
 #
 #   deploy/android-release.sh <web release> [options]
 #
+# It first stops unless this checkout's commit has passed its checks on GitHub, running the ones that have not run
+# (require-checks.mjs; can take over an hour). A --dry-run is not stopped: it signs and uploads nothing.
+#
 #   <web release>   0.4.1 | a release folder | om-web-0.4.1.zip
 #                   A version number is taken from apps/web/release/ (where release-sign-and-stage.sh keeps it), else from the
 #                   website repository's branch release/om-web-<version>.
@@ -27,7 +30,7 @@ set -euo pipefail
 
 die() { printf 'android-release: %s\n' "$*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
-usage() { sed -n '4,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '4,34p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ $# -ge 1 ] || usage
 release=$1
@@ -85,6 +88,12 @@ if [ -z "$dry" ]; then
 fi
 [ -z "$keystore" ] || secret "keystore" "$keystore"
 [ -z "$play_key" ] || secret "Play service account key" "$play_key"
+
+if [ -z "$dry" ]; then
+  say "Checking that this commit passed its checks"
+  command -v gh >/dev/null || die "gh is not installed; it reads and starts the checks"
+  node "$om/deploy/require-checks.mjs" HEAD --checkout "$om" || die "nothing was built or signed"
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

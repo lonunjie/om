@@ -563,6 +563,37 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     expect(await again.store.post(t.id, "back")).toEqual({ kind: "sent" });
   });
 
+  it("takes a poster's posts off their Beacon when they stop sharing them", async () => {
+    const t = await team();
+    await letIn(t);
+    await t.ana.store.post(t.id, "from Ana");
+    t.hers.offline = true;
+    expect(await t.ana.store.stopServing(t.id)).toEqual({ problem: "offline" });
+    expect(only(t.ana).posting).toBe("listed");
+    t.hers.offline = false;
+    expect(await t.ana.store.stopServing(t.id)).toEqual({});
+    expect(only(t.ana).posting).toBeUndefined();
+    expect(texts(t.ana)).toEqual(["from the owner"]);
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    expect(texts(f)).toEqual(["from the owner"]);
+    expect(await t.ana.store.requestPost(t.id)).toEqual({ problem: "stopped" });
+  });
+
+  it("counts posters' posts the owner has not seen", async () => {
+    const t = await team();
+    await letIn(t);
+    await t.ana.store.post(t.id, "one");
+    await t.owner.store.open(t.id);
+    expect(only(t.owner).unread).toBe(1);
+    await t.owner.store.markRead(t.id);
+    expect(only(t.owner).unread).toBe(0);
+    await t.ana.store.post(t.id, "two");
+    await t.owner.store.post(t.id, "mine");
+    await t.owner.store.open(t.id);
+    expect(only(t.owner).unread).toBe(1);
+  });
+
   it("refuses a request link for a channel this device does not own", async () => {
     const t = await team();
     const asked = await t.ana.store.requestPost(t.id);
