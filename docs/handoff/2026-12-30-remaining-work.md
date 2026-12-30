@@ -61,6 +61,7 @@ Many new screens have not been looked at by eye.
 | Translations (Spanish and Chinese first, Hosted Weblate) | M | |
 | Plugins and bridges | L | When users ask (ADR-0345) |
 | Desktop and iOS apps, screen sharing, independent audits | L | Later by plan |
+| Reviewer and tester links, see [`2026-12-30-reviewer-test-links.md`](2026-12-30-reviewer-test-links.md) | M-L | Not built |
 
 ## Android sign-in and screens
 
