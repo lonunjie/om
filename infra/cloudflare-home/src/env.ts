@@ -33,6 +33,12 @@ export interface Env {
   readonly USAGE?: DurableObjectNamespace<UsageMeter>;
   /** The guest registry (om.sponsorship.v1, ADR-0354): one object for the whole Home. Absent in a deployment whose configuration predates it: guests are then neither advertised nor hosted. The same object keeps the owner's device admissions (om.devices.v1, ADR-0377). */
   readonly GUESTS?: DurableObjectNamespace<GuestRegistry>;
+  /** `1` turns on review and tester links (om.review.links.v1, ADR-0461). Unset in every release: only a Beacon kept for review sets it. */
+  readonly OM_REVIEW?: string;
+  /** How many days a tester account lasts (1 to 30, default 7). */
+  readonly OM_REVIEW_ACCOUNT_DAYS?: string;
+  /** The app the owner page builds links for (default `https://omchat.app`). */
+  readonly OM_REVIEW_APP?: string;
   /** `0` turns guest hosting off even where it is bound and admission is configured. */
   readonly OM_SPONSORSHIP?: string;
   /** The publication mirror of the owner's channels (om.publication.mirror.v1, ADR-0365); `OM_PUBLICATIONS=0` switches it off. */

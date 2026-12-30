@@ -482,3 +482,33 @@ owner's devices, and never a guest's. The Home sees names, lengths and times, ne
 parameters). Past the first or the last a store is refused with `quota`, detail class 4, and nothing is removed to make
 room. An upload is held like a blob put when the day's free use runs low; reads and deletes are never held. A device
 checks what it reads against the pool's own seals and digests, so the Home is trusted only to keep the bytes.
+
+## 12. Review and tester links (ADR-0461, feature `om.review.links.v1`)
+
+Optional, and **off unless the deployment sets `OM_REVIEW=1`**: it is meant for a Beacon kept only for store review and
+testing, never for a person's own Beacon. It also needs owner admission and the guest registry. Where it is off, every
+path below answers `not_found` and the feature is not listed.
+
+A link makes throwaway accounts without a sign-up. Each account is a **tester**: its device makes its own 32-byte
+admission secret, as a guest does, and only `admissionHash` of it reaches the Beacon.
+
+| Operation | Binding | Body | Answer | Failures |
+|---|---|---|---|---|
+| owner page | `GET /review` | none | a self-contained HTML page that calls the operations below | `not_found` |
+| make link | `POST /v1/review/links` | JSON `{ label, expires_at?, limit? }`: `expires_at` absent means 14 days, `null` none; `limit` is 2 to 100 live accounts, 20 if absent | `{ id, token }`: the token is 32 random bytes, base64url, shown once | `unauthorized`, `quota` (16 live links), `expired` |
+| list links | `GET /v1/review/links` | none | `{ links: [{ id, label, created_at, expires_at, limit, live, state }] }` | `unauthorized` |
+| revoke link | `DELETE /v1/review/links/{id}` | none | `204`, idempotent | `unauthorized` |
+| redeem | `POST /v1/review/redeem` | `{ token, admission_hash }` | `{ tester_id, expires_at, limits }` | `unauthorized` (unknown token), `expired`, `revoked` |
+| own state | `GET /v1/review/self` | tester admission | `{ state: "live" or "ended", expires_at }` | `unauthorized` |
+
+Rules. (1) Making, listing and revoking take the Beacon's main secret; a device, guest or tester admission is refused. The
+Beacon keeps only the SHA-256 of a token. (2) A tester admission is accepted, for as long as the account is live, to create
+queues, key pools, descriptors and introduction services (24 in all, queues with the guest quotas of section 3.4 rule 2),
+and to store files, register push and take a call relay lease. It is refused for everything else: passes, devices, guests,
+recovery, publications, group queues, forwarding rooms, usage, release and settings. (3) An account lasts 7 days
+(`OM_REVIEW_ACCOUNT_DAYS`, 1 to 30), never past its link's expiry. (4) At the link's limit a redemption ends the link's
+oldest live account instead of being refused. (5) Revoking a link refuses new accounts and ends its accounts at once. (6)
+An ended account creates nothing and counts against no limit; its queues, key pools, descriptors and introduction
+services close as a guest's do (section 3.4 rules 7 and 8), after the same 30 days (R-266): the floor is not shortened.
+Files an account stored stay until their own retention ends. (7) The app link is
+`https://<app>/#test/<token>.<base64url of the Beacon's origin>`; the token is after `#`, so no web server receives it.

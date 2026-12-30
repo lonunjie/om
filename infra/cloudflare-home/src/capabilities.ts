@@ -15,6 +15,9 @@ export const sponsorshipOn = (env: Env): boolean => env.GUESTS !== undefined && 
 /** Device admissions (om.devices.v1, ADR-0377): bound registry and owner admission. Switching guest hosting off does not switch these off. */
 export const devicesOn = (env: Env): boolean => env.GUESTS !== undefined && admissionHashes(env).length > 0;
 
+/** Review and tester links (om.review.links.v1, ADR-0461): off unless `OM_REVIEW=1`, and then only with the registry and owner admission. */
+export const reviewOn = (env: Env): boolean => env.OM_REVIEW === "1" && env.GUESTS !== undefined && admissionHashes(env).length > 0;
+
 /** The optional wake channel is on unless the deployment sets OM_WAKE=0. */
 export const wakeOn = (env: Env): boolean => env.OM_WAKE !== "0";
 
@@ -74,7 +77,7 @@ export function capabilitiesDocument(env: Env, recoveryScopeId?: string): Record
     provider_id: env.OM_PROVIDER_ID ?? "om-reference-home",
     provider_kinds: ["relay", "key_material", "discovery_relay", "intro_gate", ...(blobsOn(env) ? ["blob"] : []), ...(recoveryOn(env) ? ["recovery"] : []), ...(media === undefined ? [] : ["media"])],
     durability_class: "durable",
-    features: Object.values(FEATURES).filter((f) => ((f !== FEATURES.relayWake && f !== FEATURES.relayPresence) || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.pool || poolOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayWatch || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.deviceAdmissions || devicesOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env)) && (f !== FEATURES.roomFanout || roomsOn(env))).sort(),
+    features: Object.values(FEATURES).filter((f) => ((f !== FEATURES.relayWake && f !== FEATURES.relayPresence) || wakeOn(env)) && ((f !== FEATURES.admission && f !== FEATURES.relayRelease) || admissionHashes(env).length > 0) && (f !== FEATURES.blobSpool || blobsOn(env)) && (f !== FEATURES.pool || poolOn(env)) && (f !== FEATURES.relayPush || pushOn(env)) && (f !== FEATURES.relayWatch || pushOn(env)) && (f !== FEATURES.relayUsage || usageOn(env)) && (f !== FEATURES.recoveryStore || recoveryOn(env)) && (f !== FEATURES.mediaTurn || media !== undefined) && (f !== FEATURES.mediaSfu || sfuOn(env)) && (f !== FEATURES.sponsorship || sponsorshipOn(env)) && (f !== FEATURES.deviceAdmissions || devicesOn(env)) && (f !== FEATURES.publicationMirror || publicationsOn(env)) && (f !== FEATURES.roomFanout || roomsOn(env)) && (f !== FEATURES.reviewLinks || reviewOn(env))).sort(),
     ...(media === undefined ? {} : { media }),
     api_versions: ["1"],
     health: "healthy",

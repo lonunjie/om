@@ -10091,6 +10091,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0461-review-and-tester-links.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -17308,6 +17315,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/src/review-page.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/src/rooms.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -17554,6 +17568,13 @@
     },
     {
       "path": "infra/cloudflare-home/test/release.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/cloudflare-home/test/review.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",
