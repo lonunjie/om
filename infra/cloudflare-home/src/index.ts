@@ -525,7 +525,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   // ----------------------------------------------------------------------------------------------- relay
   if (path.startsWith("/v1/sponsorship/")) return guests(request, env, path);
   if (path.startsWith("/v1/review/")) return review(request, env, path);
-  if (path === "/review") return reviewOn(env) && m === "GET" ? reviewPage(env.OM_REVIEW_APP ?? "https://omchat.app") : fail("not_found");
+  if (path === "/review") return reviewOn(env) && m === "GET" ? reviewPage(env.OM_REVIEW_APP ?? "") : fail("not_found");
   if (path === DEVICES_PATH || path.startsWith(`${DEVICES_PATH}/`)) return devices(request, env, path);
   if (path === "/v1/relay/queues") {
     if (m !== "POST") return fail("invalid_request");

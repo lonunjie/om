@@ -12,7 +12,6 @@ li{margin:.75rem 0;list-style:none}ul{padding:0}output{display:block;word-break:
 
 const SCRIPT = `
 const $ = (id) => document.getElementById(id);
-const app = document.body.dataset.app;
 let secret = "";
 const say = (t) => { $("status").textContent = t; };
 const call = async (method, path, body) => {
@@ -43,7 +42,7 @@ $("new").onsubmit = (e) => {
   run(async () => {
     const days = Number($("days").value);
     const { token } = await call("POST", "/v1/review/links", { label: $("label").value.trim(), limit: Number($("limit").value), expires_at: $("forever").checked ? null : Math.floor(Date.now() / 1000) + days * 86400 });
-    const link = app + "/#test/" + token + "." + b64(location.origin);
+    const link = $("app").value.trim().replace(/\\/+$/, "") + "/#test/" + token + "." + b64(location.origin);
     $("made").textContent = link;
     $("copy").hidden = false;
     $("copy").onclick = () => navigator.clipboard.writeText(link).then(() => say("Copied"));
@@ -57,10 +56,10 @@ const escapeAttribute = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${
 export function reviewPage(app: string): Response {
   const nonce = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test links</title><style nonce="${nonce}">${STYLE}</style></head>
-<body data-app="${escapeAttribute(app.replace(/\/+$/, ""))}"><h1>Test links</h1>
+<body><h1>Test links</h1>
 <form id="unlock"><label for="secret">Setup secret</label><input id="secret" type="password" autocomplete="off" required><button>Open</button></form>
 <div id="main" hidden>
-<form id="new"><label for="label">Who is it for</label><input id="label" maxlength="40">
+<form id="new"><label for="app">App address</label><input id="app" type="url" value="${escapeAttribute(app)}" required><label for="label">Who is it for</label><input id="label" maxlength="40">
 <label for="limit">Accounts at once</label><input id="limit" type="number" min="2" max="100" value="20" required>
 <label for="days">Days it works</label><input id="days" type="number" min="1" max="365" value="14" required>
 <label><input id="forever" type="checkbox"> No expiry (store review)</label><button>New link</button></form>

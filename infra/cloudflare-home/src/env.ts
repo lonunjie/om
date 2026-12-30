@@ -37,7 +37,7 @@ export interface Env {
   readonly OM_REVIEW?: string;
   /** How many days a tester account lasts (1 to 30, default 7). */
   readonly OM_REVIEW_ACCOUNT_DAYS?: string;
-  /** The app the owner page builds links for (default `https://omchat.app`). */
+  /** The app the owner page builds links for; unset, the owner types it on the page. */
   readonly OM_REVIEW_APP?: string;
   /** `0` turns guest hosting off even where it is bound and admission is configured. */
   readonly OM_SPONSORSHIP?: string;
