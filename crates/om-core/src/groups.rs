@@ -1804,6 +1804,9 @@ pub struct GroupRec {
     /// The head names a group queue (ADR-0420): so that nothing has to be opened to know that none does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub queue: bool,
+    /// The photo the head names (ADR-0437): so that nothing has to be opened to know whether one is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<String>,
 }
 
 impl GroupRec {
@@ -1813,6 +1816,7 @@ impl GroupRec {
             head_hash: crate::crypto::hex(&s.hash()),
             next_end_s: s.moderation().ends().into_iter().map(|e| e.2).min(),
             queue: s.queue_home().is_some(),
+            photo: s.profile.avatar_ref.clone(),
         }
     }
 

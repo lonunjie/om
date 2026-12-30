@@ -51,6 +51,7 @@ impl AppState {
             || self.group_links_due(now_ms)
             || self.group_own_due(now_ms)
             || self.group_scope_due(now_ms)
+            || self.group_photo_asks_due(now_ms)
             || (self.groups.iter()).any(|(conv, g)| self.group_ends_due(conv, g, now_ms))
     }
 
@@ -210,6 +211,22 @@ impl AppState {
                 Ok(()) => {
                     *self = trial;
                     all.push(rep);
+                }
+                // The outbox is full: they stay due.
+                Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,
+            }
+        }
+        if self.group_photo_asks_due(ctx.now_ms) {
+            let mut trial = self.clone();
+            let snapshot = zeroize::Zeroizing::new(ctx.engine.snapshot());
+            let mut rep = GroupReply::default();
+            trial.group_photo_asks_step(ctx, &mut rep);
+            match trial.carry_outbox_add(&rep, ctx.now_ms / 1000) {
+                Ok(()) => {
+                    *self = trial;
+                    if !rep.out.is_empty() {
+                        all.push(rep);
+                    }
                 }
                 // The outbox is full: they stay due.
                 Err(_) => mls(ctx.engine.restore_snapshot(&snapshot))?,

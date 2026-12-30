@@ -58,7 +58,6 @@ Many new screens have not been looked at by eye.
 | Direct download of large files from the storage pool | M | ADR-0422 |
 | Storage pool: keep from group chats, desktop and Android members | M-L | |
 | "Send anyway" for groups above 512 devices | S | ADR-0420 |
-| Ask again for a missed group photo | S-M | ADR-0437 |
 | Replacing a safety code with two main devices; Beacon capability check for the recovery kit | M | ADR-0451 |
 | Referral tokens | S-M | ADR-0435 |
 | Agent-access browser test "sends on its own" fails now and then | S | |
