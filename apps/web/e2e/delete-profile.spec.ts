@@ -27,7 +27,7 @@ async function makeChannel(page: Page): Promise<string> {
   await expect(page.getByRole("log", { name: "Posts" }).getByText("Seeds are in")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Not sent yet. OM sends it when it can")).toHaveCount(0);
   await page.getByRole("button", { name: "Share channel" }).click();
-  const link = (await page.getByRole("dialog", { name: "Share channel" }).locator("code[translate=no]").textContent()) ?? "";
+  const link = (await page.getByRole("dialog", { name: "Share channel" }).locator("[data-channel-link]").getAttribute("data-channel-link")) ?? "";
   const id = /#channel\/([A-Za-z0-9_-]+)~/.exec(link)?.[1];
   if (id === undefined) throw new Error("no channel id");
   return id;

@@ -76,7 +76,7 @@ test("the owner posts; a follower from the link sees the post, an edit, a remova
 
   await page.getByRole("button", { name: "Share channel" }).click();
   const share = page.getByRole("dialog", { name: "Share channel" });
-  const link = (await share.locator("code[translate=no]").textContent())?.trim() ?? "";
+  const link = (await share.locator("[data-channel-link]").getAttribute("data-channel-link")) ?? "";
   expect(link).toMatch(/\/#channel\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]+~[A-Za-z0-9_-]+$/);
   await share.getByRole("button", { name: "Close" }).click();
 
@@ -139,7 +139,7 @@ test("a second person asks to post, posts from their own Beacon and is removed",
   await expect(log.getByText("Owner here")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Share channel" }).click();
   const share = page.getByRole("dialog", { name: "Share channel" });
-  const link = (await share.locator("code[translate=no]").textContent())?.trim() ?? "";
+  const link = (await share.locator("[data-channel-link]").getAttribute("data-channel-link")) ?? "";
   await share.getByRole("button", { name: "Close" }).click();
 
   const ana = await follower(browser, LOCKED_RELAY_2, E2E_ADMISSION_SECRET_2);
@@ -151,7 +151,7 @@ test("a second person asks to post, posts from their own Beacon and is removed",
   await ana.getByRole("button", { name: "Ask to post" }).click();
   const ask = ana.getByRole("dialog", { name: "Ask to post here" });
   await ask.getByRole("button", { name: "Make my request link" }).click();
-  const request = (await ask.locator("code[translate=no]").textContent({ timeout: 30_000 }))?.trim() ?? "";
+  const request = (await ask.locator("[data-channel-link]").getAttribute("data-channel-link", { timeout: 30_000 })) ?? "";
   expect(request).toMatch(/\/#channel-poster\/[A-Za-z0-9_-]+~[A-Za-z0-9_-]+~[A-Za-z0-9_-]+$/);
   await ask.getByRole("button", { name: "Close" }).click();
 

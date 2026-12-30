@@ -50,6 +50,7 @@ test("a group photo reaches members and someone invited later, and goes when it 
   await alice.page.getByRole("dialog").getByRole("button", { name: /^Name, photo and description/ }).click();
   const profile = alice.page.getByRole("dialog", { name: "Name, photo and description" });
   await profile.locator("input[type=file]").setInputFiles({ name: "trip.png", mimeType: "image/png", buffer: png() });
+  await alice.page.getByRole("button", { name: "Use photo" }).click(); // the square is chosen before it is used (ADR-UIUX-0028)
   await expect(profile.getByRole("button", { name: "Change group photo" })).toBeVisible({ timeout: 30_000 });
   await profile.getByRole("button", { name: "Close" }).click();
   await expect(headerPhoto(alice)).toBeVisible({ timeout: 30_000 });

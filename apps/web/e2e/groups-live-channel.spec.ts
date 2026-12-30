@@ -36,7 +36,7 @@ test("a reader in the channel's discussion group opens it from the channel", asy
 
   await olive.page.getByRole("button", { name: "Share channel" }).click();
   const share = olive.page.getByRole("dialog", { name: "Share channel" });
-  const link = (await share.locator("code[translate=no]").textContent())?.trim() ?? "";
+  const link = (await share.locator("[data-channel-link]").getAttribute("data-channel-link")) ?? "";
   expect(link).toMatch(/\/#channel\//);
   await share.getByRole("button", { name: "Close" }).click();
 
