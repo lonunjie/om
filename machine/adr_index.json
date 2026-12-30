@@ -4309,7 +4309,9 @@
         "ADR-0376"
       ],
       "index_title": "One Beacon per person, and nothing left behind",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0452"
+      ]
     },
     {
       "id": "ADR-0378",
@@ -5100,6 +5102,18 @@
       "date": "2026-12-30",
       "path": "decisions/ADR-0451-the-recovery-kit-reaches-another-main-device-reviewed-by-ai.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0452",
+      "title": "Several Beacons can be deleted together and one new one made (operator decision)",
+      "status": "Accepted by the operator (Majal, 2026-12-30: \"what if i want to delete both and start new?\"). No security claim.",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0452-delete-every-beacon-and-start-new.md",
+      "amends": [
+        "ADR-0377"
+      ],
+      "index_title": "Several Beacons can be deleted together and one new one made",
       "amended_by": []
     }
   ]

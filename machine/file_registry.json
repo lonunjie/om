@@ -1684,20 +1684,6 @@
       "authority": "product_implementation"
     },
     {
-      "path": "apps/web/e2e/zz-local.config.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
-      "path": "apps/web/e2e/zz-shot.spec.ts",
-      "class": "product_code",
-      "domain": "client_endpoint_distribution",
-      "license": "MPL-2.0",
-      "authority": "product_implementation"
-    },
-    {
       "path": "apps/web/index.html",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
