@@ -195,9 +195,22 @@ async function guests(request: Request, env: Env, path: string): Promise<Respons
     if (typeof expires !== "number" || !Number.isSafeInteger(expires)) return fail("invalid_request");
     const pass = new Uint8Array(24);
     crypto.getRandomValues(pass);
-    const minted = await reg.mint(hex(await sha256(pass)), expires, nowS(), maker);
+    const minted = await reg.mint(hex(await sha256(pass)), expires, nowS(), maker, b["unapproved"] === true);
     if (!minted.ok) return fail(minted.error);
     return privateJson({ pass: toBase64Url(pass) });
+  }
+  if (path === "/v1/sponsorship/guests/place") {
+    // ADR-0453: the owner names a place by a capability of the guest's own mailbox, as a request to join carries one.
+    if ((await admittedOwn(request, env)) === false) return fail("unauthorized");
+    if (m !== "POST") return fail("invalid_request");
+    const b = await jsonBody(request, 512);
+    const keep = b["keep"];
+    let cap: Uint8Array | undefined;
+    try { cap = typeof b["cap"] === "string" ? fromBase64Url(b["cap"]) : undefined; } catch { cap = undefined; }
+    if (cap === undefined || !wellFormed(cap, 16) || cap.length > 64 || typeof keep !== "boolean") return fail("invalid_request");
+    const guest = await queueOf(env, cap).guestMaker(cap);
+    if (guest !== "") await reg.settle(guest, keep, nowS());
+    return ok(new Uint8Array(0));
   }
   // Everything else is the main secret's alone.
   if (!(await admitted(request, env))) return fail("unauthorized");

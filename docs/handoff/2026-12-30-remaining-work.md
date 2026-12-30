@@ -31,7 +31,8 @@ prepare a release, until they ask.
   code under Maximum Privacy or after more than 8 account changes; the recovery kit needs a new safety code on existing
   accounts.
 - Swiping a chat left now archives it on that device.
-- Anyone holding a new group link can take a guest place on the sharer's Beacon (10 at a time, 5 a day).
+- Anyone holding a new group link can take a guest place on the sharer's Beacon (10 at a time, 5 a day). It counts for a
+  day, and for the full 30 once they are let in; turning them down frees it at once (ADR-0453).
 - No security claims: not independently audited.
 
 ## Not yet tried for real
@@ -64,6 +65,7 @@ Many new screens have not been looked at by eye.
 | Translations (Spanish and Chinese first, Hosted Weblate) | M | |
 | Plugins and bridges | L | When users ask (ADR-0345) |
 | Desktop and iOS apps, screen sharing, independent audits | L | Later by plan |
+| Reviewer and tester links, see [`2026-12-30-reviewer-test-links.md`](2026-12-30-reviewer-test-links.md) | M-L | Not built |
 
 ## Android sign-in and screens
 

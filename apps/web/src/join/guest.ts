@@ -225,7 +225,8 @@ async function mintPass(env: PoolEnv, secret: Uint8Array, expiresAt: number): Pr
   try {
     const r = await (env.fetch ?? globalThis.fetch.bind(globalThis))(`${env.baseUrl}/v1/sponsorship/passes`, {
       method: "POST", headers: { "content-type": "application/json", "om-admission": toBase64Url(secret) },
-      body: JSON.stringify({ request_id: toBase64Url(crypto.getRandomValues(new Uint8Array(16))), expires_at: expiresAt }),
+      // `unapproved`: the place ends after a day unless the person is let into a group (ADR-0453).
+      body: JSON.stringify({ request_id: toBase64Url(crypto.getRandomValues(new Uint8Array(16))), expires_at: expiresAt, unapproved: true }),
     });
     const body = r.status === 200 ? ((await r.json().catch(() => null)) as { pass?: unknown } | null) : null;
     return typeof body?.pass === "string" ? body.pass : null;

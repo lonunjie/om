@@ -1625,6 +1625,20 @@ pub struct PeerRoute {
     pub endpoint_pk: String,
 }
 
+impl PeerRoute {
+    /// The relay entries of the stored record, which was verified when it was learned.
+    pub(crate) fn relays(&self) -> Vec<RelayEntry> {
+        (|| {
+            let body = envelope_body(&unhex(&self.record).ok()?).ok()?;
+            let v = cbor::decode(&body).ok()?;
+            (v.get(4).ok()?.a().ok()?.iter())
+                .map(RelayEntry::from_v)
+                .collect::<Option<Vec<_>>>()
+        })()
+        .unwrap_or_default()
+    }
+}
+
 /// What the invite lane has queued for the host to pump (verified; nothing here has touched group state).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

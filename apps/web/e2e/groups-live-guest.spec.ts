@@ -61,7 +61,11 @@ test("a group link with guest places: a new person types a name, is let in and b
   await join.getByRole("button", { name: "Ask to join" }).click();
   await expect(join.getByText("Waiting for an admin")).toBeVisible({ timeout: 60_000 });
   await join.getByRole("button", { name: "Close", exact: true }).click();
+  // Letting Rex in keeps their guest place (ADR-0453): Alice's device tells her Beacon.
+  const kept: string[] = [];
+  alice.page.on("request", (r) => { if (r.url().endsWith("/v1/sponsorship/guests/place")) kept.push(r.postData() ?? ""); });
   await letIn(alice, rex, GROUP);
+  await expect.poll(() => kept.some((b) => b.includes('"keep":true')), { timeout: 60_000 }).toBe(true);
   await toList(page);
   await expect(page.getByRole("option", { name: new RegExp(GROUP) })).toBeVisible({ timeout: 120_000 });
   await openGroup(rex, GROUP);

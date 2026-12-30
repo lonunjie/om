@@ -105,6 +105,15 @@ fn state(p: &P) -> serde_json::Value {
 }
 
 /// Nothing of a request is left on this device: no request, no route, no pin of `account`.
+/// ADR-0453: the mailboxes `p`'s host would keep (true) or end (false) the guest places of.
+fn places(p: &P, keep: bool) -> Vec<Vec<u8>> {
+    let all = p.rt.core.group_guest_places(&p.ctx).unwrap();
+    all.into_iter()
+        .filter(|x| x.keep == keep)
+        .map(|x| x.capability)
+        .collect()
+}
+
 fn nothing_left(p: &P, account: &str) {
     let s = state(p);
     let c = &s["groupCarriage"];
@@ -144,6 +153,7 @@ fn whoever_opens_a_link_joins_after_an_admins_yes_and_is_nobodys_contact() {
         (seen.text.as_ref(), seen.can_end, seen.can_help),
         (None, false, false)
     );
+    let members_before = places(&ps[0], true).len();
     let id = ask(&mut ps[2], &link).unwrap();
     assert_eq!(ask(&mut ps[2], &link).unwrap_err().0, "already_asked");
     assert_eq!(preview(&ps[2], &link).invite_id, Some(id.clone()));
@@ -163,6 +173,8 @@ fn whoever_opens_a_link_joins_after_an_admins_yes_and_is_nobodys_contact() {
         assert_eq!(ps[i].detail(&conv).links[0].uses, 1);
     }
     assert!(asked(&ps[2]).is_empty());
+    assert_eq!(places(&ps[0], true).len(), members_before + 1);
+    assert!(places(&ps[0], false).is_empty());
     assert_eq!(preview(&ps[2], &link).state, LinkState::AlreadyMember);
     assert_eq!(ask(&mut ps[2], &link).unwrap_err().0, "already_member");
     assert_eq!(convs(&ps[0]).len(), contacts, "no contact came of it");
@@ -231,11 +243,16 @@ fn a_blocked_person_and_one_the_admin_refused_get_nowhere_and_leave_nothing() {
     tick_all(&mut ps, HOUR);
     run(&mut ps, &ALL, 3);
     assert_eq!(ps[0].detail(&conv).join_requests.len(), 1);
+    let members = places(&ps[0], true);
+    assert!(places(&ps[0], false).is_empty());
     ps[0]
         .dob(GroupIntent::DeclineJoin {
             invite_id: id.clone(),
         })
         .unwrap();
+    let turned_down = places(&ps[0], false);
+    assert_eq!(turned_down.len(), 1);
+    assert!(!members.contains(&turned_down[0]));
     for _ in 0..2 {
         tick_all(&mut ps, DAY);
         run(&mut ps, &ALL, 2);

@@ -948,6 +948,10 @@ enum Command {
     GroupCarriageStatus {
         ctx: ProfileExecutionContext,
     },
+    /// `{places: [{relayUri, capability, keep}]}`: group members' and turned-down askers' mailboxes (ADR-0453).
+    GroupGuestPlaces {
+        ctx: ProfileExecutionContext,
+    },
     /// `{invitations: [{relationshipId, inviteId, groupName, receivedS}], overflow: {invites, replies}}`: the group invitations
     /// held without the group engine (base module too) and what could not be kept. Read-only; never accepts anything.
     GroupHeldInvitations {
@@ -3848,6 +3852,16 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
             Command::ClosedIdentityQueues { ctx } => {
                 let retire = self.core()?.closed_identity_queues(&ctx)?;
                 Ok(json!({ "retire": serde_json::to_value(&retire).unwrap_or(Value::Null) }))
+            }
+            Command::GroupGuestPlaces { ctx } => {
+                let places = self.core()?.group_guest_places(&ctx)?;
+                Ok(json!({
+                    "places": places.iter().map(|p| json!({
+                        "relayUri": p.relay_uri,
+                        "capability": om_core::crypto::hex(&p.capability),
+                        "keep": p.keep,
+                    })).collect::<Vec<_>>(),
+                }))
             }
             Command::GroupCarriageStatus { ctx } => {
                 let st = self.core()?.group_carriage_status(&ctx)?;
