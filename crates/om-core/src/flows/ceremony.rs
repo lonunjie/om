@@ -710,13 +710,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     ) -> OutcomeClass {
         use RejectReason::*;
         let rej = |r| OutcomeClass::Rejected { reason: r };
-        // ADR-0450: only a device with nothing of any account may join, because it credits a recovery's wait. A device
-        // waiting out its own recovery already holds a head and a running timer.
-        if self.st.device.is_some()
-            || !self.st.app.acs_chain.is_empty()
-            || self.st.app.link_join.is_some()
-            || self.st.app.recovery_join.is_some()
-        {
+        if self.st.device.is_some() || self.st.app.link_join.is_some() {
             return rej(Conflict);
         }
         let now_s = self.now_s();
@@ -731,6 +725,11 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         }
         if expiry_s > now_s + CEREMONY_TTL_MS / 1000 + 60 {
             return rej(Invalid); // the offering device never makes a longer ceremony
+        }
+        // ADR-0450: only a device with nothing of any account may join, because it credits a recovery's wait. A device
+        // waiting out its own recovery already holds a head and a running timer.
+        if !self.st.app.acs_chain.is_empty() || self.st.app.recovery_join.is_some() {
+            return rej(Conflict);
         }
         // ADR-0377: only the hash is asked for and sent; a secret given here by mistake is refused before anything is sent.
         let admission = match admission_hash.map(super::device_admission::parse_hash) {
