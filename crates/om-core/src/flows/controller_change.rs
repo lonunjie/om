@@ -135,6 +135,14 @@ fn kit_for_head(head: &Acs, policy: &[u8], kit: &[u8]) -> bool {
 }
 
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
+    fn recovery_waiting(&self) -> bool {
+        self.st
+            .app
+            .recovery_requests
+            .values()
+            .any(|r| r.state == RecoveryObsState::Waiting)
+    }
+
     pub(super) fn offer_controller_change(
         &mut self,
         op: &OperationId,
@@ -156,6 +164,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         // Said before a link is shown (ADR-0374, amendment 2026-12-24).
         if !remove && self.st.app.new_code_before_main_device(self.now_ms) {
             return rej(PolicyDenied);
+        }
+        // It could not veto until it has the recovery kit (ADR-0451).
+        if !remove && self.recovery_waiting() {
+            return rej(Conflict);
         }
         if self.st.app.controller_change.is_some() {
             return rej(Conflict);
@@ -334,6 +346,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if !c.remove && self.st.app.new_code_before_main_device(self.now_ms) {
             return Err(PolicyDenied);
         }
+        if !c.remove && self.recovery_waiting() {
+            return Err(Conflict);
+        }
         let raw = unhex(c.request.as_deref().ok_or(StaleState)?).map_err(|_| IntegrityFailure)?;
         let request = verify_request(&c, &head, &creds, &proof, &raw).ok_or(IntegrityFailure)?;
         let signed = match &request {
@@ -364,6 +379,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 .as_deref()
                 .and_then(|k| unhex(k).ok())
             && kit_for_head(&child, &policy, &kit)
+            // A certified kit goes over the session, where the other device checks its place (ADR-0451).
+            && RecoveryKit::from_bytes(&kit).is_ok_and(|k| k.place_proof.is_none())
         {
             // Field 9 goes to another device only as the key of a second code (ADR-0443).
             let kit = match RecoveryKit::from_bytes(&kit) {

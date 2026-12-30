@@ -63,8 +63,11 @@ pub(super) fn fuzz_inbox_item(raw: &[u8]) -> Result<(), &'static str> {
 impl<R: RngCore + CryptoRng> Tx<'_, R> {
     /// Retain just the old drain credential and verifier before the verified replacement swaps the kit and policy.
     pub(super) fn retire_recovery_inbox(&mut self) {
-        let (Some(kit), Some((_, _, policy))) = (self.recovery_kit_value(), self.recovery_ctx())
-        else {
+        // From the stored policy, not the head: a delivered kit replaces the old one after the head has moved on.
+        let policy = self.st.app.recovery_policy.as_deref().and_then(|p| {
+            crate::recovery::RecoveryPolicy::from_body(&crate::crypto::unhex(p).ok()?).ok()
+        });
+        let (Some(kit), Some(policy)) = (self.recovery_kit_value(), policy) else {
             return;
         };
         let Some(key) = policy

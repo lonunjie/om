@@ -1326,6 +1326,38 @@
       "object": "ServiceCard body: the approval evidence of the installation the person who adds it signs (ADR-0446)",
       "wave": "W4",
       "status": "frozen"
+    },
+    {
+      "label": "OM-RECOVERY-KIT-PLACE-BIND-SIG-v1",
+      "use": "signature",
+      "construction": "DS-SIG",
+      "object": "RecoveryKitPlaceBinding (ADR-0237, ADR-0451; role recovery, signer = AccountID)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-RECOVERY-KIT-SECRETS-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH",
+      "object": "the write capability, record key, inbox capability and relationship key of a certified kit (ADR-0451)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-RECOVERY-KIT-TRANSFER-HASH-v1",
+      "use": "hash",
+      "construction": "DS-HASH",
+      "object": "RecoveryKit transfer digest between main devices (ADR-0232)",
+      "wave": "W1",
+      "status": "frozen"
+    },
+    {
+      "label": "OM-RECOVERY-KIT-ACK-BIND-v1",
+      "use": "context",
+      "construction": "canonical CBOR tuple",
+      "object": "acknowledgement of a delivered kit (ADR-0232)",
+      "wave": "W1",
+      "status": "frozen"
     }
   ]
 }

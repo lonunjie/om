@@ -5092,6 +5092,15 @@
         "ADR-0374"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0451",
+      "title": "The recovery kit reaches another main device, reviewed by AI at the owner's direction",
+      "status": "Accepted (operator, 2026-12-30, with an AI review in place of the specialist sign-off).",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0451-the-recovery-kit-reaches-another-main-device-reviewed-by-ai.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

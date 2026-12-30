@@ -318,6 +318,11 @@ fn a_second_controller_shares_the_code_that_replaced_a_used_one() {
     confirm_change(&mut f.rt, &f.ctx, "confirm-old");
     settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
     assert_eq!(controllers(&n.rt, "p-n"), 2, "the phone controls it too");
+    for _ in 0..3 {
+        f.rt.tick(60_000);
+        n.rt.tick(60_000);
+        settle_all(&mut [(&mut f.rt, &f.ctx), (&mut n.rt, &n.ctx)]);
+    }
     for (rt, profile) in [(&f.rt, "q"), (&n.rt, "p-n")] {
         let status = record_status(rt, profile);
         assert!(
