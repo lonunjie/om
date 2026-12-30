@@ -42,6 +42,21 @@ describe("alerts in the Android app (ADR-0364)", () => {
     expect(await two.alerts.enable({ confirmedMaximum: false })).toBe("unavailable");
     expect(two.calls).toEqual([]);
   });
+  it("gives the host the channel pages to look at, and only public ones (ADR-0364 amendment)", async () => {
+    const h = setup({ sockets: 0 });
+    const watch = { base: "https://poster.example", publication: "a".repeat(64), log: "control", page: 2, etag: "seen", more: true } as const;
+    expect(await h.alerts.channels?.set([watch])).toBe(false); // not on yet
+    expect(h.calls).toEqual([]);
+    h.mailboxes(1);
+    await h.alerts.enable({ confirmedMaximum: false });
+    h.mailboxes(0);
+    expect(await h.alerts.channels?.set([watch, { ...watch, base: "http://10.0.0.1" }])).toBe(true);
+    const at = (page: number): string => `https://poster.example/v1/publications/${Buffer.from("a".repeat(64), "hex").toString("base64url")}/control/${String(page)}`;
+    expect(h.calls.at(-1)).toMatchObject({ op: "alerts.start", args: { sockets: [], pages: [{ url: at(2), etag: "seen", next: at(3) }] } });
+    expect(await h.alerts.channels?.state()).toBe("ready");
+    await h.alerts.channels?.set([]);
+    expect(h.ops().at(-1)).toBe("alerts.stop");
+  });
   it("sends the mailboxes of now when the app leaves the screen", async () => {
     const h = setup();
     await h.alerts.enable({ confirmedMaximum: false });

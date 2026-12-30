@@ -1,6 +1,6 @@
 # Design summary: client_endpoint_distribution
 
-<!-- sources: 533fe1441e768fc64cade1c4dcdfce51b3c419b34ace63364f6b9a9f49ca8fde -->
+<!-- sources: 2a194e6b2cfba403860fa5c575626ff07ac1d3edb49884b595688cf11f34843b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Client host, vault, push, update and extension code needs the originals in full.
@@ -8,7 +8,7 @@
 ## Clients and shells
 - The PWA is the canonical client: every user-facing feature ships there first; a native-only feature must be a platform capability. [ADR-0178 §Decision; PWA_NATIVE_AND_CLIENT_DISTRIBUTION_STRATEGY §1]
 - Native shells package the same signed web bundle and never load app code from a live remote origin; no messaging, crypto, session, recovery or provider logic in Kotlin or Swift; no store listing is required for any feature or update. [ADR-0178 §Decision]
-- Android is a thin Java WebView host under the site's origin name; its one bridge answers only that origin's main frame; its wake is `persistent` only (a generic notice, no fetch or decrypt, no FCM, off by default). iOS is the Home Screen PWA for now. [ADR-0355 §Decision; ADR-0364 §Decisions]
+- Android is a thin Java WebView host under the site's origin name; its one bridge answers only that origin's main frame; its wake is `persistent` only (a generic notice, no decrypt, no FCM, off by default). The one thing it fetches is the public pages of channels whose alerts are on. iOS is the Home Screen PWA for now. [ADR-0355 §Decision; ADR-0364 §Decisions; ADR-0364 §Amendment 2026-12-30: channel alerts, looked for by the phone]
 - One portable Core holds security and state logic; `om-ui` is shared; shells add capabilities only. [ADR-0045; CLIENT_AND_EXTENSION_ARCHITECTURE §2026-09-22 13:42 canonical addendum]
 - Moving to another origin, host or a native app is a new device link with fresh keys and push registration; never copy browser database or key files. [DEVICE_VAULT_CLIENT_HOST_AND_MIGRATION §6; DEVICE_VAULT_CLIENT_HOST_AND_MIGRATION §8; ADR-0059]
 - The hosting origin is part of the endpoint: strict CSP, no third-party or analytics scripts, no remote code; never claim the PWA survives a malicious origin. [DEVICE_VAULT_CLIENT_HOST_AND_MIGRATION §3; PWA_REFERENCE_CLIENT §Security rules for the web origin]

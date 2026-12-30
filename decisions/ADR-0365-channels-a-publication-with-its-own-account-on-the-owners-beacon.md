@@ -104,8 +104,9 @@ What others learn:
   The app says this before alerts are turned on. No way was found to remove it without a relay that would see more.
 - The follower's Beacon learns which channels its owner wants alerts for.
 
-No alerts: a person without their own Beacon (a guest), a Beacon not yet updated, notifications off, the Android app, and
-an iPhone without OM on the Home Screen.
+No alerts: a person in a browser without their own Beacon (a guest), a Beacon not yet updated, notifications off, and an
+iPhone without OM on the Home Screen (Apple gives Web Push only to Home Screen apps). The Android app looks for itself and
+asks no Beacon ([ADR-0364](ADR-0364-android-host-bridge-and-persistent-wake.md), amendment 2026-12-30).
 
 ## Amendment 2026-12-23: screens and the beta declaration
 

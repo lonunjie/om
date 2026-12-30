@@ -47,3 +47,19 @@ The operator asked for the button (2026-12-30).
 5. The setup pass-through gains one call: create a bucket (`POST /accounts/{id}/r2/buckets`). Nothing reads or deletes one.
 
 Not tried against a live Cloudflare account. Removing a Beacon does not delete the bucket or its files.
+
+## Amendment 2026-12-30 (second): asked for by default, never required
+
+The operator, the same day: "R2 permissios, we can add it. Not required, right? But turned on by default."
+
+1. **The permission is on OM's OAuth client as an optional scope** (`workers-r2.write`, "Workers R2 Storage Write"), and the web
+   build sets it. This replaces points 2 and 4 above.
+2. **Setup and update ask for it** beside the others and bind the bucket where it is given. A repair, the calls card and removal
+   do not ask. The setup's permission text says so and that the person can switch it off on Cloudflare's screen.
+3. **Never required.** Declined, or an account without R2: the Beacon is made or updated without it and nothing is said then.
+   The card in Settings stays for later, and says why when the account gives no bucket. An upload refused with the bucket in it
+   is tried once without.
+4. **Temporary files move too:** where the bucket is bound, the 14-day spool also uses it (cap 2 GiB, decision 3).
+
+Seen on Cloudflare's own screen (2026-12-30): the optional permissions can be switched off, and it then lists only the
+two required ones. Not tried: an account without R2, or a whole sign-in with a real grant.

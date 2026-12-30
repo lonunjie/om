@@ -22,6 +22,8 @@ interface World {
   /** The account's Workers; `held`: what is set on this one, by name or as the API lists it. */
   scripts?: string[]; held?: (string | { type: string; name: string; text?: string; service?: string })[]; heldStatus?: number;
   refuse?: Partial<Record<Kind, number>>; upload?: number;
+  /** The status the account gives for a new bucket (403: no R2, or not allowed); `noBinding`: an upload with a bucket is refused. */
+  bucket?: number; noBinding?: boolean;
 }
 function account(w: World = {}) {
   let n = 0;
@@ -48,7 +50,9 @@ function account(w: World = {}) {
       things[kind].push(made);
       return json({ success: true, result: { ...made, secret: `${kind === "sfu_apps" ? "a" : "b"}${"5".repeat(62)}${String(n)}` } }, 201);
     }
+    if (path === "/r2/buckets") return json({ success: w.bucket === undefined, errors: [{ code: 10042 }], result: {} }, w.bucket ?? 200);
     if (method === "PUT") {
+      if (w.noBinding === true && (await new Response(init.body, { headers: init.headers ?? {} }).text()).includes("OM_STORE")) return json({ success: false }, 400);
       if (w.upload !== undefined) return json({ success: false }, w.upload);
       const form = await new Response(init.body, { headers: init.headers ?? {} }).formData();
       uploads.push(JSON.parse(await (form.get("metadata") as File).text()) as (typeof uploads)[number]);
@@ -78,7 +82,8 @@ describe("the build's part", () => {
     if (profile === undefined) throw new Error("profile");
     expect(profile.calls).toEqual({ scopes: ["realtime.write"], apiBase: "https://rtc.live.cloudflare.com/v1", stun: "stun:stun.cloudflare.com:3478" });
     const asked = async (origin: "first_run" | "beacon_repair") => new URL(await beginSignIn(profile, { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, 0, origin)).searchParams.get("scope");
-    expect(await asked("first_run")).toBe("workers-scripts.admin account-settings.read realtime.write");
+    expect(await asked("first_run")).toBe("workers-scripts.admin account-settings.read realtime.write workers-r2.write");
+    expect(profile.storage).toEqual({ scopes: ["workers-r2.write"] });
     expect(await asked("beacon_repair")).toBe("workers-scripts.admin account-settings.read");
   });
 });
@@ -127,7 +132,34 @@ describe("a new Beacon", () => {
   });
 });
 
+describe("file storage in a new Beacon (ADR-0425)", () => {
+  const bucketIn = (a: ReturnType<typeof account>) => a.uploads[0]?.bindings.filter((b) => b.type === "r2_bucket").map((b) => b.name);
+
+  it("is bound where the account gives a bucket", async () => {
+    const a = account();
+    expect((await deployRelay(a.api, RELEASE, HEX, { storage: true })).kind).toBe("deployed");
+    expect(bucketIn(a)).toEqual(["OM_STORE"]);
+    expect(a.log.some((l) => l.endsWith("/settings"))).toBe(false);
+  });
+
+  it("is never required: no R2, a declined permission or a refused binding still gives a Beacon", async () => {
+    for (const w of [{ bucket: 403 }, { noBinding: true }]) {
+      const a = account(w);
+      expect((await deployRelay(a.api, RELEASE, HEX, { storage: true })).kind).toBe("deployed");
+      expect(bucketIn(a)).toEqual([]);
+    }
+  });
+});
+
 describe("a Beacon that is there already", () => {
+  it("gets file storage with an update where the account gives it, and is updated all the same where it does not", async () => {
+    for (const [w, bound] of [[{}, ["OM_STORE"]], [{ bucket: 403 }, []], [{ noBinding: true }, []]] as const) {
+      const a = account({ scripts: ["om-relay"], ...w });
+      expect(await updateRelay(a.api, RELEASE, BEACON, undefined, { only: false })).toEqual({ kind: "uploaded" });
+      expect(a.uploads[0]?.bindings.filter((b) => b.type === "r2_bucket").map((b) => b.name)).toEqual(bound);
+    }
+  });
+
   it("gets it with an update, and what its owner set by hand is never replaced", async () => {
     const plain = account({ scripts: ["om-relay"] });
     expect(await updateRelay(plain.api, RELEASE, BEACON, { profile: CALLS, only: false })).toEqual({ kind: "uploaded" });

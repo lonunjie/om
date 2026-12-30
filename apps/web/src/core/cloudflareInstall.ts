@@ -16,7 +16,7 @@ import { verifyBundleSignature, type TrustRoot } from "../update/signature";
 import type { BundleManifest } from "../update/manifest";
 import { sha256Hex } from "../update/hash";
 import { isReleaseVersion } from "@om/home-wire";
-import { prepareStorage, readStorageProfile, type StorageEnv, type StorageProfile } from "./cloudflareStorage";
+import { prepareStorage, readStorageProfile, withStorage, type StorageEnv, type StorageProfile } from "./cloudflareStorage";
 import { prepareCalls, readCallsProfile, removeCalls, type CallsEnv, type CallsProfile, type PreparedCalls } from "./cloudflareCalls";
 
 export interface CloudflareInstallProfile {
@@ -33,7 +33,7 @@ export interface CloudflareInstallProfile {
   readonly releaseBase: string;
   /** Help for calls (ADR-0381). Left out, the sign-in asks for nothing more and setup makes a Beacon without it. */
   readonly calls?: CallsProfile;
-  /** Files kept on the Beacon (ADR-0425). Asked for only from its own card. */
+  /** Files kept on the Beacon (ADR-0425). Asked for, never required. */
   readonly storage?: StorageProfile;
 }
 
@@ -116,7 +116,7 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   u.searchParams.set("client_id", profile.clientId);
   u.searchParams.set("redirect_uri", profile.redirectUri);
   // A repair only puts the program back, so it asks for no more than that.
-  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" || origin === "beacon_storage" ? [] : profile.calls?.scopes ?? []), ...(origin === "beacon_storage" ? profile.storage?.scopes ?? [] : [])].join(" "));
+  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" || origin === "beacon_storage" ? [] : profile.calls?.scopes ?? []), ...(origin === "beacon_repair" || origin === "beacon_calls" || origin === "beacon_remove" ? [] : profile.storage?.scopes ?? [])].join(" "));
   u.searchParams.set("state", state);
   u.searchParams.set("code_challenge", await pkceChallenge(verifier));
   u.searchParams.set("code_challenge_method", "S256");
@@ -442,6 +442,8 @@ export async function deployRelay(
     readonly otherThan?: string;
     /** Also set up help for calls (ADR-0381). The Beacon is made either way. */
     readonly calls?: CallsProfile;
+    /** Also set up file storage (ADR-0425), where the account gives it. The Beacon is made either way. */
+    readonly storage?: boolean;
   } = {},
 ): Promise<DeployResult> {
   if (!ADMISSION.test(admissionHex)) throw new Error("setup value must be 64 lowercase hex characters");
@@ -532,7 +534,12 @@ export async function deployRelay(
   // 5. upload the verified Worker with the signed configuration and the setup value
   opts.madeHere?.add(`${accountId}/${scriptName}`); // before the upload: a lost answer may still have made it
   const calls = opts.calls === undefined ? undefined : await prepareCalls(call, opts.calls, accountId, scriptName, replaced !== undefined);
-  const up = await call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(withCalls(replaced ?? uploadMetadata(release.config, admissionHex), calls), release.worker), false);
+  const bucket = opts.storage === true ? await prepareStorage(call, accountId, scriptName, replaced !== undefined) : undefined;
+  const plain = withCalls(replaced ?? uploadMetadata(release.config, admissionHex), calls);
+  const put = (metadata: Record<string, unknown>): ReturnType<typeof call> => call("PUT", `${acct}/scripts/${scriptName}`, uploadForm(metadata, release.worker), false);
+  let up = await put(withStorage(plain, bucket));
+  // The bucket is never required: an upload refused with it is tried once without.
+  if (withStorage(plain, bucket) !== plain && up.status >= 400 && up.status < 500) up = await put(plain);
   if (!ok(up)) {
     await undoCalls(calls, up);
     return { kind: "failed", step: "upload", status: up.status };
@@ -593,7 +600,7 @@ async function accountOf(call: ReturnType<typeof caller>, subdomain: string): Pr
  * taken whole or the old release keeps running. `calls`: help for calls is set up in the same step (ADR-0381); `only`: that is what it is for,
  * so nothing is uploaded without it.
  */
-export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string, calls?: { readonly profile: CallsProfile; readonly only: boolean }, storage = false): Promise<UpdateResult> {
+export async function updateRelay(api: ApiAccess, release: VerifiedRelease, baseUrl: string, calls?: { readonly profile: CallsProfile; readonly only: boolean }, storage?: { readonly only: boolean }): Promise<UpdateResult> {
   const at = relayAddress(baseUrl);
   if (at === undefined) return { kind: "cannot_update" };
   const call = caller(api);
@@ -608,11 +615,12 @@ export async function updateRelay(api: ApiAccess, release: VerifiedRelease, base
   if (metadata === null) return { kind: "cannot_update" };
   const prepared = calls === undefined ? undefined : await prepareCalls(call, calls.profile, found.id, at.scriptName, true);
   if (prepared?.ok === false && calls?.only === true) return { kind: "calls_refused" };
-  const bucket = storage ? await prepareStorage(call, found.id, at.scriptName) : undefined;
-  if (bucket?.ok === false) return { kind: "storage_refused" };
-  const base = withCalls(metadata, prepared);
-  const withStore = bucket === undefined || bucket.bindings.length === 0 ? base : { ...base, bindings: [...(base.bindings as Record<string, unknown>[]), ...bucket.bindings] };
-  const up = await call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(withStore, release.worker), false);
+  const bucket = storage === undefined ? undefined : await prepareStorage(call, found.id, at.scriptName, true);
+  if (bucket?.ok === false && storage?.only === true) return { kind: "storage_refused" };
+  const plain = withCalls(metadata, prepared);
+  const put = (body: Record<string, unknown>): ReturnType<typeof call> => call("PUT", `${acct}/scripts/${at.scriptName}`, uploadForm(body, release.worker), false);
+  let up = await put(withStorage(plain, bucket));
+  if (storage?.only === false && withStorage(plain, bucket) !== plain && up.status >= 400 && up.status < 500) up = await put(plain);
   const callsOff = prepared?.ok === false ? { callsOff: true as const } : {};
   if (isOk(up)) return { kind: "uploaded", ...callsOff };
   await undoCalls(prepared, up);
