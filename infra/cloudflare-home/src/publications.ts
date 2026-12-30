@@ -83,6 +83,22 @@ export class PublicationMirror extends DurableObject<Env> {
     });
   }
 
+  /** Removes one log, a photo of a post that was taken back (ADR-0450), and frees its bytes. Idempotent. */
+  removeLog(id: Uint8Array, log: string, cap: Uint8Array): Promise<Reply> {
+    return reply(async () => {
+      const owner = await capHash(cap);
+      const pub = this.publication(id);
+      if (pub === undefined || pub.deleted === 1) return new Uint8Array(0);
+      if (pub.owner_hash !== owner) throw new HomeError("unauthorized");
+      this.ctx.storage.transactionSync(() => {
+        const size = one<{ n: number | null }>(this.sql, "SELECT SUM(LENGTH(bytes)) AS n FROM pages WHERE id = ? AND log = ?", id, log)?.n ?? 0;
+        run(this.sql, "DELETE FROM pages WHERE id = ? AND log = ?", id, log);
+        run(this.sql, "UPDATE publications SET len = MAX(0, len - ?) WHERE id = ?", size, id);
+      });
+      return new Uint8Array(0);
+    });
+  }
+
   /** Removes every page and leaves the tombstone; also for an id nothing was written to yet. Idempotent. */
   remove(id: Uint8Array, cap: Uint8Array): Promise<Reply> {
     return reply(async () => {

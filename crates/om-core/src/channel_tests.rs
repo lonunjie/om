@@ -315,7 +315,7 @@ fn adr_0444_a_poster_cannot_touch_others_posts_and_the_owner_can_take_theirs_bac
             seq,
             prev,
         };
-        signed_event(&at, (kind, id, text), 2_000, r).unwrap()
+        signed_event(&at, (kind, id, text, &[]), 2_000, r).unwrap()
     };
     let (a, h) = forge(Kind::Tombstone, 0, None, None, &mut r);
     let (b, h) = forge(Kind::Edit, 1, Some(h), Some("taken over"), &mut r);
@@ -386,9 +386,14 @@ fn adr_0444_removing_a_poster_keeps_what_was_read_and_nothing_written_after() {
             seq: 0,
             prev: None,
         };
-        signed_event(&at, (Kind::Post, [9; 16], Some("rewritten")), 1, &mut r)
-            .unwrap()
-            .0
+        signed_event(
+            &at,
+            (Kind::Post, [9; 16], Some("rewritten"), &[]),
+            1,
+            &mut r,
+        )
+        .unwrap()
+        .0
     };
     assert!(read(&o, &[], &[(&p, &[forged])]).posts().is_empty());
 
@@ -454,4 +459,47 @@ fn adr_0444_sixteen_posters_and_room_left_for_the_channels_own_keys() {
     let restored = Owner::from_bytes(&o.to_bytes()).unwrap();
     assert_eq!(restored.posters().len(), MAX_WRITERS);
     reader(&o);
+}
+
+#[test]
+fn adr_0450_a_photo_post_is_read_opened_and_cleared_when_taken_back() {
+    let mut r = rng(b"channel-photo");
+    let mut o = Owner::create("News", "", &mut r).unwrap();
+    let mut seen = reader(&o);
+    seen.open_segment(o.public_key()).unwrap();
+    let (photo, stored) = seal_photo(&[7; 64], b"picture", "image/jpeg", (4, 3)).unwrap();
+    assert_eq!(open_photo(&photo, &stored).unwrap(), b"picture");
+    let mut changed = stored.clone();
+    changed[0] ^= 1;
+    assert_eq!(open_photo(&photo, &changed), Err(Error::Refused));
+    // Only still pictures within the size limit.
+    assert!(seal_photo(&[7; 64], b"<svg/>", "image/svg+xml", (4, 3)).is_err());
+    let big = vec![0; MAX_PHOTO_BYTES as usize + 1];
+    assert_eq!(
+        seal_photo(&[7; 64], &big, "image/jpeg", (4, 3)),
+        Err(Error::TooLong)
+    );
+
+    // A photo needs no words; nothing needs neither.
+    assert_eq!(o.post("", 1, &mut r), Err(Error::TooLong));
+    let photos = vec![photo.clone()];
+    let (id, post) = o.post_with("", &photos, 1_000, &mut r).unwrap();
+    o.uploaded();
+    seen.accept_event(&post).unwrap();
+    assert_eq!(seen.posts()[0].photos, photos);
+    let edit = o
+        .edit_with(id, "a caption", &photos, 2_000, &mut r)
+        .unwrap();
+    o.uploaded();
+    seen.accept_event(&edit).unwrap();
+    assert_eq!(seen.posts()[0].text, "a caption");
+    assert_eq!(seen.posts()[0].photos, photos);
+    let gone = o.retract(id, 3_000, &mut r).unwrap();
+    o.uploaded();
+    seen.accept_event(&gone).unwrap();
+    assert!(seen.posts()[0].photos.is_empty());
+    assert_eq!(
+        o.post_with("x", &vec![photo; MAX_PHOTOS + 1], 4_000, &mut r),
+        Err(Error::Malformed)
+    );
 }

@@ -4,7 +4,7 @@
 // shell places the pieces.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SyntheticEvent, type KeyboardEvent, type ReactNode } from "react";
 import { asConversationId, type ConversationId, type ConversationSummary, type ShareApi } from "@om/platform-api";
-import { Button, Icon, IconButton, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
+import { Button, Icon, IconButton, publicPhoto, type PublicPhoto, type PublicPhotoProblem, MessageActionsSheet, Sheet, Text, TouchBubble, useReturnAfterBusy, useTouchScreen, useStickToEnd, useMessageKeys, JumpToNewest, linked, type ConversationDigest, type IconName } from "@om/ui";
 import { channelsCopy as copy, conversationCopy } from "../copy/en";
 import { CHANNEL_TEXT_MAX_LENGTH, parsePosterLink } from "./link";
 import type { Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Poster } from "./types";
@@ -69,7 +69,8 @@ function listOf(channels: readonly Channel[]): ChannelList {
     const row = channelRowId(c.id);
     const at = c.lastPost?.timeMs ?? null;
     rows.push({ id: row, personId: row as unknown as ConversationSummary["personId"], displayName: c.name === "" ? copy.untitled : c.name, lastMessageAt: at, notices: [], relationship: "active" });
-    digests.set(row, { lastText: c.lastPost?.text ?? null, lastFromMe: false, lastDelivery: null, lastSentAt: at, incomingAt: [] });
+    const lastText = c.lastPost === undefined ? null : c.lastPost.text === "" && c.lastPost.photos !== undefined && c.lastPost.photos.length > 0 ? copy.photo.alt : c.lastPost.text;
+    digests.set(row, { lastText, lastFromMe: false, lastDelivery: null, lastSentAt: at, incomingAt: [] });
     if (c.unread > 0) unread.set(row, c.unread);
     marks.set(row, copy.kind);
     markIcons.set(row, "megaphone");
@@ -149,7 +150,7 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
 
   const page = store === undefined || id === null ? null : current === undefined ? <div className="om-page"><Text>{snapshot.ready ? copy.problems.deleted : copy.open.working}</Text></div> : (
     <ChannelPage
-      key={current.id} channel={current} groups={groups} onBack={onBack}
+      key={current.id} channel={current} store={store} groups={groups} onBack={onBack}
       onShare={() => { setOpen({ kind: "share", id: current.id }); }} onAbout={() => { setOpen({ kind: "about", id: current.id }); }}
       onEdit={(post) => { setEditing({ id: current.id, post, text: post.text }); }}
       onTakeBack={(post) => { setOpen({ kind: "takeBack", id: current.id, postId: post.postId }); }}
@@ -165,8 +166,9 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
       text={edit?.text ?? texts.get(current.id) ?? ""}
       onText={(text) => { if (edit === null) setTexts((m) => new Map(m).set(current.id, text)); else setEditing({ ...edit, text }); }}
       onCancel={() => { setEditing(null); }}
-      send={async (text) => {
-        const result = edit === null ? await store.post(current.id, text) : await store.edit(current.id, edit.post.postId, text);
+      keepsPhoto={(edit?.post.photos?.length ?? 0) > 0}
+      send={async (text, photo) => {
+        const result = edit === null ? await store.post(current.id, text, photo) : await store.edit(current.id, edit.post.postId, text);
         if (result.kind === "refused") return result.problem;
         // The box stays open while this is sent: words typed further are not part of what went out, so they stay.
         if (edit === null) setTexts((m) => ((m.get(current.id) ?? "").trim() === text ? new Map(m).set(current.id, "") : m));
@@ -236,8 +238,31 @@ export function useChannelSurface({ store, selected, sharing, groups, onSelect, 
   };
 }
 
-export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit, onTakeBack, onActions, focusPost, onPostFocused }: {
+/** One photo of a post, fetched when the post is shown. */
+function PostPhoto({ store, channelId, postId, index, width, height }: { readonly store: ChannelStore; readonly channelId: string; readonly postId: string; readonly index: number; readonly width: number; readonly height: number }) {
+  const [url, setUrl] = useState<string | undefined>();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let made: string | undefined;
+    let gone = false;
+    void store.photo(channelId, postId, index).then((r) => {
+      if (gone) return;
+      if ("problem" in r) { setMissing(true); return; }
+      made = URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType }));
+      setUrl(made);
+    }, () => { if (!gone) setMissing(true); });
+    return () => { gone = true; if (made !== undefined) URL.revokeObjectURL(made); };
+  }, [store, channelId, postId, index]);
+  if (missing) return <p className="om-channel__text om-channel__gone">{copy.photo.missing}</p>;
+  const shape = { aspectRatio: `${String(width)} / ${String(height)}` };
+  return url === undefined
+    ? <div className="om-channel__photo" style={shape} role="img" aria-label={copy.photo.loading} />
+    : <img className="om-channel__photo" style={shape} src={url} alt={copy.photo.alt} onError={() => { setMissing(true); }} />;
+}
+
+export function ChannelPage({ channel, store, groups, onBack, onShare, onAbout, onEdit, onTakeBack, onActions, focusPost, onPostFocused }: {
   readonly channel: Channel;
+  readonly store: ChannelStore;
   readonly groups?: ChannelGroups | undefined;
   readonly onBack: () => void;
   readonly onShare: () => void;
@@ -300,7 +325,12 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
               <li key={post.postId} tabIndex={tabIndexOf(post.postId)} data-post={post.postId} data-message={post.postId} className="om-conv-view__item" data-direction={channel.own || post.mine ? "outgoing" : "incoming"} data-last="true">
                 <div className="om-conv-view__row">
                   <TouchBubble className="om-conv-view__bubble" onOpenActions={canTakeBack(post) ? () => { onActions(post); } : undefined}>
-                    {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : <p className="om-channel__text"><bdi>{linked(post.text, conversationCopy.richText.opensExternally)}</bdi></p>}
+                    {post.retracted ? <p className="om-channel__text om-channel__gone">{copy.page.takenBack}</p> : (
+                      <>
+                        {(post.photos ?? []).slice(0, 4).map((photo, i) => <PostPhoto key={photo.log} store={store} channelId={channel.id} postId={post.postId} index={i} width={photo.width} height={photo.height} />)}
+                        {post.text === "" ? null : <p className="om-channel__text"><bdi>{linked(post.text, conversationCopy.richText.opensExternally)}</bdi></p>}
+                      </>
+                    )}
                   </TouchBubble>
                   {canEdit(post) ? <IconButton className="om-conv-view__reply" label={copy.page.edit} icon={<Icon name="edit" />} onClick={() => { onEdit(post); }} /> : null}
                   {canTakeBack(post) ? <IconButton className="om-conv-view__reply" label={copy.page.takeBack} icon={<Icon name="trash" />} onClick={() => { onTakeBack(post); }} /> : null}
@@ -322,20 +352,35 @@ export function ChannelPage({ channel, groups, onBack, onShare, onAbout, onEdit,
   );
 }
 
-export function ChannelComposer({ text, editId, onText, onCancel, send }: {
+export function ChannelComposer({ text, editId, keepsPhoto = false, onText, onCancel, send }: {
   readonly text: string;
   /** The post being edited, if one is. */
   readonly editId: string | undefined;
+  /** The edited post has a photo, so its words may be emptied. */
+  readonly keepsPhoto?: boolean;
   readonly onText: (text: string) => void;
   readonly onCancel: () => void;
   /** Undefined once signed (sent, or kept to send); otherwise why nothing was. */
-  readonly send: (text: string) => Promise<ChannelProblem | undefined>;
+  readonly send: (text: string, photo?: PublicPhoto) => Promise<ChannelProblem | undefined>;
 }) {
   const touch = useTouchScreen();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ChannelProblem | undefined>();
   const editing = editId !== undefined;
   const input = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<{ readonly photo: PublicPhoto; readonly url: string } | undefined>();
+  const [photoProblem, setPhotoProblem] = useState<PublicPhotoProblem | undefined>();
+  useEffect(() => () => { if (picked !== undefined) URL.revokeObjectURL(picked.url); }, [picked]);
+  const pick = async (file: File): Promise<void> => {
+    setPhotoProblem(undefined);
+    const r = await publicPhoto(file).catch((): PublicPhotoProblem => "not_a_photo");
+    if (typeof r === "string") setPhotoProblem(r);
+    else setPicked({ photo: r, url: URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mediaType })) });
+    input.current?.focus({ preventScroll: true });
+  };
+  const attached = editing ? undefined : picked;
+  const nothing = text.trim() === "" && attached === undefined && !(editing && keepsPhoto);
   const edited = useRef(editId);
   // Starting, saving or cancelling an edit leaves the button that did it: the writing box is where to go on. As in chats, a touch
   // screen is not given the box (and its keyboard) again unless there is something to edit in it.
@@ -348,12 +393,13 @@ export function ChannelComposer({ text, editId, onText, onCancel, send }: {
   const submit = async (e?: SyntheticEvent): Promise<void> => {
     e?.preventDefault();
     const body = text.trim();
-    if (body === "" || busy) return;
+    if (nothing || busy) return;
     setBusy(true);
     setProblem(undefined);
     try {
-      const refused = await send(body);
+      const refused = await send(body, attached?.photo);
       setProblem(refused);
+      if (refused === undefined) setPicked((p) => (p === attached ? undefined : p));
       // The send button switches itself off on an empty box.
       if (refused === undefined && !touch) input.current?.focus({ preventScroll: true });
     } catch { setProblem("failed"); } finally { setBusy(false); }
@@ -374,11 +420,25 @@ export function ChannelComposer({ text, editId, onText, onCancel, send }: {
         </div>
       ) : null}
       {problem === undefined ? null : <p className="om-composer__notice" role="alert">{copy.problems[problem]}</p>}
+      {photoProblem === undefined || editing ? null : <p className="om-composer__notice" role="alert">{copy.photo[photoProblem]}</p>}
+      {attached === undefined ? null : (
+        <div className="om-channel__picked">
+          <img src={attached.url} alt={copy.photo.chosen} />
+          <p role="status">{copy.photo.warning}</p>
+          <IconButton label={copy.photo.remove} icon={<Icon name="close" />} disabled={busy} onClick={() => { setPicked(undefined); }} />
+        </div>
+      )}
+      {editing ? null : (
+        <>
+          <IconButton className="om-composer__more" label={copy.photo.add} icon={<Icon name="attach" />} disabled={busy} onClick={() => picker.current?.click()} />
+          <input ref={picker} type="file" accept="image/*" hidden tabIndex={-1} data-testid="channel-photo" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file !== undefined) void pick(file); }} />
+        </>
+      )}
       <textarea
         ref={input} className="om-composer__input" rows={1} aria-label={copy.composer.label} placeholder={copy.composer.placeholder} maxLength={CHANNEL_TEXT_MAX_LENGTH}
         value={text} onChange={(e) => { setProblem(undefined); onText(e.target.value); }} onKeyDown={onKeyDown}
       />
-      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={editing ? copy.composer.save : copy.composer.send} icon={<Icon name="send" />} disabled={busy || text.trim() === ""} />
+      <IconButton type="submit" className="om-composer__send" data-variant="primary" label={editing ? copy.composer.save : copy.composer.send} icon={<Icon name="send" />} disabled={busy || nothing} />
     </form>
   );
 }
@@ -472,7 +532,7 @@ function OpenSheet({ store, link, onRequest, onClose, onOpened }: { readonly sto
           {found.channel.description === "" ? null : <Text as="p"><bdi>{found.channel.description}</bdi></Text>}
           {found.channel.posts.some((p) => !p.retracted) ? (
             <ul className="om-channel__posts" aria-label={copy.open.latest}>
-              {found.channel.posts.filter((p) => !p.retracted).slice(-3).map((p) => <li key={p.postId}><p className="om-channel__text"><bdi>{p.text}</bdi></p></li>)}
+              {found.channel.posts.filter((p) => !p.retracted).slice(-3).map((p) => <li key={p.postId}><p className="om-channel__text"><bdi>{p.text === "" ? copy.photo.alt : p.text}</bdi></p></li>)}
             </ul>
           ) : <Text as="p">{copy.page.emptyFollowed}</Text>}
           <Text as="p" size="sm">{copy.open.privacy}</Text>

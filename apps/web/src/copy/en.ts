@@ -4851,6 +4851,18 @@ export const channelsCopy = {
     deleting: "Not deleted yet. OM finishes when it can reach the delivery service",
     retryAt: (time: string) => `Try again after ${time}`,
   },
+  /** Photos in posts (ADR-0450). */
+  photo: {
+    add: "Add a photo",
+    remove: "Remove photo",
+    chosen: "Chosen photo",
+    warning: "Public. Anyone with the channel link can see this photo, and copies they save stay",
+    alt: "Photo",
+    loading: "Loading photo",
+    missing: "Photo not available",
+    not_a_photo: "That file can't be used. Choose a still photo",
+    heic_unsupported: "This browser can't open that photo. Save it as JPEG and try again",
+  },
   composer: {
     label: "New post",
     placeholder: "Write a post",

@@ -54,6 +54,23 @@ async function newConversation(user: ReturnType<typeof userEvent.setup>, name: s
 const post = (n: number, text: string, mine = true) => ({ postId: String(n), timeMs: n * 1000, edited: false, retracted: false, text, writer: mine ? null : "cd".repeat(32), mine });
 
 describe("channels at phone size (ADR-0365)", () => {
+  it("shows a post's photo, and offers adding one only to a new post (ADR-0450)", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    const user = userEvent.setup();
+    const photo = { ref: "00", log: "11".repeat(32), mediaType: "image/jpeg", size: 3, width: 40, height: 30 };
+    const posts = [{ ...post(1, ""), photos: [photo] }];
+    const id = "ab".repeat(32);
+    mount(createFakeChannelStore([fakeChannel({ id, own: true, posts, lastPost: posts[0] })]));
+    await user.click(await screen.findByRole("option", { name: /News/ }));
+    expect((await screen.findByRole("img", { name: "Photo" })).getAttribute("src")).toBe("blob:photo");
+    expect(screen.getByRole("button", { name: "Add a photo" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("button", { name: "Add a photo" })).toBeNull();
+    // A photo post may be saved with no words.
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(false);
+  });
+
   it("creates a channel after saying that posts are public, then posts, edits and takes back", async () => {
     const user = userEvent.setup();
     const store = createFakeChannelStore();

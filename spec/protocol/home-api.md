@@ -313,13 +313,16 @@ sequence (RFC 8742) of byte strings, one per log entry, in log order. An entry i
 extends a page or starts the next one.
 
 The `control` log holds the genesis `AccountControlState`, its device credential, then each signed
-`PublicationControlState`. A `posts` log holds the segment's public key, then its signed events.
+`PublicationControlState`. A `posts` log holds the segment's public key, then its signed events. A **photo** of a post
+(ADR-0450) is a log of its own, named by the `ciphertext_digest` of its `attachment-ref`; its entries are the encrypted
+photo cut into pieces.
 
 | Operation | Who | Answer |
 |---|---|---|
 | `GET /v1/publications/{id}/{log}/{page}` | anyone | `200` `application/cbor-seq` with `ETag`; `304` when `If-None-Match` is that ETag; `not_found` |
 | `PUT /v1/publications/{id}/{log}/{page}` | owner | `204` with the stored page's `ETag` |
 | `DELETE /v1/publications/{id}` | owner | `204` |
+| `DELETE /v1/publications/{id}/{log}` | owner | `204`; removes one log other than `control` (ADR-0450). A Home from before it answers `not_found` |
 
 The `ETag` is the base64url SHA-256 of the page bytes.
 
@@ -342,7 +345,8 @@ page bytes themselves.
 - Anything else is `stale_generation`, including different bytes at a position already written. The writer reads the log
   again.
 
-A delete removes every page and leaves a tombstone, also for an id nothing was written to. A later write under that id is
+Removing one log takes away its pages and frees their bytes; it leaves no tombstone and is idempotent. A delete of the
+publication removes every page and leaves a tombstone, also for an id nothing was written to. A later write under that id is
 `revoked`, whatever capability it carries. Deleting again succeeds. A wrong capability is `unauthorized`.
 
 ### 9.4 Bounds and free use (implementation parameters, advertised in `ProviderCapabilities.limits`)
@@ -350,7 +354,7 @@ A delete removes every page and leaves a tombstone, also for an id nothing was w
 | Limit | Value | Past it |
 |---|---|---|
 | publications per Home (`max_publications`), deleted ones not counted | 10 | `quota`, detail class 4 |
-| page bytes per publication (`max_publication_bytes`) | 16 MiB | `quota`, detail class 4 |
+| page bytes per publication (`max_publication_bytes`) | 64 MiB (16 MiB before ADR-0450) | `quota`, detail class 4 |
 | one page (`max_publication_page_bytes`) | 65,536 bytes | `payload_too_large` |
 | reads per publication, all readers together (`publication_read_rate`) | burst 600, then 1 per second | `rate_limited` |
 

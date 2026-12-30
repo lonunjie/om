@@ -83,6 +83,7 @@ async function made(d: Device): Promise<string> {
   if (!("id" in r)) throw new Error(r.problem);
   return r.id;
 }
+const photoOf = (length: number) => ({ bytes: Uint8Array.from({ length }, (_, i) => (i * 31) & 255), mediaType: "image/jpeg" as const, width: 40, height: 30 });
 /** What a stranger with the link sees. */
 async function seenBy(beacon: FakeBeacon, link: string): Promise<string[]> {
   const f = await newDevice(beacon);
@@ -161,6 +162,40 @@ describe.skipIf(!existsSync(wasm))("channels over the real Core", () => {
     expect(only(again).problem).toBe("offline");
     await again.store.unfollow(id);
     expect([...again.kv.snapshot().keys()].filter((k) => k.startsWith("ui/"))).toEqual(["ui/channels/holds"].filter((k) => again.kv.snapshot().has(k)));
+  });
+
+  it("stores a photo on the owner's Beacon, shows it to a follower, keeps it on an edit and removes it when taken back (ADR-0450)", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    const photo = photoOf(150_000);
+    expect(await owner.store.post(id, "", photo)).toEqual({ kind: "sent" });
+    const postId = only(owner).posts[0]?.postId ?? "";
+    expect(only(owner).posts[0]?.photos).toHaveLength(1);
+
+    const f = await newDevice(owner.beacon);
+    await f.store.follow(only(owner).link);
+    const read = await f.store.photo(id, postId, 0);
+    expect("bytes" in read && [read.mediaType, Buffer.from(read.bytes).equals(Buffer.from(photo.bytes))]).toEqual(["image/jpeg", true]);
+    const stored = owner.beacon.pages.size;
+
+    expect(await owner.store.edit(id, postId, "a caption")).toEqual({ kind: "sent" });
+    await f.store.open(id);
+    expect(only(f).posts.map((p) => [p.text, p.photos?.length])).toEqual([["a caption", 1]]);
+
+    expect(await owner.store.retract(id, postId)).toEqual({ kind: "sent" });
+    expect(owner.beacon.pages.size).toBe(stored - 3); // the photo's three pages are gone
+    await f.store.open(id);
+    expect(await f.store.photo(id, postId, 0)).toEqual({ problem: "not_found" });
+    expect([...owner.kv.snapshot().keys()].filter((k) => k.includes("unstore/"))).toEqual([]);
+  });
+
+  it("signs nothing when the photo cannot be stored", async () => {
+    const owner = await newDevice();
+    const id = await made(owner);
+    owner.beacon.offline = true;
+    const r = await owner.store.post(id, "with a photo", photoOf(10));
+    expect(r.kind).toBe("refused");
+    expect(only(owner).posts).toEqual([]);
   });
 
   it("names a discussion group to readers, and keeps, changes and removes it (ADR-0439)", async () => {
@@ -455,6 +490,21 @@ describe.skipIf(!existsSync(wasm))("several people posting, each on their own Be
     expect(await t.owner.store.retract(t.id, mine)).toEqual({ kind: "sent" });
     await f.store.open(t.id);
     expect(texts(f)).toEqual(["from the owner", "(taken back)"]);
+  });
+
+  it("puts a poster's photo on the poster's Beacon and reads it from there", async () => {
+    const t = await team();
+    await letIn(t);
+    const photo = photoOf(70_000);
+    expect(await t.ana.store.post(t.id, "mine", photo)).toEqual({ kind: "sent" });
+    const f = await follower(t);
+    await f.store.follow(t.link);
+    const postId = only(f).posts[1]?.postId ?? "";
+    const read = await f.store.photo(t.id, postId, 0);
+    expect("bytes" in read && Buffer.from(read.bytes).equals(Buffer.from(photo.bytes))).toBe(true);
+    const held = t.hers.pages.size;
+    expect(await t.ana.store.retract(t.id, postId)).toEqual({ kind: "sent" });
+    expect(t.hers.pages.size).toBe(held - 2);
   });
 
   it("keeps what was read of a removed poster and shows nothing they write afterwards", async () => {

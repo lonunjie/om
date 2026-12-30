@@ -7,13 +7,14 @@
 // afresh before each post, signs, then uploads to their own Beacon.
 import { decodePublicationPage } from "@om/home-wire";
 import type { PublicationClient } from "@om/provider-http";
-import { fromHex, toHex, type ChannelPost as CorePost, type ChannelView, type OwnedChannel, type PostingChannel } from "@om/core-wasm";
+import { fromHex, toHex, type ChannelPhoto, type ChannelPost as CorePost, type ChannelReplies, type ChannelView, type OwnedChannel, type PostingChannel } from "@om/core-wasm";
+import type { PublicPhoto } from "@om/ui";
 import type { EncryptedKv } from "@om/platform-api";
 import { checkProviderUrl } from "@om/provider-http";
 import { parseChannelLink, parsePosterLink, webChannelLink, webPosterLink } from "./link";
 import { ChannelError, accepted, createMirror, failureError, refusalProblem, type ChannelCore, type Loaded, type Source } from "./mirror";
 import { createChannelStorage, type FollowRecord, type OwnRecord } from "./storage";
-import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, Preview, SendResult } from "./types";
+import type { Asked, Channel, ChannelPost, ChannelProblem, ChannelStore, ChannelsSnapshot, PhotoRead, Preview, SendResult } from "./types";
 
 export const CHANNEL_REFRESH_MS = 15 * 60_000;
 /** How long a held or limited Beacon is left alone when it does not say. */
@@ -52,6 +53,19 @@ interface Entry {
   writers?: ChannelView["writers"] | undefined;
   problem?: ChannelProblem | undefined;
   retryAtMs?: number | undefined;
+}
+
+/** A photo's ciphertext is cut into entries this size, one to a page (ADR-0450). */
+const PHOTO_CHUNK_BYTES = 60_000;
+/** Enough pages for the largest photo Core allows; more is not read. */
+const PHOTO_MAX_PAGES = 19;
+/** AES-GCM-SIV tag. */
+const PHOTO_TAG_BYTES = 16;
+
+/** Where this device may write for a channel. */
+interface Target {
+  readonly url: string;
+  readonly cap: string;
 }
 
 /** The Beacon's last page is not the one the upload was built on: read the logs again. */
@@ -407,7 +421,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   }
 
   /** `reading`: the change depends on what posters have written, so their logs are asked for first. */
-  async function write(id: string, sign: (state: OwnedChannel) => Promise<object>, reading = false): Promise<SendResult> {
+  async function write(id: string, sign: (state: OwnedChannel, at: Target) => Promise<object>, reading = false): Promise<SendResult> {
     await init();
     return locked(id, async (): Promise<SendResult> => {
       const e = entries.get(id);
@@ -421,10 +435,11 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         // A full or lost key: the next one is appointed without bothering anyone; its control state goes up before the event.
         const rotate = async (): Promise<void> => { state = took(e, accepted<OwnedChannel>(await ports.core({ kind: "rotate", channel: id }))); };
         if (state.keyLost || state.needsRotation) await rotate();
-        let reply = await sign(state);
+        const at = (): Target => ({ url: record.beacon, cap: state.publishCap });
+        let reply = await sign(state, at());
         if ("refused" in reply && reply.refused === "rotation_needed") {
           await rotate();
-          reply = await sign(state);
+          reply = await sign(state, at());
         }
         state = took(e, accepted<OwnedChannel>(reply as OwnedChannel | { refused: string }));
         await showPosts(e, await mirror.show(state, state.pending));
@@ -498,7 +513,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     await takeView(e, e.follow, { view: await mirror.add(e.id, e.posting.publicKey, event), control: [] });
   }
 
-  async function writePosting(id: string, sign: () => Promise<object>): Promise<SendResult> {
+  async function writePosting(id: string, sign: (at: Target) => Promise<object>): Promise<SendResult> {
     return locked(id, async (): Promise<SendResult> => {
       const e = entries.get(id);
       if (!isPosting(e)) return { kind: "refused", problem: "not_listed" };
@@ -510,7 +525,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
         const owed = state.pending;
         state = await publishPosting(e, state);
         await showSigned(e, owed);
-        const reply = (await sign()) as PostingChannel | { refused: string };
+        const reply = (await sign({ url: state.ownBeacon, cap: state.publishCap })) as PostingChannel | { refused: string };
         if ("refused" in reply) throw new ChannelError(reply.refused === "rotation_needed" ? "full" : reply.refused === "refused" ? "not_listed" : refusalProblem(reply.refused));
         state = tookPosting(e, { ...reply, status: state.status });
         await showSigned(e, state.pending);
@@ -548,9 +563,132 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
   }
 
   /** A post, edit or retraction goes through the owner's key or, in someone else's channel, this device's posting key. */
-  async function change(id: string, op: () => Promise<object>): Promise<SendResult> {
+  async function change(id: string, op: (at: Target) => Promise<object>): Promise<SendResult> {
     await init();
-    return entries.get(id)?.own === undefined ? writePosting(id, op) : write(id, op);
+    return entries.get(id)?.own === undefined ? writePosting(id, op) : write(id, (_, at) => op(at));
+  }
+
+  // ------------------------------------------------------------------------------------------ photos (ADR-0450)
+  /** Encrypts a photo and puts it on a Beacon, before the post that names it is signed. */
+  async function storePhoto(id: string, at: Target, photo: PublicPhoto): Promise<ChannelPhoto> {
+    const seed = toHex(crypto.getRandomValues(new Uint8Array(64)));
+    const sealed = accepted<ChannelReplies["seal_photo"]>(await ports.core({ kind: "seal_photo", seed, data: toHex(photo.bytes), mediaType: photo.mediaType, width: photo.width, height: photo.height }));
+    const data = fromHex(sealed.data);
+    const chunks: Uint8Array[] = [];
+    for (let from = 0; from < data.length; from += PHOTO_CHUNK_BYTES) chunks.push(data.subarray(from, from + PHOTO_CHUNK_BYTES));
+    checkHeld("write", at.url, id);
+    const r = await (await ports.beacon(at.url)).append(fromHex(id), fromHex(at.cap), fromHex(sealed.photo.log), chunks);
+    if (!r.ok) {
+      const error = failureError(r.failure);
+      await backOff(error, "write", at.url, id);
+      await unstore(id, sealed.photo.log, at); // what did get there
+      throw error;
+    }
+    return sealed.photo;
+  }
+
+  /** Removes a photo's file from this device's side of the channel; kept to try again when the Beacon does not answer. */
+  async function unstore(id: string, log: string, at: Target): Promise<void> {
+    const key = `unstore/${id}/${log}`;
+    await storage.put(key, true);
+    try {
+      const r = await (await ports.beacon(at.url)).removeLog(fromHex(id), fromHex(at.cap), fromHex(log));
+      // `not_found`: a Beacon from before photos could be removed, or nothing left of the channel there.
+      if (r.ok || (r.failure.kind === "home" && (r.failure.name === "not_found" || r.failure.name === "revoked"))) await storage.delete(key);
+    } catch { /* tried again when the app opens */ }
+  }
+
+  /** Where this device writes for a channel: its own Beacon, as owner or as poster. */
+  function writeTarget(e: Entry): Target | undefined {
+    if (e.own !== undefined) return e.own.record === undefined ? undefined : { url: e.own.record.beacon, cap: e.own.state.publishCap };
+    return e.posting === undefined ? undefined : { url: e.posting.ownBeacon, cap: e.posting.publishCap };
+  }
+
+  async function unstoreOwed(): Promise<void> {
+    for (const key of await storage.keys("unstore/")) {
+      const [id = "", log = ""] = key.split("/");
+      const e = entries.get(id);
+      const at = e === undefined ? undefined : writeTarget(e);
+      if (at === undefined) await storage.delete(`unstore/${key}`);
+      else await unstore(id, log, at);
+    }
+  }
+
+  async function post(id: string, text: string, photo?: PublicPhoto): Promise<SendResult> {
+    if (photo === undefined) return change(id, () => ports.core({ kind: "post", channel: id, text }));
+    let stored: { readonly photo: ChannelPhoto; readonly at: Target } | undefined;
+    const result = await change(id, async (at) => {
+      stored ??= { photo: await storePhoto(id, at, photo), at };
+      return ports.core({ kind: "post", channel: id, text, photos: [stored.photo.ref] });
+    });
+    // Nothing was signed, so nothing names the file.
+    if (result.kind === "refused" && stored !== undefined) await unstore(id, stored.photo.log, stored.at);
+    return result;
+  }
+
+  async function retract(id: string, postId: string): Promise<SendResult> {
+    await init();
+    const e = entries.get(id);
+    const old = e?.posts.find((p) => p.postId === postId);
+    const result = await change(id, () => ports.core({ kind: "retract", channel: id, postId }));
+    // Only the file on this device's Beacon can be removed: the owner cannot remove a poster's from theirs.
+    if (e !== undefined && result.kind !== "refused" && old?.photos !== undefined && (e.own === undefined || old.writer === null)) {
+      const at = writeTarget(e);
+      if (at !== undefined) for (const p of old.photos) await unstore(id, p.log, at);
+    }
+    return result;
+  }
+
+  /** The Beacon a post came from. */
+  function postBeacon(e: Entry, post: CorePost): string | undefined {
+    if (post.writer === null) return e.own !== undefined ? e.own.record?.beacon : e.follow?.beacon;
+    const location = e.writers?.find((w) => w.keyRef === post.writer)?.location;
+    if (location === undefined || location === null) return undefined;
+    const checked = checkProviderUrl(location, urlOptions);
+    return checked.ok ? checked.config.baseUrl : undefined;
+  }
+
+  async function readPhoto(id: string, postId: string, index: number): Promise<PhotoRead> {
+    await init();
+    const e = entries.get(id);
+    const post = e?.posts.find((p) => p.postId === postId);
+    const photo = post?.photos?.[index];
+    if (e === undefined || post === undefined || photo === undefined) return { problem: "not_found" };
+    const url = postBeacon(e, post);
+    const parts: Uint8Array[] = [];
+    let length = 0;
+    try {
+      for (let page = 0; page < PHOTO_MAX_PAGES && length < photo.size + PHOTO_TAG_BYTES; page++) {
+        let bytes = await storage.page(id, photo.log, page);
+        if (bytes === undefined) {
+          if (url === undefined) return { problem: "not_found" };
+          checkHeld("read", url, id);
+          const r = await (await ports.beacon(url)).readPage(fromHex(id), fromHex(photo.log), page);
+          if (!r.ok) {
+            const error = failureError(r.failure);
+            await backOff(error, "read", url, id);
+            return { problem: error.problem };
+          }
+          if (r.value.kind !== "page") return { problem: "failed" };
+          bytes = r.value.bytes;
+          await storage.putPage(id, photo.log, page, bytes);
+        }
+        for (const part of decodePublicationPage(bytes)) {
+          parts.push(part);
+          length += part.length;
+        }
+      }
+      const data = new Uint8Array(length);
+      parts.reduce((at, part) => { data.set(part, at); return at + part.length; }, 0);
+      const opened = await ports.core({ kind: "open_photo", photo: photo.ref, data: toHex(data) });
+      if ("refused" in opened) {
+        for (let page = 0; page < PHOTO_MAX_PAGES; page++) await storage.deletePage(id, photo.log, page);
+        return { problem: "link_mismatch" };
+      }
+      return { bytes: fromHex(opened.data), mediaType: photo.mediaType };
+    } catch (error) {
+      return { problem: problemFrom(error) };
+    }
   }
 
   async function requestPost(id: string): Promise<Asked> {
@@ -710,6 +848,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
           emit();
         });
       }
+      await unstoreOwed();
       await refreshDue();
     },
 
@@ -744,9 +883,14 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
       });
     },
 
-    post: (id, text) => change(id, () => ports.core({ kind: "post", channel: id, text })),
-    edit: (id, postId, text) => change(id, () => ports.core({ kind: "edit", channel: id, postId, text })),
-    retract: (id, postId) => change(id, () => ports.core({ kind: "retract", channel: id, postId })),
+    post,
+    photo: readPhoto,
+    // An edit replaces the whole post body, so its photos are named again.
+    edit: (id, postId, text) => change(id, () => {
+      const photos = entries.get(id)?.posts.find((p) => p.postId === postId)?.photos?.map((p) => p.ref);
+      return ports.core({ kind: "edit", channel: id, postId, text, ...(photos === undefined || photos.length === 0 ? {} : { photos }) });
+    }),
+    retract,
     requestPost,
     async addPoster(link, name) {
       await init();

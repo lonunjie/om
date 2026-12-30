@@ -12,6 +12,7 @@
 //! Others may post too (ADR-0444). The owner lists each [`Writer`]'s key as current, with the Beacon that serves its log,
 //! in the non-critical extension [`EXT_WRITERS`] of the control state. A [`Poster`] is the writing side of such a key.
 
+use crate::attach::{self, AttachmentRef};
 use crate::control;
 use crate::crypto::binding::{Acs, Credential};
 use crate::crypto::cbor::{self, V};
@@ -37,6 +38,11 @@ pub const MAX_KEYS: usize = 64;
 const MAX_CONTROL_STATES: usize = 128;
 const MAX_OBJECT_BYTES: usize = 65536;
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
+/// Photos of one post that are signed or shown (ADR-0450). The frozen event allows 32 references.
+pub const MAX_PHOTOS: usize = 4;
+/// The most plaintext of one public photo: it is stored on a Beacon in pages and collected by every reader.
+pub const MAX_PHOTO_BYTES: u64 = 1024 * 1024;
+const PHOTO_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 /// Posters listed as current at one time (ADR-0444 decision 9).
 pub const MAX_WRITERS: usize = 16;
 /// A Beacon address the owner lists. Keeps a control state well inside one page.
@@ -85,6 +91,69 @@ pub fn link_pin(
         ]
         .concat(),
     )
+}
+
+/// A public photo's reference: the frozen `attachment-ref` of a still picture within the size limit, without locations.
+/// Where it is stored is not in it: its log on the post's Beacon is named by the ciphertext digest (ADR-0450).
+pub fn photo_ref(encoded: &[u8]) -> Option<AttachmentRef> {
+    let r = AttachmentRef::from_v(&cbor::decode(encoded).ok()?)?;
+    (PHOTO_TYPES.contains(&r.media_type.as_str())
+        && r.plaintext_size <= MAX_PHOTO_BYTES
+        && r.width.is_some()
+        && r.height.is_some())
+    .then_some(r)
+}
+
+/// Encrypts a photo and makes its reference. `seed` is 64 fresh random bytes from the host: the content key and the
+/// BlobID. Anyone who reads the post can open the photo; the Beacon holds bytes it does not need to understand.
+pub fn seal_photo(
+    seed: &[u8; 64],
+    plaintext: &[u8],
+    media_type: &str,
+    (width, height): (u32, u32),
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    if plaintext.is_empty() || plaintext.len() as u64 > MAX_PHOTO_BYTES {
+        return Err(Error::TooLong);
+    }
+    let mut key = [0; 32];
+    let mut blob_id = [0; 32];
+    key.copy_from_slice(&seed[..32]);
+    blob_id.copy_from_slice(&seed[32..]);
+    let ciphertext = attach::seal(&key, &blob_id, plaintext);
+    let r = AttachmentRef {
+        blob_id,
+        media_type: media_type.into(),
+        plaintext_size: plaintext.len() as u64,
+        ciphertext_digest: attach::ciphertext_digest(&ciphertext),
+        key,
+        locations: vec![],
+        filename: None,
+        width: Some(width),
+        height: Some(height),
+        duration_ms: None,
+        read_cap: None,
+    };
+    let encoded = cbor::encode(&r.to_v());
+    photo_ref(&encoded).ok_or(Error::Malformed)?;
+    Ok((encoded, ciphertext))
+}
+
+/// The photo's bytes, only when they are exactly what the reference names.
+pub fn open_photo(encoded: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, Error> {
+    let r = photo_ref(encoded).ok_or(Error::Malformed)?;
+    r.open(ciphertext).map_err(|_| Error::Refused)
+}
+
+/// The photo references of one event body that are shown. An unreadable one is left out.
+fn photos_of(payload: &V) -> Vec<Vec<u8>> {
+    let Ok(Ok(list)) = payload.get(1).map(V::a) else {
+        return vec![];
+    };
+    list.iter()
+        .map(cbor::encode)
+        .filter(|r| photo_ref(r).is_some())
+        .take(MAX_PHOTOS)
+        .collect()
 }
 
 fn arr16<R: RngCore>(rng: &mut R) -> [u8; 16] {
@@ -149,6 +218,8 @@ pub struct Post {
     /// "Taken back by the channel". The text is dropped here; copies may remain elsewhere.
     pub retracted: bool,
     pub text: String,
+    /// Encoded `attachment-ref`s of the post's photos (ADR-0450).
+    pub photos: Vec<Vec<u8>>,
     /// The poster's key reference; `None` for the owner's own posts.
     pub writer: Option<Vec<u8>>,
 }
@@ -172,6 +243,7 @@ struct Applied {
     kind: Kind,
     time_ms: u64,
     text: String,
+    photos: Vec<Vec<u8>>,
 }
 
 /// The writers extension of one control state body. An unreadable extension or field reads as absent.
@@ -375,6 +447,10 @@ impl Reader {
                 .and_then(events::plain_text)
                 .ok_or(Error::Malformed)?,
         };
+        let photos = match event.kind {
+            Kind::Tombstone => vec![],
+            _ => v.get(6).map(photos_of).unwrap_or_default(),
+        };
         let applied = Applied {
             key_ref: event.signing_key_ref.clone(),
             seq: event.seq,
@@ -383,6 +459,7 @@ impl Reader {
             kind: event.kind,
             time_ms,
             text,
+            photos,
         };
         let outcome = self.feed.accept_event(event).map_err(|_| Error::Refused)?;
         // A log is stored in order, so a held or equivocating event means the mirror changed it: not shown.
@@ -514,6 +591,7 @@ impl Reader {
                         edited: false,
                         retracted: false,
                         text: String::new(),
+                        photos: vec![],
                         writer,
                     });
                     posts.len() - 1
@@ -524,11 +602,13 @@ impl Reader {
                 Kind::Tombstone => {
                     post.retracted = true;
                     post.text.clear();
+                    post.photos.clear();
                 }
                 _ if post.retracted => {}
                 k => {
                     post.edited |= k == Kind::Edit;
                     post.text.clone_from(&e.text);
+                    post.photos.clone_from(&e.photos);
                 }
             }
         }
@@ -726,21 +806,34 @@ struct EventAt<'a> {
     prev: Option<[u8; 32]>,
 }
 
+/// What one event says: its kind, post, text and photo references.
+type Said<'a> = (Kind, [u8; 16], Option<&'a str>, &'a [Vec<u8>]);
+
 /// The signed bytes of one PublicationEvent and the hash the next one chains to.
 fn signed_event<R: RngCore + CryptoRng>(
     at: &EventAt<'_>,
-    (kind, post_id, text): (Kind, [u8; 16], Option<&str>),
+    (kind, post_id, text, photos): Said<'_>,
     now_ms: u64,
     rng: &mut R,
 ) -> Result<(Vec<u8>, [u8; 32]), Error> {
-    if text.is_some_and(|t| t.is_empty() || t.len() > MAX_TEXT_BYTES) {
+    if text.is_some_and(|t| (t.is_empty() && photos.is_empty()) || t.len() > MAX_TEXT_BYTES) {
         return Err(Error::TooLong);
     }
+    if photos.len() > MAX_PHOTOS || photos.iter().any(|p| photo_ref(p).is_none()) {
+        return Err(Error::Malformed);
+    }
     let key_ref = at.key.key_ref();
-    let payload = match text {
+    let mut payload = match text {
         Some(t) => vec![(0, events::rich_text(t))],
         None => vec![],
     };
+    if !photos.is_empty() {
+        let refs = photos
+            .iter()
+            .map(|p| cbor::decode(p).map_err(|_| Error::Malformed))
+            .collect::<Result<_, _>>()?;
+        payload.push((1, V::A(refs)));
+    }
     let mut m = vec![
         (0, V::U(27)),
         (1, V::U(1)),
@@ -1202,8 +1295,19 @@ impl Owner {
         now_ms: u64,
         rng: &mut R,
     ) -> Result<([u8; 16], Vec<u8>), Error> {
+        self.post_with(text, &[], now_ms, rng)
+    }
+
+    /// A post with photos already stored on the channel's Beacon (ADR-0450).
+    pub fn post_with<R: RngCore + CryptoRng>(
+        &mut self,
+        text: &str,
+        photos: &[Vec<u8>],
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Result<([u8; 16], Vec<u8>), Error> {
         let id = arr16(rng);
-        let signed = self.sign_event(Kind::Post, id, Some(text), now_ms, rng)?;
+        let signed = self.sign_event((Kind::Post, id, Some(text), photos), now_ms, rng)?;
         self.post_ids.insert(id);
         Ok((id, signed))
     }
@@ -1215,10 +1319,22 @@ impl Owner {
         now_ms: u64,
         rng: &mut R,
     ) -> Result<Vec<u8>, Error> {
+        self.edit_with(post_id, text, &[], now_ms, rng)
+    }
+
+    /// An edit replaces the whole post, so the photos that stay are named again.
+    pub fn edit_with<R: RngCore + CryptoRng>(
+        &mut self,
+        post_id: [u8; 16],
+        text: &str,
+        photos: &[Vec<u8>],
+        now_ms: u64,
+        rng: &mut R,
+    ) -> Result<Vec<u8>, Error> {
         if !self.post_ids.contains(&post_id) {
             return Err(Error::UnknownPost);
         }
-        self.sign_event(Kind::Edit, post_id, Some(text), now_ms, rng)
+        self.sign_event((Kind::Edit, post_id, Some(text), photos), now_ms, rng)
     }
 
     pub fn retract<R: RngCore + CryptoRng>(
@@ -1230,7 +1346,7 @@ impl Owner {
         if !self.post_ids.contains(&post_id) {
             return Err(Error::UnknownPost);
         }
-        let signed = self.sign_event(Kind::Tombstone, post_id, None, now_ms, rng)?;
+        let signed = self.sign_event((Kind::Tombstone, post_id, None, &[]), now_ms, rng)?;
         self.post_ids.remove(&post_id);
         Ok(signed)
     }
@@ -1254,14 +1370,12 @@ impl Owner {
         if !shown {
             return Err(Error::UnknownPost);
         }
-        self.sign_event(Kind::Tombstone, post_id, None, now_ms, rng)
+        self.sign_event((Kind::Tombstone, post_id, None, &[]), now_ms, rng)
     }
 
     fn sign_event<R: RngCore + CryptoRng>(
         &mut self,
-        kind: Kind,
-        post_id: [u8; 16],
-        text: Option<&str>,
+        said: Said<'_>,
         now_ms: u64,
         rng: &mut R,
     ) -> Result<Vec<u8>, Error> {
@@ -1289,7 +1403,7 @@ impl Owner {
                 seq: self.next_seq,
                 prev: self.last_hash,
             },
-            (kind, post_id, text),
+            said,
             now_ms,
             rng,
         )?;

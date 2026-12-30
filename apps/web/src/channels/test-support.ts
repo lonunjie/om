@@ -37,7 +37,7 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
         return new Response(JSON.stringify({ features: beacon.old ? [] : [FEATURES.publicationMirror] }), { status: 200 });
       }
       beacon.log.push(`${method} ${path}`);
-      const at = beacon.old ? undefined : (parsePublicationPath(path) as { id: Uint8Array; page?: number } | undefined);
+      const at = beacon.old ? undefined : (parsePublicationPath(path) as { id: Uint8Array; log?: string; page?: number } | undefined);
       if (at === undefined) return error("not_found");
       const id = toBase64Url(at.id);
       const headers = new Headers(init?.headers);
@@ -53,6 +53,10 @@ export function createFakeBeacon(seed?: { pages: Map<string, Uint8Array>; caps: 
       const cap = headers.get("authorization") ?? "";
       if (gone.has(id)) return method === "DELETE" ? new Response(null, { status: 204 }) : error("revoked");
       if ((caps.get(id) ?? cap) !== cap) return error("unauthorized");
+      if (method === "DELETE" && at.log !== undefined && at.page === undefined) {
+        for (const k of [...pages.keys()]) if (k.includes(`/${id}/${at.log}/`)) pages.delete(k);
+        return new Response(null, { status: 204 });
+      }
       if (method === "DELETE") {
         for (const k of [...pages.keys()]) if (k.includes(`/${id}/`)) pages.delete(k);
         gone.add(id);

@@ -32,7 +32,7 @@ describe("publication mirror (om.publication.mirror.v1)", () => {
   it("is advertised with its limits, and a Home without it is told apart", async () => {
     expect(await reader.supported()).toBe("yes");
     const doc = (await (await home.fetch("/.well-known/om-provider-capabilities")).json()) as { limits: Record<string, unknown> };
-    expect(doc.limits).toMatchObject({ max_publications: 10, max_publication_bytes: 16 * 1024 * 1024, max_publication_page_bytes: 65536, publication_read_rate: { burst: 600, per_second: 1 } });
+    expect(doc.limits).toMatchObject({ max_publications: 10, max_publication_bytes: 64 * 1024 * 1024, max_publication_page_bytes: 65536, publication_read_rate: { burst: 600, per_second: 1 } });
     for (const off of [await vars({ OM_PUBLICATIONS: "0" }), {}]) { // switched off, and a Home with no owner admission
       const h = await startHome({ vars: off });
       try {
@@ -117,7 +117,7 @@ describe("publication mirror (om.publication.mirror.v1)", () => {
     expect(await errorName(await rawPut(home, id, cap, 2, new Uint8Array(0)))).toBe("invalid_request");
   });
 
-  it("holds ten channels of 16 MiB; a delete removes one for good and frees its place", async () => {
+  it("holds ten channels of 64 MiB; a delete removes one for good and frees its place", async () => {
     const h = await startHome({ vars: await vars() });
     try {
       const me = clientOf(h, owner);
@@ -137,12 +137,28 @@ describe("publication mirror (om.publication.mirror.v1)", () => {
       const big = rand(32);
       tail = { page: 0, bytes: new Uint8Array(0) };
       const chunk = rand(PUBLICATION_PAGE_MAX_BYTES - 3); // one entry fills a page
-      for (let i = 0; i < 256; i++) tail = value(await me.append(big, cap, "control", [rand(chunk.length)], tail));
-      expect(tail.page).toBe(255);
+      for (let i = 0; i < 1024; i++) tail = value(await me.append(big, cap, "control", [rand(chunk.length)], tail));
+      expect(tail.page).toBe(1023);
       expect(nameOf(await me.append(big, cap, "control", [rand(1)], tail))).toBe("quota");
       expect((await h.fetch(publicationPath(big), { method: "DELETE", headers: { ...adm, authorization: `Bearer ${toBase64Url(cap)}` } })).status).toBe(204);
     } finally { await h.dispose(); }
-  }, 120_000);
+  }, 300_000);
+
+  it("removes one log (a photo), only for the owner, and keeps the rest", async () => {
+    const id = rand(32);
+    const cap = rand(32);
+    const photo = rand(32);
+    value(await mine.append(id, cap, "control", [rand(10)]));
+    value(await mine.append(id, cap, photo, [rand(60_000), rand(60_000)]));
+    expect(nameOf(await reader.removeLog(id, cap, photo))).toBe("unauthorized");
+    expect(nameOf(await mine.removeLog(id, rand(32), photo))).toBe("unauthorized");
+    value(await mine.removeLog(id, cap, photo));
+    value(await mine.removeLog(id, cap, photo)); // idempotent
+    expect(nameOf(await reader.readPage(id, photo, 0))).toBe("not_found");
+    expect(nameOf(await reader.readPage(id, photo, 1))).toBe("not_found");
+    expect(value(await reader.readTail(id, "control")).bytes.length).toBeGreaterThan(0);
+    value(await mine.append(id, cap, photo, [rand(10)]));
+  });
 
   it("bounds reads of each channel", async () => {
     const id = rand(32);

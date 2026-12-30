@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // What the channel screens read and call (ADR-0365, ADR-0444). States are codes, never text: the screens choose the words.
 import type { ChannelPost as CorePost } from "@om/core-wasm";
+import type { PublicPhoto } from "@om/ui";
 
 export type ChannelPost = CorePost & {
   /** This device wrote it, so it can be edited and taken back here. */
@@ -84,6 +85,8 @@ export type Created = { readonly id: string } | { readonly problem: ChannelProbl
 export type Preview = { readonly channel: Channel; readonly followed: boolean } | { readonly problem: ChannelProblem; readonly retryAtMs?: number | undefined };
 export type Done = { readonly problem?: ChannelProblem | undefined };
 
+export type PhotoRead = { readonly bytes: Uint8Array; readonly mediaType: string } | { readonly problem: ChannelProblem };
+
 export interface ChannelStore {
   readonly getSnapshot: () => ChannelsSnapshot;
   readonly subscribe: (listener: () => void) => () => void;
@@ -94,7 +97,10 @@ export interface ChannelStore {
   /** Whether a new channel can be offered: undefined, or why not (`beacon_old`: hide the button). */
   canCreate(): Promise<ChannelProblem | undefined>;
   create(name: string, description: string): Promise<Created>;
-  post(id: string, text: string): Promise<SendResult>;
+  /** `photo`: already drawn again (`publicPhoto`); anyone with the link can see it (ADR-0450). */
+  post(id: string, text: string, photo?: PublicPhoto): Promise<SendResult>;
+  /** Fetches and opens one photo of a post, from the Beacon the post came from. */
+  photo(id: string, postId: string, index: number): Promise<PhotoRead>;
   edit(id: string, postId: string, text: string): Promise<SendResult>;
   retract(id: string, postId: string): Promise<SendResult>;
   /** Names an own channel's discussion group by its ConversationID, or none with null. Readers can read that ID. */
