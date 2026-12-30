@@ -70,6 +70,21 @@ pub enum ChannelOp {
         channel: String,
         key_ref: String,
     },
+    /// Publishes the key followers seal their names to, on a channel made before there was one (ADR-0365 amendment).
+    PublishFollowerKey {
+        channel: String,
+    },
+    /// `name` sealed to the open channel's owner, for the entry `follower`. `sealed` is null without a published key.
+    SealFollower {
+        channel: String,
+        follower: String,
+        name: String,
+    },
+    /// The names behind an owned channel's `[follower, sealed]` pairs, null where one is not readable.
+    FollowerNames {
+        channel: String,
+        named: Vec<(String, String)>,
+    },
     /// Makes this device's key for posting in someone else's open channel.
     Join {
         channel: String,
@@ -178,6 +193,7 @@ fn owned(o: &Owner) -> Value {
         "keyLost": o.key_lost(),
         "needsRotation": o.needs_rotation(),
         "segmentEvents": SEGMENT_EVENTS,
+        "followerKey": o.follower_key_published(),
         "posters": o.posters().iter().map(|(w, label)| json!({
             "keyRef": hex(&w.key_ref),
             "location": w.location,
@@ -489,6 +505,45 @@ impl Handles {
                 o.rotate(rng).map_err(code)?;
                 Ok(json!({}))
             }),
+            ChannelOp::PublishFollowerKey { channel } => {
+                self.change(core, ctx, &channel, |o, rng, _| {
+                    o.publish_follower_key(rng).map_err(code)?;
+                    Ok(json!({}))
+                })
+            }
+            ChannelOp::SealFollower {
+                channel,
+                follower,
+                name,
+            } => {
+                let Some(reader) = self.readers.get(&key(&channel)) else {
+                    return Ok(refused("not_open"));
+                };
+                // Only the random generator is used; a commit, if the step makes one, still has to reach the store.
+                let (result, commit) = core.channel_step(ctx, |_, rng, _| {
+                    reader
+                        .seal_follower_name(&fixed(&follower)?, &name, rng)
+                        .map_err(code)
+                })?;
+                Ok(result.map_or_else(
+                    refused,
+                    |sealed| json!({ "sealed": sealed.map(|s| hex(&s)), "commit": commit }),
+                ))
+            }
+            ChannelOp::FollowerNames { channel, named } => Ok(core
+                .channels(ctx)?
+                .get(&channel)
+                .ok_or("unknown_channel")
+                .and_then(|s| self.load(&key(&channel), s))
+                .map_or_else(refused, |o| {
+                    let names: Vec<Option<String>> = named
+                        .iter()
+                        .map(|(follower, sealed)| {
+                            o.open_follower_name(&fixed(follower).ok()?, &bytes(sealed).ok()?)
+                        })
+                        .collect();
+                    json!({ "names": names })
+                })),
             ChannelOp::Discuss {
                 channel,
                 discussion,

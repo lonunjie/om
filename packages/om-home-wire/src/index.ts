@@ -17,6 +17,7 @@ export * from "./push";
 export * from "./media";
 export * from "./media-sfu";
 export * from "./publication";
+export * from "./watch";
 export * from "./room";
 import { USAGE_FEATURE } from "./usage";
 import { RELEASE_FEATURE } from "./release";
@@ -24,6 +25,7 @@ import { DEVICES_FEATURE } from "./devices";
 import { RECOVERY_FEATURE } from "./recovery";
 import { PUSH_FEATURE } from "./push";
 import { PUBLICATION_FEATURE } from "./publication";
+import { WATCH_FEATURE } from "./watch";
 import { ROOM_FEATURE } from "./room";
 import { MEDIA_FEATURE } from "./media";
 import { MEDIA_SFU_FEATURE } from "./media-sfu";
@@ -60,6 +62,8 @@ export const FEATURES = {
   recoveryStore: RECOVERY_FEATURE,
   /** Optional push wake: an empty, signed push to a browser endpoint the owner registered, only when nobody is listening (ADR-0210). Offered only where the Home has owner admission. */
   relayPush: PUSH_FEATURE,
+  /** Optional: the Home looks at channel pages elsewhere and wakes a device when one grows (ADR-0365 amendment). Offered with push. */
+  relayWatch: WATCH_FEATURE,
   mediaTurn: MEDIA_FEATURE,
   /** Group-call forwarding through the owner's forwarder, by seat index only (ADR-0305); offered only with a forwarding backend, the usage meter and owner admission. */
   mediaSfu: MEDIA_SFU_FEATURE,

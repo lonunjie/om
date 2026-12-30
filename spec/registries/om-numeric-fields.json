@@ -15448,6 +15448,25 @@
         "a writer's events may edit or retract only events of keys at the same location; a retraction by an owner key applies to any post",
         "a failure in a writer's log never stops the rest of the channel from being shown"
       ]
+    },
+    "PublicationFollowersV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "follower_key",
+          "type": {
+            "bstr": [
+              1216,
+              1216
+            ]
+          },
+          "req": true,
+          "note": "HPKE public key (MLKEM768-X25519) followers seal their names to"
+        }
+      ],
+      "semantic_rules": [
+        "the key is the channel owner's; a follower's name sealed to it is stored outside the channel's logs and is never part of the channel"
+      ]
     }
   },
   "extensions": [
@@ -15703,6 +15722,17 @@
       "wave": "W1",
       "adr": "ADR-0444",
       "note": "non-critical: which signing keys belong to other posters and which Beacon serves each one's posts; the authority to post is the key list itself; an app that does not know it finds no log for those keys on the channel's own Beacon and shows the owner's posts alone (ADR-0155)"
+    },
+    {
+      "name": "om.publication.followers.v1",
+      "object": "PublicationControlState",
+      "critical": false,
+      "value": {
+        "ref": "PublicationFollowersV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0365",
+      "note": "non-critical: the key a follower who chooses to show their name seals it to; an app that does not know it shows no names (ADR-0155)"
     }
   ]
 }

@@ -9,6 +9,10 @@ export type ChannelOp =
   /** ADR-0444: list someone's key so they can post from their Beacon; the channel is open. */
   | { readonly kind: "add_poster"; readonly channel: string; readonly keyRef: string; readonly location: string; readonly label?: string; readonly name?: string }
   | { readonly kind: "remove_poster"; readonly channel: string; readonly keyRef: string }
+  /** ADR-0365 amendment: a follower's name, sealed to the open channel's owner, and the owner's reading of those. */
+  | { readonly kind: "publish_follower_key"; readonly channel: string }
+  | { readonly kind: "seal_follower"; readonly channel: string; readonly follower: string; readonly name: string }
+  | { readonly kind: "follower_names"; readonly channel: string; readonly named: readonly (readonly [string, string])[] }
   /** Makes this device's key for posting in someone else's open channel. */
   | { readonly kind: "join"; readonly channel: string; readonly channelBeacon: string; readonly ownBeacon: string }
   | { readonly kind: "post"; readonly channel: string; readonly text: string }
@@ -38,6 +42,8 @@ export interface OwnedChannel {
   readonly keyLost: boolean;
   readonly needsRotation: boolean;
   readonly segmentEvents: number;
+  /** False for a channel made before followers could show names, until `publish_follower_key`. */
+  readonly followerKey?: boolean;
   /** Others who may post (ADR-0444), with the names the owner gave them. */
   readonly posters: readonly { readonly keyRef: string; readonly location: string | null; readonly label: string; readonly name?: string | null }[];
 }
@@ -99,6 +105,10 @@ export interface ChannelReplies {
   rotate: OwnedChannel;
   uploaded: OwnedChannel | PostingChannel;
   discuss: OwnedChannel;
+  publish_follower_key: OwnedChannel;
+  /** Null when the owner has published no key yet. */
+  seal_follower: { readonly sealed: string | null };
+  follower_names: { readonly names: readonly (string | null)[] };
   sync: OwnedChannel | PostingChannel;
   delete: { readonly done: boolean };
   open: ChannelView;

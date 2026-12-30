@@ -4,7 +4,7 @@
 // address alone and sends nothing about itself. The owner's admission and the publish capability are sent only on writes and deletes.
 import {
   ADMISSION_HEADER, FEATURES, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, concat, decodePublicationPage,
-  encodePublicationEntry, equalBytes, publicationPagePath, publicationPath, toBase64Url,
+  encodePublicationEntry, equalBytes, followerPath, followersPath, fromBase64Url, publicationPagePath, publicationPath, toBase64Url,
   decode, Obj, type HomeErrorName, type PublicationLog,
 } from "@om/home-wire";
 import type { ProviderConfig } from "./config";
@@ -51,10 +51,21 @@ export interface PublicationClient {
   append(id: Uint8Array, publishCap: Uint8Array, log: PublicationLog, entries: readonly Uint8Array[], tail?: PublicationTail): Promise<PublicationResult<PublicationTail>>;
   /** Removes the channel from the Home for good: its id cannot be used again. Idempotent. */
   remove(id: Uint8Array, publishCap: Uint8Array): Promise<PublicationResult<undefined>>;
+  /** Keeps or renews this device's entry among a channel's followers (ADR-0365 amendment). `sealed` is empty, or a name only the owner can read. */
+  follow(id: Uint8Array, follower: Uint8Array, sealed: Uint8Array): Promise<PublicationResult<undefined>>;
+  unfollow(id: Uint8Array, follower: Uint8Array): Promise<PublicationResult<undefined>>;
+  /** The owner's view: how many follow, and the sealed names of those who gave one. */
+  followers(id: Uint8Array, publishCap: Uint8Array): Promise<PublicationResult<Followers>>;
+}
+
+export interface Followers {
+  readonly count: number;
+  readonly named: readonly { readonly follower: Uint8Array; readonly sealed: Uint8Array }[];
 }
 
 const MAX_CAPABILITIES_REPLY = 64 * 1024;
 const MAX_ERROR_REPLY = 8 * 1024;
+const MAX_FOLLOWERS_REPLY = 2 * 1024 * 1024;
 /** The limit a `quota` answer names; nothing when the Beacon sent no readable detail. */
 function quotaClassOf(e: { readonly name: string; readonly detail?: Uint8Array }): { readonly quotaClass?: number } {
   if (e.name !== "quota" || e.detail === undefined) return {};
@@ -157,6 +168,34 @@ export function createPublicationClient(opts: PublicationOptions): PublicationCl
       if (publishCap.length !== PUBLICATION_CAP_BYTES) return { ok: false, failure: INVALID };
       const r = await exchange(http, `${base}${path}`, { method: "DELETE", bearer: publishCap, maxReplyBytes: MAX_ERROR_REPLY, headers: owner });
       return r.kind === "ok" ? { ok: true, value: undefined } : failed(r);
+    },
+
+    async follow(id, follower, sealed) {
+      let path: string;
+      try { path = followerPath(id, follower); } catch { return { ok: false, failure: INVALID }; }
+      const r = await exchange(http, `${base}${path}`, { method: "PUT", body: sealed, maxReplyBytes: MAX_ERROR_REPLY, headers: { "content-type": "application/octet-stream" } });
+      return r.kind === "ok" ? { ok: true, value: undefined } : failed(r);
+    },
+
+    async unfollow(id, follower) {
+      let path: string;
+      try { path = followerPath(id, follower); } catch { return { ok: false, failure: INVALID }; }
+      const r = await exchange(http, `${base}${path}`, { method: "DELETE", maxReplyBytes: MAX_ERROR_REPLY });
+      return r.kind === "ok" ? { ok: true, value: undefined } : failed(r);
+    },
+
+    async followers(id, publishCap) {
+      if (publishCap.length !== PUBLICATION_CAP_BYTES) return { ok: false, failure: INVALID };
+      const r = await exchange(http, `${base}${followersPath(id)}`, { method: "GET", bearer: publishCap, maxReplyBytes: MAX_FOLLOWERS_REPLY, headers: owner });
+      if (r.kind !== "ok") return failed(r);
+      try {
+        const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(r.body)) as { count?: unknown; named?: unknown };
+        const { count, named } = doc;
+        if (typeof count === "number" && Number.isSafeInteger(count) && count >= 0 && Array.isArray(named)) {
+          return { ok: true, value: { count, named: (named as unknown[]).map((n) => { const [f, sealed] = n as [string, string]; return { follower: fromBase64Url(f), sealed: fromBase64Url(sealed) }; }) } };
+        }
+      } catch { /* falls through */ }
+      return { ok: false, failure: { kind: "gateway", status: r.status } };
     },
   };
 }

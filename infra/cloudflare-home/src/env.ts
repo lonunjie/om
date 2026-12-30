@@ -95,6 +95,10 @@ export interface Env {
   /** Non-negative integers overriding the pacing of pushes per registration (seconds between pushes; pushes per UTC day). */
   readonly OM_PUSH_MIN_INTERVAL_SECONDS?: string;
   readonly OM_PUSH_PER_DAY?: string;
+  /** Channel watch (ADR-0365 amendment): how often a watched page is looked at. Tests shorten it. */
+  readonly OM_WATCH_INTERVAL_SECONDS?: string;
+  /** Tests only: allows watching `http://127.0.0.1`. */
+  readonly OM_WATCH_LOOPBACK?: string;
   /** `0` turns the RecoveryStore off even where it is bound and admission is configured. */
   readonly OM_RECOVERY_STORE?: string;
   /** Owner admission (om.admission.v1): comma-separated lowercase-hex `admissionHash` values. Public hashes, not secrets. When set, only a request carrying a matching admission secret may create resources. */

@@ -44,6 +44,10 @@ pub const MAX_LOCATION_BYTES: usize = 512;
 const MAX_LABEL_BYTES: usize = 256;
 pub const EXT_WRITERS: &str = "om.publication.writers.v1";
 
+#[path = "channel_followers.rs"]
+mod followers;
+pub use followers::EXT_FOLLOWERS;
+
 #[path = "channel_poster.rs"]
 mod poster;
 pub use poster::{Poster, PosterStatus};
@@ -236,6 +240,8 @@ pub struct Reader {
     /// Public keys of the segments loaded so far, by key reference.
     keys: BTreeMap<Vec<u8>, Vec<u8>>,
     writers: BTreeMap<Vec<u8>, Writer>,
+    /// The owner's key for followers' names, from the newest control state.
+    follower_key: Option<Vec<u8>>,
     /// Applied events in arrival order.
     log: Vec<Applied>,
     /// Per key: next sequence number and hash of the last event.
@@ -283,6 +289,7 @@ impl Reader {
             description: String::new(),
             keys: BTreeMap::new(),
             writers: BTreeMap::new(),
+            follower_key: None,
             log: Vec::new(),
             tips: BTreeMap::new(),
         };
@@ -314,6 +321,7 @@ impl Reader {
                 self.states += 1;
                 (self.name, self.description) = profile_of(&body)?;
                 merge_writers(&mut self.writers, &body);
+                self.follower_key = followers::key_of(&body);
                 Ok(())
             }
             // One device signs, so two competing successors mean the channel's key is misused: stop advancing.
@@ -614,6 +622,7 @@ fn state_body(
     keys: &[(Vec<u8>, Option<u64>)],
     discussion: Option<&[u8]>,
     writers: &BTreeMap<Vec<u8>, Writer>,
+    follower_key: Vec<u8>,
 ) -> Vec<u8> {
     let listed: Vec<V> = keys
         .iter()
@@ -667,13 +676,12 @@ fn state_body(
     if let Some(d) = discussion {
         m.push((8, V::B(d.to_vec())));
     }
+    let entry = |value: V| V::M(vec![(0, V::Bool(false)), (1, V::M(vec![(0, value)]))]);
+    let mut extensions = vec![(EXT_FOLLOWERS.to_string(), entry(V::B(follower_key)))];
     if !listed.is_empty() {
-        let entry = V::M(vec![
-            (0, V::Bool(false)),
-            (1, V::M(vec![(0, V::A(listed))])),
-        ]);
-        m.push((23, V::TM(vec![(EXT_WRITERS.into(), entry)])));
+        extensions.push((EXT_WRITERS.into(), entry(V::A(listed))));
     }
+    m.push((23, V::TM(extensions)));
     cbor::encode(&V::M(m))
 }
 
@@ -863,6 +871,8 @@ impl Owner {
             &[(key.key_ref(), None)],
             None,
             &BTreeMap::new(),
+            // The key comes from `device` alone; see `Owner::follower_key`.
+            followers::key_for(&device),
         );
         let state = sign_one(
             state,
@@ -1216,6 +1226,7 @@ impl Owner {
             keys,
             discussion,
             writers,
+            self.follower_key(),
         );
         let signed = sign_one(
             next,

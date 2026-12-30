@@ -523,3 +523,54 @@ fn adr_0444_readers_see_a_posters_name_only_when_one_was_given() {
     let seen = read(&o, std::slice::from_ref(&mine), &logs);
     assert_eq!(seen.posts()[1].name.as_deref(), Some("Ana R."));
 }
+
+#[test]
+fn adr_0365_a_follower_shows_a_name_to_the_owner_alone() {
+    let mut rng = rng(b"followers");
+    let mut owner = Owner::create("News", "", &mut rng).unwrap();
+    let reader = Reader::open(
+        owner.publication_id(),
+        &owner.pin().unwrap(),
+        owner.control_log(),
+    )
+    .unwrap();
+    let id = [7u8; 32];
+    let sealed = reader
+        .seal_follower_name(&id, "Ana Cruz", &mut rng)
+        .unwrap()
+        .unwrap();
+    assert!(sealed.len() < 2048);
+    assert!(!sealed.windows(8).any(|w| w == b"Ana Cruz"));
+    let short = reader
+        .seal_follower_name(&id, "B", &mut rng)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        short.len(),
+        sealed.len(),
+        "the length says nothing about the name"
+    );
+    assert_eq!(
+        owner.open_follower_name(&id, &sealed).as_deref(),
+        Some("Ana Cruz")
+    );
+    // Moved to another entry or another channel, or opened by someone else, it is nothing.
+    assert_eq!(owner.open_follower_name(&[8u8; 32], &sealed), None);
+    let other = Owner::create("Other", "", &mut rng).unwrap();
+    assert_eq!(other.open_follower_name(&id, &sealed), None);
+    assert!(
+        reader
+            .seal_follower_name(&id, " padded ", &mut rng)
+            .is_err()
+    );
+
+    // A restored owner state derives the same key, and nothing is published twice.
+    let restored = Owner::from_bytes(&owner.to_bytes()).unwrap();
+    assert_eq!(
+        restored.open_follower_name(&id, &sealed).as_deref(),
+        Some("Ana Cruz")
+    );
+    let states = owner.control_log().len();
+    owner.publish_follower_key(&mut rng).unwrap();
+    assert_eq!(owner.control_log().len(), states);
+}

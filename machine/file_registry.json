@@ -4449,6 +4449,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/src/channel_followers.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/src/channel_poster.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -17511,6 +17518,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/cloudflare-home/test/watch.test.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/cloudflare-home/tsconfig.json",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -18597,6 +18611,13 @@
     },
     {
       "path": "packages/om-home-wire/src/version.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-home-wire/src/watch.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

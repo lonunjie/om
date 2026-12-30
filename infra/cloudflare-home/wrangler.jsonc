@@ -6,6 +6,7 @@
   "name": "om-home-lonunjie",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   // Zero-domain personal use (CLOUDFLARE_REFERENCE_DEPLOYMENT.md): <name>.<account-subdomain>.workers.dev.
   "workers_dev": true,
   "preview_urls": false,

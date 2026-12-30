@@ -4,7 +4,7 @@
 // It never reads a network address or any identifying header, writes no log, and sets no cookie.
 import {
   CborError, HomeError, MEDIA_TURN_PATH, MEDIA_MAX_REPLY_BYTES, parseTurnLease, decodeTurnRequest, encodeTurnLease, decodeAckRequest, decodeDepositRequest, decodePresenceRequest, decodeDescriptorPut, decodeDrainRequest, decodeIntroDrainRequest, decodeIntroTicketRequest, decodeKeyFetch, decodeKeyFetchGrant,
-  ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, DEVICES_PATH, isAdmissionHash, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, fromHex, decode, Obj, type HomeErrorName,
+  ADMISSION_HEADER, BLOB_DIGEST_HEADER, RECOVERY_CAP_BYTES, RECOVERY_RECORD_MAX_BYTES, RECOVERY_SIGNED_OBJECT_MAX_BYTES, REQUEST_ID_HEADER, checkRecordEnvelope, checkSignedRequest, checkSignedVeto, decodeFanout, decodeInboxAck, decodeInboxDrain, decodeInboxRegister, decodeRecordPut, toBase64Url, RELEASE_PATH, releaseBody, DEVICES_PATH, isAdmissionHash, USAGE_PATH, quotaDetail, type UsageStateName, admissionHash, blobLocatorPattern, decodeBlobPutRequest, parseBlobDigestHeader, fromBase64Url, decodeKeyPublish, decodeMintRequest, decodeQueueCreate, decodeQueueRetireRequest, decodeRotateRequest, parseWakeProtocols, encodeKeyFetchResponse, decodeKeyFetchResponse, PUSH_PATHS, parsePushRequest, WATCH_PATH, WATCH_LIMITS, parseWatchRequest, parseFollowerPath, FOLLOWER_SEALED_MAX_BYTES, fromHex, decode, Obj, type HomeErrorName,
   MEDIA_SFU_PATHS, MEDIA_SFU_ROOM_HEADER, decodeSfuAdd, decodeSfuClose, decodeSfuPull, decodeSfuRenegotiate, decodeSfuRevoke, decodeSfuRoomRef,
   decodeSfuRoomRequest, decodeSfuSession, sha256,
   PUBLICATIONS_PATH, PUBLICATION_CAP_BYTES, PUBLICATION_PAGE_MAX_BYTES, PUBLICATION_PAGE_TYPE, parsePublicationPath,
@@ -577,6 +577,18 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
   }
 
   // ----------------------------------------------------------------------------------------------- push wake (om.relay.push.v1, ADR-0210)
+  if (path === WATCH_PATH) {
+    const hub = pushOn(env) ? env.PUSH?.get(env.PUSH.idFromName("hub")) : undefined;
+    if (!hub) return fail("not_found");
+    if (m !== "PUT") return fail("invalid_request");
+    if ((await admittedOwn(request, env)) === false) return fail("unauthorized"); // the owner's devices only, before the body is read
+    const raw = await readBody(request, WATCH_LIMITS.maxBodyBytes);
+    if (raw === undefined) return fail("payload_too_large");
+    const asked = parseWatchRequest(new TextDecoder().decode(raw));
+    if (asked === undefined) return fail("invalid_request");
+    const r = await hub.watch(asked.endpoint, asked.watches, env.OM_PUSH_SUBJECT ?? url.origin);
+    return r.ok ? privateJson({ id: r.id, expires_at: r.expiresAt }) : fail(r.error);
+  }
   if (path === PUSH_PATHS.key || path === PUSH_PATHS.subscription) {
     const hub = pushOn(env) ? env.PUSH?.get(env.PUSH.idFromName("hub")) : undefined;
     if (!hub) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
@@ -879,6 +891,8 @@ function bellRoute(relayUri: string, own: string): "local" | "remote" | undefine
  */
 async function publication(request: Request, path: string, mirror: DurableObjectStub<PublicationMirror>, env: Env): Promise<Response> {
   const m = request.method;
+  const follower = parseFollowerPath(path);
+  if (follower) return followers(request, follower, mirror, env);
   const at = parsePublicationPath(path);
   if (!at) return fail("not_found");
   if (m === "GET") {
@@ -896,6 +910,25 @@ async function publication(request: Request, path: string, mirror: DurableObject
   if (page.length === 0) return fail("invalid_request");
   const r = await mirror.put(at.id, at.log, at.page, cap, page);
   return r.ok ? okEtag(new Uint8Array(0), toBase64Url(r.body)) : fromReply(r);
+}
+
+/**
+ * Followers (ADR-0365 amendment 2026-12-30). Anyone with the link may keep an entry under an id of their own making and take it
+ * away again; only the owner reads them.
+ */
+async function followers(request: Request, at: { readonly id: Uint8Array; readonly follower?: Uint8Array }, mirror: DurableObjectStub<PublicationMirror>, env: Env): Promise<Response> {
+  const m = request.method;
+  if (at.follower === undefined) {
+    if (m !== "GET") return fail("invalid_request");
+    const cap = bearer(request);
+    if ((await admittedOwn(request, env)) === false || cap?.length !== PUBLICATION_CAP_BYTES) return fail("unauthorized");
+    const r = await mirror.followers(at.id, cap);
+    return r.ok ? privateJson(JSON.parse(new TextDecoder().decode(r.body)) as object) : fromReply(r);
+  }
+  if (m === "DELETE") return fromReply(await mirror.unfollow(at.id, at.follower));
+  if (m !== "PUT") return fail("invalid_request");
+  const sealed = await readBody(request, FOLLOWER_SEALED_MAX_BYTES);
+  return sealed === undefined ? fail("payload_too_large") : fromReply(await mirror.follow(at.id, at.follower, sealed));
 }
 
 function ticketPrefix(b: Uint8Array): Uint8Array | undefined {

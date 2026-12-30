@@ -2,7 +2,7 @@
 // One HTTP exchange with a Home, classified for Core's outbox: a definite typed answer, or a network failure whose
 // outcome is unknown. Bearer capabilities travel only in the Authorization header or the CBOR body; nothing here puts one
 // in a URL, sends a cookie, follows a redirect or leaks a referrer (ADR-0141).
-import { ADMISSION_HEADER, DEVICES_PATH, MEDIA_SETTINGS_PATH, MEDIA_TURN_PATH, RELEASE_PATH, ROOMS_PATH, USAGE_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
+import { ADMISSION_HEADER, DEVICES_PATH, MEDIA_SETTINGS_PATH, MEDIA_TURN_PATH, RELEASE_PATH, ROOMS_PATH, WATCH_PATH, USAGE_PATH, decodeHomeError, toBase64Url, type HomeErrorBody } from "@om/home-wire";
 
 export type Exchange =
   | { readonly kind: "ok"; readonly status: number; readonly body: Uint8Array; readonly headers: Headers }
@@ -26,7 +26,7 @@ const needsAdmission = (url: string, method: string): boolean => {
   if (path === "/v1/pool" || path.startsWith("/v1/pool/")) return true; // the owner's storage pool (ADR-0425), reads included
   if (method === "GET") return false;
   if (method === "PUT" && path.startsWith(`${ROOMS_PATH}/`)) return true; // making a group queue (ADR-0332); the rest of it is capability only
-  return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
+  return path === MEDIA_TURN_PATH || path.startsWith("/v1/media/sfu/rooms") || path === "/v1/relay/queues" || (path === "/v1/push/subscription" && method === "PUT") || path === WATCH_PATH || (path === "/v1/blobs" && method === "POST") || path === "/v1/intro/tickets" || path.startsWith("/v1/discovery/descriptors/") || path.startsWith("/v1/keys/bundles/");
 };
 
 /** A file gets more time than a small request: at least this many bytes a second must get through (a slow phone connection). */
