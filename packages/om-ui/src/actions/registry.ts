@@ -246,10 +246,12 @@ function expressiveSend(p: Rec, reaction: boolean): Built | null {
       asset: { source: "prepared", blobId }, target: { Reaction: { message_id: asMessageId(messageId), key } },
     }) };
   }
-  if (!exactly(p, ["conversationId", "blobId"])) return null;
+  const threaded = p["threadRootId"] !== undefined;
+  const threadRootId = threaded ? id(p["threadRootId"]) : null;
+  if ((threaded && threadRootId === null) || !exactly(p, ["conversationId", "blobId", ...(threaded ? ["threadRootId"] : [])])) return null;
   return { intent: (ctx, operationId) => ({
     kind: "SendExpressive", ctx, operationId, conversationId: asConversationId(conversationId),
-    asset: { source: "prepared", blobId }, target: "Attachment",
+    asset: { source: "prepared", blobId }, target: "Attachment", ...(threadRootId === null ? {} : { threadRootId }),
   }) };
 }
 

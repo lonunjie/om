@@ -544,6 +544,7 @@ fn send_expressive(p: &mut Pair, op: &str, target: Target, asset: SendFrom) {
         &p.a,
         op,
         IntentBody::SendExpressive {
+            thread_root_id: None,
             conversation_id: p.a_conv.clone(),
             target,
             asset,

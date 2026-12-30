@@ -110,6 +110,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         conv: &str,
         target: &Target,
         source: &SendFrom,
+        thread: Option<&str>,
     ) -> Result<(), CoreError> {
         const KIND: &str = "SendExpressive";
         let refuse = |s: &mut Self, reason| {
@@ -221,7 +222,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 files: vec![rec],
                 reply_to: None,
                 topic: None,
-                thread: None,
+                thread: thread.map(str::to_owned),
                 extension: None,
                 presentation: Some(presentation),
             };

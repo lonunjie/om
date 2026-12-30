@@ -341,6 +341,13 @@ pub enum IntentBody {
         conversation_id: String,
         target: crate::expressive::Target,
         asset: crate::expressive::SendFrom,
+        /// The group reply thread a sticker is sent into (ADR-0456); a 1:1 chat ignores it.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "threadRootId"
+        )]
+        thread_root_id: Option<String>,
     },
     /// A message whose content is attachments the host prepared with `Core::prepare_attachment` (optionally with text).
     /// The objects are uploaded first and the message goes out only once every one is stored.

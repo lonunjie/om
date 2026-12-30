@@ -22,6 +22,8 @@ interface ControlProps {
   readonly surface: ExpressiveSurface;
   readonly conversationId?: ConversationId;
   readonly reactionTo?: MessageId;
+  /** The group reply thread a sticker goes into (ADR-0456). */
+  readonly threadRootId?: string;
   readonly receivedPack?: { readonly messageId: MessageId; readonly index: number; readonly sender: string };
   readonly localPack?: PickedFile;
   readonly onSent?: () => void;
@@ -116,7 +118,7 @@ function PackReview({ preview, copy, sender }: { readonly preview: ExpressivePac
 // A profile switch or dismissal can abort while a Core promise is pending.
 const cancelled = (signal: AbortSignal): boolean => signal.aborted;
 
-function Picker({ services, surface, conversationId, reactionTo, receivedPack, localPack, onSent, api }: ControlProps & { readonly api: ExpressiveApi }) {
+function Picker({ services, surface, conversationId, reactionTo, threadRootId, receivedPack, localPack, onSent, api }: ControlProps & { readonly api: ExpressiveApi }) {
   const { copy } = surface;
   const { ctx } = services;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -227,7 +229,7 @@ function Picker({ services, surface, conversationId, reactionTo, receivedPack, l
       setAllowUploadReuse(false);
       const actionId = reactionTo === undefined ? "send-sticker" : "set-custom-reaction";
       const r = resolveIntent(services, actionId, {
-        conversationId, blobId: prepared.blobId, ...(reactionTo === undefined ? {} : { messageId: reactionTo, key }),
+        conversationId, blobId: prepared.blobId, ...(reactionTo === undefined ? (threadRootId === undefined ? {} : { threadRootId }) : { messageId: reactionTo, key }),
       });
       if (r.status !== "intent") { setStatus(failure); return; }
       // A lost acknowledgement can still be a send. Keep it pending and never create a new operation as a retry.

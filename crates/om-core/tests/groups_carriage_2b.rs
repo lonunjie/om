@@ -1125,6 +1125,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             &sender.ctx,
             op,
             IntentBody::SendExpressive {
+                thread_root_id: None,
                 conversation_id: hex(&conv),
                 target,
                 asset: SendFrom::Prepared { blob_id },
@@ -1202,6 +1203,33 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
     check_last(&mut ps[0], true, Kind::Sticker);
     check_last(&mut ps[1], true, Kind::Sticker);
 
+    // A sticker written in a reply thread arrives in that thread (ADR-0456).
+    let GroupView::Messages(before) = ps[1].view(GroupQuery::Messages {
+        conversation_id: conv.clone(),
+    }) else {
+        panic!("Room messages");
+    };
+    let root = before.last().unwrap().id.clone();
+    let blob_id = prepare_room_media(&net, &mut ps[0], Kind::Sticker);
+    let ctx = ps[0].ctx.clone();
+    ps[0].rt.dispatch(
+        &ctx,
+        "in-thread",
+        IntentBody::SendExpressive {
+            conversation_id: hex(&conv),
+            target: ExpressiveTarget::Attachment,
+            asset: SendFrom::Prepared { blob_id },
+            thread_root_id: Some(root.clone()),
+        },
+    );
+    finish_send(&mut ps, "in-thread", &[1]);
+    let GroupView::Messages(after) = ps[1].view(GroupQuery::Messages {
+        conversation_id: conv.clone(),
+    }) else {
+        panic!("Room messages");
+    };
+    assert_eq!(after.last().unwrap().thread_root.as_ref(), Some(&root));
+
     let relationship_id = ps[0].rels[&2].clone();
     let invite = ps[0]
         .dob(GroupIntent::Invite {
@@ -1259,7 +1287,7 @@ fn room_attachment_uses_the_committed_membership_when_the_upload_finishes() {
             reason: RejectReason::Unsupported,
         })
     );
-    assert_eq!(net.blob_put_count(), 3);
+    assert_eq!(net.blob_put_count(), 4);
 
     let sender = &mut ps[0];
     let vectors: serde_json::Value = serde_json::from_str(include_str!(

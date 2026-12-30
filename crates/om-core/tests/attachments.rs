@@ -1199,6 +1199,7 @@ fn expressive_send(p: &mut Pair, op: &str, target: Target, blob: &PreparedAttach
         &p.a,
         op,
         IntentBody::SendExpressive {
+            thread_root_id: None,
             conversation_id: p.a_conv.clone(),
             target,
             asset: SendFrom::Prepared {
@@ -1591,6 +1592,7 @@ fn expressive_inline_edit_and_reaction_follow_normal_mutation_registers() {
         &p.a,
         "substituted-reaction-key",
         IntentBody::SendExpressive {
+            thread_root_id: None,
             conversation_id: p.a_conv.clone(),
             target: Target::Reaction {
                 message_id: id.clone(),
@@ -1669,6 +1671,7 @@ fn expressive_shared_blob_is_explicit_and_reuses_the_blob() {
         &p.a,
         "reuse",
         IntentBody::SendExpressive {
+            thread_root_id: None,
             conversation_id: p.a_conv.clone(),
             target: Target::Attachment,
             asset: SendFrom::Shared {

@@ -948,7 +948,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
     ...(canAttach ? [{ label: attachmentCopy.attach, icon: "attach" as const, disabled: locked || items.length >= MAX_STAGED, onSelect: () => { void pickFiles(); } }] : []),
     ...(canRecord && !voiceTrails ? [{ label: attachmentCopy.recordVoice, icon: "mic" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVoice(); } }] : []),
     ...(canRecordVideo ? [{ label: attachmentCopy.recordVideo, icon: "video" as const, disabled: locked || recording !== null || hasVoice, onSelect: () => { void startVideo(); } }] : []),
-    ...(media === undefined || !whole ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
+    ...(media === undefined || !(whole || thread !== null) ? [] : [{ label: media.copy.picker, icon: "smile" as const, disabled: busy, onSelect: () => { setStickersOpen(true); } }]),
     // Words, the people named, the message answered, the open topic or thread and the waiting files are held, as a chat's schedule holds them (ADR-0418, ADR-0423, ADR-0456).
     ...(schedule === undefined || once ? [] : [{ label: schedule.copy.action, icon: "delivery" as const, disabled: locked || recording !== null || !sendable || scheduling, onSelect: () => { setScheduling(true); } }]),
   ];
@@ -988,7 +988,7 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       {slow === null || next == null ? null : <p className="om-composer__notice">{wait > 0 ? `${copy.moderation.slowOn(slow)} · ${copy.moderation.slowLeft(wait)}` : copy.moderation.slowOn(slow)}</p>}
       {notice === null ? null : <p className="om-composer__notice" role="status">{notice}</p>}
     </form>
-        {media !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={media} conversationId={conversationId} {...(onSent === undefined ? {} : { onSent })} onClose={() => { setStickersOpen(false); }} /> : null}
+        {media !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={media} conversationId={conversationId} {...(thread === null ? {} : { threadRootId: thread })} {...(onSent === undefined ? {} : { onSent })} onClose={() => { setStickersOpen(false); }} /> : null}
         {pollOpen ? (
           <Sheet title={copy.poll.title} closeLabel={copy.poll.cancel} onClose={() => { setPollOpen(false); }}>
             <PollForm copy={copy.poll} busy={busy} problem={pollProblem} onCancel={() => { setPollOpen(false); }} onCreate={(poll) => {

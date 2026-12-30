@@ -235,6 +235,8 @@ export interface SendExpressive extends IntentBase {
   readonly conversationId: ConversationId;
   readonly target: ExpressiveTarget;
   readonly asset: { readonly source: "prepared"; readonly blobId: string };
+  /** The group reply thread a sticker is sent into (ADR-0456). */
+  readonly threadRootId?: string;
 }
 
 /** Follow our place for a limited time in a one-to-one chat (ADR-0405). `durationS` is 900, 3600 or 28800. */

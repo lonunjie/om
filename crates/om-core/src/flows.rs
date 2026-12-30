@@ -1191,8 +1191,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 conversation_id,
                 target,
                 asset,
+                thread_root_id,
             } => {
-                return self.send_expressive(op, conversation_id, target, asset);
+                return self.send_expressive(
+                    op,
+                    conversation_id,
+                    target,
+                    asset,
+                    thread_root_id.as_deref(),
+                );
             }
             IntentBody::SendAttachments {
                 conversation_id,

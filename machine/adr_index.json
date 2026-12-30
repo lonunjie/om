@@ -5147,13 +5147,14 @@
     },
     {
       "id": "ADR-0456",
-      "title": "Scheduling into a reply thread, and following, muting and listing threads",
+      "title": "Scheduling and stickers in a reply thread, and following, muting and listing threads",
       "status": "Accepted. The operator asked for what [ADR-0426](ADR-0426-reply-threads-in-groups.md) left unbuilt; the choices below are by the agent under",
       "date": "2026-12-30",
       "path": "decisions/ADR-0456-scheduling-following-and-listing-reply-threads.md",
       "amends": [
         "ADR-0426"
       ],
+      "index_title": "Scheduling into a reply thread, and following, muting and listing threads",
       "amended_by": []
     }
   ]
