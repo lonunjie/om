@@ -11,3 +11,8 @@
 .om-channel__actions { display: grid; gap: var(--om-space-2); justify-items: stretch; }
 .om-channel__posters { display: grid; gap: var(--om-space-2); margin: 0; padding: 0; list-style: none; }
 .om-channel__posters li { display: flex; justify-content: space-between; align-items: center; gap: var(--om-space-2); overflow-wrap: anywhere; }
+/* Photos (ADR-0452). */
+.om-channel__photo { display: block; inline-size: 20rem; max-inline-size: 100%; max-block-size: 24rem; object-fit: contain; border-radius: var(--om-radius-md); background: var(--om-color-bg-canvas); margin-block-end: var(--om-space-1); }
+.om-channel__picked { flex-basis: 100%; display: flex; align-items: center; gap: var(--om-space-2); }
+.om-channel__picked img { inline-size: 4rem; block-size: 4rem; object-fit: cover; border-radius: var(--om-radius-md); flex: none; }
+.om-channel__picked p { margin: 0; flex: 1 1 auto; min-inline-size: 0; }

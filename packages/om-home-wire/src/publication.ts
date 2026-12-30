@@ -38,14 +38,18 @@ function bytes32(s: string): Uint8Array | undefined {
   return b.length === 32 && toBase64Url(b) === s ? b : undefined;
 }
 
-export function parsePublicationPath(path: string): { readonly id: Uint8Array } | PublicationPageRef | undefined {
-  const m = /^\/v1\/publications\/([^/]+)(?:\/([^/]+)\/(0|[1-9]\d{0,5}))?$/.exec(path);
+export function parsePublicationPath(path: string): { readonly id: Uint8Array; readonly log?: string } | PublicationPageRef | undefined {
+  const m = /^\/v1\/publications\/([^/]+)(?:\/([^/]+)(?:\/(0|[1-9]\d{0,5}))?)?$/.exec(path);
   const id = bytes32(m?.[1] ?? "");
   if (!m || !id) return undefined;
   const log = m[2];
   if (log === undefined) return { id };
+  // A whole log (not `control`) is addressed to be removed: a photo of a post that was taken back.
+  if (m[3] === undefined) return bytes32(log) !== undefined ? { id, log } : undefined;
   return log === "control" || bytes32(log) !== undefined ? { id, log, page: Number(m[3]) } : undefined;
 }
+
+export const publicationLogPath = (id: Uint8Array, log: Uint8Array): string => `${publicationPath(id)}/${segment(log)}`;
 
 /** One entry as it sits in a page. Throws when it cannot fit in a page of its own. */
 export function encodePublicationEntry(entry: Uint8Array): Uint8Array<ArrayBuffer> {

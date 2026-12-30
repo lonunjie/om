@@ -17,6 +17,7 @@ export { CallView, CallTimelineLine, type CallCopy } from "./calls/CallView";
 export * from "./calls/callLog";
 export { GroupCallBar, type GroupCallBarProps, type GroupCallCopy, type GroupCallError, type GroupCallPeer, type GroupCallPeerState } from "./calls/GroupCallBar";
 export * from "./expressive/index";
+export { publicPhoto, type PublicPhoto, type PublicPhotoProblem } from "./media/publicPhoto";
 
 export { BridgeRoom, type BridgeRoomProps } from "./bridges/BridgeRoom";
 export { BridgeMessage } from "./bridges/BridgeMessage";

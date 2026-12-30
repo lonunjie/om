@@ -48,8 +48,10 @@ export function createFakeChannelStore(initial: readonly Channel[] = []): FakeCh
       set([...snapshot.channels, c]);
       return Promise.resolve({ id: c.id });
     },
-    post: (id, text) => send(id, (c) => {
-      const post = { postId: nextId(), timeMs: Date.now(), edited: false, retracted: false, text, writer: null, mine: true };
+    photo: () => Promise.resolve(store.fail === undefined ? { bytes: new Uint8Array([0xff, 0xd8, 0xff]), mediaType: "image/jpeg" } : { problem: store.fail }),
+    post: (id, text, photo) => send(id, (c) => {
+      const photos = photo === undefined ? undefined : [{ ref: "00", log: "00".repeat(32), mediaType: photo.mediaType, size: photo.bytes.length, width: photo.width, height: photo.height }];
+      const post = { postId: nextId(), timeMs: Date.now(), edited: false, retracted: false, text, writer: null, mine: true, ...(photos === undefined ? {} : { photos }) };
       return { ...c, posts: [...c.posts, post], lastPost: post };
     }),
     edit: (id, postId, text) => send(id, (c) => ({ ...c, posts: c.posts.map((p) => (p.postId === postId ? { ...p, text, edited: true } : p)) })),

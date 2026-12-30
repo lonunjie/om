@@ -13,10 +13,10 @@ import type { NearbyLinkService, NearbyService } from "../../../../packages/om-u
 import { InstallAffordance } from "../install/InstallAffordance";
 import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, skipHomeScreenFirst } from "../install/useInstall";
 import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
-import { usePendingGroupLink } from "../invite/pendingGroupLink";
+import { getPendingGroupPasses, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, loadingLines, mixLines, ownershipLines, safariSetupCopy, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
+import { appStrings as t, homeScreenFirstCopy, joinCopy, joinInviteCopy, joinGroupCopy, loadingLines, mixLines, ownershipLines, safariSetupCopy, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -607,11 +607,14 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const { theme, feel } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
-  const pass = getPendingInviteExtras().pass;
+  // So does a group link with guest places (ADR-0453): join on the sharer's Beacon first, then ask to join the group.
+  const groupHost = token === null && groupLink !== null && joinHost !== undefined && getPendingGroupPasses().length > 0 ? joinHost.group(groupLink) : null;
+  const passes = token !== null ? [getPendingInviteExtras().pass].filter((p) => p !== null) : groupHost === null ? [] : getPendingGroupPasses();
+  const pass = passes[0] ?? null;
   // The Cloudflare sign-in comes back to a page loaded afresh. The Join screen has no sign-in, so a pass holder with one under way had chosen "Set up on my own instead".
   const [normalSetup, setNormalSetup] = useState(() => pass !== null && (choseOwnSetup(pass) || relaySetup?.cloudflare?.isReturn() === true || relaySetup?.cloudflare?.startPending?.() === true));
   const [joinedAs] = useState(() => takeJoin()?.name);
-  const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : null;
+  const inviterBeacon = token !== null && joinHost !== undefined ? joinHost.beacon(token) : (groupHost?.beacon ?? null);
   const joinMode = first && relaySetup !== undefined && joinHost !== undefined && pass !== null && inviterBeacon !== null && !normalSetup && joinedAs === undefined;
   // "Use my existing OM" (ADR-0377 decision 4): asked before anything is made, or after the new account was closed for it.
   const [useExisting, setUseExisting] = useState(() => first && wantsExisting());
@@ -621,13 +624,18 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   if (joinMode && !useExisting) {
     return (
       <JoinInvite
-        copy={joinInviteCopy} frame={onboardingCopy.frame} inviter={getPendingInviteExtras().name}
+        copy={groupHost === null ? joinInviteCopy : joinGroupCopy} frame={onboardingCopy.frame} inviter={groupHost === null ? getPendingInviteExtras().name : groupHost.name}
         onNormalSetup={() => { markOwnSetup(pass); setNormalSetup(true); }}
         // Nothing is made and no guest place is taken: the other device's link names the Beacon. The invitation is kept, and shown once this device is linked.
         {...(relaySetup.existing === undefined ? {} : { onOtherDevice: () => { setUseExisting(true); } })}
         onJoin={async (name) => {
           rememberJoin(name, inviterBeacon);
-          const r = await joinHost.join(inviterBeacon, pass);
+          // A group link carries several places; a used one answers `full`, so the next is tried.
+          let r: Awaited<ReturnType<typeof joinHost.join>> = "full";
+          for (const place of passes) {
+            r = await joinHost.join(inviterBeacon, place);
+            if (r !== "full") break;
+          }
           if (r === "full") { forgetJoin(); return "full"; }
           if (r !== "joined" || !(await joinHost.save(inviterBeacon))) { forgetJoin(); return "failed"; }
           joinHost.reconnect();
@@ -646,7 +654,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
       : <AndroidHomeScreenFirst onDone={past} />;
   }
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
-  const invitedBy = pass !== null || token !== null ? joinInviteCopy.heading(getPendingInviteExtras().name) : groupLink !== null ? joinInviteCopy.groupHeading : undefined;
+  const invitedBy = token !== null || (pass !== null && groupHost === null) ? joinInviteCopy.heading(getPendingInviteExtras().name) : groupLink !== null ? joinInviteCopy.groupHeading : undefined;
   // ADR-0186: nobody starts without a delivery service of their own, not even someone who opened an invite link.
   if (first && waitingServices !== undefined) return (
     <>

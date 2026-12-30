@@ -9,11 +9,12 @@ import { channelPrefs } from "../channels/prefs";
 import { setPendingChannel, usePendingChannel } from "../channels/pendingChannel";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { parseGroupLink, webGroupLink } from "../invite/groupLink";
+import { askGroupPasses, groupPassesFor, groupPassesVersion, watchGroupPasses } from "../join/guest";
 import { parseChannelLink, parsePosterLink } from "../channels/link";
 import type { ChannelStore } from "../channels/types";
 import { useIncomingShare, type IncomingShare, type ShareStore } from "../share/incomingShare";
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, useSyncExternalStore } from "react";
 import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type ConversationSummary, type MessageId, type OperationId } from "@om/platform-api";
 import {
   AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, EmojiUseContext, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
@@ -793,6 +794,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     sharing: { renderQr: invite?.renderQr ?? (() => null), copyText: (text) => copyText(text), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) },
     onSelect: (id) => { select(id); }, onBack: () => { toChats(); }, pendingLink: channelLink, onPendingTaken: takeChannelLink,
   });
+  useSyncExternalStore(watchGroupPasses, groupPassesVersion); // a shared group link is drawn again when its guest places are ready
   // A group link opened in this tab, pasted or scanned (ADR-0373): the sheet reads it here and sends nothing until "Ask to join".
   const groupLink = usePendingGroupLink();
   const openGroupLink = useCallback((text: string): boolean => {
@@ -1611,7 +1613,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         detail={
           selected === null ? <div className="om-page om-page--empty"><span className="om-empty-art om-empty-art--mark"><OmMark size="6rem" /></span></div> : channelOpen ? channelSurface.detail : selectedIsGroup(selected) ? (
             <GroupChat
-              sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => webGroupLink(text, globalThis.location.origin), ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
+              sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => { askGroupPasses(text, true); return webGroupLink(text, globalThis.location.origin, groupPassesFor(text, true)); }, ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
               key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}
               expressive={expressive} attachmentCopy={conversationCopy.attachments} forwardCopy={conversationCopy.forward}
