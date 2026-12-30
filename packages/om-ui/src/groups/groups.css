@@ -111,3 +111,8 @@
 .om-group-earlier summary { cursor: pointer; font-weight: 600; min-block-size: 44px; display: list-item; }
 .om-group-earlier ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--om-space-2); }
 .om-group-photo { display: flex; justify-content: center; }
+
+/* A join request: who is asking on its own line, the two answers side by side under it (a phone has no room for all three). */
+.om-group-requests .om-group-members__row { flex-wrap: wrap; justify-content: flex-end; }
+.om-group-requests .om-group-members__who { flex-basis: 100%; }
+.om-group-requests .om-group-members__row > button { flex: none; white-space: nowrap; }
