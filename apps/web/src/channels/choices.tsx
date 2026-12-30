@@ -5,6 +5,7 @@ import { useId, useState, useSyncExternalStore } from "react";
 import { Button, Text } from "@om/ui";
 import { hostBridge } from "@om/web-platform";
 import { channelsCopy as copy } from "../copy/en";
+import { browserGuest } from "../join/guest";
 import { channelPrefs, type ChannelPrefs } from "./prefs";
 
 export const useChannelPrefs = (): ChannelPrefs => useSyncExternalStore(channelPrefs.subscribe, channelPrefs.get, channelPrefs.get);
@@ -27,6 +28,12 @@ export function ChannelSetting({ name, onChanged }: { readonly name: keyof Chann
   const [warning, setWarning] = useState(false);
   const text = copy.settings[name];
   const set = (on: boolean): void => { setWarning(false); channelPrefs.set({ ...prefs, [name]: on }); onChanged(); };
+  if (name !== "showName" && browserGuest()) return (
+    <section className="om-link-setting" aria-label={text.heading}>
+      <Text as="h3" size="md" weight="bold">{text.heading}</Text>
+      <Text as="p" size="sm">{copy.alerts.unfinished}</Text>
+    </section>
+  );
   return (
     <section className="om-link-setting" aria-label={text.heading}>
       <Text as="h3" size="md" weight="bold">{text.heading}</Text>

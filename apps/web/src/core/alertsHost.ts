@@ -4,6 +4,7 @@ import type { PushClient } from "@om/provider-http";
 import type { AlertsServices } from "@om/ui";
 import { hostBridge } from "@om/web-platform";
 import { alertsListening, alertsNotice } from "../copy/en";
+import { browserGuest } from "../join/guest";
 import { idbKv } from "../sw/idb-kv";
 import { NOTICE_KEY } from "../sw/push";
 import { createHostAlerts } from "./hostAlerts";
@@ -57,7 +58,8 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
   // The diagnostic log keeps the outcome word only ("enabled", "denied"), never an address or a token.
   return {
     ...services,
-    enable: async (o) => { const r = await services.enable(o); diagLog.add("notifications", { result: r }); return r; },
+    availability: () => (browserGuest() ? Promise.resolve("unfinished") : services.availability()),
+    enable: async (o) => { const r = browserGuest() ? "unavailable" : await services.enable(o); diagLog.add("notifications", { result: r }); return r; },
     disable: async () => { await services.disable(); diagLog.add("notifications", { result: "off" }); },
   };
 }

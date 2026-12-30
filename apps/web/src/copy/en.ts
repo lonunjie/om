@@ -2698,6 +2698,7 @@ export const alertsCopy: AlertsCopy = {
     needs_install: "Add OM to your Home Screen first, then open it from there and come back here.",
     no_home: "Your Beacon doesn't offer notifications",
     many_profiles: "Notifications work only with one profile on this device",
+    unfinished: "Finish setting up first to get these",
   },
   failure: {
     denied: "Blocked. Allow notifications in your browser or phone settings.",

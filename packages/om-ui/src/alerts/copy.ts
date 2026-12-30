@@ -2,7 +2,7 @@
  * Settings > Notifications (called Alerts before 2026-12-21): whether OM may wake this device when it is closed (ADR-0210). Plain words, no protocol terms; it says what a push service can
  * learn (that this device was woken, and when) and what it cannot (anything about the message), and the one condition on iPhone and iPad.
  */
-export type AlertsUnavailable = "no_browser" | "needs_install" | "no_home" | "many_profiles";
+export type AlertsUnavailable = "no_browser" | "needs_install" | "no_home" | "many_profiles" | "unfinished";
 export type AlertsFailure = "denied" | "refused" | "full" | "unreachable" | "failed" | "unavailable";
 
 export interface AlertsCopy {

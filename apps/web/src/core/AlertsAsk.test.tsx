@@ -3,7 +3,9 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AlertsServices } from "@om/ui";
-import { alertsAskCopy as c } from "../copy/en";
+import { ChannelSetting } from "../channels/choices";
+import { alertsAskCopy as c, channelsCopy } from "../copy/en";
+import { browserAlerts } from "./alertsHost";
 import { ASK_AGAIN_MS, AlertsAsk, MAX_ASKS, mayAsk } from "./AlertsAsk";
 
 afterEach(cleanup);
@@ -41,5 +43,25 @@ describe("the early notifications ask", () => {
     expect(mayAsk({ asks: 1, last: 5, done: false }, ASK_AGAIN_MS)).toBe(false);
     expect(mayAsk({ asks: MAX_ASKS, last: 0, done: false }, ASK_AGAIN_MS * 10)).toBe(false);
     expect(mayAsk({ asks: 0, last: 0, done: true }, ASK_AGAIN_MS * 10)).toBe(false);
+  });
+});
+
+describe("a guest in a browser (ADR-0354, no push)", () => {
+  beforeEach(() => { globalThis.localStorage.setItem("om.guest-v1", JSON.stringify({ beacon: "https://b.example", since: 0, name: "Bo" })); });
+
+  it("is told to finish setting up wherever notifications would be turned on", async () => {
+    const alerts = browserAlerts(null, () => 1);
+    expect(await alerts?.availability()).toBe("unfinished");
+    expect(await alerts?.enable({ confirmedMaximum: false })).toBe("unavailable");
+    render(<><ChannelSetting name="followAlerts" onChanged={() => undefined} /><ChannelSetting name="ownAlerts" onChanged={() => undefined} /></>);
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.getAllByText(channelsCopy.alerts.unfinished)).toHaveLength(2);
+  });
+
+  it("is not asked, and can still be asked after setup", async () => {
+    render(<AlertsAsk alerts={{ ...services([]), availability: () => Promise.resolve("unfinished") }} ready />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("button", { name: c.yes })).toBeNull();
+    expect(globalThis.localStorage.length).toBe(1);
   });
 });

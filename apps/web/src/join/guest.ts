@@ -4,6 +4,7 @@
 // on this device, and remember that this install is a guest until it finishes setting up (the bar after 1 hour, sending waits after 24 hours).
 import { decode, fromBase64Url, toBase64Url, type CborValue } from "@om/home-wire";
 import { adoptAdmission, checkProviderUrl, createIndexedDbSecretStore, pendingAdmissionHash, readAdmission } from "@om/provider-http";
+import { hostBridge } from "@om/web-platform";
 
 export const GUEST_BAR_AFTER_MS = 60 * 60 * 1000;
 export const GUEST_SEND_WAITS_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -59,6 +60,9 @@ export function readGuest(store: Store | null = local()): GuestRecord | null {
       ? { beacon, since, name, ...(typeof replyAt === "number" ? { replyAt } : {}), ...(typeof closesAt === "number" ? { closesAt } : {}) } : null;
   } catch { return null; }
 }
+
+/** A guest in a browser gets no push (ADR-0354 decision 5): anything that would turn notifications on says to finish setup first. The Android app looks for itself. */
+export const browserGuest = (): boolean => hostBridge() === undefined && readGuest() !== null;
 export function writeGuest(g: GuestRecord, store: Store | null = local()): void { try { store?.setItem(GUEST_KEY, JSON.stringify(g)); } catch { /* blocked storage: the guest limits then simply do not show */ } }
 /**
  * The inviter's service announced, on a drain of this install's own mailbox, that the guest place closes at `closesAt` (R-266). Kept only for
