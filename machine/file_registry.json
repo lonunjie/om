@@ -10182,6 +10182,20 @@
       "authority": "canonical_normative"
     },
     {
+      "path": "deploy/require-checks.mjs",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "deploy/require-checks.test.mjs",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "deploy/site-stage.mjs",
       "class": "architecture_doc",
       "domain": "architecture_process",

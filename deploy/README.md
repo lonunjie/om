@@ -35,6 +35,19 @@ Output (git-ignored) in `apps/web/release/`: `om-web-<version>[-dev]/` and `.zip
   How a third party rebuilds and compares: [`REBUILD-AND-COMPARE.md`](REBUILD-AND-COMPARE.md).
 - Never edit files in `site/` (including `index.html`): the service worker rejects any byte that differs from the manifest.
 
+## No release without passed checks
+
+[`require-checks.mjs`](require-checks.mjs) stops a release unless the exact commit being released has passed all five checks on
+GitHub: verify, the browser suite, the Android emulator, real phones in Firebase Test Lab and the iOS Simulator. Both release
+scripts call it; it reuses passed runs and starts the ones that have not run (it can take over an hour). A skipped or partial run
+does not count. Real phones are tested only on the newest commit of `main`, so an older commit can be released only if it was
+tested then. A commit that only adds release-log lines counts as the commit under it. There is no flag to skip it.
+
+```sh
+node deploy/require-checks.mjs <commit>            # run what is missing and wait
+node deploy/require-checks.mjs <commit> --no-run   # only look
+```
+
 ## Android app on Google Play
 
 [`android-release.sh`](android-release.sh) packages a signed web release as the Android app, signs it on the operator's machine and
