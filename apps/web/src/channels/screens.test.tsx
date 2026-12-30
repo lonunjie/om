@@ -219,7 +219,7 @@ describe("channels at phone size (ADR-0365)", () => {
     const sheet = await screen.findByRole("dialog", { name: "Town hall" });
     expect(previewed).toHaveBeenCalledWith(`om:channel/${token}`);
     expect(within(sheet).getByText(/sees your network address and the time of each check/)).toBeTruthy();
-    expect(within(sheet).getByText(/no alerts for channels while OM is closed/)).toBeTruthy();
+    expect(within(sheet).getByText(/Alerts are off unless you turn them on/)).toBeTruthy();
     await waitFor(() => { expect(document.activeElement).toBe(within(sheet).getByRole("group", { name: "Town hall" })); });
     await user.click(within(sheet).getByRole("button", { name: "Follow" }));
     expect(await screen.findByRole("heading", { name: "Town hall", level: 2 })).toBeTruthy();
