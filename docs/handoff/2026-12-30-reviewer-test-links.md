@@ -1,7 +1,8 @@
-# Reviewer and tester links (not built)
+# Reviewer and tester links (built, not deployed)
 
-Written 2026-12-30. The operator asked for this to be noted for a later Claude Code session, not built now, on a special or
-modified Beacon set up in OM's own Cloudflare account just for this. Play Console sign-in details and target audience wait on it.
+Written 2026-12-30, for a special or modified Beacon set up in OM's own Cloudflare account just for this. The Beacon side
+(home-api.md section 12, ADR-0461) and the app side are built; deploying the review Beacon, making the store link and the
+Play Console details are still to do. One Beacon account serves a device's pair of profiles.
 
 ## What it is
 A link, no sign-up, that makes two connected throwaway accounts (Tester A and Tester B) on one device. A reviewer sends

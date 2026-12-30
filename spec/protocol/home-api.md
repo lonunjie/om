@@ -512,3 +512,5 @@ An ended account creates nothing and counts against no limit; its queues, key po
 services close as a guest's do (section 3.4 rules 7 and 8), after the same 30 days (R-266): the floor is not shortened.
 Files an account stored stay until their own retention ends. (7) The app link is
 `https://<app>/#test/<token>.<base64url of the Beacon's origin>`; the token is after `#`, so no web server receives it.
+(8) The app makes **one** account per device: its two test profiles, Tester A and Tester B, share that admission secret, so they
+share its 24 resources and end together. The app asks this Beacon alone while it holds a tester account.

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ConfiguredApp } from "./core/ConfiguredApp";
 import { OneWindow, browserWindowTurn } from "./core/OneWindow";
 import { watchInviteAddress } from "./invite/pendingInvite";
+import { watchTestLinkAddress } from "./review/link";
 import { watchOpenedLink } from "./install/openedLink";
 import { watchGroupLinkAddress } from "./invite/pendingGroupLink";
 import { watchChannelAddress } from "./channels/pendingChannel";
@@ -39,6 +40,7 @@ const driveBack = handleDriveReturn(location.href, hostBridge() !== undefined, (
 // The whole link is remembered first, for an iPhone that has to carry it to the Home Screen app (ADR-UIUX-0029).
 watchOpenedLink();
 watchInviteAddress();
+watchTestLinkAddress(window, import.meta.env.VITE_OM_ALLOW_LOOPBACK_RELAY === "1");
 watchGroupLinkAddress();
 watchChannelAddress();
 // Back from the Cloudflare sign-in started in Settings (ADR-0349): reopen Settings > Message delivery, where the setup finishes.

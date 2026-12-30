@@ -29,6 +29,10 @@ import { ROOMS_OFFERED } from "./roomsRelease";
 import { relayJustConnected } from "./relaySetup";
 import { getJoinHost } from "../join/host";
 import { BeaconDown } from "./BeaconDown";
+import { makeTesterPair } from "../review/pair";
+import { TesterWait } from "../review/screens";
+import { readTester, writeTester } from "../review/tester";
+import { hostBridge } from "@om/web-platform";
 import { choseOwnSetup, clearGuest, clearUseExisting, markUseExisting, wantsExisting, markOwnSetup, forgetJoin, guestStage, readGuest, rememberJoin, takeJoin, writeGuest, passFor } from "../join/guest";
 import type { HomeHost } from "./homeSettings";
 import type { CallMediaProvider } from "@om/provider-http";
@@ -255,6 +259,8 @@ interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVaul
 /** Which identities exist, which are unlocked, and which one is being created. */
 function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, beacon, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
   const [known, setKnown] = useState<readonly ProfileId[]>(initial);
+  // A test account whose two profiles are not made yet (ADR-0461): they are made here, with no setup screen.
+  const [pairing, setPairing] = useState(() => { const t = readTester(); return t !== null && !t.paired; });
   const [landOn, setLandOn] = useState<ProfileId | null>(null);
   const [open, setOpen] = useState<ReadonlySet<ProfileId>>(() => new Set());
   const [pending, setPending] = useState<{ readonly id: ProfileId; readonly ctx: ProfileExecutionContext } | null>(null);
@@ -328,12 +334,24 @@ function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, kn
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (initial.length === 0) begin();
-  }, [initial, begin]);
+    if (initial.length === 0 && !pairing) begin();
+  }, [initial, begin, pairing]);
 
+  const makePair = useCallback(async (): Promise<void> => {
+    for (const id of await registry.list()) { rt.closeProfile(id); if ((await vault.deleteProfileVault(id)).ok) await registry.remove(id); } // left by an interrupted attempt
+    const ids = await makeTesterPair({ rt, vault, registry });
+    const t = readTester();
+    if (t !== null) writeTester({ ...t, paired: true });
+    navigate(CHATS, { replace: true });
+    setLandOn(ids[0]);
+    setKnown(ids);
+    setOpen(new Set(ids));
+    setPairing(false);
+  }, [rt, vault, registry]);
   const firstLocked = known.find((p) => !open.has(p));
   useIdleLock({ minutes: idle, enabled: pending === null && firstLocked === undefined && open.size > 0, onIdle: () => { void lockOpen(); } });
   if (error) return <Notice heading={t.coreFailed.heading} body={t.coreFailed.body} />;
+  if (pairing) return <TesterWait work={makePair} />;
   if (pending !== null) {
     const restartRecovery = async (): Promise<void> => {
       await rt.dispatch({ kind: "CancelRecovery", ctx: pending.ctx, operationId: asOperationId(crypto.randomUUID()) });
@@ -658,7 +676,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
       />
     );
   }
-  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} {...(first && isIosHomeScreenApp() ? { underStart: <PasteInvite onOpened={() => { setStarted(true); }} /> } : {})} />;
+  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} {...(first && (isIosHomeScreenApp() || hostBridge() !== undefined) ? { underStart: <PasteInvite onOpened={() => { setStarted(true); }} /> } : {})} />;
   // An Android browser tab is offered the Home Screen too, and can carry on (ADR-UIUX-0022).
   if (homeScreenFirst) return <AndroidHomeScreenFirst onDone={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.

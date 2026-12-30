@@ -4841,6 +4841,16 @@ export const iosHomeScreenCopy: IosHomeScreenCopy = {
 };
 
 /** The Home Screen app's first screen on iPhone and iPad: bring over the invitation copied in Safari (ADR-UIUX-0029). */
+/** Review and tester links (ADR-0461): what stands where setup would, and the two notices. */
+export const testerCopy = {
+  making: { heading: "Making two test accounts", body: "Tester A and Tester B, already connected. Switch profile to read and reply as the other" },
+  failed: { heading: "That didn\u2019t work", body: "Check your connection, then try again", action: "Try again" },
+  gone: { heading: "This test link no longer works", body: "Ask for a new one" },
+  notFresh: { heading: "OM is already set up here", body: "A test link works only where OM has not been used yet", action: "Back to chats" },
+  ended: { heading: "This test account has ended", body: "Test accounts last a few days. A new one starts empty", action: "New test account" },
+  outside: "Test accounts can chat only with other test accounts",
+} as const;
+
 export const iosPasteCopy = {
   button: "I have an invite",
   label: "Paste your invite link",
