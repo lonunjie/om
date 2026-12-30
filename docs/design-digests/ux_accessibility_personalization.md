@@ -1,6 +1,6 @@
 # Design summary: ux_accessibility_personalization
 
-<!-- sources: 6a2c95f0dd94334e343c95bd7b2aa49772cca3b72e881d0cdff78ceaa61c350f -->
+<!-- sources: 8b2d57b61330f610fdeb75f26c76c11f3e17c91bfa33f89f570b4c6aa0d345ee -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. UI behaviour you alter needs the originals in full.
@@ -23,6 +23,8 @@
 - First run is invite-first with no address-book upload, and still states the Home tier facts (sponsor or co-resident observation, migration, client origin). [RECONCILED_INTERACTION_MODEL §11]
 
 ## Settings and alerts
+
+- A choice about each of many things gets one setting for all and the same choice on each thing ("use my setting", on, off); where on reveals something, both start off and say so first. [AGENT_UX_BRIEF §7a. Blanket and per item]
 - One progressive-disclosure design: no new Settings list row per feature; each setting registered once with a page and tier, new ones one tier deeper than expected; pages one level deep. [2026-12-21-settings-progressive-disclosure §The rule for every setting]
 - One alerts area at the top of the chat list shows one alert: a line without a full stop, at most one button, "Not now" only where safe. New system alerts are a row in `systemAlerts.ts` (order is priority). Security notices are never queued or put away. [ADR-0359 §Decision]
 

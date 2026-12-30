@@ -1,6 +1,6 @@
 # Design summary: communities, broadcast and topics
 
-<!-- sources: 3b0c9139815eef9dfc9f287c09f45d1393976e2a62a2efd26f73ac9391a1c3ef -->
+<!-- sources: e41b2a6e978af3761487538fc172296c2672b1d9cdd4df23e4c6826e96dd3d75 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 
@@ -31,8 +31,8 @@
 - One signing key signs at most 500 events, then is retired by a control change; 64 keys give 32,000 events. [ADR-0365 §Decision]
 - A link carries Beacon address, PublicationID and a 32-byte pin of the genesis objects; a Beacon can withhold, never replace. [ADR-0365 §Decision]
 - Stored as pages of at most 64 KiB on the owner's Beacon (feature `om.publication.mirror.v1`): public GET without identifiers, owner-only PUT, delete leaves a tombstone; 10 channels, 16 MiB each. At 80% of the day's free use reads are held, at 90% writes. [ADR-0365 §Decision]
-- Followed channels are checked on open and at most every 15 minutes on screen; no alerts while closed. Only the creating device signs for the owner; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
-- Following is kept per identity (at most 64), never synced or backed up; opening a link without following keeps nothing and nothing is asked before. A Beacon sees a reader's network address, time, channel and pages, held-page tag, app origin and browser; no name, cookie or follower id. [ADR-0365 §Amendment 2026-12-23: the app's host layer]
+- Followed channels are checked on open and at most every 15 minutes on screen. Alerts while closed: for followed channels off until turned on (global or per channel, after a warning that an altered Beacon could learn the follower's Beacon address), for posters' posts in one's own on; the person's own Beacon watches and sends an empty push. Followers are counted under random per-channel ids; a name, off by default, is sealed to the owner. [ADR-0365 §Amendment 2026-12-30: alerts while closed, a follower count, and names by choice] Only the creating device signs for the owner; keys and the publish capability go in the sealed backup, never in a plain export or the RecoveryRecord. [ADR-0365 §Decision; ADR-0365 §Amendment 2026-12-23: channel keys in the sealed backup]
+- Following is kept per identity (at most 64), never synced or backed up; opening a link without following keeps nothing and nothing is asked before. A read shows a Beacon the reader's network address, time, channel and pages, held-page tag, app origin and browser; no name, cookie or follower id. [ADR-0365 §Amendment 2026-12-23: the app's host layer]
 - Core feature `publications` ships in release modules; Spaces, delegated authority and the directory stay engineering only; group topics are in every build. [ADR-0365 §Decision; ADR-0335 §Decision; ADR-0412 §Decision]
 - Not in this version: photos or files in posts, comments, search or list, following without OM. [ADR-0365 §Not in this version]
 - The owner may let up to 16 others post: each makes their own key and keeps their log on their own Beacon; the owner lists the key and Beacon address in the non-critical extension `om.publication.writers.v1`. Readers see those addresses and which posts share a log, and posters' Beacons see them read. A poster changes only their own posts; the owner can take back any; a removed poster's log is shown only up to the post the owner recorded. [ADR-0444 §Decision; ADR-0444 §What others learn]

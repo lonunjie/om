@@ -74,6 +74,39 @@ This fills in decisions 4, 6 and 7 for `apps/web/src/channels/`. No wire object,
 - **What a Beacon sees of a follower** (or of someone opening a link): the network address, the time, which channel and which pages, the version tag of a page already held (so how up to date the reader is), and what a browser sends with any cross-origin request (the app's origin, the browser's identification). Requests from one address for several channels can be put together. No cookie, account, name, follower identifier or referrer is sent.
 - **Owner's uploads.** What is stored is sent in order (control states, then the one waiting event); after a reopen or a restore the logs are read back before anything is signed. A channel restored from a backup does not carry its Beacon address: the main Beacon is used, and a channel that is not found there is left alone.
 
+## Amendment 2026-12-30: alerts while closed, a follower count, and names by choice
+
+The operator's words, 2026-12-30: "How about people who follow the channel? Shouldn't they get notifs too? With their
+prefs on notifs?"; on names, "Maybe let's leave it as a choice for users whether they are revealed to the channel admins,
+or they should only be counted as numbers"; "Build it that way"; and "Make it per channel and global. We want blanket as
+well as ganular control." This amends decision 7 ("never sent to the owner", "no alerts for channels while OM is closed")
+and the line "no name, cookie or follower id" of the app's host layer.
+
+1. **Alerts for a followed channel start off.** The follower turns them on for one channel or for all, after being told
+   what can be learned. The follower's own Beacon watches the channel's logs (home-api.md section 9.6) and sends the empty
+   push of ADR-0210. The text is the same generic notice as for a message.
+2. **Alerts for posters' posts in one's own channel start on** where the device has notifications on, for one channel or
+   all.
+3. **Followers are counted.** Each following device keeps an entry on the channel's Beacon under a random id made for that
+   channel alone (section 9.5), renews it about weekly and removes it on unfollow. The owner sees "about N followers".
+4. **A name only by choice, off by default,** for one channel or all. It is sealed to a key the owner publishes in the
+   non-critical extension `om.publication.followers.v1` of the control state, so the Beacon keeps it without reading it.
+   The key is derived from the channel's controller key, so a restore has it again. A channel made before gets it in one
+   new control state when its owner next opens it.
+
+What others learn:
+
+- The channel's Beacon learns, for each follower entry, its random id and when it is renewed, and with it the network
+  address, as it already does for reads. The ids of one device in two channels cannot be matched; the network address can.
+- The owner learns the count, and the names of those who chose to show them.
+- With alerts on, the Beacons of the owner and of posters see requests from the follower's Beacon. Cloudflare names the
+  requesting Worker's zone in a `CF-Worker` header, so an altered Beacon could learn the follower's `workers.dev` name.
+  The app says this before alerts are turned on. No way was found to remove it without a relay that would see more.
+- The follower's Beacon learns which channels its owner wants alerts for.
+
+No alerts: a person without their own Beacon (a guest), a Beacon not yet updated, notifications off, the Android app, and
+an iPhone without OM on the Home Screen.
+
 ## Amendment 2026-12-23: screens and the beta declaration
 
 This builds decisions 1, 7, 9 and 11 in the app. No wire object, signed byte or authority changes.

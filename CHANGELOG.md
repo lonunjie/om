@@ -1,3 +1,10 @@
+# 2026-12-30 PHT — Channel alerts, follower count and names by choice (not released)
+
+- **Alerts while OM is closed.** For posts others make in your channel (on), and for channels you follow (off until you turn them on, for one channel or all, after a warning). Your own delivery service does the watching, so it needs this update. Not in the Android app yet.
+- **A channel's owner sees about how many follow.** A follower's name shows only if they allow it, for one channel or all.
+- New design rule: a choice about many things gets one setting for all and one on each thing ([ADR-UIUX-0027](docs/ux-design/design-decisions/ADR-UIUX-0027-blanket-and-per-item-choices.md)).
+- Tried in tests, not on real phones or live delivery services. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-30 PHT — Posting from a second device, and names in channels (not released)
 
 - **Someone who posts in a channel can post from a second device too.** They follow the channel there and ask again; the owner sees one person ([ADR-0444](decisions/ADR-0444-several-people-post-in-a-channel-from-their-own-beacons.md)). Their delivery service needs this update.

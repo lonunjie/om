@@ -362,6 +362,40 @@ A delete needs the publication's capability or one that claimed a log. It remove
 The read bucket is kept in memory, so it can start full again after the Home restarts. When the Home's free use (section
 3.5) reaches 80%, page reads are answered `quota`, detail class 3; from 90% page writes too. A delete is never held.
 
+### 9.5 Followers (ADR-0365 amendment 2026-12-30)
+
+A follower's device may keep one entry per channel under a 32-byte id it makes at random for that channel alone, so that
+the owner can count followers. The id names no account or device and is not reused for another channel.
+
+| Operation | Who | Answer |
+|---|---|---|
+| `PUT /v1/publications/{id}/followers/{follower}` | anyone with the link | `204`; `not_found` where the Home holds no such publication |
+| `DELETE /v1/publications/{id}/followers/{follower}` | anyone who knows the follower id | `204` |
+| `GET /v1/publications/{id}/followers` | owner (admission and publish capability) | `200` `{"count": n, "named": [[follower, sealed], …]}` |
+
+The body of a `PUT` is empty, or a name sealed to the key in the control state's `om.publication.followers.v1` extension,
+at most 2,048 bytes; the Home cannot read it. An entry not renewed for 45 days is dropped. A Home keeps at most 5,000
+entries per publication (`quota`, detail class 4) and returns at most 500 sealed names. Writes are rate-limited like reads
+and held like page writes. Deleting the publication removes the entries. Anyone with the link can add entries, so the
+count is an estimate and never authority.
+
+### 9.6 Channel watch (feature `om.relay.watch.v1`)
+
+Optional, offered only with `om.relay.push.v1`. A device asks its **own** Home to look at channel pages on other Homes
+while the app is closed, and to send the device's push endpoint the empty push of ADR-0210 when one has grown.
+
+`PUT /v1/push/watch`, owner admission (or one of the owner's devices; never a guest), body
+`{"endpoint": "…", "watches": [{"base": "…", "publication": "<64 hex>", "log": "control" | "<64 hex>", "page": n, "etag"?: "…", "more"?: true}]}`,
+at most 48 watches. It replaces that endpoint's list; an empty list ends the watch. The answer is that of a push
+registration, and a watch lapses with it.
+
+- `base` is `https` on the default port with a public-looking host name; the Home adds only the page path of 9.1, follows
+  no redirect, reads at most 65,536 bytes and parses nothing.
+- About every 30 minutes the Home reads each page with `If-None-Match`; with `more`, or a page over half full, also the
+  next page. An absent page that appears counts as grown. It wakes once per change.
+- The watched Home sees requests from the watching Home: the platform may name the watching Worker in them (Cloudflare's
+  `CF-Worker` header). A client says so before it turns on alerts for someone else's channel.
+
 ## 10. Group queue (ADR-0332, ADR-0420, feature `om.room.fanout.v1`)
 
 Optional. It is one queue per group, on the Home the group's admin chose: a sender writes one copy and every device of the

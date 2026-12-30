@@ -189,6 +189,10 @@ All strings come from copy objects (`apps/web/src/copy/en.ts`, typed by `package
 State is never conveyed by colour, motion, sound or haptics alone.
 Sending a file straight to the other person (direct transfer, G-O1 and U1 accepted by the operator 2026-11-14, [`2026-11-13-direct-transfer.md`](../reports/2026-11-13-direct-transfer.md)) follows [`CONTENT_AND_MICROCOPY_VOICE.md`](specs/CONTENT_AND_MICROCOPY_VOICE.md) (object/state, what it means, safe next action; "delivery service"; no jargon): never offer or promise a direct send the device cannot do (say "not available on this device yet"), never say "waiting" for something that cannot happen, and say that nothing is kept for later. The exact strings are the copy group in `apps/web/src/copy/en.ts`.
 
+## 7a. Blanket and per item
+
+**Operator, 2026-12-30 ([`ADR-UIUX-0027`](design-decisions/ADR-UIUX-0027-blanket-and-per-item-choices.md)).** A choice about each of many things (channels, chats, groups) gets one setting for all **and** the same choice on each thing: "Use my setting (on/off)", On, Off. The blanket one never overwrites a thing's own. Where turning it on reveals something, both start off and either says so first.
+
 ## 8. Accessibility (release-blocking)
 
 44 px touch targets for primary controls; visible focus ring (tokens `--om-color-focus-*`); reflow to 320 px; large text; Reduced Motion;
