@@ -602,7 +602,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   const { theme, feel } = useTheme();
   // An invite that came with a guest pass opens a one-field join screen instead of the landing page and setup (ADR-0354).
   const joinHost = getJoinHost();
-  // So does a group link with guest places (ADR-0451): join on the sharer's Beacon first, then ask to join the group.
+  // So does a group link with guest places (ADR-0453): join on the sharer's Beacon first, then ask to join the group.
   const groupHost = token === null && groupLink !== null && joinHost !== undefined && getPendingGroupPasses().length > 0 ? joinHost.group(groupLink) : null;
   const passes = token !== null ? [getPendingInviteExtras().pass].filter((p) => p !== null) : groupHost === null ? [] : getPendingGroupPasses();
   const pass = passes[0] ?? null;

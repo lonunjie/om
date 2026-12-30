@@ -38,7 +38,7 @@ pub const MAX_KEYS: usize = 64;
 const MAX_CONTROL_STATES: usize = 128;
 const MAX_OBJECT_BYTES: usize = 65536;
 pub const MAX_TEXT_BYTES: usize = 16 * 1024;
-/// Photos of one post that are signed or shown (ADR-0450). The frozen event allows 32 references.
+/// Photos of one post that are signed or shown (ADR-0452). The frozen event allows 32 references.
 pub const MAX_PHOTOS: usize = 4;
 /// The most plaintext of one public photo: it is stored on a Beacon in pages and collected by every reader.
 pub const MAX_PHOTO_BYTES: u64 = 1024 * 1024;
@@ -94,7 +94,7 @@ pub fn link_pin(
 }
 
 /// A public photo's reference: the frozen `attachment-ref` of a still picture within the size limit, without locations.
-/// Where it is stored is not in it: its log on the post's Beacon is named by the ciphertext digest (ADR-0450).
+/// Where it is stored is not in it: its log on the post's Beacon is named by the ciphertext digest (ADR-0452).
 pub fn photo_ref(encoded: &[u8]) -> Option<AttachmentRef> {
     let r = AttachmentRef::from_v(&cbor::decode(encoded).ok()?)?;
     (PHOTO_TYPES.contains(&r.media_type.as_str())
@@ -218,7 +218,7 @@ pub struct Post {
     /// "Taken back by the channel". The text is dropped here; copies may remain elsewhere.
     pub retracted: bool,
     pub text: String,
-    /// Encoded `attachment-ref`s of the post's photos (ADR-0450).
+    /// Encoded `attachment-ref`s of the post's photos (ADR-0452).
     pub photos: Vec<Vec<u8>>,
     /// The poster's key reference; `None` for the owner's own posts.
     pub writer: Option<Vec<u8>>,
@@ -1298,7 +1298,7 @@ impl Owner {
         self.post_with(text, &[], now_ms, rng)
     }
 
-    /// A post with photos already stored on the channel's Beacon (ADR-0450).
+    /// A post with photos already stored on the channel's Beacon (ADR-0452).
     pub fn post_with<R: RngCore + CryptoRng>(
         &mut self,
         text: &str,

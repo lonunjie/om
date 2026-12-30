@@ -21,7 +21,7 @@ describe("group link grammar", () => {
   });
 });
 
-describe("guest places on a group link (ADR-0451)", () => {
+describe("guest places on a group link (ADR-0453)", () => {
   const pass = "p".repeat(32);
 
   it("travel after the token and are read back; anything else is ignored", () => {

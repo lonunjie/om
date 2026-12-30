@@ -83,7 +83,7 @@ export class PublicationMirror extends DurableObject<Env> {
     });
   }
 
-  /** Removes one log, a photo of a post that was taken back (ADR-0450), and frees its bytes. Idempotent. */
+  /** Removes one log, a photo of a post that was taken back (ADR-0452), and frees its bytes. Idempotent. */
   removeLog(id: Uint8Array, log: string, cap: Uint8Array): Promise<Reply> {
     return reply(async () => {
       const owner = await capHash(cap);

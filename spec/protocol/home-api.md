@@ -314,7 +314,7 @@ extends a page or starts the next one.
 
 The `control` log holds the genesis `AccountControlState`, its device credential, then each signed
 `PublicationControlState`. A `posts` log holds the segment's public key, then its signed events. A **photo** of a post
-(ADR-0450) is a log of its own, named by the `ciphertext_digest` of its `attachment-ref`; its entries are the encrypted
+(ADR-0452) is a log of its own, named by the `ciphertext_digest` of its `attachment-ref`; its entries are the encrypted
 photo cut into pieces.
 
 | Operation | Who | Answer |
@@ -322,7 +322,7 @@ photo cut into pieces.
 | `GET /v1/publications/{id}/{log}/{page}` | anyone | `200` `application/cbor-seq` with `ETag`; `304` when `If-None-Match` is that ETag; `not_found` |
 | `PUT /v1/publications/{id}/{log}/{page}` | owner | `204` with the stored page's `ETag` |
 | `DELETE /v1/publications/{id}` | owner | `204` |
-| `DELETE /v1/publications/{id}/{log}` | owner | `204`; removes one log other than `control` (ADR-0450). A Home from before it answers `not_found` |
+| `DELETE /v1/publications/{id}/{log}` | owner | `204`; removes one log other than `control` (ADR-0452). A Home from before it answers `not_found` |
 
 The `ETag` is the base64url SHA-256 of the page bytes.
 
@@ -354,7 +354,7 @@ publication removes every page and leaves a tombstone, also for an id nothing wa
 | Limit | Value | Past it |
 |---|---|---|
 | publications per Home (`max_publications`), deleted ones not counted | 10 | `quota`, detail class 4 |
-| page bytes per publication (`max_publication_bytes`) | 64 MiB (16 MiB before ADR-0450) | `quota`, detail class 4 |
+| page bytes per publication (`max_publication_bytes`) | 64 MiB (16 MiB before ADR-0452) | `quota`, detail class 4 |
 | one page (`max_publication_page_bytes`) | 65,536 bytes | `payload_too_large` |
 | reads per publication, all readers together (`publication_read_rate`) | burst 600, then 1 per second | `rate_limited` |
 

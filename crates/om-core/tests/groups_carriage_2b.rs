@@ -2480,7 +2480,7 @@ fn a_quiet_room_renews_its_routes_and_still_delivers_after_the_first_ones_end() 
     talk_both_ways(&mut ps, &conv, "day 31 from");
 }
 
-/// ADR-0451: leaving a delivery service (a guest moving to their own) replaces the Room's routes there too.
+/// ADR-0453: leaving a delivery service (a guest moving to their own) replaces the Room's routes there too.
 #[test]
 fn leaving_a_delivery_service_replaces_the_rooms_route_there() {
     let mut ps = trio();

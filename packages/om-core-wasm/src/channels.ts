@@ -11,7 +11,7 @@ export type ChannelOp =
   | { readonly kind: "remove_poster"; readonly channel: string; readonly keyRef: string }
   /** Makes this device's key for posting in someone else's open channel. */
   | { readonly kind: "join"; readonly channel: string; readonly channelBeacon: string; readonly ownBeacon: string }
-  /** `photos`: the `ref`s of photos already stored on the Beacon the post goes to (ADR-0450). */
+  /** `photos`: the `ref`s of photos already stored on the Beacon the post goes to (ADR-0452). */
   | { readonly kind: "post"; readonly channel: string; readonly text: string; readonly photos?: readonly string[] }
   | { readonly kind: "discuss"; readonly channel: string; readonly discussion: string | null }
   | { readonly kind: "edit"; readonly channel: string; readonly postId: string; readonly text: string; readonly photos?: readonly string[] }
@@ -61,7 +61,7 @@ export interface PostingChannel {
   readonly status: "waiting" | "listed" | "full" | "removed" | null;
 }
 
-/** A post's photo: `log` names it on the Beacon the post came from (ADR-0450). */
+/** A post's photo: `log` names it on the Beacon the post came from (ADR-0452). */
 export interface ChannelPhoto {
   readonly ref: string;
   readonly log: string;

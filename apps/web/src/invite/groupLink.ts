@@ -10,7 +10,7 @@ const CANONICAL = new RegExp(`(?<=^|[\\s"'(<])om:group/(${TOKEN})(?![A-Za-z0-9_-
 const WEB = new RegExp(`https?://[A-Za-z0-9.-]+(?::\\d{1,5})?/?#group/(${TOKEN})(?![A-Za-z0-9_-])`);
 /** A guest pass (ADR-0354), as the Beacon writes one. */
 const PASS = "[A-Za-z0-9_-]{32}";
-// After the token, `~pass.pass`: places on the sharer's own Beacon for people who have none yet (ADR-0451).
+// After the token, `~pass.pass`: places on the sharer's own Beacon for people who have none yet (ADR-0453).
 const FRAGMENT = new RegExp(`^#/?group/(${TOKEN})(?:~(${PASS}(?:\\.${PASS}){0,4}))?$`);
 const TEXT_MAX = 4_000;
 

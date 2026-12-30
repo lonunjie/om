@@ -98,7 +98,7 @@ export interface ChannelStore {
   /** Whether a new channel can be offered: undefined, or why not (`beacon_old`: hide the button). */
   canCreate(): Promise<ChannelProblem | undefined>;
   create(name: string, description: string): Promise<Created>;
-  /** `photo`: already drawn again (`publicPhoto`); anyone with the link can see it (ADR-0450). */
+  /** `photo`: already drawn again (`publicPhoto`); anyone with the link can see it (ADR-0452). */
   post(id: string, text: string, photo?: PublicPhoto): Promise<SendResult>;
   /** Fetches and opens one photo of a post, from the Beacon the post came from. */
   photo(id: string, postId: string, index: number): Promise<PhotoRead>;

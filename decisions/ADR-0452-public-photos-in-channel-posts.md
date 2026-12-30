@@ -1,4 +1,4 @@
-# ADR-0450 — Photos in channel posts, public like the posts (operator decision)
+# ADR-0452 — Photos in channel posts, public like the posts (operator decision)
 
 - **Status:** Accepted (operator decision of 2026-12-30: "Go with your picks", the pick being to allow photos in channel posts, public because channels are public). It makes no security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-30

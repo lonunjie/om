@@ -44,7 +44,7 @@ pub enum ChannelOp {
     Post {
         channel: String,
         text: String,
-        /// Encoded photo references (ADR-0450), already stored on the Beacon the post goes to.
+        /// Encoded photo references (ADR-0452), already stored on the Beacon the post goes to.
         #[serde(default)]
         photos: Vec<String>,
     },

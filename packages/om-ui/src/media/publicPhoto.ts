@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * A photo made ready for a channel post (ADR-0450). Unlike a chat photo it is never sent as the file it was: it is always
+ * A photo made ready for a channel post (ADR-0452). Unlike a chat photo it is never sent as the file it was: it is always
  * drawn again, so the place where it was taken and the camera's details never become public.
  */
 import { decodePicture } from "./decode";

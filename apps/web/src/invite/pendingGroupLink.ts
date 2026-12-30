@@ -19,7 +19,7 @@ export function getPendingGroupLink(): string | null {
   return current;
 }
 
-/** The guest passes that came with the held link (ADR-0451), for a person who has no OM yet. */
+/** The guest passes that came with the held link (ADR-0453), for a person who has no OM yet. */
 let currentPasses: readonly string[] | undefined;
 export function getPendingGroupPasses(): readonly string[] {
   if (currentPasses === undefined) {

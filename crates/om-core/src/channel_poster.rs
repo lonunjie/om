@@ -155,7 +155,7 @@ impl Poster {
         self.post_with(text, &[], reader, now_ms, rng)
     }
 
-    /// A post with photos already stored on this device's Beacon (ADR-0450).
+    /// A post with photos already stored on this device's Beacon (ADR-0452).
     pub fn post_with<R: RngCore + CryptoRng>(
         &mut self,
         text: &str,

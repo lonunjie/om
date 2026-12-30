@@ -54,7 +54,7 @@ async function newConversation(user: ReturnType<typeof userEvent.setup>, name: s
 const post = (n: number, text: string, mine = true) => ({ postId: String(n), timeMs: n * 1000, edited: false, retracted: false, text, writer: mine ? null : "cd".repeat(32), mine });
 
 describe("channels at phone size (ADR-0365)", () => {
-  it("shows a post's photo, and offers adding one only to a new post (ADR-0450)", async () => {
+  it("shows a post's photo, and offers adding one only to a new post (ADR-0452)", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
     vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
     const user = userEvent.setup();

@@ -4543,7 +4543,7 @@ export const joinInviteCopy = {
   retry: "Try again",
 } as const;
 
-/** Joining through a group link before setting up, on the sharer's delivery service (ADR-0451). The name is the group's. */
+/** Joining through a group link before setting up, on the sharer's delivery service (ADR-0453). The name is the group's. */
 export const joinGroupCopy = {
   ...joinInviteCopy,
   heading: (group: string | null): string => (group === null ? "You\u2019re invited to a group" : `Join ${group}`),
@@ -4864,7 +4864,7 @@ export const channelsCopy = {
     deleting: "Not deleted yet. OM finishes when it can reach the delivery service",
     retryAt: (time: string) => `Try again after ${time}`,
   },
-  /** Photos in posts (ADR-0450). */
+  /** Photos in posts (ADR-0452). */
   photo: {
     add: "Add a photo",
     remove: "Remove photo",

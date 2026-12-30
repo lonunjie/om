@@ -67,7 +67,7 @@ describe("redeemPass against a Beacon that predates guest places", () => {
 });
 
 
-describe("guest places on a group link (ADR-0451)", () => {
+describe("guest places on a group link (ADR-0453)", () => {
   const beacon = "https://b.example";
   const groupLink = (service: string, name: string): string => `om:group/${toBase64Url(Uint8Array.from(encode(map([[0, 1], [3, [service]], [4, name]]))))}`;
 

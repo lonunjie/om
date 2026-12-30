@@ -185,7 +185,7 @@ export function passFor(coreLink: string, store: Store | null = local(), now: nu
 
 export const resetGuestPassesForTest = (): void => { linkPasses = new Map(); nameHint = null; };
 
-// ---------------------------------------------------------------------------------------------- group links (ADR-0451)
+// ---------------------------------------------------------------------------------------------- group links (ADR-0453)
 
 /** A group link's first delivery service (its sharer's) and the group's name, or null when this build cannot use it. */
 export function groupLinkHost(link: string, allowLoopbackHttp = false): { readonly beacon: string; readonly name: string | null } | null {

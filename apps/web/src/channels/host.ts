@@ -55,7 +55,7 @@ interface Entry {
   retryAtMs?: number | undefined;
 }
 
-/** A photo's ciphertext is cut into entries this size, one to a page (ADR-0450). */
+/** A photo's ciphertext is cut into entries this size, one to a page (ADR-0452). */
 const PHOTO_CHUNK_BYTES = 60_000;
 /** Enough pages for the largest photo Core allows; more is not read. */
 const PHOTO_MAX_PAGES = 19;
@@ -576,7 +576,7 @@ export function createChannelStore(ports: ChannelPorts): ChannelStore {
     return entries.get(id)?.own === undefined ? writePosting(id, op) : write(id, (_, at) => op(at));
   }
 
-  // ------------------------------------------------------------------------------------------ photos (ADR-0450)
+  // ------------------------------------------------------------------------------------------ photos (ADR-0452)
   /** Encrypts a photo and puts it on a Beacon, before the post that names it is signed. */
   async function storePhoto(id: string, at: Target, photo: PublicPhoto): Promise<ChannelPhoto> {
     const seed = toHex(crypto.getRandomValues(new Uint8Array(64)));

@@ -72,7 +72,7 @@ export interface OnboardingFlowProps {
 
 export function OnboardingFlow({ client, registry, ctx, vault, copy, onDone, onExistingVault, scanLinkQr, scanApprovalQr, incomingInvite = null, skipWelcome = false, slowPromptMs, addingIdentity, allowJoin = false, onJoinRestart, onRecoveryRestart, joinedAs, startWith: chosen, linkRequest }: OnboardingFlowProps) {
   const startWith = linkRequest === undefined ? chosen : "link";
-  // A name given on a join screen already chose a new account (ADR-0354, ADR-0451): no "How would you like to start?".
+  // A name given on a join screen already chose a new account (ADR-0354, ADR-0453): no "How would you like to start?".
   const joinCopy = allowJoin && addingIdentity === undefined && joinedAs === undefined && (incomingInvite === null || startWith !== undefined) ? copy.join : undefined;
   const [flow, dispatch] = useReducer(flowReducer, joinCopy === undefined ? (skipWelcome ? flowReducer(initialFlow, { type: "start" }) : initialFlow)
     : startWith === undefined ? choosingFlow : flowReducer(choosingFlow, { type: startWith === "link" ? "choose_join" : startWith === "recover" ? "choose_recover" : "choose_new" }));

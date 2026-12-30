@@ -5,7 +5,7 @@ import { groupLinkHost, inviteBeacon, joinOnBeacon, type RedeemOutcome } from ".
 
 export interface JoinHost {
   readonly beacon: (token: string) => string | null;
-  /** The same for a group link: its sharer's service and the group's name (ADR-0451). */
+  /** The same for a group link: its sharer's service and the group's name (ADR-0453). */
   readonly group: (link: string) => { readonly beacon: string; readonly name: string | null } | null;
   readonly join: (beacon: string, pass: string) => Promise<"joined" | RedeemOutcome>;
   /** Stores the inviter's service as this install's service (the secret was already bound to it). */

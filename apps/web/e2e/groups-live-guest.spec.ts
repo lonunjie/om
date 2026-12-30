@@ -1,4 +1,4 @@
-// Joining a group by link before setting up (ADR-0451), on the real Core over two real reference Homes: an admin's link carries guest
+// Joining a group by link before setting up (ADR-0453), on the real Core over two real reference Homes: an admin's link carries guest
 // places on the admin's Beacon; a person with no OM types a name, is let in and both talk. No Beacon is set up on the way.
 import { expect, test } from "@playwright/test";
 import {

@@ -9930,14 +9930,14 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0450-public-photos-in-channel-posts.md",
+      "path": "decisions/ADR-0452-public-photos-in-channel-posts.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0451-joining-a-group-by-link-before-setting-up.md",
+      "path": "decisions/ADR-0453-joining-a-group-by-link-before-setting-up.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

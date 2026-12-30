@@ -1,4 +1,4 @@
-# ADR-0451 — Joining a group by link before setting up, on the sharer's Beacon (operator decision)
+# ADR-0453 — Joining a group by link before setting up, on the sharer's Beacon (operator decision)
 
 - **Status:** Accepted (operator decision of 2026-12-30: "Go with your picks", the pick being to let people join on the inviter's Beacon first, using its guest places). It makes no security claim: the beta keeps saying "not independently audited; no security claims".
 - **Date:** 2026-12-30

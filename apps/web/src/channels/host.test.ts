@@ -164,7 +164,7 @@ describe.skipIf(!existsSync(wasm))("channels over the real Core", () => {
     expect([...again.kv.snapshot().keys()].filter((k) => k.startsWith("ui/"))).toEqual(["ui/channels/holds"].filter((k) => again.kv.snapshot().has(k)));
   });
 
-  it("stores a photo on the owner's Beacon, shows it to a follower, keeps it on an edit and removes it when taken back (ADR-0450)", async () => {
+  it("stores a photo on the owner's Beacon, shows it to a follower, keeps it on an edit and removes it when taken back (ADR-0452)", async () => {
     const owner = await newDevice();
     const id = await made(owner);
     const photo = photoOf(150_000);

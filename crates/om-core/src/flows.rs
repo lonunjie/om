@@ -3442,7 +3442,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     pub fn retire_home(&mut self, relay_uri: &str, emergency: bool) -> usize {
         self.offers.retain(|o| o.relay_uri != relay_uri);
         self.room_offers.retain(|o| o.route.relay_uri != relay_uri);
-        // A Room's route there is replaced too (ADR-0451): it is owed like after a removal, the host mints one elsewhere
+        // A Room's route there is replaced too (ADR-0453): it is owed like after a removal, the host mints one elsewhere
         // and tells the Room, and the old one is still polled for its overlap.
         let carriage = &mut self.st.app.group_carriage;
         for (room, routes) in &carriage.mine {
