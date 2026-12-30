@@ -145,6 +145,7 @@ impl Fresh {
         let out = self.go(
             "begin",
             IntentBody::BeginRecovery {
+                relationship_code: None,
                 recovery_key: sheet.into(),
                 home: String::new(),
                 place: None,

@@ -88,8 +88,9 @@ website by hand is wiped by the next staging. Until then, `omchat.app` links ope
 
 ### 7. Link the privacy policy
 
-[`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md) was approved on 30 December 2026. Put its GitHub address
-in Play Console under **App content > Privacy policy**.
+[`PRIVACY_POLICY.md`](play-listing/PRIVACY_POLICY.md) was approved on 30 December 2026. The web build makes it into
+`https://omchat.app/privacy.html`, which is live from the first web release after that date. Put that address in Play
+Console under **App content > Privacy policy**; until it is live, use the file's GitHub address.
 
 ## The computer
 
@@ -130,7 +131,8 @@ Internal testing needs none of this. A wider track does.
   ([rule](https://support.google.com/googleplay/android-developer/answer/14151465)). An older account is not covered.
 - **Store page:** texts and pictures in [`play-listing/`](play-listing/listing.md), plus at least two phone screenshots.
 - **Privacy policy and data safety:** step 7 and [`DATA_SAFETY.md`](play-listing/DATA_SAFETY.md). Google also wants the policy, or
-  a link to it, **inside the app**. OM has no such link yet, so that needs a small change and a new web release.
+  a link to it, **inside the app**. The first screen links to it, but someone already set up cannot get back there, so Settings
+  still needs a link.
 - **Account deletion:** the policy's "Deleting your profile" section is the web link Google asks for
   ([rule](https://support.google.com/googleplay/android-developer/answer/13327111)).
 - **Foreground service:** the message alerts use the "special use" type. Declare it under **App content** with a description and a

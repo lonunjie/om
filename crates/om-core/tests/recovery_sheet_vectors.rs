@@ -163,3 +163,100 @@ fn redirect_rules() {
         assert_eq!(got, r["expect"].as_str().unwrap(), "{}", r["id"]);
     }
 }
+
+/// The second written code (ADR-0230 `RK2-01`, `RK2-02`, `RK2-03`): the version 2 `kind = 3` sheet and the sealed
+/// contact layer, byte for byte as the two independent codecs of `verification/vectors/recovery-extension-v*.json`
+/// write them, and every version and kind pair accepted only for what it is.
+#[test]
+fn the_second_code_matches_the_independent_vectors() {
+    use om_core::recovery_record as rr;
+    let load = |name: &str| -> J {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../verification/vectors")
+            .join(name);
+        serde_json::from_str(&std::fs::read_to_string(p).expect("vectors")).unwrap()
+    };
+    let v1 = load("recovery-extension-v1.json");
+    let v5 = load("recovery-extension-v5.json");
+    let sheet_of = |text: &str| match parse(text).expect("sheet") {
+        Parsed::Sheet(s) => s,
+        Parsed::Legacy(_) => panic!("legacy"),
+    };
+
+    let one = &v1["RK2-01"];
+    let s = sheet_of(one["compact"].as_str().unwrap());
+    assert!(
+        s.root().is_none() && !s.is_full(),
+        "the second code is no root"
+    );
+    assert_eq!(
+        s.relationship_key().unwrap().to_vec(),
+        hx(&v5["RK2-02"]["relationship_key"])
+    );
+    assert_eq!(s.to_bytes(), hx(&one["binary"]));
+    assert_eq!(s.to_qr(), one["qr"].as_str().unwrap());
+    assert_eq!(sheet_of(one["sheet"].as_str().unwrap()), s);
+    assert_eq!(s.checkpoint.unwrap().to_bytes(), hx(&one["checkpoint"]));
+    let made = Sheet::relationship(
+        *s.relationship_key().unwrap(),
+        s.scope,
+        s.port,
+        &s.host,
+        s.checkpoint.unwrap(),
+    )
+    .unwrap();
+    assert_eq!(made.to_sheet_form(), one["sheet"].as_str().unwrap());
+
+    let two = &v5["RK2-02"];
+    let key: [u8; 32] = hx(&two["relationship_key"]).try_into().unwrap();
+    let scope: [u8; 32] = hx(&two["scope"]).try_into().unwrap();
+    let layer = hx(&two["layer"]);
+    let generation = 0x1234;
+    assert_eq!(
+        rr::snapshot_associated_data(&scope, generation),
+        hx(&two["aad"])
+    );
+    let snapshot = rr::open_snapshot_layer(&key, &scope, generation, &layer).expect("opens");
+    assert_eq!(snapshot.to_bytes(), hx(&v1["RK2-03"]["plaintext"]));
+    assert_eq!(
+        rr::seal_snapshot_layer(
+            &key,
+            &scope,
+            generation,
+            layer[..12].try_into().unwrap(),
+            &snapshot
+        ),
+        layer
+    );
+    let root: [u8; 32] = hx(&two["root"]).try_into().unwrap();
+    assert!(rr::open_snapshot_layer(&root, &scope, generation, &layer).is_err());
+
+    // Every version and kind pair over each base sheet, with its check recomputed.
+    let sweeps = &two["version_and_kind_sweeps"];
+    for base in ["v2_root", "v1_root", "v1_place"] {
+        let bytes = hx(&two["submissions"][base]["binary"]);
+        let (mut root, mut place, mut second) = (vec![], vec![], vec![]);
+        for version in 0..=255u8 {
+            for kind in 0..=255u8 {
+                let mut b = bytes[..bytes.len() - 4].to_vec();
+                (b[0], b[1]) = (version, kind);
+                let check = om_core::crypto::sig::ds_hash(LBL_SHEET_CHECK, &b);
+                b.extend_from_slice(&check[..4]);
+                if let Ok(s) = Sheet::from_bytes(&b) {
+                    let found = serde_json::json!([version, kind]);
+                    if s.root().is_some() {
+                        root.push(found);
+                    } else if s.relationship_key().is_some() {
+                        second.push(found);
+                    } else {
+                        place.push(found);
+                    }
+                }
+            }
+        }
+        let want = &sweeps[base]["accepted"];
+        assert_eq!(serde_json::json!(root), want["root"], "{base}");
+        assert_eq!(serde_json::json!(place), want["place"], "{base}");
+        assert_eq!(serde_json::json!(second), want["relationship"], "{base}");
+    }
+}

@@ -40,9 +40,9 @@ export async function saveSafetyCode(page: Page): Promise<string[]> {
   return writeDown(page);
 }
 
-/** The safety-code step itself: read the groups, write them back as the check asks, confirm. */
-export async function writeDown(page: Page): Promise<string[]> {
-  const items = page.getByRole("list", { name: "Safety code" }).getByRole("listitem");
+/** One written code on screen: read the groups, write them back as the check asks, confirm. */
+async function typeBack(page: Page, list: string): Promise<string[]> {
+  const items = page.getByRole("list", { name: list }).getByRole("listitem");
   await expect(items.first()).toBeVisible();
   const groups = (await items.allTextContents()).map((t) => t.replace(/^Group \d+ of \d+:?\s*/, "").trim());
   await page.getByRole("button", { name: "I wrote it down" }).click();
@@ -54,9 +54,29 @@ export async function writeDown(page: Page): Promise<string[]> {
     await box.fill(groups[n - 1] ?? "");
   }
   await page.getByRole("button", { name: "Confirm" }).click();
-  // Back in the app: a wide screen shows the Settings button, a phone stays on the Settings screen.
-  await expect(page.getByRole("button", { name: "Settings" }).or(page.getByRole("heading", { name: "Settings", exact: true })).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   return groups;
+}
+
+/** Back in the app: a wide screen shows the Settings button, a phone stays on the Settings screen. */
+async function backInApp(page: Page): Promise<void> {
+  await expect(page.getByRole("button", { name: "Settings" }).or(page.getByRole("heading", { name: "Settings", exact: true })).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
+}
+
+/** The safety-code step itself: read the groups, write them back as the check asks, confirm. */
+export async function writeDown(page: Page): Promise<string[]> {
+  const groups = await typeBack(page, "Safety code");
+  await backInApp(page);
+  return groups;
+}
+
+/** Under Maximum Privacy the step has two codes: the safety code, then the Relationship code. */
+export async function writeDownBoth(page: Page): Promise<{ safety: string[]; relationship: string[] }> {
+  await expect(page.getByText("Code 1 of 2")).toBeVisible();
+  const safety = await typeBack(page, "Safety code");
+  await expect(page.getByText("Code 2 of 2")).toBeVisible({ timeout: 30_000 });
+  const relationship = await typeBack(page, "Relationship code (contacts only)");
+  await backInApp(page);
+  return { safety, relationship };
 }
 
 /** Settings > Privacy and safety, where Recovery is (ADR-UIUX-0019), whichever of the two screens the person is on. */

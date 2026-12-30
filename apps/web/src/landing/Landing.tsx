@@ -135,6 +135,8 @@ export function Landing({ onGetStarted, installSlot, inviteNotice }: LandingProp
 
         <footer className="om-landing__footer">
           <p>{c.footer.prefix}<a href={c.footer.seedlifeUrl} rel="noopener noreferrer">{c.footer.seedlife}</a>{c.footer.suffix}</p>
+          {/* The file's own name, so the Android app serves the page too (ADR-0355); the web host shortens it to /privacy. */}
+          <p><a href="/privacy.html">{c.footer.privacy}</a></p>
           <CopyNotice />
         </footer>
       </div>

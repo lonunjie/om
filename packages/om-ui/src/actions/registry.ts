@@ -966,10 +966,16 @@ const SPECS: Readonly<Record<string, Spec>> = {
   // Getting an account back after losing every device (ADR-0200, ADR-0202, ADR-0203). The key sheet is the person's own secret: it
   // is passed to Core and never logged or echoed. Nothing here can approve, skip a wait or choose a pin.
   "begin-recovery": { destructive: false, parse: (p) => {
-    const key = p["recoveryKey"]; const place = p["place"];
-    if (!exactly(p, ["recoveryKey", "place"]) || typeof key !== "string" || key.trim() === "" || key.length > 4096) return null;
+    const key = p["recoveryKey"]; const place = p["place"]; const second = p["relationshipCode"];
+    if (!exactly(p, ["recoveryKey", "place", "relationshipCode"]) || typeof key !== "string" || key.trim() === "" || key.length > 4096) return null;
     if (place !== undefined && (typeof place !== "string" || place.trim() === "" || place.length > 256)) return null;
-    return { intent: (ctx, op) => ({ kind: "BeginRecovery", ctx, operationId: op, recoveryKey: key, ...(place === undefined ? {} : { place: place.trim() }) }) };
+    if (second !== undefined && (typeof second !== "string" || second.trim() === "" || second.length > 4096)) return null;
+    return { intent: (ctx, op) => ({ kind: "BeginRecovery", ctx, operationId: op, recoveryKey: key, ...(place === undefined ? {} : { place: place.trim() }), ...(second === undefined ? {} : { relationshipCode: second }) }) };
+  } },
+  "add-relationship-code": { destructive: false, parse: (p) => {
+    const code = p["code"];
+    if (!exactly(p, ["code"]) || typeof code !== "string" || code.trim() === "" || code.length > 4096) return null;
+    return { intent: (ctx, op) => ({ kind: "AddRelationshipCode", ctx, operationId: op, code }) };
   } },
   "request-recovery": { destructive: false, parse: (p) => (exactly(p, []) ? { intent: (ctx, op) => ({ kind: "RequestRecovery", ctx, operationId: op }) } : null) },
   "cancel-recovery": { destructive: false, parse: (p) => (exactly(p, []) ? { intent: (ctx, op) => ({ kind: "CancelRecovery", ctx, operationId: op }) } : null) },
@@ -998,6 +1004,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const k = id(p["keyOperationId"]);
     if (k === null) return null;
     return { intent: (ctx, op) => ({ kind: "ConfirmRecoveryKeyStored", ctx, operationId: op, keyOperationId: asOperationId(k) }) };
+  } },
+  "confirm-relationship-code-stored": { destructive: false, parse: (p) => {
+    const k = id(p["keyOperationId"]);
+    if (k === null) return null;
+    return { intent: (ctx, op) => ({ kind: "ConfirmRelationshipCodeStored", ctx, operationId: op, keyOperationId: asOperationId(k) }) };
   } },
   "reconnect-contact": {
     destructive: false,

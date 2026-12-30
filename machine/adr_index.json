@@ -5000,6 +5000,16 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0443",
+      "title": "The second written code and the record segment, reviewed by AI at the owner's direction (delegated; replaces a sign-off, amends no audited design)",
+      "status": "Accepted (operator, 2026-12-30, with an AI review in place of the specialist sign-off).",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0443-the-second-written-code-and-the-record-segment-reviewed-by-ai.md",
+      "amends": [],
+      "index_title": "The second written code and the record segment, reviewed by AI at the owner's direction",
+      "amended_by": []
+    },
+    {
       "id": "ADR-0444",
       "title": "Several people post in a channel, each from their own Beacon",
       "status": "Accepted. The operator chose this form (Majal, 2026-12-29: \"Let's have it on their own beacon.\"), after",

@@ -159,6 +159,7 @@ fn after_a_replacement_the_old_key_can_no_longer_recover_the_account() {
         &f.ctx,
         "old-sheet",
         IntentBody::BeginRecovery {
+            relationship_code: None,
             recovery_key: old_sheet,
             home: String::new(),
             place: None,

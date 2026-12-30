@@ -42,6 +42,31 @@ devices it is for collect it.
 - **Reporting a problem or a person** opens GitHub in your browser. The link fills in the app version and device type, which you can change. Nothing is sent until
   you send it, and nothing from your chats is added for you.
 
+## Google Drive
+
+You can choose to keep copies of files in your own Google Drive. It is off unless you add it, and the Android app does not
+offer it yet.
+
+- **What OM can reach:** only the files OM itself creates there (Google's `drive.file` permission). It cannot see the rest
+  of your Drive.
+- **What OM reads:** Google's ID number for your account, to tell your Drive apart from another. Not your name or email
+  address.
+- **What is stored there:** sealed pieces of the files you keep, and a sealed list of them, in a folder named "OM storage".
+  Google cannot read what is in them or your file names. It can see your account, how many objects there are, their sizes,
+  when they are written and your internet address.
+- **Where it goes:** your device talks to Google directly. None of it passes through us or reaches us, so we cannot read,
+  sell or share it, use it for ads or train AI on it.
+- **Signing in:** Google gives the app a key that lasts one hour. The app keeps it in memory only and forgets it when you
+  close the app.
+- **Removing:** when you remove a file from your storage, or delete its message, OM deletes its copy in Drive the next time
+  you are signed in. Removing Google Drive from OM stops OM using it, but the sealed files stay until you delete the
+  "OM storage" folder. To take back the permission itself, remove OM in your
+  [Google Account](https://myaccount.google.com/connections).
+
+OM's use of information received from Google APIs follows the
+[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including its
+Limited Use requirements.
+
 ## What we receive and keep
 
 The app sends us nothing about you by itself. If you email us, we get your address and what you wrote, in an email inbox hosted by
@@ -81,7 +106,8 @@ The app shows its pages with Android's System WebView, a part of your phone that
 
 In OM, open **Settings**, your profile, **Delete this profile**. This closes it for good: your chats and keys are removed from the
 device, your invitations and address stop working and what waits for you at your Beacon is removed. People you talked with keep
-their own copies. The Beacon stays in your Cloudflare account, where you can delete it. Uninstalling the app removes its data from
+their own copies. The Beacon stays in your Cloudflare account, where you can delete it. Files you kept in your own storage,
+such as Google Drive, stay there, sealed, until you delete them. Uninstalling the app removes its data from
 the phone but does not close the profile.
 
 If you no longer have the app: delete the Beacon (Workers) in your Cloudflare account, which removes what it held. We hold no
