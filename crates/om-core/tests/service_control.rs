@@ -335,6 +335,7 @@ fn inst(incarnation: u8, version: u64, prev: Option<u64>, id: u64, revoked: bool
         service_id: SID,
         scope: (2, vec![7; 32]),
         mode: 1,
+        capabilities: vec![],
         revoked,
         version,
         prev: prev.map(h),

@@ -380,6 +380,9 @@ impl crate::state::AppState {
                 | op::TOPIC_MODERATOR_REMOVE,
                 CommitPlan::Update,
             ) => {}
+            // A bot with no leaf left goes from the roster alone (ADR-0447).
+            (op::MEMBER_REMOVE, CommitPlan::Update)
+                if self.bot_without_leaves(&conv, &intent)? => {}
             // A ban takes a member out in the same Commit; every other moderation change moves no leaf (ADR-0371).
             (o, CommitPlan::Remove(_)) if self.ban_removes(&head, o, &intent)? => {}
             (o, CommitPlan::Update)
@@ -792,6 +795,17 @@ impl crate::state::AppState {
 
 impl crate::state::AppState {
     /// Whether this intent bans someone who is a member of `head`.
+    /// The removal names a bot this device holds no leaf of: all its endpoints were withdrawn (ADR-0447).
+    fn bot_without_leaves(&self, conv: &[u8], intent: &Intent) -> R<bool> {
+        let (who, _) = super::target_of(&intent.args)?;
+        Ok(cfg!(feature = "services")
+            && who.kind == super::PRINCIPAL_SERVICE
+            && !self
+                .group_scope_members
+                .get(&h(conv))
+                .is_some_and(|d| d.values().any(|r| r.principal == h(&who.id))))
+    }
+
     fn ban_removes(&self, head: &GroupState, operation: u64, intent: &Intent) -> R<bool> {
         Ok(operation == op::MEMBER_BAN
             && head
@@ -826,7 +840,10 @@ impl crate::state::AppState {
             // The shape only: which account's leaves these are is checked against this device's directory and heads by
             // `group_commit_roster_matches`, before the Commit reaches this journal.
             op::MEMBER_ADMIT => ci.removed.is_empty() && !ci.added.is_empty(),
-            op::MEMBER_REMOVE | op::MEMBER_LEAVE => ci.added.is_empty() && !ci.removed.is_empty(),
+            op::MEMBER_REMOVE | op::MEMBER_LEAVE => {
+                ci.added.is_empty()
+                    && (!ci.removed.is_empty() || self.bot_without_leaves(conv, intent)?)
+            }
             op::MEMBER_BAN => {
                 let head = self.group(conv)?.ok_or(GroupError("unknown_group"))?;
                 let member = self.ban_removes(&head, op::MEMBER_BAN, intent)?;

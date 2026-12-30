@@ -5,7 +5,7 @@
   "artifact_count": 68,
   "protocol_json_parsed": 55,
   "machine_jsonl_records_parsed": 733,
-  "integrity_root_sha256": "6f9b7fab4a90e9cd96f4f13884c39d5b74eb02d6abb80b48ac07c91f3152417f",
+  "integrity_root_sha256": "1da719fb0e2505773b8ae5ef0a5c540a51f9cbf20c87967e18e110f38ce9645d",
   "included": [
     "docs/architecture/crypto/CANONICAL_ENCODING.md",
     "docs/architecture/crypto/CRYPTOGRAPHY_AND_AGILITY.md",

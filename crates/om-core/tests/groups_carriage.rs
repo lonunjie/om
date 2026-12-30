@@ -1170,6 +1170,7 @@ fn welcome_with(mls_bytes: usize) -> FrameBody {
             state,
             routes,
             heads,
+            bots: None,
         },
         _ => unreachable!(),
     }

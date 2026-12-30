@@ -743,6 +743,47 @@ pub(crate) fn parse_agent(bytes: &[u8]) -> Option<AgentEvent> {
     })
 }
 
+/// The same `message.create`, authored by the service itself (ADR-0445): key 5 the service, key 6 its endpoint, no
+/// representation. A bot posts as itself and acts for no account.
+#[cfg(feature = "services")]
+pub(crate) fn as_service(account_event: &[u8], service: &[u8; 32]) -> Option<Vec<u8>> {
+    let v = cbor::decode(account_event).ok()?;
+    let principal = V::M(vec![
+        (0, V::U(PRINCIPAL_SERVICE)),
+        (1, V::B(service.to_vec())),
+    ]);
+    Some(cbor::encode(&with_keys(
+        &v,
+        vec![(5, principal)],
+        u64::MAX,
+    )?))
+}
+
+/// A received `message.create` a service authored as itself: the event with the ServiceID in the account position, so
+/// the caller's conversation and device checks apply unchanged, and that ServiceID. `None` for anything else, a
+/// representation included.
+#[cfg(feature = "services")]
+pub(crate) fn parse_service(bytes: &[u8]) -> Option<(Event, [u8; 32])> {
+    let v = cbor::decode(bytes).ok()?;
+    let principal = v.opt(5)?;
+    if principal.get(0).ok()?.u().ok()? != PRINCIPAL_SERVICE
+        || v.get(8).ok()?.u().ok()? != K_CREATE
+        || v.opt(13).is_some()
+        || om_codec::Registry::w4()
+            .check("ConversationEvent", bytes, false)
+            .is_err()
+    {
+        return None;
+    }
+    let service = principal.get(1).ok()?.b32().ok()?;
+    let as_account = V::M(vec![
+        (0, V::U(PRINCIPAL_ACCOUNT)),
+        (1, V::B(service.to_vec())),
+    ]);
+    let as_account = with_keys(&v, vec![(5, as_account)], u64::MAX)?;
+    Some((parse_value(&as_account, bytes, None)?, service))
+}
+
 /// `body` of a `message.create` with `expires_after` (key 4): a local bound from receipt that sets no chat timer
 /// (EVENT_MODEL "Expiry").
 pub fn with_expires_after(body: V, seconds: u64) -> V {

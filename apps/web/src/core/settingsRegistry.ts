@@ -31,6 +31,7 @@ export const SECTION_PAGE: Readonly<Record<SettingsSection, SettingsPageId>> = {
   pool: "storage",
   devices: "devices",
   agent: "devices",
+  bots: "devices",
   display: "appearance",
   delivery: "beacon",
   beaconSees: "beacon",
@@ -96,6 +97,8 @@ export const SETTINGS_REGISTRY = [
   { key: "devices.linked", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0192" },
   // Tier 1: shown only to an invited person still on a friend's Beacon, who may have made a second OM without meaning to.
   { key: "devices.agent", kind: "action", page: "devices", section: "agent", tier: 2, adr: "ADR-0421" },
+  // Connected services: every bot in the person's groups (ENDPOINT_COERCION_AND_PLATFORM_LEAKAGE section 2 rule 7).
+  { key: "devices.bots", kind: "action", page: "devices", section: "bots", tier: 2, adr: "ADR-0448" },
   { key: "devices.useExisting", kind: "action", page: "devices", section: "devices", tier: 1, adr: "ADR-0377" },
 
   { key: "appearance.theme", kind: "setting", default: "auto", page: "appearance", section: "display", tier: 1, adr: "ADR-0068" },

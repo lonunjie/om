@@ -15,6 +15,8 @@ use om_core::crypto::rng::{self, CryptoRng, RngCore};
 use om_core::direct::{DirectFrame, ErrorCode, FetchState, TRANSFER_ID_LEN};
 #[cfg(feature = "expressive-media")]
 use om_core::expressive as media;
+#[cfg(feature = "services")]
+mod bot;
 #[cfg(feature = "local-delivery")]
 mod lan;
 #[cfg(feature = "scope-engines")]
@@ -429,6 +431,24 @@ enum Command {
         ctx: ProfileExecutionContext,
         handle: String,
         op: communities::SpaceOp,
+    },
+    /// The bot program's side of its groups (ADR-0445). Needs no `init`: it holds no profile.
+    #[cfg(feature = "services")]
+    BotDo {
+        state: Option<String>,
+        now_ms: u64,
+        #[serde(default)]
+        offers: Vec<RoomRouteOffer>,
+        op: bot::BotOp,
+    },
+    /// Reads a bot's `om:bot/` link (ADR-0446): where its card is, or, with the fetched `blob`, its name. Needs no
+    /// `init`: it reads no profile.
+    #[cfg(feature = "services")]
+    BotLink {
+        link: String,
+        #[serde(default)]
+        blob: Option<String>,
+        now_ms: u64,
     },
     #[cfg(feature = "scope-engines")]
     DirectoryDo {
@@ -1178,12 +1198,21 @@ enum GroupIntentJson {
         record: String,
         head: Option<String>,
     },
+    /// Add the bot a link names, with the sealed card fetched from where it says (ADR-0446).
+    AddBot {
+        conversation_id: String,
+        link: String,
+        blob: String,
+    },
     /// Admit a service (`object` 1) or bridge (2) whose head the Room holds, one KeyPackage (hex) per endpoint (ADR-0309).
     AdmitScopeMember {
         conversation_id: String,
         object: u8,
         id: String,
         key_packages: Vec<String>,
+        /// One signed route (hex) per endpoint, so the Welcome reaches it (ADR-0445).
+        #[serde(default)]
+        routes: Vec<String>,
     },
     /// Remove a service or bridge member and all of its endpoint leaves.
     RemoveScopeMember {
@@ -1577,11 +1606,21 @@ impl GroupIntentJson {
                 record: unhex(&record)?,
                 head: head.as_deref().map(unhex).transpose()?,
             },
+            Self::AddBot {
+                conversation_id,
+                link,
+                blob,
+            } => GroupIntent::AddBot {
+                conversation_id: unhex(&conversation_id)?,
+                link,
+                blob: unhex(&blob)?,
+            },
             Self::AdmitScopeMember {
                 conversation_id,
                 object,
                 id,
                 key_packages,
+                routes,
             } => GroupIntent::AdmitScopeMember {
                 conversation_id: unhex(&conversation_id)?,
                 object,
@@ -1590,6 +1629,7 @@ impl GroupIntentJson {
                     .iter()
                     .map(|k| unhex(k))
                     .collect::<Result<_, _>>()?,
+                routes: routes.iter().map(|r| unhex(r)).collect::<Result<_, _>>()?,
             },
             Self::RemoveScopeMember {
                 conversation_id,
@@ -1973,6 +2013,9 @@ fn group_message_json(m: &om_core::groups::flow::GroupMsg) -> Value {
     }
     if m.redacted {
         v["redacted"] = json!(true);
+    }
+    if m.automated {
+        v["automated"] = json!(true);
     }
     if m.moderated_here {
         v["moderatedHere"] = json!(true);
@@ -2928,6 +2971,17 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 Ok(self
                     .community_handles
                     .space_do(&ctx, &handle, op, &accounts, reader))
+            }
+            #[cfg(feature = "services")]
+            Command::BotDo {
+                state,
+                now_ms,
+                offers,
+                op,
+            } => bot::run(state.as_deref(), now_ms, offers, op),
+            #[cfg(feature = "services")]
+            Command::BotLink { link, blob, now_ms } => {
+                bot::read_link(&link, blob.as_deref(), now_ms)
             }
             #[cfg(feature = "scope-engines")]
             Command::DirectoryDo { ctx, op } => {

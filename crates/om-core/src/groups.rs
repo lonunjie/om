@@ -118,6 +118,10 @@ impl core::fmt::Display for GroupError {
 impl std::error::Error for GroupError {}
 
 pub mod binding;
+#[cfg(feature = "services")]
+pub mod bot;
+#[cfg(feature = "services")]
+pub mod bot_card;
 pub mod carriage;
 pub mod carry;
 pub mod converge;
@@ -242,7 +246,7 @@ fn admin_grants(w1: &[String]) -> Vec<String> {
     grants.extend(moderation::ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants.push(room::CAP_START_CALL.into());
     grants.extend(flow::TOPIC_CAPS_ADMIN.iter().map(|c| c.to_string()));
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     grants.extend(flow::SCOPE_ADMIN_CAPS.iter().map(|c| c.to_string()));
     grants
 }
@@ -1556,9 +1560,14 @@ fn apply_with_device_evidence(
         }
         op::DEVICE_ADD | op::DEVICE_REMOVE_REVOKED => {
             let (who, incarnation) = target_of(args)?;
+            // A bot's withdrawn endpoint is removed like a revoked device (ADR-0447); no other change to a service's
+            // endpoints is made this way.
+            let bot = cfg!(feature = "services")
+                && intent.operation == op::DEVICE_REMOVE_REVOKED
+                && who.kind == PRINCIPAL_SERVICE;
             if !device_evidence
                 || parent.member(actor).is_none()
-                || who.kind != PRINCIPAL_ACCOUNT
+                || !(who.kind == PRINCIPAL_ACCOUNT || bot)
                 || parent.member(&who).map(|m| &m.incarnation) != Some(&incarnation)
             {
                 return err("not_authorized");

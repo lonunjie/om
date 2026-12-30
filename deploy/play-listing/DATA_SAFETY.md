@@ -30,6 +30,7 @@ address. Declaring it is the cautious reading.
 |---|---|
 | Messages, photos, videos, audio, files, contacts, names, location | End-to-end encrypted: only the people they are for can read them. Google says such data need not be declared |
 | Public channel posts | Published by the person to their own Beacon at their request. The developer receives none |
+| Files kept in the person's own Google Drive (from the release after 0.4.2) | Encrypted before they leave the device and sent to their own account at their request. The developer receives none |
 | Internet address and timing seen by a Beacon or a call helper | A service the person or their friend owns, not the developer's; not used to work out location |
 | Problem and abuse reports | Sent by the person on GitHub, in their browser, outside the app |
 | Crash logs, diagnostics, app activity, device IDs, advertising data | Not collected |

@@ -75,8 +75,9 @@ make check       # fast subset: validator + docs link check
 make web-e2e     # browser suite, on GitHub by default (commit and push first)
 ```
 
-The browser suite runs on GitHub ([`browser-tests.yml`](.github/workflows/browser-tests.yml), manual start, about 18 parallel
-machines) by default (operator, 2026-12-22). Use `make web-e2e-local` only when GitHub cannot be used, or to rerun one spec
+The browser suite runs on GitHub ([`browser-tests.yml`](.github/workflows/browser-tests.yml), about 20 parallel
+machines) by default (operator, 2026-12-22). It also runs every night on changed `main`, with the Android emulator and iOS
+Simulator checks ([`nightly.yml`](.github/workflows/nightly.yml), ADR-0116). Use `make web-e2e-local` only when GitHub cannot be used, or to rerun one spec
 while debugging.
 
 **The operator is OM's only user (2026-12-28).** Move fast: no backwards compatibility, no migration paths or transition

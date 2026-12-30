@@ -1,0 +1,30 @@
+; OM services_bots: a bot's card and the link to it (ADR-0446). Use together with common.cddl.
+; OM-CBOR-v1, no null, maps with only assigned keys.
+; The card travels as SignedEnvelope {1: canonical body bstr, 2: [1*16 signature]}, role device, the signer the
+; endpoint ID in key 3, the key the one in key 4, label OM-SERVICE-CARD-SIG-v1. Its hash is
+; DS-HASH(OM-SERVICE-CARD-HASH-v1, body).
+
+signed-service-card = { 1: bstr .cbor ServiceCard, 2: [1*16 signature] }
+ServiceCard = {
+  0: 76, 1: 1,
+  2: bstr .size 32,             ; service_id
+  3: bstr .size (16..32),       ; endpoint_id
+  4: bstr .size (32..4096),     ; endpoint public key
+  5: tstr .size (1..64),        ; name, shown before adding; a claim, never identity
+  6: bstr .size (1..32768),     ; MLS KeyPackage, single use
+  7: bstr .size (1..32768),     ; signed GroupRouteRecord
+  8: uint                       ; not_after, POSIX seconds
+}
+
+; The link: "om:bot/" then base64url without padding of this canonical array. The card's signed envelope is sealed
+; once with the attachment scheme under the key and BlobID here and put in the bot's BlobStore; the link is the only
+; place the key is written.
+bot-link = [
+  1,                                   ; version
+  bstr .size 32,                       ; BlobID
+  bstr .size 32,                       ; key
+  bstr .size 32,                       ; ciphertext digest
+  uint,                                ; length of the sealed envelope before sealing, 1..65536
+  bstr .size (16..64),                 ; BlobStore read capability
+  [1*8 tstr .size (1..2048)]           ; where the blob is
+]

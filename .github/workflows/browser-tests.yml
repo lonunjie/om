@@ -1,4 +1,4 @@
-# The browser end-to-end suite (apps/web/e2e) on GitHub's runners. The default way to run it (`make web-e2e`; manual dispatch only).
+# The browser end-to-end suite (apps/web/e2e) on GitHub's runners. The default way to run it (`make web-e2e`), and every night from nightly.yml.
 # Parallel on purpose: the two Core modules build side by side, the web bundles are built once, and each of the five screens (three desktop
 # browsers, a Pixel-size and an iPhone-size one: emulation, not phones) is split over 4 machines, 20 in all, 2 test files at a time
 # (each with its own local test Beacons and ports, so they cannot collide). Public repository: logs and artifacts are public; the tests use
@@ -6,10 +6,11 @@
 name: browser-tests
 on:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: browser-tests-${{ github.ref }}
+  group: browser-tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   core:
@@ -80,7 +81,7 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
           pnpm --filter @om/web e2e:build
-          tar -cf "$RUNNER_TEMP/bundles.tar" apps/web/dist apps/web/dist-harness apps/web/dist-e2e apps/web/dist-core-e2e apps/web/dist-groups-e2e apps/web/dist-relay-e2e apps/web/dist-setup-e2e packages/*/dist
+          tar -cf "$RUNNER_TEMP/bundles.tar" apps/web/dist apps/web/dist-harness apps/web/dist-e2e apps/web/dist-core-e2e apps/web/dist-groups-e2e apps/web/dist-relay-e2e apps/web/dist-setup-e2e apps/bot/dist packages/*/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundles

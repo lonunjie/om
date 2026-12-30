@@ -108,6 +108,7 @@ impl AppState {
         let mut rnd = [0u8; 32];
         env.rng.fill_bytes(&mut rnd);
         Ok(FrameBody::Welcome {
+            bots: None,
             invite_id: un16(request_id)?,
             welcome: un(welcome)?,
             state: cg::sign_state(env.signer, &env.device_id, &un(state)?, rnd),
@@ -264,7 +265,7 @@ impl AppState {
             }
             _ => return err("welcome_without_request"),
         }
-        let added = self.carry_take_heads(room, &heads, &routes);
+        let added = self.carry_take_heads(room, &heads, &routes, &[]);
         let (mut proven, mut refresh, mut unanchored) = (vec![], vec![], vec![]);
         for e in routes {
             match self.carry_trust(room, &e.credential)? {

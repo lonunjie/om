@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_OM_EXPRESSIVE_MEDIA?: string;
   readonly VITE_OM_PORTABILITY?: string;
   /** "1" turns channels (ADR-0365) on in a dev bundle; release builds have them. */
+  readonly VITE_OM_BOTS?: string;
   readonly VITE_OM_CHANNELS?: string;
   readonly VITE_OM_LOCAL_DELIVERY?: string;
   /** "0" leaves out finding people by name@domain and publishing your own address (ADR-0290). On otherwise, release builds included. */

@@ -53,12 +53,12 @@ pub use links::{
     GroupLinkRec, LinkAsk, LinkJoin, LinkPreview, LinkServer, LinkState, LinkView, ViaLink,
 };
 pub(super) use member_invite::MemberInvite;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 mod members;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 mod scope;
 mod topics;
-#[cfg(feature = "scope-engines")]
+#[cfg(feature = "services")]
 pub(crate) use topics::ADMIN_EXTRA as SCOPE_ADMIN_CAPS;
 pub(crate) use topics::TOPIC_CAPS_ADMIN;
 
@@ -348,6 +348,9 @@ pub struct GroupMsg {
     /// Set only in the answer to a query: this person may remove it as a moderator of its topic (ADR-0434).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moderated_here: bool,
+    /// Written by a bot in the group, not by a person (ADR-0445): `sender_account` is its ServiceID. Always shown as such.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automated: bool,
     /// Ours, and still queued when this person stopped being allowed to send it: the queued frames were dropped, so it
     /// did not reach everyone and is not tried again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -546,6 +549,19 @@ pub struct GroupScopePending {
     pub principal: String,
     /// (endpoint id, endpoint key), hex.
     pub endpoints: Vec<(String, String)>,
+    /// Their signed `GroupRouteRecord`s, hex (ADR-0445).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<String>,
+    /// A bot added from its card (ADR-0446): the installation to announce once the admit is accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<GroupBotInstall>,
+}
+
+/// What the installation of an added bot names: its head, and the card the person approved (both hashes, hex).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupBotInstall {
+    pub head: String,
+    pub card: String,
 }
 
 /// One accepted control head (kind 19) or installation record (kind 20) of a Room (ADR-0303 slice 3), as exact signed
@@ -585,6 +601,10 @@ pub struct GroupScopeView {
     pub observed_at_ms: u64,
     /// The live installations (a service) or mappings (a bridge) of this Room: (id, latest version).
     pub records: Vec<(String, u64)>,
+    /// The name a service gives itself in its head; a claim, never identity (ADR-0446).
+    pub name: Option<String>,
+    /// A live installation lets this service post (ADR-0445).
+    pub posts: bool,
 }
 
 /// A Room topic as a member sees it.
@@ -999,11 +1019,20 @@ pub enum GroupIntent {
     },
     /// `control.member.admit` of service (`object` 1) or bridge (2) `id` whose accepted control head the Room holds, with
     /// one KeyPackage per endpoint (ADR-0309). Engineering builds only.
+    /// Add the bot an `om:bot/` link names (ADR-0446): `blob` is the sealed card fetched from where the link says.
+    AddBot {
+        conversation_id: Vec<u8>,
+        link: String,
+        blob: Vec<u8>,
+    },
     AdmitScopeMember {
         conversation_id: Vec<u8>,
         object: u8,
         id: Vec<u8>,
         key_packages: Vec<Vec<u8>>,
+        /// One signed `GroupRouteRecord` per endpoint, so the Welcome and the Room's frames reach it (ADR-0445). Empty
+        /// when whoever adds the service carries the Welcome there.
+        routes: Vec<Vec<u8>>,
     },
     /// `control.member.remove` of a service or bridge member and every endpoint leaf of it (ADR-0309).
     RemoveScopeMember {
@@ -1484,6 +1513,9 @@ pub enum GroupWire {
         welcome: String,
         state: String,
         directory: Vec<(String, String, String)>,
+        /// What the newcomer checks the group's bots with (ADR-0447). Filled as the frame is read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bots: Option<super::carriage::BotEvidence>,
     },
     /// Over the 1:1 (ADR-0431): where one `GroupHistoryBundle` for this newcomer is; `reference` is its `attachment-ref`.
     History {
@@ -1542,6 +1574,14 @@ pub enum GroupWire {
         conversation_id: String,
         signed_binding: String,
         commit: String,
+    },
+    /// To a service endpoint just added to the group: the Welcome as the `welcome` frame (kind 4), sealed to the route it
+    /// gave (ADR-0445).
+    ScopeWelcome {
+        conversation_id: String,
+        welcome: String,
+        state: String,
+        directory: Vec<(String, String, String)>,
     },
     /// ADR-0367, to one device of the branch that counts: add me again. Carried as the `readd_request` frame (kind 12),
     /// which the carriage signs and completes with this device's route.
@@ -1813,9 +1853,9 @@ fn carriage_event(plain: &[u8]) -> Option<events::Event> {
     if let Some(ev) = community::parse_carry(plain) {
         return Some(ev);
     }
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     return scope::parse_carriage(plain);
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     {
         let _ = plain;
         None
@@ -1827,9 +1867,9 @@ fn carriage_capabilities(kind: u64) -> Option<V> {
     if kind == community::K_SPACE_LINK {
         return Some(community::required_capabilities());
     }
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     return scope::is_carriage_kind(kind).then(scope::required_capabilities);
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     {
         let _ = kind;
         None
@@ -1849,7 +1889,7 @@ enum Applied {
     /// The Room's topics changed (ADR-0303).
     Topics,
     /// The Room's services or bridges changed (ADR-0303 slice 3).
-    #[cfg_attr(not(feature = "scope-engines"), allow(dead_code))]
+    #[cfg_attr(not(feature = "services"), allow(dead_code))]
     Scope,
     Nothing,
     Refused(&'static str),
@@ -1873,8 +1913,17 @@ fn read_reaction(ev: &events::Event) -> Option<(String, String, bool)> {
 
 /// The endpoints a Commit admits for a service or bridge, as (endpoint ID, head key).
 type ScopeBound = Vec<(Vec<u8>, Vec<u8>)>;
+/// The leaves of the bots of a group, each with whose it is.
+pub(super) type BotLeaves = Vec<(Principal, ScopeBound)>;
 
 /// Whether a Room holds a service or bridge member (ADR-0309).
+/// A bridge's mapping does not travel to a newcomer yet, so a group holding one takes nobody new (ADR-0309 rule 12).
+fn has_bridge(g: &GroupState) -> bool {
+    g.membership
+        .iter()
+        .any(|m| m.principal.kind == super::PRINCIPAL_BRIDGE)
+}
+
 fn has_automated(g: &GroupState) -> bool {
     g.membership
         .iter()
@@ -1882,13 +1931,70 @@ fn has_automated(g: &GroupState) -> bool {
 }
 
 /// Builds without `scope-engines` hold no service or bridge member: an admit of one is never proven (fail closed).
-#[cfg(not(feature = "scope-engines"))]
+#[cfg(not(feature = "services"))]
 impl AppState {
+    fn group_endpoint_app_in(
+        &mut self,
+        _ctx: &mut GroupCtx<'_>,
+        _conv: &[u8],
+        _sender: &[u8],
+        _epoch: u64,
+        _plain: &[u8],
+        rep: &mut GroupReply,
+    ) {
+        rep.events.push(GroupEvent::Dropped("unknown_sender"));
+    }
     fn group_scope_endpoints_of(&self, _conv: &[u8], _target: &Principal) -> Vec<Vec<u8>> {
         Vec::new()
     }
+    pub(in crate::groups) fn group_bot_evidence(
+        &self,
+        _g: &GroupState,
+    ) -> Option<super::carriage::BotEvidence> {
+        None
+    }
+    pub(in crate::groups) fn group_bots_check(
+        &mut self,
+        _g: &GroupState,
+        eps: &[super::mls::Endpoint],
+        _bots: Option<&super::carriage::BotEvidence>,
+        _room: &str,
+        _now_ms: u64,
+    ) -> R<(Vec<super::mls::Endpoint>, BotLeaves)> {
+        Ok((eps.to_vec(), Vec::new()))
+    }
+    pub(in crate::groups) fn group_bots_record(
+        &mut self,
+        _conv: &[u8],
+        _leaves: &[(Principal, ScopeBound)],
+        _bots: Option<&super::carriage::BotEvidence>,
+        _room: &str,
+        _now_ms: u64,
+    ) -> R<()> {
+        Ok(())
+    }
+    pub(in crate::groups) fn group_scope_due(&self, _now_ms: u64) -> bool {
+        false
+    }
+    pub(in crate::groups) fn group_scope_step(
+        &mut self,
+        _ctx: &mut GroupCtx<'_>,
+    ) -> R<Vec<GroupReply>> {
+        Ok(Vec::new())
+    }
+    pub(in crate::groups) fn group_scope_gone(
+        &self,
+        _conv: &[u8],
+        _service: &[u8],
+        _endpoint: &[u8],
+    ) -> Option<(u64, [u8; 32])> {
+        None
+    }
+    fn group_scope_endpoint_gone(&mut self, _conv: &[u8], _endpoint: &[u8], _rep: &mut GroupReply) {
+    }
     fn group_scope_accepted(
         &mut self,
+        _ctx: &mut GroupCtx<'_>,
         _intent_id: &str,
         _welcome: Option<&str>,
         _after: &GroupState,
@@ -1959,6 +2065,38 @@ impl AppState {
             .get(&h(conv))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Who holds a leaf of the Room and is sent what every leaf needs (Commits, messages, new routes): the people's
+    /// devices, and each service endpoint whose route this device holds and that has not ended (ADR-0445). An
+    /// endpoint's "account" is its ServiceID.
+    pub(crate) fn group_leaf_targets(
+        &self,
+        conv_hex: &str,
+        now_s: u64,
+    ) -> BTreeMap<String, GroupDeviceRec> {
+        let mut dir = self
+            .group_devices
+            .get(conv_hex)
+            .cloned()
+            .unwrap_or_default();
+        for (device, e) in self.group_scope_members.get(conv_hex).into_iter().flatten() {
+            let live = unhex(device).ok().is_some_and(|d| {
+                self.group_carriage
+                    .peer(conv_hex, &d)
+                    .is_some_and(|p| p.expires_at > now_s)
+            });
+            if live {
+                dir.insert(
+                    device.clone(),
+                    GroupDeviceRec {
+                        account: e.principal.clone(),
+                        pk: e.pk.clone(),
+                    },
+                );
+            }
+        }
+        dir
     }
 
     /// The account (hex) this device's directory holds for each device of a group call, in order, or `None` for a device
@@ -2039,7 +2177,16 @@ impl AppState {
                 let mut got = ci.removed.clone();
                 want.sort();
                 got.sort();
-                !want.is_empty() && got == want
+                // A bot whose endpoints were all withdrawn has no leaf left to take out (ADR-0447).
+                (!want.is_empty() || target.kind != super::PRINCIPAL_ACCOUNT) && got == want
+            }
+            op::DEVICE_REMOVE_REVOKED => {
+                let (target, _) = super::target_of(&intent.args)?;
+                let device = super::b(super::req(&intent.args, 2)?)?;
+                target.kind == super::PRINCIPAL_ACCOUNT
+                    || self
+                        .group_scope_endpoints_of(conv, &target)
+                        .contains(&device)
             }
             op::MEMBER_BAN => {
                 let who = super::moderation::target(&intent.args)?;
@@ -2086,6 +2233,7 @@ impl AppState {
         intent_id: &str,
         actor_device: &[u8],
         added: Vec<(String, String, String)>,
+        now_s: u64,
     ) -> R<Vec<Outbound>> {
         let e = self
             .group_journal
@@ -2106,7 +2254,7 @@ impl AppState {
             signed_intent: e.signed_intent.clone(),
         });
         Ok(self
-            .group_dir(conv)
+            .group_leaf_targets(&h(conv), now_s)
             .iter()
             .filter(|(d, _)| **d != h(my_device))
             .filter_map(|(d, r)| {
@@ -2353,6 +2501,7 @@ impl AppState {
                 &mut rep,
             )?,
             GroupIntent::PublishScopeHead { .. }
+            | GroupIntent::AddBot { .. }
             | GroupIntent::AnnounceScopeRecord { .. }
             | GroupIntent::AdmitScopeMember { .. }
             | GroupIntent::RemoveScopeMember { .. } => {
@@ -2604,7 +2753,7 @@ impl AppState {
         if !g.capabilities_of(&me).contains("room.invite") {
             return err("not_authorized");
         }
-        if has_automated(&g) {
+        if has_bridge(&g) {
             return err("room_has_service_member");
         }
         let peer = self.group_active_peer(rel)?;
@@ -2778,8 +2927,8 @@ impl AppState {
         if self.group_needs_yes(&inv, &g) {
             return err("join_needs_approval");
         }
-        // A newcomer's Welcome would carry a service or bridge leaf it cannot prove yet (ADR-0309, interim rule).
-        if has_automated(&g) {
+        // A newcomer can prove a bot's leaf (ADR-0447), not yet a bridge's (ADR-0309 rule 12).
+        if has_bridge(&g) {
             return err("room_has_service_member");
         }
         // Before any Commit is prepared, every released KeyPackage's own leaf must be proven by
@@ -2853,8 +3002,14 @@ impl AppState {
             .collect();
         let my_dev = ctx.engine.device_id().to_vec();
         self.group_queue_will_tell(&conv, added.iter().map(|(d, _, _)| d));
-        rep.out
-            .extend(self.group_commit_wires(&conv, &my_dev, &id, &my_dev, added)?);
+        rep.out.extend(self.group_commit_wires(
+            &conv,
+            &my_dev,
+            &id,
+            &my_dev,
+            added,
+            ctx.now_ms / 1000,
+        )?);
         let i = self.group_invites.get_mut(invite_id).expect("checked");
         i.state = InviteState::Admitting;
         i.intent_id = Some(id.clone());
@@ -3004,8 +3159,14 @@ impl AppState {
         }
         let id = self.group_prepare_intent(ctx, body, &CommitPlan::Remove(devs), actor, signed)?;
         let my_dev = ctx.engine.device_id().to_vec();
-        rep.out
-            .extend(self.group_commit_wires(conv, &my_dev, &id, actor_device, vec![])?);
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &id,
+            actor_device,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
         rep.events
             .push(GroupEvent::CommitPrepared { intent_id: id });
         Ok(())
@@ -3043,7 +3204,7 @@ impl AppState {
             commit: h(&mv.commit),
         });
         rep.out.extend(
-            self.group_dir(conv)
+            self.group_leaf_targets(&h(conv), ctx.now_ms / 1000)
                 .iter()
                 .filter(|(d, _)| **d != h(&me))
                 .filter_map(|(d, r)| {
@@ -3153,7 +3314,7 @@ impl AppState {
             self.group_photo_send(ctx, &conv, &all, rep);
         }
         let welcome = e.candidate.as_ref().and_then(|c| c.welcome.clone());
-        self.group_scope_accepted(intent_id, welcome.as_deref(), &after, rep)?;
+        self.group_scope_accepted(ctx, intent_id, welcome.as_deref(), &after, rep)?;
         // An accepted Add releases the Welcome over the 1:1 (the head state and the directory travel with it).
         let inv = self
             .group_invites
@@ -3191,6 +3352,7 @@ impl AppState {
                     welcome,
                     state: h(&after.encode()),
                     directory,
+                    bots: None,
                 }),
             });
             // Whoever let them in passes the group's photo on (ADR-0437).
@@ -3198,14 +3360,14 @@ impl AppState {
             self.group_photo_send(ctx, &conv, &new, rep);
         }
         if intent.operation == op::DEVICE_REMOVE_REVOKED {
-            self.group_forget_removed_device(
-                ctx,
-                &conv,
-                &super::b(super::req(&intent.args, 2)?)?,
-                rep,
-            );
-            if self.group_rejoin_after_removal(ctx, intent_id, rep) {
-                return Ok(());
+            let device = super::b(super::req(&intent.args, 2)?)?;
+            if super::target_of(&intent.args)?.0.kind == super::PRINCIPAL_ACCOUNT {
+                self.group_forget_removed_device(ctx, &conv, &device, rep);
+                if self.group_rejoin_after_removal(ctx, intent_id, rep) {
+                    return Ok(());
+                }
+            } else {
+                self.group_scope_endpoint_gone(&conv, &device, rep);
             }
         }
         if matches!(intent.operation, op::MEMBER_ADMIT | op::DEVICE_ADD) {
@@ -3555,6 +3717,10 @@ impl AppState {
                 };
                 let args = QueueHome::value(want.as_ref());
                 QueueHome::parse(&args)?;
+                // A queue serves people's devices only (ADR-0445): a group with a bot in it stays off queues.
+                if want.is_some() && has_automated(g) {
+                    return err("room_has_service_member");
+                }
                 (g.queue_home() != want).then_some((op::DELIVERY_SET, args))
             }
             Setting::TopicModerator { topic, account, on } => {
@@ -3899,8 +4065,14 @@ impl AppState {
         let plan = self.group_change_plan(&g, &Intent::decode(&body)?)?;
         let id = self.group_prepare_intent(ctx, &body, &plan, &me, None)?;
         let my_dev = ctx.engine.device_id().to_vec();
-        rep.out
-            .extend(self.group_commit_wires(conv, &my_dev, &id, &my_dev, vec![])?);
+        rep.out.extend(self.group_commit_wires(
+            conv,
+            &my_dev,
+            &id,
+            &my_dev,
+            vec![],
+            ctx.now_ms / 1000,
+        )?);
         rep.events
             .push(GroupEvent::CommitPrepared { intent_id: id });
         Ok(())
@@ -3957,7 +4129,31 @@ impl AppState {
         rep: &mut GroupReply,
     ) {
         // Every change of a Room setting is announced to every member and kept as a Room notice: never silent.
-        let changes = room::diff(before, after);
+        #[cfg_attr(not(feature = "services"), allow(unused_mut))]
+        let mut changes = room::diff(before, after);
+        // A bot coming or going changes who reads the group, so it is said in the chat too (ADR-0448). One more reader is a loosening.
+        #[cfg(feature = "services")]
+        {
+            let bots = |g: &GroupState| -> BTreeSet<Vec<u8>> {
+                (g.membership.iter())
+                    .filter(|x| x.principal.kind == super::PRINCIPAL_SERVICE)
+                    .map(|x| x.principal.id.clone())
+                    .collect()
+            };
+            let (had, has) = (bots(before), bots(after));
+            changes.extend(has.difference(&had).map(|id| Change {
+                field: "bot_added".into(),
+                from: String::new(),
+                to: h(id),
+                loosened: true,
+            }));
+            changes.extend(had.difference(&has).map(|id| Change {
+                field: "bot_removed".into(),
+                from: h(id),
+                to: String::new(),
+                loosened: false,
+            }));
+        }
         if !changes.is_empty() {
             let log = self.group_notices.entry(h(conv)).or_default();
             log.push(Notice {
@@ -4125,13 +4321,23 @@ impl AppState {
     }
 
     /// Services and bridges in the Room (ADR-0303, ADR-0309): engineering builds only.
-    #[cfg(feature = "scope-engines")]
+    #[cfg(feature = "services")]
     fn group_scope_intent(
         &mut self,
         ctx: &mut GroupCtx<'_>,
         intent: GroupIntent,
         rep: &mut GroupReply,
     ) -> R<()> {
+        // Bridges stay in engineering builds (ADR-0345): a release starts nothing for one, though it can remove it.
+        #[cfg(not(feature = "scope-engines"))]
+        if matches!(
+            intent,
+            GroupIntent::PublishScopeHead { object: 2, .. }
+                | GroupIntent::AnnounceScopeRecord { object: 2, .. }
+                | GroupIntent::AdmitScopeMember { object: 2, .. }
+        ) {
+            return err("not_in_this_build");
+        }
         match intent {
             GroupIntent::PublishScopeHead {
                 conversation_id,
@@ -4151,12 +4357,28 @@ impl AppState {
                 head.as_deref(),
                 rep,
             ),
+            GroupIntent::AddBot {
+                conversation_id,
+                link,
+                blob,
+            } => self.group_add_bot(ctx, &conversation_id, &link, &blob, rep),
             GroupIntent::AdmitScopeMember {
                 conversation_id,
                 object,
                 id,
                 key_packages,
-            } => self.group_admit_scope(ctx, &conversation_id, object, &id, &key_packages, rep),
+                routes,
+            } => self
+                .group_admit_scope(
+                    ctx,
+                    &conversation_id,
+                    object,
+                    &id,
+                    &key_packages,
+                    &routes,
+                    rep,
+                )
+                .map(|_| ()),
             GroupIntent::RemoveScopeMember {
                 conversation_id,
                 object,
@@ -4166,7 +4388,7 @@ impl AppState {
         }
     }
 
-    #[cfg(not(feature = "scope-engines"))]
+    #[cfg(not(feature = "services"))]
     fn group_scope_intent(
         &mut self,
         _ctx: &mut GroupCtx<'_>,
@@ -4890,7 +5112,7 @@ impl AppState {
             ciphertext: h(&ct),
         });
         let queued = rep.out.len();
-        for (d, r) in self.group_dir(conv) {
+        for (d, r) in self.group_leaf_targets(&h(conv), ctx.now_ms / 1000) {
             if d != h(&my_dev) {
                 rep.out.push(Outbound {
                     to: Target::Device {
@@ -5062,6 +5284,14 @@ impl AppState {
             let Ok(plain) = unhex(&r.plain) else {
                 continue;
             };
+            // A service's control head queued ahead of this device's own Commit keeps its epoch and its place: a member
+            // drops an admit whose head it does not hold (ADR-0309 rule 3), so the head has to arrive first (ADR-0446).
+            #[cfg(feature = "services")]
+            if carriage_event(&plain).is_some_and(|ev| ev.kind == scope::K_CONTROL_HEAD)
+                && self.group_commit_queued_behind(&key, &r.conversation_id)
+            {
+                continue;
+            }
             // Receivers judge a frame by the Room as it is at the epoch they open it in, so one this person may no
             // longer send would be refused by every one of them: drop it here and say so, never send it again.
             if let Some(ev) = room_event(&plain)
@@ -5106,6 +5336,22 @@ impl AppState {
             });
         first.extend(last);
         self.group_carriage.outbox = first;
+    }
+
+    /// Whether a Commit of `conversation` waits in the outbox behind the application frame `key`.
+    #[cfg(feature = "services")]
+    fn group_commit_queued_behind(&self, key: &str, conversation: &str) -> bool {
+        self.group_carriage
+            .outbox
+            .iter()
+            .skip_while(|o| {
+                !matches!(&*o.wire, GroupWire::App { ciphertext, .. }
+                    if super::carriage::app_key(ciphertext) == key)
+            })
+            .any(|o| {
+                matches!(&*o.wire, GroupWire::Commit { conversation_id, .. }
+                    if conversation_id == conversation)
+            })
     }
 
     /// Whether `account` still holds what the queued event `ev` needs (ADR-0121 rule 7).
@@ -5230,7 +5476,7 @@ impl AppState {
         if ev.kind == community::K_SPACE_LINK {
             return Applied::Nothing;
         }
-        #[cfg(feature = "scope-engines")]
+        #[cfg(feature = "services")]
         if scope::is_carriage_kind(ev.kind) {
             return self.group_apply_carriage(conv, author, ev);
         }
@@ -5991,10 +6237,18 @@ impl AppState {
                     welcome,
                     state,
                     directory,
+                    bots,
                 },
                 Sender::Relationship(rel),
             ) => self.group_welcome(
-                ctx, &rel, &invite_id, &welcome, &state, &directory, &mut rep,
+                ctx,
+                &rel,
+                &invite_id,
+                &welcome,
+                &state,
+                &directory,
+                bots.as_ref(),
+                &mut rep,
             )?,
             (
                 GroupWire::Commit {
@@ -6109,6 +6363,7 @@ impl AppState {
         welcome: &str,
         state: &str,
         directory: &[(String, String, String)],
+        bots: Option<&super::carriage::BotEvidence>,
         rep: &mut GroupReply,
     ) -> R<()> {
         // A client drops a Welcome that no accepted invitation of its own precedes.
@@ -6160,7 +6415,10 @@ impl AppState {
         // validated; the directory the sender supplies is only compared against that proof.
         let eps = mls(ctx.engine.welcome_endpoints(&un(welcome)?))?;
         // the invite room: pins this Welcome's carriage proved are held under it until the Room id is known
-        let bound = self.group_bind(&super::carry::invite_room(invite_id), &eps, None)?;
+        let room = super::carry::invite_room(invite_id);
+        // A bot's leaves are proven by its head, everyone else's by a person's (ADR-0447).
+        let (eps, bot_leaves) = self.group_bots_check(&st, &eps, bots, &room, ctx.now_ms)?;
+        let bound = self.group_bind(&room, &eps, None)?;
         for (d, a, pk) in directory {
             let ok = bound
                 .iter()
@@ -6188,6 +6446,7 @@ impl AppState {
         for b in &bound {
             self.group_register(&st.conversation_id, &b.device, &b.account, &b.pk);
         }
+        self.group_bots_record(&st.conversation_id, &bot_leaves, bots, &room, ctx.now_ms)?;
         self.group_crypto_save(&*ctx.engine);
         self.group_history_joined(&st);
         self.group_rejoin_joined(&inv, &st.profile.name);
@@ -6380,12 +6639,12 @@ impl AppState {
                     }
                 }
                 if intent_body.operation == op::DEVICE_REMOVE_REVOKED {
-                    self.group_forget_removed_device(
-                        ctx,
-                        conv,
-                        &super::b(super::req(&intent_body.args, 2)?)?,
-                        rep,
-                    );
+                    let device = super::b(super::req(&intent_body.args, 2)?)?;
+                    if super::target_of(&intent_body.args)?.0.kind == super::PRINCIPAL_ACCOUNT {
+                        self.group_forget_removed_device(ctx, conv, &device, rep);
+                    } else {
+                        self.group_scope_endpoint_gone(conv, &device, rep);
+                    }
                 }
                 self.group_after_change(conv, &before, &after, &account, ctx.now_ms, rep);
                 if before.profile.name != after.profile.name {
@@ -6448,7 +6707,7 @@ impl AppState {
             self.group_dir(conv).clone()
         };
         let Some(rec) = devices.get(&h(&d.sender)).cloned() else {
-            rep.events.push(GroupEvent::Dropped("unknown_sender"));
+            self.group_endpoint_app_in(ctx, conv, &d.sender, d.epoch, &d.plaintext, rep);
             return Ok(());
         };
         let account = un(&rec.account)?;
@@ -6892,7 +7151,7 @@ impl AppState {
                     can_make_link: admits
                         && g.capabilities_of(&Principal::account(un(&me)?))
                             .contains("room.invite")
-                        && !has_automated(&g),
+                        && !has_bridge(&g),
                     join_requests,
                     community: self.community_of(&me, &g.conversation_id),
                     summary: summary(&g),
@@ -6992,9 +7251,9 @@ impl AppState {
                 Ok(GroupView::Topics(self.group_topics(&conversation_id, &me)))
             }
             GroupQuery::Scope { conversation_id } => {
-                #[cfg(feature = "scope-engines")]
+                #[cfg(feature = "services")]
                 let scope = self.group_scope(&conversation_id);
-                #[cfg(not(feature = "scope-engines"))]
+                #[cfg(not(feature = "services"))]
                 let scope = {
                     let _ = conversation_id;
                     Vec::new()

@@ -340,6 +340,7 @@ fn installs() -> InstallationTable {
         service_id: SVC,
         scope: room(),
         mode: 1,
+        capabilities: vec![],
         revoked: false,
         version: 1,
         prev: None,
