@@ -4040,7 +4040,8 @@
       "amends": [],
       "amended_by": [
         "ADR-0376",
-        "ADR-0377"
+        "ADR-0377",
+        "ADR-0451"
       ]
     },
     {
@@ -4166,7 +4167,8 @@
       "amends": [],
       "amended_by": [
         "ADR-0412",
-        "ADR-0444"
+        "ADR-0444",
+        "ADR-0450"
       ]
     },
     {
@@ -4258,7 +4260,9 @@
       "date": "2026-12-23",
       "path": "decisions/ADR-0373-group-links.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0451"
+      ]
     },
     {
       "id": "ADR-0374",
@@ -5076,6 +5080,29 @@
         "ADR-0313"
       ],
       "index_title": "Hardened and Maximum Privacy wait 7 days in real time, limited by the contact's own Beacon",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0450",
+      "title": "Photos in channel posts, public like the posts (operator decision)",
+      "status": "Accepted (operator decision of 2026-12-30: \"Go with your picks\", the pick being to allow photos in channel posts, public because channels ar",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0450-public-photos-in-channel-posts.md",
+      "amends": [
+        "ADR-0365"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0451",
+      "title": "Joining a group by link before setting up, on the sharer's Beacon (operator decision)",
+      "status": "Accepted (operator decision of 2026-12-30: \"Go with your picks\", the pick being to let people join on the inviter's Beacon first, using its ",
+      "date": "2026-12-30",
+      "path": "decisions/ADR-0451-joining-a-group-by-link-before-setting-up.md",
+      "amends": [
+        "ADR-0354",
+        "ADR-0373"
+      ],
       "amended_by": []
     }
   ]

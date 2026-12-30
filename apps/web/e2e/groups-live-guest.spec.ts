@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeAll, createGroup, firstLink, hears, joinGroup, letIn, openGroup, say, SETUP_APP, startLockedPerson, type Person,
 } from "./groups-live-people.ts";
+import { E2E_ADMISSION_SECRET_2, LOCKED_RELAY_2 } from "./admission-fixture.ts";
 import { noPasskeys, toList } from "./helpers.ts";
 
 const GROUP = "Trail";
@@ -15,7 +16,8 @@ test.afterEach(async () => {
 
 test("a group link with guest places: a new person types a name, is let in and both talk", async ({ browser }) => {
   test.setTimeout(600_000);
-  const alice = await startLockedPerson(browser, "Alice");
+  // The second locked Home: a Home keeps at most 32 unused guest places, and earlier specs' invites fill most of the first one's.
+  const alice = await startLockedPerson(browser, "Alice", { address: LOCKED_RELAY_2, secret: E2E_ADMISSION_SECRET_2 });
   people.push(alice);
   const invite = await firstLink(alice);
   const bob = await startLockedPerson(browser, "Bob");
