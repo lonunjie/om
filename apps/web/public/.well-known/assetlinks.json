@@ -5,6 +5,7 @@
       "namespace": "android_app",
       "package_name": "app.omchat",
       "sha256_cert_fingerprints": [
+        "A0:8B:54:93:34:5F:16:38:85:C0:51:1B:10:D4:68:33:55:6B:5E:53:E3:85:0F:74:2A:21:EC:64:5A:E7:B8:3A",
         "38:57:2F:DF:E2:F5:42:09:1D:6E:3D:2C:A5:D9:75:D3:EE:D9:4C:FA:65:54:29:C7:1B:F6:4F:8E:E7:02:E2:12",
         "29:75:5C:E8:EF:2B:F3:C6:36:D0:8D:58:37:35:34:59:2D:9E:13:7F:5E:04:35:69:23:6E:C5:BF:21:CB:36:25"
       ]
