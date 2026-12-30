@@ -2862,7 +2862,7 @@ export interface LandingCopy {
     readonly iosHint: string;
   };
   readonly selfHost: { readonly heading: string; readonly body: string; readonly link: string; readonly linkLabel: string };
-  readonly footer: { readonly prefix: string; readonly seedlife: string; readonly seedlifeUrl: string; readonly suffix: string};
+  readonly footer: { readonly prefix: string; readonly seedlife: string; readonly seedlifeUrl: string; readonly suffix: string; readonly privacy: string };
 }
 
 /** Shown only on a copy of OM that someone else deployed (see src/official.ts); the official site never shows it. */
@@ -2959,7 +2959,7 @@ export const landingCopy: LandingCopy = {
     linkLabel: "OM on GitHub",
   },
   footer: {
-    prefix: "OM is a ", seedlife: "SeedLife", seedlifeUrl: https("lonunjie.org"), suffix: " project.",
+    prefix: "OM is a ", seedlife: "SeedLife", seedlifeUrl: https("lonunjie.org"), suffix: " project.", privacy: "Privacy policy",
   },
 };
 

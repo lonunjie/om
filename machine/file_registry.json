@@ -676,6 +676,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/build/privacy.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/build/privacy.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/build/provenance.d.mts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
