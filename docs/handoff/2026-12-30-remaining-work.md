@@ -104,10 +104,5 @@ Not tried, all of it only in emulators and test browsers:
   button wording against the current iOS.
 - A live Cloudflare account with two Beacons for "Delete all and start new".
 
-Left to do:
-
-| What | Size | Note |
-|---|---|---|
-| Look at screens added by the channel photo and join-by-link work at phone size | S | They landed after the sweep |
-| Group chat header: the call buttons and beta line still take much room | S | |
+The phone-size screen check (en, es, zh-Hans, emulated) of the screens added after web 0.4.2 is done.
 
