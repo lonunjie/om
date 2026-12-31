@@ -6,7 +6,6 @@ import { browserVaultEnv, createWebDeviceVault } from "@om/web-platform";
 import { testerCopy } from "../copy/en";
 import { createProfileRegistry } from "../core/registry";
 import type { ProviderEnv } from "../core/providerConfig";
-import { startTestCopy } from "./copy";
 import { setPendingTestLink, type TestLink } from "./link";
 import { TesterFrame, TesterWait } from "./screens";
 import { forgetTester, joinAsTester } from "./tester";
@@ -22,7 +21,7 @@ export function TesterStart({ env, link, fragment, chosen, onJoined }: { readonl
     else onJoined();
   }, [env, link, fragment, chosen, onJoined]);
   const leave = (): void => { setPendingTestLink(null); };
-  if (state === "ask") return <TesterFrame {...startTestCopy} onAction={() => { setState("working"); }} onOther={leave} />;
+  if (state === "ask") return <TesterFrame {...testerCopy.start} onAction={() => { setState("working"); }} onOther={leave} />;
   if (state === "gone") return <TesterFrame {...testerCopy.gone} />;
   if (state === "not_fresh") return <TesterFrame {...testerCopy.notFresh} onAction={leave} />;
   return <TesterWait work={work} />;

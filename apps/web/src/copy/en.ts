@@ -4848,6 +4848,7 @@ export const iosHomeScreenCopy: IosHomeScreenCopy = {
 /** The Home Screen app's first screen on iPhone and iPad: bring over the invitation copied in Safari (ADR-UIUX-0029). */
 /** Review and tester links (ADR-0461): what stands where setup would, and the two notices. */
 export const testerCopy = {
+  start: { heading: t("testerCopy.start.heading", "Start a test"), body: t("testerCopy.start.body", "This link makes two throwaway test accounts on this device, Tester A and Tester B. They are only for trying out OM, not for real chats. If you did not expect a test, choose Not now."), action: t("testerCopy.start.action", "Start test"), other: t("testerCopy.start.other", "Not now") },
   making: { heading: t("testerCopy.making.heading", "Making two test accounts"), body: t("testerCopy.making.body", "Tester A and Tester B, already connected. Switch profile to read and reply as the other") },
   failed: { heading: t("testerCopy.failed.heading", "That didn\u2019t work"), body: t("testerCopy.failed.body", "Check your connection, then try again"), action: t("testerCopy.failed.action", "Try again") },
   gone: { heading: t("testerCopy.gone.heading", "This test link no longer works"), body: t("testerCopy.gone.body", "Ask for a new one") },
