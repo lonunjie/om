@@ -1,6 +1,6 @@
 # Design summary: discovery_first_contact
 
-<!-- sources: 74f6e6cd0ee0ed49632a06df773a69ebe727846c11b4e4191885e0e1ac67abe2 -->
+<!-- sources: 0aa7f97543be3cc1876136cb12d2b42070a635249c5267e5b94a15523e7ad253 -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Invite, request and discovery code needs the originals in full.
@@ -31,6 +31,7 @@
 
 ## Joining through an invite
 - An invite may carry a single-use guest pass on the inviter's Beacon, never chainable; 10 guests and 5 new per day; a full Beacon means normal setup, not an error; guest of 30 days, then at least 30 more of deposit and drain. [ADR-0354 §Decision]
+- A guest in a browser may turn on message alerts (off at first; ends with the place), never channel alerts: the inviter's Beacon must not learn which channels they follow. [ADR-0354 §Decision]
 - The invitee is told the inviter's Beacon sees who and when, never what. After first use the app asks to finish setup and pauses sending after 24 hours; reading always works. "Beacon" appears only in Settings, info icons and explainers. [ADR-0354 §Decision]
 
 ## Requests, block, report

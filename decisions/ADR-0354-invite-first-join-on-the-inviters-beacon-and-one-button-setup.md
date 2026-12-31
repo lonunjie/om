@@ -34,6 +34,16 @@ On 2026-12-21 the operator's wife opened his invite link on om.lonunjie.org, scr
 
 **Amendment 2026-12-30, channel alerts for a guest in a browser** (decision 5, no push for a guest): a channel's information no longer offers a browser guest alerts, which could only fail. In place of the choice it says "Finish setting up first to get these". The Android app looks for channel posts itself and is unchanged. Nothing else about guest alerts changes. Settings > Notifications says the same for such a guest: in place of the button that turns notifications on and of the two channel alert switches. The one-time question offering notifications is not asked, and is still asked after setup.
 
+**Amendment 2026-12-31 (operator), message alerts for a guest in a browser** (decision 5, "no push for a guest"; replaces what the 2026-12-30 amendment says about Settings and the one-time question):
+
+1. **Messages only.** A browser guest may turn on alerts for messages while OM is closed. They start off, and turning them on is the guest's own tap, as for everyone. The inviter's Beacon sends them the way ADR-0210 describes: an empty push, no content, sender or name.
+2. **Never channels.** The inviter must not learn which channels a guest follows. The Beacon refuses a guest's channel watch, and the app never sends the list. A channel's information and the two channel alert switches still say "Finish setting up first to get these".
+3. **What the inviter's Beacon newly holds:** the browser's push address, and so which of the guest's mailboxes share one browser. That is what a set-up person's own Beacon holds about them (ADR-0210). The browser's push service sees when the guest is woken, and by which Beacon.
+4. **It ends with the guest's place.** Removal, leaving, finished setup and being turned down delete the registrations at once, and none outlasts the 30-day grant. Before each push the Beacon checks that the place is still live, which also covers a group-link place that lapsed unapproved (ADR-0453). The 30-day floor of decision 6 keeps the mailbox, not the alerts. After setup the app registers with the person's own Beacon.
+5. **Limits.** At most 12 registrations for each guest, counted apart from the owner's 64 so a guest can never use those up. All of a guest's registrations together get the pushes a day that one of the owner's gets (100). Registering again does not start the day over.
+6. **Older Beacons.** The Beacon advertises `om.relay.push.guest.v1`. Without it the app says "Finish setting up first to get these" and does not ask, as before. It needs no storage migration and ships in relay 0.7.0, which is not released yet.
+7. **iPhone.** Outside the Home Screen app there are no alerts, as for everyone.
+
 ## Home API (what is added)
 
 [`home-api.md`](../spec/protocol/home-api.md) section 3.4 specifies: mint (`POST /v1/sponsorship/passes`, owner admission), list (`GET /v1/sponsorship/guests`), remove (`DELETE /v1/sponsorship/guests/{id}`) and redeem (`POST /v1/sponsorship/redeem`, already named). Redeeming needs only the pass and the **hash of an admission secret the guest made on their own device**; the Beacon then treats that hash as a second, limited admission (resources it creates carry the guest's smaller quotas, and owner-only features stay owner-only). No account id, device id or name is ever sent to the Beacon.

@@ -43,7 +43,6 @@ Many new screens have not been looked at by eye.
 
 ## Open, needs the operator
 
-- Alerts for guests in channels (who would hold the guest's alert address).
 - Google Drive and Play store forms, and the operator's real-phone tests.
 - A way back to a lost chat without a new invite, and group ordering through one member: the operator kept both as they are.
 
@@ -78,12 +77,10 @@ Built: posting from a second device, poster names, alerts while closed for owner
 own Beacon; the Android app looks for itself), follower count with names by choice, and an optional R2 permission asked at
 setup and update (`workers-r2.write`, added to the OAuth client on 2026-12-30).
 
-- **Operator's choice, not built: alerts for guests in a browser.** A browser guest gets no closed-app alerts at all
-  ([ADR-0354](../../decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) decision 5: no push for a guest). Options: (a) the inviter's Beacon pushes and watches channels for
-  guests, so the inviter could see which channels a guest follows; (b) message alerts only for guests, which tells the
-  inviter nothing new about channels; (c) leave it, since finishing setup gives alerts. Needs an amendment to ADR-0354.
-- Until then a browser guest is offered "turn on notifications" for a channel and it fails; it should say to finish setup
-  first (S).
+- **Alerts for guests in a browser: decided and built for messages only** (operator, 2026-12-31;
+  [ADR-0354](../../decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md) amendment of that
+  day). Channel alerts still ask a guest to finish setup, so the inviter does not learn which channels they follow. It needs
+  relay 0.7.0 on the inviter's Beacon. Not tried on a real phone.
 - iPhone without OM on the Home Screen gets no alerts: Apple gives Web Push only to Home Screen apps.
 - Release notes should add: the Android app has one new permission (stay awake while it looks for channel posts), and its
   follower alerts show the channel's service the phone's address about every half hour.

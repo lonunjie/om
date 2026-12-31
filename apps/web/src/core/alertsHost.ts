@@ -4,7 +4,7 @@ import type { PushClient } from "@om/provider-http";
 import type { AlertsServices } from "@om/ui";
 import { hostBridge } from "@om/web-platform";
 import { alertsListening, alertsNotice } from "../copy/en";
-import { browserGuest } from "../join/guest";
+import { browserGuest, readGuest } from "../join/guest";
 import { idbKv } from "../sw/idb-kv";
 import { NOTICE_KEY } from "../sw/push";
 import { createHostAlerts } from "./hostAlerts";
@@ -55,11 +55,30 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
     saveNotice: async (json) => { await idbKv.set(NOTICE_KEY, json); },
     noticeText: alertsNotice,
   });
+  // A browser guest (ADR-0354 decision 5, amended 2026-12-31) gets message alerts from the inviter's Beacon while the place lasts, if that
+  // Beacon is new enough. What it would hear about "your Beacon" is said without the word: a guest has none.
+  const guestOver = (): boolean => readGuest()?.closesAt !== undefined;
+  const guestAvailability = async (): ReturnType<AlertsServices["availability"]> => {
+    if (guestOver()) return "unfinished";
+    const can = await services.availability();
+    if (can !== "ready") return can === "no_home" ? "unfinished" : can;
+    return (await provider?.push.guestSupported?.().catch(() => false)) === true ? "ready" : "unfinished";
+  };
+  const guestEnable = async (o: Parameters<AlertsServices["enable"]>[0]): ReturnType<AlertsServices["enable"]> => {
+    if (guestOver()) return "unavailable";
+    const r = await services.enable(o);
+    return r === "refused" || r === "unreachable" ? "failed" : r;
+  };
   // The diagnostic log keeps the outcome word only ("enabled", "denied"), never an address or a token.
   return {
     ...services,
-    availability: () => (browserGuest() ? Promise.resolve("unfinished") : services.availability()),
-    enable: async (o) => { const r = browserGuest() ? "unavailable" : await services.enable(o); diagLog.add("notifications", { result: r }); return r; },
+    ...(services.channels === undefined ? {} : { channels: {
+      state: async () => (browserGuest() ? "none" : (await services.channels?.state()) ?? "none"),
+      // Never sent for a guest: the list itself is what the inviter must not learn.
+      set: async (watches) => !browserGuest() && ((await services.channels?.set(watches)) ?? false),
+    } }),
+    availability: () => (browserGuest() ? guestAvailability() : services.availability()),
+    enable: async (o) => { const r = await (browserGuest() ? guestEnable(o) : services.enable(o)); diagLog.add("notifications", { result: r }); return r; },
     disable: async () => { await services.disable(); diagLog.add("notifications", { result: "off" }); },
   };
 }

@@ -26,9 +26,9 @@ export function createAppChannelStore(init: { readonly rt: WasmCoreClient; reado
     prefs: channelPrefs.get,
     myName: () => publicName((init.myName?.() ?? "").trim()),
     watch: {
-      // A browser guest has no closed-app alerts (ADR-0354 decision 5); the Android app looks for channel posts itself.
+      // A browser guest has no channel alerts, and its list never leaves this device (ADR-0354 decision 5); the Android app looks itself.
       state: async () => (browserGuest() ? "unfinished" : (await init.alerts?.()?.channels?.state()) ?? "none"),
-      set: async (watches) => (await init.alerts?.()?.channels?.set(watches)) ?? false,
+      set: async (watches) => !browserGuest() && ((await init.alerts?.()?.channels?.set(watches)) ?? false),
     },
     ...(env.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
   });

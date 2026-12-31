@@ -30,6 +30,8 @@ export interface PushClient {
   background?(): Promise<readonly BackgroundSocket[] | undefined>;
   /** The Home advertises om.relay.push.v1. */
   supported(): Promise<boolean>;
+  /** The Home also takes a hosted guest's registration (om.relay.push.guest.v1); an older one does not. */
+  guestSupported?(): Promise<boolean>;
   /** The Home's public signing key (65-byte P-256 point), the `applicationServerKey` of the browser subscription; `undefined` when unavailable or malformed. */
   publicKey(): Promise<Uint8Array | undefined>;
   /** Registers `endpoint` for every mailbox held here and for each one opened while enabled. */
@@ -92,6 +94,7 @@ export function createPushClient(opts: PushClientOptions): PushClient {
 
   return {
     supported,
+    async guestSupported() { return (await opts.features())?.includes(FEATURES.relayPushGuest) === true; },
     async watchSupported() { return (await opts.features())?.includes(FEATURES.relayWatch) === true; },
     async watch(endpoint, watches) {
       if (!(await opts.features())?.includes(FEATURES.relayWatch)) return "unsupported";

@@ -6,6 +6,8 @@
 import { sha256, toHex } from "./bytes";
 
 export const PUSH_FEATURE = "om.relay.push.v1";
+/** The Home also takes a registration from a hosted guest, for the guest's own mailboxes (ADR-0354 amendment 2026-12-31). */
+export const PUSH_GUEST_FEATURE = "om.relay.push.guest.v1";
 export const PUSH_PATHS = { key: "/v1/push/key", subscription: "/v1/push/subscription" } as const;
 
 /** Bounds a Home applies and advertises under `limits` (the numbers are the reference Home's; another may differ). */

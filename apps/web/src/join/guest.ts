@@ -61,7 +61,10 @@ export function readGuest(store: Store | null = local()): GuestRecord | null {
   } catch { return null; }
 }
 
-/** A guest in a browser gets no push (ADR-0354 decision 5): anything that would turn notifications on says to finish setup first. The Android app looks for itself. */
+/**
+ * A guest in a browser may turn on message alerts, never channel alerts: those would show the inviter's Beacon which channels the guest
+ * follows (ADR-0354 decision 5, amended 2026-12-31). The Android app looks for itself.
+ */
 export const browserGuest = (): boolean => hostBridge() === undefined && readGuest() !== null;
 export function writeGuest(g: GuestRecord, store: Store | null = local()): void { try { store?.setItem(GUEST_KEY, JSON.stringify(g)); } catch { /* blocked storage: the guest limits then simply do not show */ } }
 /**

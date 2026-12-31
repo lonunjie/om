@@ -64,6 +64,34 @@ it("keeps the same push key for concurrent first use and a new instance", async 
   expect(await new PushHub(ctx, {}).publicKey()).toBe(keys[0]);
 });
 
+it("asks whether a guest's place is live before each push, and forgets its registrations once it is not", async () => {
+  const { PushHub } = await import(/* @vite-ignore */ fileURLToPath(new URL("../src/push.ts", import.meta.url))) as {
+    PushHub: new (ctx: unknown, env: unknown) => {
+      register(label: string, endpoint: string, subject: string, guest?: { id: string; until: number }): Promise<{ ok: boolean; expiresAt?: number }>;
+      notify(label: string): Promise<void>;
+    };
+  };
+  using db = new DatabaseSync(":memory:");
+  const until = Math.floor(Date.now() / 1000) + 60;
+  let live = (): Promise<number> => Promise.resolve(until);
+  const sent = vi.fn(() => Promise.resolve(new Response(null, { status: 201 })));
+  vi.stubGlobal("fetch", sent);
+  try {
+    const hub = new PushHub(context(db), { OM_PUSH_MIN_INTERVAL_SECONDS: "0", GUESTS: { idFromName: () => "guests", get: () => ({ liveUntil: () => live() }) } });
+    const kept = () => db.prepare("SELECT label FROM subs").all().length;
+    // The registration never outlasts the place.
+    expect(await hub.register("g", "https://fcm.googleapis.com/g", "https://home.example", { id: "guest", until })).toMatchObject({ ok: true, expiresAt: until });
+    await hub.notify("g");
+    expect(sent).toHaveBeenCalledTimes(1);
+    live = () => Promise.reject(new Error("unreachable")); // not known: nothing is sent, nothing is forgotten
+    await hub.notify("g");
+    expect([sent.mock.calls.length, kept()]).toEqual([1, 1]);
+    live = () => Promise.resolve(0);
+    await hub.notify("g");
+    expect([sent.mock.calls.length, kept()]).toEqual([1, 0]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("linearizes a deposit at the grant check after preparing its digests", async () => {
   vi.stubGlobal("WebSocketRequestResponsePair", function ResponsePair() {});
   try {

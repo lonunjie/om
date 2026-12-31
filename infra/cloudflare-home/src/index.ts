@@ -150,6 +150,13 @@ async function admittedOwnOrTester(request: Request, env: Env): Promise<boolean>
   return reg !== undefined && got !== undefined && (await reg.testerOf(got, nowS())) !== false;
 }
 const nowS = (): number => Math.floor(Date.now() / 1000);
+/** The live hosted guest presenting its own secret. Only registering push for its own mailboxes asks for this (om.relay.push.guest.v1). */
+async function admittedGuest(request: Request, env: Env): Promise<{ id: string; until: number } | false> {
+  const reg = sponsorshipOn(env) ? registryOf(env) : undefined;
+  const got = reg === undefined ? undefined : await presented(request);
+  const g = reg === undefined || got === undefined ? false : await reg.guestOf(got, nowS());
+  return g === false ? false : { id: g.guest_id, until: g.expires_at };
+}
 
 // ------------------------------------------------------------------------------------------------- guest passes (om.sponsorship.v1)
 const GUEST_ID = /^[0-9a-f]{32}$/;
@@ -664,9 +671,12 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (!hub) return fail("not_found"); // not offered here (no binding, switched off, or no owner admission)
     if (path === PUSH_PATHS.key) return m === "GET" ? privateJson({ key: await hub.publicKey() }) : fail("invalid_request");
     if (m !== "PUT" && m !== "DELETE") return fail("invalid_request");
-    // Registering is an owner act (admission) by the holder of the mailbox's receive capability; removing needs the capability only, so a device can always leave.
+    // Registering is an owner act (admission), or a hosted guest's within its own limits, by the holder of the mailbox's receive capability;
+    // removing needs the capability only, so a device can always leave.
     const cap = bearer(request);
-    if (!cap || !wellFormed(cap, 16) || (m === "PUT" && !(await admittedOwnOrTester(request, env)))) return fail("unauthorized");
+    if (!cap || !wellFormed(cap, 16)) return fail("unauthorized");
+    const guest = m === "PUT" && !(await admittedOwnOrTester(request, env)) ? await admittedGuest(request, env) : undefined;
+    if (guest === false) return fail("unauthorized");
     const raw = await readBody(request, 1024);
     if (raw === undefined) return fail("payload_too_large");
     const endpoint = parsePushRequest(new TextDecoder().decode(raw));
@@ -675,7 +685,7 @@ async function route(request: Request, env: Env, counted: Counted | undefined): 
     if (endpoint === undefined) return fail("invalid_request");
     const label = hex(cap.slice(0, 16));
     if (m === "DELETE") { await hub.unregister(label, endpoint); return ok(new Uint8Array(0)); }
-    const r = await hub.register(label, endpoint, env.OM_PUSH_SUBJECT ?? url.origin);
+    const r = await hub.register(label, endpoint, env.OM_PUSH_SUBJECT ?? url.origin, guest);
     return r.ok ? privateJson({ id: r.id, expires_at: r.expiresAt }) : fail(r.error);
   }
   // ----------------------------------------------------------------------------------------------- RecoveryStore (om.recovery.store.v1, ADR-0201)

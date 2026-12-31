@@ -10,6 +10,7 @@ the design gate lists for these paths were consulted for the points below and no
 - **Status:** Accepted by operator delegation, 2026-11-18.
 - **Scope:** `provider_reference` and `reference_client_ui`. Fills a silence; amends no audited text.
 - **Follows:** [`HOME_WAKE_CHANNEL.md`](../docs/architecture/providers/HOME_WAKE_CHANNEL.md) section 5 ("If built later, it is a separate optional feature (`om.relay.push.v1`: register an opaque subscription for a queue, per-profile, revocable, expiring), a user-visible opt-in with a plain disclosure, and a declared linkage point"). This ADR is that feature, nothing larger.
+- **Amended by:** ADR-0354, amendment 2026-12-31 (decision 3: a hosted guest may also register, for its own mailboxes).
 - **Does not amend:** any wire object, key, route or cryptographic rule; ADR-0038 (push stays an opaque optional wakeup); ADR-0185 (the open-app channel is unchanged and still preferred); ADR-0183 (PR-006 stays waived; see "What stays unclaimed").
 
 ## Context

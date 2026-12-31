@@ -143,9 +143,32 @@ export class GuestRegistry extends DurableObject<Env> {
    * The owner let the person behind this place into a group (`keep`), or turned their request down (ADR-0453). Turning down only ends
    * a place nobody has approved yet, and closes nothing: the person is not told, and someone else's yes later still brings it back.
    */
-  settle(guestId: string, keep: boolean, now: number): void {
-    if (keep) run(this.sql, "DELETE FROM unapproved WHERE guest_id = ?", guestId);
-    else run(this.sql, "UPDATE unapproved SET keep_by = MIN(keep_by, ?) WHERE guest_id = ?", now - 1, guestId);
+  async settle(guestId: string, keep: boolean, now: number): Promise<void> {
+    if (keep) { run(this.sql, "DELETE FROM unapproved WHERE guest_id = ?", guestId); return; }
+    run(this.sql, "UPDATE unapproved SET keep_by = MIN(keep_by, ?) WHERE guest_id = ?", now - 1, guestId);
+    if (this.lapsed(guestId, now)) await this.dropPush(guestId);
+  }
+
+  /** The live guest this admission secret's hash belongs to: it may register push for its own mailboxes until `expires_at`. */
+  guestOf(admHash: string, now: number): RedeemResult | false {
+    const id = one<{ id: string }>(this.sql, "SELECT id FROM guests WHERE adm = ?", admHash)?.id;
+    const until = id === undefined ? 0 : this.liveUntil(id, now);
+    return id === undefined || until === 0 ? false : { guest_id: id, expires_at: until };
+  }
+
+  /** When this guest's place ends, or 0 if it is not live now (removed, left, run out, turned down or unapproved too long). */
+  liveUntil(guestId: string, now: number): number {
+    const g = one<{ expires_at: number; removed_at: number | null }>(this.sql, "SELECT expires_at, removed_at FROM guests WHERE id = ?", guestId);
+    return g === undefined || g.removed_at !== null || g.expires_at <= now || this.lapsed(guestId, now) ? 0 : g.expires_at;
+  }
+
+  /**
+   * A guest's push registrations end with its place, not with the 30-day floor its mailboxes keep. A failure holds nothing up: the hub asks
+   * whether the place is live before each send, and no registration outlasts the grant.
+   */
+  private async dropPush(guestId: string): Promise<void> {
+    const { PUSH } = this.env;
+    try { if (PUSH !== undefined) await PUSH.get(PUSH.idFromName("hub")).dropGuest(guestId); } catch { /* see above */ }
   }
 
   /** The owner removes a guest. Nothing the guest already holds is closed: deposits and drains continue for the 30-day floor (R-266). */
@@ -190,7 +213,10 @@ export class GuestRegistry extends DurableObject<Env> {
             run(this.sql, "DELETE FROM resources WHERE guest_id = ? AND key = ?", e.guest_id, r.key);
           }
           if (one(this.sql, "SELECT 1 AS x FROM resources WHERE guest_id = ?", e.guest_id) !== undefined) { failed = true; continue; }
-        } else for (const r of all<{ key: string }>(this.sql, "SELECT key FROM resources WHERE guest_id = ?", e.guest_id)) await this.tellOne(r.key, e);
+        } else {
+          await this.dropPush(e.guest_id);
+          for (const r of all<{ key: string }>(this.sql, "SELECT key FROM resources WHERE guest_id = ?", e.guest_id)) await this.tellOne(r.key, e);
+        }
         run(this.sql, "UPDATE endings SET told = 2 WHERE guest_id = ? AND ended_at = ? AND moved = ?", e.guest_id, e.ended_at, e.moved);
       } catch { failed = true; }
     }

@@ -173,6 +173,8 @@ export const GUEST_LIMITS = {
   grantSeconds: 30 * DAY,
   /** Resources one guest may create in all: queues, key pools, descriptors, introduction services. */
   resources: 12,
+  /** Push registrations one guest may hold in all (a mailbox and a browser each), apart from the owner's own (ADR-0354 amendment 2026-12-31). */
+  pushSubscriptions: 12,
   maxQueueItems: 64,
   maxQueueBytes: 1024 * 1024,
   /** The ordinary single-deposit size: a first-contact reply carries key material and is larger than a padded chat message (found by the guest-journey e2e: a 20 000 byte cap refused the owner's acceptance). The 1 MiB queue cap and the blob spool (owners only) keep a guest small. */

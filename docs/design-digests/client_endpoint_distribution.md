@@ -1,6 +1,6 @@
 # Design summary: client_endpoint_distribution
 
-<!-- sources: 2a194e6b2cfba403860fa5c575626ff07ac1d3edb49884b595688cf11f34843b -->
+<!-- sources: 2a7c7437add609b319e2d03ab2902a994c477ec8b80b87307d21e6c103639a0b -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Client host, vault, push, update and extension code needs the originals in full.
@@ -21,7 +21,7 @@
 
 ## Push and notifications
 - Push only wakes: no sender, name, text, group or AccountID in it; its failure never loses a message; changing the adapter never changes identity. [NOTIFICATIONS_AND_PUSH §1; NOTIFICATIONS_AND_PUSH §8; ADR-0038]
-- Web push goes through the person's own Home with an empty body; per device and mailbox; off by default; at Maximum Privacy only after confirming the stated cost; the service worker never opens the vault or fetches. [ADR-0210 §Decision]
+- Web push goes through the person's own Home (a browser guest: the inviter's, messages only) with an empty body; per device and mailbox; off by default; at Maximum Privacy only after confirming the stated cost; the service worker never opens the vault or fetches. [ADR-0210 §Decision; ADR-0354 §Decision]
 - Each profile needs its own subscription or a declared linkage: today the switch is not offered with more than one profile. [NOTIFICATIONS_AND_PUSH §Multiple IdentityProfiles; ADR-0210 §Decision]
 
 ## Updates and release trust

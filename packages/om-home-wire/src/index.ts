@@ -23,7 +23,7 @@ import { USAGE_FEATURE } from "./usage";
 import { RELEASE_FEATURE } from "./release";
 import { DEVICES_FEATURE } from "./devices";
 import { RECOVERY_FEATURE } from "./recovery";
-import { PUSH_FEATURE } from "./push";
+import { PUSH_FEATURE, PUSH_GUEST_FEATURE } from "./push";
 import { PUBLICATION_FEATURE } from "./publication";
 import { WATCH_FEATURE } from "./watch";
 import { ROOM_FEATURE } from "./room";
@@ -62,6 +62,8 @@ export const FEATURES = {
   recoveryStore: RECOVERY_FEATURE,
   /** Optional push wake: an empty, signed push to a browser endpoint the owner registered, only when nobody is listening (ADR-0210). Offered only where the Home has owner admission. */
   relayPush: PUSH_FEATURE,
+  /** Optional: a hosted guest may register push for its own mailboxes (ADR-0354 amendment 2026-12-31). Offered with push and guest passes. */
+  relayPushGuest: PUSH_GUEST_FEATURE,
   /** Optional: the Home looks at channel pages elsewhere and wakes a device when one grows (ADR-0365 amendment). Offered with push. */
   relayWatch: WATCH_FEATURE,
   mediaTurn: MEDIA_FEATURE,

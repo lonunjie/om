@@ -34,7 +34,8 @@ service (relay) release 0.7.0.
 - Several people can post, each from their own Beacon, also from a second device.
 - Photos in posts, and a linked discussion group.
 - Alerts while OM is closed, a follower count, and follower names only by choice. Alerts for channels you follow are off
-  until you turn them on. Guests in a browser get no alerts.
+  until you turn them on. Guests in a browser get no channel alerts.
+- Guests in a browser can turn on alerts for messages, once the inviter's Beacon has the update.
 - The Android app has one new permission, to stay awake while it looks for channel posts. Its follower alerts show the
   channel's service the phone's network address about every half hour.
 

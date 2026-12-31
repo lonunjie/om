@@ -1,3 +1,8 @@
+# 2026-12-31 PHT — Message alerts for guests in a browser (not released)
+
+- **Someone who joined by link and has not finished setup can turn on alerts for messages** while OM is closed. They start off, and channel alerts still need setup, so the inviter never learns which channels a guest follows ([ADR-0354](decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md)). The inviter's Beacon needs relay 0.7.0.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-31 PHT — Web app 0.5.0 and relay 0.7.0 (not released)
 
 - **Web app 0.5.0, over 0.4.2:** communities, reply threads, channel alerts and several posters, Spanish and Chinese (machine-translated) and more. No rollback. Notes: [`docs/releases/om-web-0.5.0.md`](docs/releases/om-web-0.5.0.md).

@@ -6,9 +6,13 @@
 //
 // Channel watch (om.relay.watch.v1, ADR-0365 amendment 2026-12-30): a device may also name public channel pages on other Homes. An
 // alarm looks at them about every half hour and sends the same empty push when one has grown. The Home parses nothing of a page.
+//
+// Guests (om.relay.push.guest.v1, ADR-0354 amendment 2026-12-31): a hosted guest may register for its own mailboxes, never a channel watch.
+// Its registrations have their own small limit, share one day's pushes, and end with its place.
 import { DurableObject } from "cloudflare:workers";
 import { PUBLICATION_PAGE_MAX_BYTES, PUSH_LIMITS, checkPushEndpoint, checkWatchBase, fromHex, publicationPagePath, pushSubscriptionId, sha256, toBase64Url, type Watch } from "@om/home-wire";
 import type { Env } from "./env";
+import { GUEST_LIMITS } from "./limits";
 import { metaString, one, all, run, setMeta, metered, type Metered } from "./sql";
 import { nowSeconds } from "./util";
 
@@ -16,6 +20,8 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v);
 CREATE TABLE IF NOT EXISTS subs (label TEXT NOT NULL, id TEXT NOT NULL, endpoint TEXT NOT NULL, expires_at INTEGER NOT NULL, last_sent INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, day_count INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (label, id));
 CREATE TABLE IF NOT EXISTS watches (sub TEXT NOT NULL, base TEXT NOT NULL, publication TEXT NOT NULL, log TEXT NOT NULL, page INTEGER NOT NULL, etag TEXT NOT NULL, more INTEGER NOT NULL, checked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sub, base, publication, log));
+CREATE TABLE IF NOT EXISTS guest_labels (label TEXT PRIMARY KEY, guest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS guest_days (guest TEXT PRIMARY KEY, day INTEGER NOT NULL, sent INTEGER NOT NULL);
 `;
 
 /** A registration that fails this many sends in a row (not "gone") is forgotten; the device registers again at its next start. */
@@ -82,20 +88,27 @@ export class PushHub extends DurableObject<Env> {
 
   async publicKey(): Promise<string> { return (await this.vapid()).pub; }
 
-  async register(label: string, endpoint: string, subject: string): Promise<RegisterResult> {
+  /** `guest`: the hosted guest whose mailbox this is, and when its place ends. */
+  async register(label: string, endpoint: string, subject: string, guest?: { readonly id: string; readonly until: number }): Promise<RegisterResult> {
     if (!checkPushEndpoint(endpoint, extraPushHosts(this.env)).ok) return { ok: false, error: "invalid_request" };
     const now = nowSeconds();
     run(this.sql, "DELETE FROM subs WHERE expires_at <= ?", now);
     const id = await pushSubscriptionId(endpoint);
-    const expiresAt = now + PUSH_LIMITS.lifetimeSeconds;
+    const expiresAt = Math.min(now + PUSH_LIMITS.lifetimeSeconds, guest?.until ?? Infinity);
     const have = one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM subs WHERE label = ? AND id = ?", label, id)?.n === 1;
     if (!have) {
       if ((one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM subs WHERE label = ?", label)?.n ?? 0) >= PUSH_LIMITS.perQueue) return { ok: false, error: "quota" };
-      if ((one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM subs")?.n ?? 0) >= PUSH_LIMITS.perHome) return { ok: false, error: "quota" };
+      // Guests are counted apart, so they can never use up the owner's registrations.
+      const [held, most] = guest === undefined
+        ? [one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM subs WHERE label NOT IN (SELECT label FROM guest_labels)"), PUSH_LIMITS.perHome]
+        : [one<{ n: number }>(this.sql, "SELECT COUNT(*) AS n FROM subs WHERE label IN (SELECT label FROM guest_labels WHERE guest = ?)", guest.id), GUEST_LIMITS.pushSubscriptions];
+      if ((held?.n ?? 0) >= most) return { ok: false, error: "quota" };
       run(this.sql, "INSERT INTO subs (label, id, endpoint, expires_at) VALUES (?, ?, ?, ?)", label, id, endpoint, expiresAt);
     } else {
       run(this.sql, "UPDATE subs SET expires_at = ?, failures = 0 WHERE label = ? AND id = ?", expiresAt, label, id);
     }
+    if (guest !== undefined) run(this.sql, "INSERT OR REPLACE INTO guest_labels (label, guest) VALUES (?, ?)", label, guest.id);
+    run(this.sql, "DELETE FROM guest_labels WHERE label NOT IN (SELECT label FROM subs)");
     setMeta(this.sql, "subject", subject);
     await this.vapid();
     return { ok: true, id, expiresAt };
@@ -103,6 +116,35 @@ export class PushHub extends DurableObject<Env> {
 
   async unregister(label: string, endpoint: string): Promise<void> {
     run(this.sql, "DELETE FROM subs WHERE label = ? AND id = ?", label, await pushSubscriptionId(endpoint));
+  }
+
+  /** A guest's place ended: its registrations go at once. */
+  dropGuest(guest: string): void {
+    run(this.sql, "DELETE FROM subs WHERE label IN (SELECT label FROM guest_labels WHERE guest = ?)", guest);
+    run(this.sql, "DELETE FROM guest_labels WHERE guest = ?", guest);
+    run(this.sql, "DELETE FROM guest_days WHERE guest = ?", guest);
+  }
+
+  /**
+   * How many of `wanted` pushes a guest may still have today: all its registrations together get what one of the owner's gets. Counted
+   * apart from the registrations, so that registering again does not start the day over.
+   */
+  private takeGuestPushes(guest: string, wanted: number, today: number, perDay: number): number {
+    run(this.sql, "DELETE FROM guest_days WHERE day < ?", today);
+    const sent = one<{ sent: number }>(this.sql, "SELECT sent FROM guest_days WHERE guest = ?", guest)?.sent ?? 0;
+    const may = Math.max(0, Math.min(wanted, perDay - sent));
+    if (may > 0) run(this.sql, "INSERT OR REPLACE INTO guest_days (guest, day, sent) VALUES (?, ?, ?)", guest, today, sent + may);
+    return may;
+  }
+
+  /** Whether the guest's place is still live; what cannot be asked is not sent to (a push is only a hint). */
+  private async guestLive(guest: string, now: number): Promise<boolean> {
+    const { GUESTS } = this.env;
+    if (GUESTS === undefined) return false;
+    let until: number;
+    try { until = await GUESTS.get(GUESTS.idFromName("guests")).liveUntil(guest, now); } catch { return false; }
+    if (until === 0) this.dropGuest(guest);
+    return until !== 0;
   }
 
   private get watchInterval(): number { return positive(this.env.OM_WATCH_INTERVAL_SECONDS, WATCH_INTERVAL_SECONDS); }
@@ -195,10 +237,14 @@ export class PushHub extends DurableObject<Env> {
     const { minInterval, perDay } = pushPacing(this.env);
     const today = Math.floor(now / 86_400);
     const rows = all<{ id: string; endpoint: string; expires_at: number; last_sent: number; day: number; day_count: number; failures: number }>(this.sql, "SELECT id, endpoint, expires_at, last_sent, day, day_count, failures FROM subs WHERE label = ?", label);
-    const due = rows.filter((r) => r.expires_at > now && now - r.last_sent >= minInterval && (r.day !== today || r.day_count < perDay));
+    let due = rows.filter((r) => r.expires_at > now && now - r.last_sent >= minInterval && (r.day !== today || r.day_count < perDay));
+    if (due.length === 0) return;
+    const guest = one<{ guest: string }>(this.sql, "SELECT guest FROM guest_labels WHERE label = ?", label)?.guest;
+    if (guest !== undefined) due = due.slice(0, this.takeGuestPushes(guest, due.length, today, perDay));
     if (due.length === 0) return;
     // Claim the slot before the network call: a second arrival that interleaves with the send must find the interval already used.
     for (const r of due) run(this.sql, "UPDATE subs SET last_sent = ?, day = ?, day_count = ? WHERE label = ? AND id = ?", now, today, r.day === today ? r.day_count + 1 : 1, label, r.id);
+    if (guest !== undefined && !(await this.guestLive(guest, now))) return;
     const { priv, pub } = await this.vapid();
     const subject = metaString(this.sql, "subject");
     if (subject === undefined) return; // no registration was ever made here

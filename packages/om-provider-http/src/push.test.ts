@@ -29,6 +29,8 @@ describe("push client", () => {
   it("supported only when the Home advertises the feature", async () => {
     expect(await client(keyResponse).c.supported()).toBe(true);
     expect(await client(keyResponse, { features: [] }).c.supported()).toBe(false);
+    expect(await client(keyResponse).c.guestSupported?.()).toBe(false);
+    expect(await client(keyResponse, { features: [FEATURES.relayPush, FEATURES.relayPushGuest] }).c.guestSupported?.()).toBe(true);
   });
   it("reads the Home's public key as 65 bytes and nothing else", async () => {
     expect(await client(keyResponse).c.publicKey()).toEqual(new Uint8Array(65).fill(4));
