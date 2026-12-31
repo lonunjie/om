@@ -236,6 +236,7 @@ export const groupsTestCopy: GroupsCopy = {
     mappings: (n) => (n === 1 ? "1 linked chat" : `${String(n)} linked chats`),
     bot: {
       mark: "Bot", unnamed: "Unnamed bot", listTitle: "Bots in your groups", listEmpty: "No bots in your groups.", inGroup: (g) => `In ${g}`, addedBy: (who, date) => `Added by ${who} on ${date}`, here: (n) => (n === 1 ? "A bot reads everything said here." : `${String(n)} bots read everything said here.`), reads: "Reads everything said here.", posts: "Can post here.", silent: "Can't post here.", withdrawn: "Its keys were withdrawn, so it reads and posts nothing.",
+      paused: "Paused, because whoever answered for it left. It gets no messages until an admin approves it again.", herePaused: (n) => (n === 1 ? "A bot here is paused and gets no messages." : `${String(n)} bots here are paused and get no messages.`), approve: "Approve", approveAsk: (name) => `Approve ${name} again?`, approveNote: "Whoever runs it can read everything said here from now on, and it can post here. It never gets what was said while it was paused. If you leave, it is paused again.",
       withdraw: "Withdraw key", withdrawAsk: (name) => `Withdraw the key of ${name}?`, withdrawNote: "For a lost or unsafe bot. It stops reading and posting in this group. To use it again, remove it and add it with a new link.",
       add: "Add a bot", link: "Bot link", linkHint: "Whoever runs the bot gives you this link. It starts with om:bot/.", check: "Check link",
       confirm: (name) => `Add ${name}?`,

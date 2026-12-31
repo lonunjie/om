@@ -523,6 +523,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (g === null || !exactly(p, ["conversationId", "serviceId"]) || typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) return null;
     return { group: { kind: "withdraw_bot_key", conversationId: asGroupId(g), id: s } };
   } },
+  // ADR-0463: an admin lets a paused bot read and post again. The screen names it and asks first.
+  "group-approve-bot": { destructive: false, parse: (p) => {
+    const g = id(p["conversationId"]); const s = p["serviceId"];
+    if (g === null || !exactly(p, ["conversationId", "serviceId"]) || typeof s !== "string" || !/^[0-9a-f]{64}$/.test(s)) return null;
+    return { group: { kind: "approve_bot", conversationId: asGroupId(g), id: s } };
+  } },
   "group-remove-member": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const a = id(p["account"]);
     if (!exactly(p, ["conversationId", "account"]) || g === null || a === null) return null;

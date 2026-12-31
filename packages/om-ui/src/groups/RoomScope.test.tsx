@@ -128,4 +128,45 @@ describe("RoomScope (ADR-0303 slice 4, ADR-0448)", () => {
     await click(screen.getByRole("button", { name: copy.scope.bot.withdraw }));
     expect(done).toEqual([{ kind: "withdraw_bot_key", conversationId: GID, id: service.id }]);
   });
+
+  it("shows everybody that a bot is paused, and lets only an admin approve it, after asking", async () => {
+    const f = fake();
+    const done: unknown[] = [];
+    const api = (f.services.client as unknown as { groups: Record<string, unknown> }).groups;
+    api["do"] = (_ctx: unknown, intent: unknown) => { done.push(intent); return Promise.resolve({ ok: true, events: [], out: [] }); };
+    const b = copy.scope.bot;
+    f.state.scope = [{ ...service, posts: false, paused: true, canApprove: false }];
+    const view = render(<RoomScope services={f.services} copy={copy} detail={detail} />);
+    expect(screen.getByText(b.paused)).toBeTruthy();
+    expect(screen.queryByText(`${b.reads} ${b.silent}`)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    // the person is made an admin
+    f.state.scope = [{ ...service, posts: false, paused: true, canApprove: true }];
+    f.arrive();
+    view.rerender(<RoomScope services={f.services} copy={copy} detail={admin} />);
+    fireEvent.click(screen.getByRole("button", { name: b.approve }));
+    expect(screen.getByRole("group", { name: b.approveAsk("Weather bot") })).toBeTruthy();
+    expect(screen.getByText(b.approveNote)).toBeTruthy();
+    expect(done).toEqual([]);
+    const r = await axe.run(view.container, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+    await click(screen.getByRole("button", { name: b.approve }));
+    expect(done).toEqual([{ kind: "approve_bot", conversationId: GID, id: service.id }]);
+    f.state.scope = [{ ...service, paused: false, canApprove: false }];
+    f.arrive();
+    expect(screen.queryByText(b.paused)).toBeNull();
+    expect(screen.getByText(`${b.reads} ${b.posts}`)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: b.approve })).toBeNull();
+  });
+
+  it("closes the question when another admin approved it first", () => {
+    const f = fake();
+    f.state.scope = [{ ...service, posts: false, paused: true, canApprove: true }];
+    render(<RoomScope services={f.services} copy={copy} detail={admin} />);
+    fireEvent.click(screen.getByRole("button", { name: copy.scope.bot.approve }));
+    f.state.scope = [service];
+    f.arrive();
+    expect(screen.queryByText(copy.scope.bot.approveNote)).toBeNull();
+    expect(screen.getByRole("button", { name: copy.scope.bot.remove })).toBeTruthy();
+  });
 });

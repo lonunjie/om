@@ -135,40 +135,55 @@ export function GroupBots({ services, copy }: { readonly services: ConversationS
   );
 }
 
+/** What a bot's row can ask before doing: the action, the question, what it means, and the button that does it. */
+type BotAsk = "remove" | "withdraw" | "approve";
+const BOT_ACTION = { remove: "group-remove-bot", withdraw: "group-withdraw-bot-key", approve: "group-approve-bot" } as const;
+
 function BotRow({ services, copy, id, bot, gone, admin, onChanged, children }: { readonly services: ConversationServices; readonly copy: GroupsCopy; readonly id: GroupId; readonly bot: GroupScopeView; readonly gone: boolean; readonly admin: boolean; readonly onChanged: () => void; readonly children?: ReactNode }) {
   const c = copy.scope;
   const b = c.bot;
-  const [asking, setAsking] = useState<"remove" | "withdraw" | null>(null);
+  const [asking, setAsking] = useState<BotAsk | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const name = bot.name ?? b.unnamed;
-  const run = async (action: "group-remove-bot" | "group-withdraw-bot-key"): Promise<void> => {
+  const run = async (ask: BotAsk): Promise<void> => {
     setBusy(true);
     setProblem(null);
-    const r = await runGroupAction(services, action, { conversationId: id, serviceId: bot.id });
+    const r = await runGroupAction(services, BOT_ACTION[ask], { conversationId: id, serviceId: bot.id });
     setBusy(false);
     if (r.ok) { setAsking(null); onChanged(); } else setProblem(copy.refused(r.refused));
   };
   // Whoever controls the bot may withdraw its key, admin or not; once no key is left there is nothing to withdraw.
   const withdrawable = bot.mine === true && !gone && bot.usableEndpoints > 0;
+  const frozen = bot.frozen || bot.headVersion === null;
+  // Everybody sees that it is paused; Core says who may approve it (ADR-0463).
+  const paused = bot.paused === true && !gone;
+  const approvable = paused && bot.canApprove === true && !frozen;
+  const asked = {
+    remove: { title: b.removeAsk(name), note: b.removeNote, yes: b.remove },
+    withdraw: { title: b.withdrawAsk(name), note: b.withdrawNote, yes: b.withdraw },
+    approve: { title: b.approveAsk(name), note: b.approveNote, yes: b.approve },
+  };
+  const ask = asking === "approve" && !approvable ? null : asking;
   return (
     <li className="om-room-scope__row">
       <Text as="p" weight="bold"><bdi>{name}</bdi></Text>
       {children}
-      {bot.frozen || bot.headVersion === null ? <Text as="p">{c.frozen}</Text> : null}
-      <Text as="p" size="sm">{gone ? b.withdrawn : <>{b.reads} {bot.posts === true ? b.posts : b.silent}</>}</Text>
-      {asking !== null ? null : (
+      {frozen ? <Text as="p">{c.frozen}</Text> : null}
+      <Text as="p" size="sm">{gone ? b.withdrawn : paused ? b.paused : <>{b.reads} {bot.posts === true ? b.posts : b.silent}</>}</Text>
+      {ask !== null ? null : (
         <span className="om-edit__actions">
+          {approvable ? <Button variant="secondary" onClick={() => { setAsking("approve"); }}>{b.approve}</Button> : null}
           {withdrawable ? <Button variant="quiet" onClick={() => { setAsking("withdraw"); }}>{b.withdraw}</Button> : null}
           {admin ? <Button variant="quiet" onClick={() => { setAsking("remove"); }}>{b.remove}</Button> : null}
         </span>
       )}
-      {asking === null ? null : (
-        <div role="group" aria-label={asking === "remove" ? b.removeAsk(name) : b.withdrawAsk(name)}>
-          <Text as="p">{asking === "remove" ? b.removeAsk(name) : b.withdrawAsk(name)}</Text>
-          <Text as="p" size="sm" tone="secondary">{asking === "remove" ? b.removeNote : b.withdrawNote}</Text>
+      {ask === null ? null : (
+        <div role="group" aria-label={asked[ask].title}>
+          <Text as="p">{asked[ask].title}</Text>
+          <Text as="p" size="sm" tone="secondary">{asked[ask].note}</Text>
           <span className="om-edit__actions">
-            <Button variant="danger" disabled={busy} onClick={() => { void run(asking === "remove" ? "group-remove-bot" : "group-withdraw-bot-key"); }}>{asking === "remove" ? b.remove : b.withdraw}</Button>
+            <Button variant={ask === "approve" ? "primary" : "danger"} disabled={busy} onClick={() => { void run(ask); }}>{asked[ask].yes}</Button>
             <Button variant="quiet" onClick={() => { setAsking(null); setProblem(null); }}>{b.cancel}</Button>
           </span>
         </div>

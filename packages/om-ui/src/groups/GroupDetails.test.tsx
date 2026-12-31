@@ -64,6 +64,21 @@ const manager = (people: People, more: Partial<GroupDetailView> = {}) => (d: Gro
 const navRows = (sheet: HTMLElement): string[] => [...sheet.querySelectorAll(".om-group-nav__text > span:first-child, .om-contact__mute h3")].map((e) => e.textContent);
 
 describe("the group's page on a phone", () => {
+  it("does not say a paused bot reads, but that it is paused (ADR-0463)", async () => {
+    const bot = (id: string) => ({ kind: "service" as const, id, endpoints: 1 });
+    const s = setup((d) => ({ ...d, automated: [bot("51"), bot("52")] }));
+    const scope = [{ object: "service", id: "51", paused: true }, { object: "service", id: "52", paused: false }];
+    Object.assign(s.services.client.groups as object, { scope: () => scope });
+    await s.base.do(s.services.ctx, { kind: "accept", inviteId: s.base.invites(s.services.ctx)[0]?.id ?? "" });
+    const gid = s.base.list(s.services.ctx)[0]?.conversationId;
+    if (gid === undefined) throw new Error("no group");
+    render(<GroupChat services={s.services} copy={copy} groupId={gid} chats={[]} onLeft={() => undefined} mute={{ until: undefined, set: () => undefined }} />);
+    await userEvent.click(screen.getByRole("button", { name: /^People in Family/ }));
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(sheet.getByText(copy.scope.bot.here(1))).toBeTruthy();
+    expect(sheet.getByText(copy.scope.bot.herePaused(1))).toBeTruthy();
+  });
+
   it("has at most five rows, puts join requests first and suggests a second owner", async () => {
     const { sheet, asked, view } = await open(manager([owner, ana], { joinRequests: [{ inviteId: "inv-1", account: "acct-joe", display: "Joe" }] }));
     expect(navRows(sheet)).toEqual(["People", "Who can send messages", "Who can add people", "Mute this group", "More controls"]);
