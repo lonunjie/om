@@ -57,6 +57,11 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
   });
   // A browser guest (ADR-0354 decision 5, amended 2026-12-31) gets message alerts from the inviter's Beacon while the place lasts, if that
   // Beacon is new enough. What it would hear about "your Beacon" is said without the word: a guest has none.
+  // Finishing setup ends the guest's record at once, but these alerts still speak to the inviter's Beacon until the app connects again with new
+  // ones: once a guest's, never a channel list.
+  let hosted = browserGuest();
+  const guestNow = (): boolean => { const now = browserGuest(); hosted ||= now; return now; };
+  const neverChannels = (): boolean => guestNow() || hosted;
   const guestOver = (): boolean => readGuest()?.closesAt !== undefined;
   const guestAvailability = async (): ReturnType<AlertsServices["availability"]> => {
     if (guestOver()) return "unfinished";
@@ -73,12 +78,12 @@ export function browserAlerts(provider: { readonly push: PushClient } | null, pr
   return {
     ...services,
     ...(services.channels === undefined ? {} : { channels: {
-      state: async () => (browserGuest() ? "none" : (await services.channels?.state()) ?? "none"),
+      state: async () => (neverChannels() ? "none" : (await services.channels?.state()) ?? "none"),
       // Never sent for a guest: the list itself is what the inviter must not learn.
-      set: async (watches) => !browserGuest() && ((await services.channels?.set(watches)) ?? false),
+      set: async (watches) => !neverChannels() && ((await services.channels?.set(watches)) ?? false),
     } }),
-    availability: () => (browserGuest() ? guestAvailability() : services.availability()),
-    enable: async (o) => { const r = await (browserGuest() ? guestEnable(o) : services.enable(o)); diagLog.add("notifications", { result: r }); return r; },
+    availability: () => (guestNow() ? guestAvailability() : services.availability()),
+    enable: async (o) => { const r = await (guestNow() ? guestEnable(o) : services.enable(o)); diagLog.add("notifications", { result: r }); return r; },
     disable: async () => { await services.disable(); diagLog.add("notifications", { result: "off" }); },
   };
 }

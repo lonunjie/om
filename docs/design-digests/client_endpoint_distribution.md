@@ -1,6 +1,6 @@
 # Design summary: client_endpoint_distribution
 
-<!-- sources: 2a7c7437add609b319e2d03ab2902a994c477ec8b80b87307d21e6c103639a0b -->
+<!-- sources: e9861eec6f594f784645b54b37a37c2123daa807add187effbc78461a9df298a -->
 
 > Derived and non-normative (ADR-0370). If a line and its source disagree, the source wins; report the error.
 > Read the cited section when a line touches your change. Client host, vault, push, update and extension code needs the originals in full.

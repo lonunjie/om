@@ -85,9 +85,14 @@ describe("a guest in a browser (ADR-0354: message alerts only)", () => {
     expect(await alerts.channels?.state()).toBe("none");
     expect(await alerts.channels?.set([page])).toBe(false);
     expect(log).toHaveLength(1);
-    globalThis.localStorage.removeItem("om.guest-v1"); // setup finished
-    expect(await alerts.channels?.set([page])).toBe(true);
-    expect(log.at(-1)).toBe("watch");
+    globalThis.localStorage.removeItem("om.guest-v1"); // setup finished, but the app has not connected to the new Beacon yet
+    expect(await alerts.channels?.state()).toBe("none");
+    expect(await alerts.channels?.set([page])).toBe(false);
+    expect(log).toHaveLength(1);
+    const own = rig(); // connected again: the person's own Beacon
+    expect(await own.alerts.enable({ confirmedMaximum: false })).toBe("enabled");
+    expect(await own.alerts.channels?.set([page])).toBe(true);
+    expect(own.log.at(-1)).toBe("watch");
   });
 
   it("is told to finish setting up where the inviter's Beacon is older or the place has ended, and is never told of a Beacon", async () => {
