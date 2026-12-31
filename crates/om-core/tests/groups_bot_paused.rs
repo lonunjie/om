@@ -625,3 +625,120 @@ fn whoever_approved_it_answers_for_it_from_then_on() {
     w.approve(CAROL).unwrap();
     assert!(w.bot_hears(CAROL, "three"));
 }
+
+#[test]
+fn someone_new_agrees_with_the_others_about_a_bot_whose_adder_is_no_longer_an_admin() {
+    let mut w = World::new("demoted", &[BOB], &[BOB], BOB);
+    let setting = Setting::Admin {
+        account: hex(&w.ps[BOB].account()),
+        admin: false,
+    };
+    let intent = GroupIntent::RoomSetting {
+        conversation_id: w.conv.clone(),
+        setting,
+        confirmed: true,
+    };
+    w.act(ALICE, intent).unwrap();
+    for who in [ALICE, BOB] {
+        assert!(!w.shown(who).paused, "{who}");
+        assert!(w.bot_hears(who, &format!("still here {who}")));
+    }
+    w.invite(ALICE, CAROL);
+    assert!(!w.shown(CAROL).paused);
+    assert!(w.bot_hears(CAROL, "new here"));
+    assert_eq!(
+        w.bot_says("welcome", &[ALICE, BOB, CAROL]),
+        [true, true, true]
+    );
+}
+
+#[test]
+fn an_approval_sent_before_the_approver_lost_the_role_counts_for_everyone() {
+    let mut w = World::new("race", &[BOB, CAROL], &[BOB, CAROL], CAROL);
+    let intent = GroupIntent::Remove {
+        conversation_id: w.conv.clone(),
+        account: w.ps[CAROL].account(),
+    };
+    w.act(ALICE, intent).unwrap();
+    assert!(w.shown(ALICE).paused);
+    // Bob's approval is on its way when Alice, who has not seen it, takes the role from him
+    let intent = GroupIntent::ApproveBot {
+        conversation_id: w.conv.clone(),
+        id: SERVICE.to_vec(),
+    };
+    w.ps[BOB].dob(intent).unwrap();
+    let mut on_its_way = vec![];
+    for it in w.ps[BOB].outbox() {
+        let o = it.to_outbound().unwrap();
+        let p = &mut w.ps[BOB];
+        p.rt.supply_routes(4);
+        let (r, step) = p.rt.core.group_frame_send(&p.ctx, &o).unwrap();
+        assert!(p.rt.settle(&step));
+        on_its_way.extend(r.unwrap());
+        let step = p.rt.core.group_outbox_done(&p.ctx, &[it.id]).unwrap();
+        assert!(p.rt.settle(&step));
+    }
+    let intent = GroupIntent::RoomSetting {
+        conversation_id: w.conv.clone(),
+        setting: Setting::Admin {
+            account: hex(&w.ps[BOB].account()),
+            admin: false,
+        },
+        confirmed: true,
+    };
+    w.act(ALICE, intent).unwrap();
+    for s in &on_its_way {
+        w.hand(s);
+    }
+    for who in [ALICE, BOB] {
+        assert!(!w.shown(who).paused, "{who}");
+        assert!(w.bot_hears(who, &format!("approved {who}")));
+    }
+}
+
+#[test]
+fn removing_a_bot_ends_what_was_approved_before() {
+    let mut w = World::new("again", &[BOB, CAROL], &[BOB, CAROL], ALICE);
+    w.leave(ALICE, BOB);
+    w.approve(CAROL).unwrap();
+    assert!(!w.shown(BOB).paused);
+    let intent = GroupIntent::RemoveScopeMember {
+        conversation_id: w.conv.clone(),
+        object: 1,
+        id: SERVICE.to_vec(),
+    };
+    w.act(BOB, intent).unwrap();
+    for p in &mut w.ps {
+        p.rt.clock.set(p.rt.clock.get() + 3_600_000);
+    }
+    w.robot.now_ms += 3_600_000;
+    w.invite(BOB, ALICE);
+    let setting = Setting::Admin {
+        account: hex(&w.ps[ALICE].account()),
+        admin: true,
+    };
+    let intent = GroupIntent::RoomSetting {
+        conversation_id: w.conv.clone(),
+        setting,
+        confirmed: true,
+    };
+    w.act(BOB, intent).unwrap();
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let card = (w.robot)
+        .env(|b, e| b.card(e, profile, "Weather bot"))
+        .unwrap();
+    w.ps[ALICE].rt.supply_routes(4);
+    let intent = GroupIntent::AddBot {
+        conversation_id: w.conv.clone(),
+        link: link_of(&card),
+        blob: card.ciphertext,
+    };
+    w.act(ALICE, intent).unwrap();
+    assert!(w.bot_hears(BOB, "back"));
+    // Alice let it in this time, so it is her leaving that counts, not Carol's approval of the time before
+    w.leave(ALICE, BOB);
+    for who in [BOB, CAROL] {
+        assert!(w.shown(who).paused, "{who}");
+        assert!(!w.bot_hears(who, &format!("paused {who}")));
+    }
+}

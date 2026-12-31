@@ -583,12 +583,14 @@ pub struct GroupScopeRec {
     /// was not yet bound: it binds the id to this head's chain (review note N9-1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub binds: bool,
-    /// For a service's installation: the account that made it and the membership it held when this device took the
-    /// record (hex). The installation stands while that membership does (ADR-0463).
+    /// For a service's installation: the account that made it, and the memberships it and the service held when this
+    /// device took the record (hex). The installation stands while both memberships do (ADR-0463).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub creator: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub creator_incarnation: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub service_incarnation: String,
 }
 
 /// What one Room shows of a service or bridge it carries (ADR-0303 slice 3; the pages are slice 4).

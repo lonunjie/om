@@ -8,7 +8,7 @@
   installation record of ADR-0303 that adding a bot already sends.
 - **Amends:** [ADR-0445](ADR-0445-a-bot-program-and-its-side-of-a-group.md) rule 6,
   [ADR-0446](ADR-0446-a-bot-link-and-adding-a-bot-from-a-group.md) rules 5 and 8,
-  [ADR-0447](ADR-0447-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md) rule 6 and its first limit.
+  [ADR-0447](ADR-0447-a-withdrawn-bot-endpoint-and-newcomers-to-a-group-with-a-bot.md) rules 6 and 7 and its first limit.
 - **Design sources read:** in full, the documents and ADRs the design gate lists for `groups`, `crypto_1to1`,
   `identity_control_recovery`, `metadata_privacy` and `ux_accessibility_personalization`; the digests of the others.
 
@@ -25,8 +25,9 @@ approves it again. After that everyone is heard again. Members can see that it i
 ## Decision
 
 1. **What an installation stands on.** It stands while it is live, makes the bot a full member, and its signer has been
-   a member ever since they signed it. Each device notes the signer's membership when it accepts the record. Somebody
-   who left and came back holds a new membership, so their return does not wake the bot.
+   a member ever since they signed it. Each device notes the signer's membership when it accepts the record, and the
+   bot's. Somebody who left and came back holds a new membership, so their return does not wake the bot. Removing the
+   bot ends every approval of it: added again, it stands on the new one alone.
 2. **Paused** is a bot in the group with no standing installation. Every device works this out from the same group state
    and records.
 3. **While it is paused,** no member's app encrypts a message to its endpoints. This holds in Core, where recipients are
@@ -40,7 +41,10 @@ approves it again. After that everyone is heard again. Members can see that it i
    installation remains.
 6. **Nothing from the pause arrives later.** No app keeps such a message for the bot, and approving sends none.
 7. **Newcomers** are given only standing installations. So they agree with everybody else, whether they join before,
-   during or after a pause.
+   during or after a pause (one exception is under Limits). They check the signature as before, and that the signer is a
+   member. That the signer was an admin when they signed, they take from whoever let them in, as they take the group's
+   state: the signer may have lost the role since. This relaxes ADR-0447 rule 7 in that one point. For the same reason
+   an approval already on its way counts when its sender loses the role before it arrives.
 8. **On screen.** Every member sees on the group's page that a bot is paused; the bot list and Settings say why. Only
    somebody who may approve it sees "Approve". It asks first, and says that whoever runs the bot can read everything
    from now on, that it never gets what was said meanwhile, and that it pauses again if they leave.
@@ -59,6 +63,9 @@ handing it to another admin by itself (nobody asked them); a new "approve" messa
 - After very many messages by one person within one epoch, a bot that missed them may not be able to read that person
   again until the next change in the group.
 - Losing the admin role does not pause a bot; leaving does.
+- **A newcomer cannot check an installation whose signer has since taken the device that signed it out of the group.**
+  For them alone the bot is paused: it does not get their messages and they do not see its posts. If the newcomer is an
+  admin, they can approve it, which settles it for everyone; otherwise an admin removes the bot and adds it again.
 - The approver does not control the bot's head, so cannot withdraw its key (ADR-0447). Any admin can remove the bot.
 - **Older builds.** Released versions (0.4.2 and earlier) have no bots and cannot take part in a group with one. A test
   build of 0.5.0 from before this record does not pause: it goes on sending its user's messages to the bot after the
@@ -79,4 +86,5 @@ new permission is added, and the bot gains none.
 ## Evidence
 
 `crates/om-core/tests/groups_bot_paused.rs`: leaving and removal, the refusal to a non-admin, approval, the adder's
-return, newcomers during and after a pause, a message still in the outbox, a kept frame, and an approver who leaves.
+return, newcomers during and after a pause and after the adder lost the role, an approval that crosses
+its sender's loss of the role, a bot removed and added again, a message still in the outbox, a kept frame, and an approver who leaves.

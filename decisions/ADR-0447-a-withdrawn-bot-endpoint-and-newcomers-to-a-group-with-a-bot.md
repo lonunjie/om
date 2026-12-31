@@ -3,7 +3,8 @@
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent; the operator may change them. Independent review belongs to the stability phase (ADR-0347).
 - **Date:** 2026-12-29
-- **Amended by:** [ADR-0463](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md) (rule 6 and the first limit: a bot whose adder left is paused for everybody).
+- **Amended by:** [ADR-0463](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md) (rule 6 and the first limit: a bot whose adder left is paused for everybody; rule 7: a
+  newcomer takes from the inviter that an installation's signer was an admin when they signed).
 - **Class:** Core behaviour, screens and one added wire field, engineering only (`scope-engines`, ADR-0268). No new
   object type, operation or label. The frozen `frame-body-welcome` gains the optional key 5 (`group-bot-evidence`), with
   vectors.

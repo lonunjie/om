@@ -6,7 +6,8 @@
 //! resolves to an active control device of an account Core already holds (ours or a contact's) and the per-object
 //! [`ServiceChain`] takes it (rollback refused, a competing authority change freezes the object). An installation record
 //! is kept only if it names this Room, cites the object's current head, is signed by its creator's Room device, its
-//! creator and approver hold `room.install_service` now, and a full-member service has its member admit in the Room's
+//! creator and approver held `room.install_service` when they sent it (for one that came with a Welcome, on the word of
+//! whoever let this device in, ADR-0463), and a full-member service has its member admit in the Room's
 //! `GroupControlState`. Everything accepted is logged per Room (`group_scope_log`) and the reducers are rebuilt from that
 //! log, so a restart or a second device lands on the same state. Signatures are checked once, at acceptance; a replay
 //! trusts the log, which only this device writes.
@@ -163,8 +164,9 @@ struct RoomScope {
     /// (object, id) -> the first state the Room's first accepted record bound the id to
     bound: BTreeMap<(u64, [u8; 32]), [u8; 32]>,
     installs: InstallationTable,
-    /// Installation hash -> who made it and the membership they held then (hex), which it stands on (ADR-0463)
-    creators: BTreeMap<[u8; 32], (String, String)>,
+    /// Installation hash -> who made it, and the memberships they and the service held then (hex): it stands on both
+    /// (ADR-0463)
+    creators: BTreeMap<[u8; 32], (String, String, String)>,
     mappings: BTreeMap<Vec<u8>, Vec<Mapping>>,
 }
 
@@ -308,8 +310,14 @@ impl RoomScope {
                 let id = ins.service_id;
                 let hash = ins.hash;
                 self.installs.accept(ins).ok()?;
-                self.creators
-                    .insert(hash, (r.creator.clone(), r.creator_incarnation.clone()));
+                self.creators.insert(
+                    hash,
+                    (
+                        r.creator.clone(),
+                        r.creator_incarnation.clone(),
+                        r.service_incarnation.clone(),
+                    ),
+                );
                 let v = cbor::decode(&body).ok()?;
                 self.bind(OBJECT_SERVICE, id, cited_head(v.opt(13)));
             }
@@ -325,8 +333,16 @@ impl RoomScope {
     }
 
     /// The full-member installations of `service` that stand: live, and made by somebody who has been a member of `g`
-    /// ever since (ADR-0463). Whoever left and came back holds a new membership, so theirs do not stand again.
+    /// ever since, as the service has (ADR-0463). Whoever left and came back holds a new membership, so theirs do not
+    /// stand again; nor does what was approved before a bot was removed and added again.
     fn standing(&self, g: &GroupState, service: &[u8; 32]) -> Vec<&Installation> {
+        let holds = |kind: u64, id: &str, incarnation: &str| {
+            g.membership.iter().any(|m| {
+                m.principal.kind == kind
+                    && h(&m.principal.id) == id
+                    && h(&m.incarnation) == incarnation
+            })
+        };
         (self.installs)
             .active(service, &(SCOPE_ROOM, g.conversation_id.clone()))
             .into_iter()
@@ -334,12 +350,9 @@ impl RoomScope {
             .filter(|i| {
                 self.creators
                     .get(&i.hash)
-                    .is_some_and(|(account, incarnation)| {
-                        g.membership.iter().any(|m| {
-                            m.principal.kind == crate::groups::PRINCIPAL_ACCOUNT
-                                && h(&m.principal.id) == *account
-                                && h(&m.incarnation) == *incarnation
-                        })
+                    .is_some_and(|(account, at, bot)| {
+                        holds(crate::groups::PRINCIPAL_ACCOUNT, account, at)
+                            && holds(PRINCIPAL_SERVICE, &h(service), bot)
                     })
             })
             .collect()
@@ -679,7 +692,8 @@ impl AppState {
         Ok((devices, controllers))
     }
 
-    /// An installation record (with the head it cites), checked without changing anything.
+    /// An installation record (with the head it cites), checked without changing anything. `sender`: the account that
+    /// sent it into the group, `None` for one that came with a Welcome.
     #[allow(clippy::too_many_arguments)]
     fn scope_check_record(
         &self,
@@ -691,6 +705,7 @@ impl AppState {
         at_ms: u64,
         device: &str,
         binder: bool,
+        sender: Option<&[u8]>,
     ) -> Result<Vec<GroupScopeRec>, &'static str> {
         let mut out = Vec::new();
         if let Some(signed) = head {
@@ -719,9 +734,12 @@ impl AppState {
         let (body, entries) = envelope(record).ok_or("record_malformed")?;
         let v = cbor::decode(&body).map_err(|_| "record_malformed")?;
         let g = self.group_state(conv).map_err(|_| "unknown_group")?;
+        // Judged as it was when it was sent (ADR-0121 rule 1): a lost role does not undo it (ADR-0463). A newcomer cannot
+        // know who held the role then, and takes that from whoever let them in, like the group's state.
         let holds_install = |account: &[u8]| {
-            g.capabilities_of(&Principal::account(account.to_vec()))
-                .contains(crate::service_room_member::INSTALL)
+            sender.is_none_or(|s| binder && s == account)
+                || g.capabilities_of(&Principal::account(account.to_vec()))
+                    .contains(crate::service_room_member::INSTALL)
         };
         let admitted = |kind: u64, id: &[u8]| {
             g.membership
@@ -729,6 +747,7 @@ impl AppState {
                 .any(|m| m.principal.kind == kind && m.principal.id == id)
         };
         let (mut creator_hex, mut creator_incarnation) = (String::new(), String::new());
+        let mut service_incarnation = String::new();
         if object == OBJECT_SERVICE {
             let ins = Installation::from_body(&body).map_err(|_| "installation_malformed")?;
             if ins.scope != (SCOPE_ROOM, conv.to_vec()) {
@@ -773,8 +792,12 @@ impl AppState {
             if ins.mode == MODE_FULL_MEMBER && !admitted(PRINCIPAL_SERVICE, &ins.service_id) {
                 return Err("installation_without_member_admit");
             }
+            service_incarnation = (g.membership.iter())
+                .find(|m| m.principal.kind == PRINCIPAL_SERVICE && m.principal.id == ins.service_id)
+                .map(|m| h(&m.incarnation))
+                .unwrap_or_default();
             rs.installs.accept(ins).map_err(install_reason)?;
-            // It stands for as long as this membership of its creator does (ADR-0463).
+            // It stands for as long as this membership of its creator, and this one of the bot, does (ADR-0463).
             creator_incarnation = g
                 .member(&Principal::account(creator.clone()))
                 .map(|m| h(&m.incarnation))
@@ -840,11 +863,13 @@ impl AppState {
             binds: false,
             creator: creator_hex,
             creator_incarnation,
+            service_incarnation,
         });
         Ok(out)
     }
 
     /// What an event of kind 19 or 20 would add to the Room's log: every check, no change.
+    #[allow(clippy::too_many_arguments)]
     fn scope_check(
         &self,
         conv: &[u8],
@@ -852,6 +877,7 @@ impl AppState {
         body: &V,
         at_ms: u64,
         device: &str,
+        sender: &[u8],
         caps: &BTreeSet<String>,
     ) -> Result<(Vec<GroupScopeRec>, bool), &'static str> {
         let mut accounts = room_control::known_accounts(self);
@@ -882,6 +908,7 @@ impl AppState {
             at_ms,
             device,
             binder,
+            Some(sender),
         )?;
         Ok((recs, false))
     }
@@ -905,12 +932,16 @@ impl AppState {
         if slot.1 > RATE_PER_SECOND {
             return Applied::Refused("scope_rate_limited");
         }
+        let Ok(sender) = unhex(&author.account) else {
+            return Applied::Refused("record_malformed");
+        };
         match self.scope_check(
             conv,
             ev.kind,
             &ev.body,
             author.at_ms,
             &author.device,
+            &sender,
             &author.caps,
         ) {
             Err(why) => Applied::Refused(why),
@@ -947,7 +978,7 @@ impl AppState {
             self.scope_check_head(conv, object, signed, accounts, at_ms, "", true)
                 .map(|r| r.into_iter().map(|(rec, _)| rec).collect::<Vec<_>>())
         } else {
-            self.scope_check_record(conv, object, signed, None, accounts, at_ms, "", true)
+            self.scope_check_record(conv, object, signed, None, accounts, at_ms, "", true, None)
         };
         if let Ok(recs) = recs {
             self.group_scope_log
@@ -1055,7 +1086,7 @@ impl AppState {
             .group_state(conv)
             .map(|g| g.capabilities_of(&Principal::account(ctx.my_account.to_vec())))
             .unwrap_or_default();
-        match self.scope_check(conv, kind, &body, ctx.now_ms, &me, &caps) {
+        match self.scope_check(conv, kind, &body, ctx.now_ms, &me, &ctx.my_account, &caps) {
             Err(why) => return err(why),
             Ok((recs, _)) if recs.is_empty() => return err("already_known"),
             Ok(_) => {}
