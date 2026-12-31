@@ -5043,7 +5043,9 @@
       "path": "decisions/ADR-0445-a-bot-program-and-its-side-of-a-group.md",
       "amends": [],
       "index_title": "A bot program and its side of a group (ADR-0309 slice 3; by delegation)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0463"
+      ]
     },
     {
       "id": "ADR-0446",
@@ -5191,6 +5193,17 @@
       "date": "2026-12-31",
       "path": "decisions/ADR-0462-languages-copy-keys-and-json-files.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0463",
+      "title": "A bot whose adder left waits until an admin approves it again (operator decision)",
+      "status": "Accepted. The rule is the operator's (2026-12-31); how it is built is the agent's, under",
+      "date": "2026-12-31",
+      "path": "decisions/ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md",
+      "amends": [
+        "ADR-0445"
+      ],
       "amended_by": []
     }
   ]

@@ -1213,6 +1213,11 @@ enum GroupIntentJson {
         conversation_id: String,
         id: String,
     },
+    /// Approve a paused bot again (ADR-0463).
+    ApproveBot {
+        conversation_id: String,
+        id: String,
+    },
     /// Admit a service (`object` 1) or bridge (2) whose head the Room holds, one KeyPackage (hex) per endpoint (ADR-0309).
     AdmitScopeMember {
         conversation_id: String,
@@ -1628,6 +1633,13 @@ impl GroupIntentJson {
                 conversation_id,
                 id,
             } => GroupIntent::WithdrawBotKey {
+                conversation_id: unhex(&conversation_id)?,
+                id: unhex(&id)?,
+            },
+            Self::ApproveBot {
+                conversation_id,
+                id,
+            } => GroupIntent::ApproveBot {
                 conversation_id: unhex(&conversation_id)?,
                 id: unhex(&id)?,
             },

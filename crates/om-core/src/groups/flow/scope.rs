@@ -163,6 +163,8 @@ struct RoomScope {
     /// (object, id) -> the first state the Room's first accepted record bound the id to
     bound: BTreeMap<(u64, [u8; 32]), [u8; 32]>,
     installs: InstallationTable,
+    /// Installation hash -> who made it and the membership they held then (hex), which it stands on (ADR-0463)
+    creators: BTreeMap<[u8; 32], (String, String)>,
     mappings: BTreeMap<Vec<u8>, Vec<Mapping>>,
 }
 
@@ -304,7 +306,10 @@ impl RoomScope {
             _ if r.object == OBJECT_SERVICE => {
                 let ins = Installation::from_body(&body).ok()?;
                 let id = ins.service_id;
+                let hash = ins.hash;
                 self.installs.accept(ins).ok()?;
+                self.creators
+                    .insert(hash, (r.creator.clone(), r.creator_incarnation.clone()));
                 let v = cbor::decode(&body).ok()?;
                 self.bind(OBJECT_SERVICE, id, cited_head(v.opt(13)));
             }
@@ -317,6 +322,27 @@ impl RoomScope {
             }
         }
         Some(())
+    }
+
+    /// The full-member installations of `service` that stand: live, and made by somebody who has been a member of `g`
+    /// ever since (ADR-0463). Whoever left and came back holds a new membership, so theirs do not stand again.
+    fn standing(&self, g: &GroupState, service: &[u8; 32]) -> Vec<&Installation> {
+        (self.installs)
+            .active(service, &(SCOPE_ROOM, g.conversation_id.clone()))
+            .into_iter()
+            .filter(|i| i.mode == MODE_FULL_MEMBER)
+            .filter(|i| {
+                self.creators
+                    .get(&i.hash)
+                    .is_some_and(|(account, incarnation)| {
+                        g.membership.iter().any(|m| {
+                            m.principal.kind == crate::groups::PRINCIPAL_ACCOUNT
+                                && h(&m.principal.id) == *account
+                                && h(&m.incarnation) == *incarnation
+                        })
+                    })
+            })
+            .collect()
     }
 }
 
@@ -410,23 +436,82 @@ pub(super) fn principal_of(object: u64) -> Option<u64> {
 }
 
 impl AppState {
-    /// Whether a live full-member installation of `service` in this Room grants `capability`.
+    /// Whether a standing full-member installation of `service` in this Room grants `capability`.
     pub(super) fn scope_installation_allows(
         &self,
         conv: &[u8],
         service: &[u8; 32],
         capability: &str,
     ) -> bool {
-        let log = self
-            .group_scope_log
-            .get(&h(conv))
+        let (Some(log), Ok(g)) = (self.group_scope_log.get(&h(conv)), self.group_state(conv))
+        else {
+            return false;
+        };
+        rebuild(log)
+            .standing(&g, service)
+            .iter()
+            .any(|i| i.capabilities.iter().any(|c| c == capability))
+    }
+
+    /// The bots of `g` that are paused: members without a standing installation (ADR-0463). They keep their place in the
+    /// encryption and are sent its Commits, but nobody's messages.
+    fn group_paused_bots(&self, g: &GroupState) -> BTreeSet<Vec<u8>> {
+        let mut bots = (g.membership.iter())
+            .filter(|m| m.principal.kind == PRINCIPAL_SERVICE)
+            .map(|m| m.principal.id.clone())
+            .peekable();
+        if bots.peek().is_none() {
+            return BTreeSet::new();
+        }
+        let log = (self.group_scope_log.get(&h(&g.conversation_id)))
             .map(Vec::as_slice)
             .unwrap_or_default();
-        rebuild(log)
-            .installs
-            .active(service, &(SCOPE_ROOM, conv.to_vec()))
-            .iter()
-            .any(|i| i.mode == MODE_FULL_MEMBER && i.capabilities.iter().any(|c| c == capability))
+        let rs = rebuild(log);
+        bots.filter(|id| {
+            <[u8; 32]>::try_from(id.as_slice()).map_or(true, |id| rs.standing(g, &id).is_empty())
+        })
+        .collect()
+    }
+
+    /// The endpoints (hex) of a Room's paused bots, which no message goes to (ADR-0463). Without the group's state none
+    /// can be told apart, so every service endpoint counts.
+    pub(in crate::groups) fn group_paused_endpoints(&self, conv_hex: &str) -> BTreeSet<String> {
+        let Some(dir) = self.group_scope_members.get(conv_hex) else {
+            return BTreeSet::new();
+        };
+        let paused = (unhex(conv_hex).ok())
+            .and_then(|conv| self.group_state(&conv).ok())
+            .map(|g| self.group_paused_bots(&g));
+        dir.iter()
+            .filter(|(_, e)| e.kind == PRINCIPAL_SERVICE)
+            .filter(|(_, e)| {
+                (paused.as_ref())
+                    .is_none_or(|p| unhex(&e.principal).is_ok_and(|id| p.contains(&id)))
+            })
+            .map(|(device, _)| device.clone())
+            .collect()
+    }
+
+    /// The installations (exact signed bytes, hex) of a Room that stand, for whoever joins it next (ADR-0463).
+    pub(super) fn scope_standing_records(&self, g: &GroupState) -> BTreeSet<String> {
+        let Some(log) = self.group_scope_log.get(&h(&g.conversation_id)) else {
+            return BTreeSet::new();
+        };
+        let rs = rebuild(log);
+        log.iter()
+            .filter(|r| r.kind == K_INSTALLATION && r.object == OBJECT_SERVICE)
+            .filter(|r| {
+                (unhex(&r.signed).ok())
+                    .and_then(|signed| envelope(&signed))
+                    .and_then(|(body, _)| Installation::from_body(&body).ok())
+                    .is_some_and(|i| {
+                        rs.standing(g, &i.service_id)
+                            .iter()
+                            .any(|s| s.incarnation == i.incarnation)
+                    })
+            })
+            .map(|r| r.signed.clone())
+            .collect()
     }
 
     /// The endpoints of service or bridge `id` (principal kind 2 or 3) under the one accepted head this Room holds. No
@@ -518,6 +603,7 @@ impl AppState {
             device: device.to_string(),
             at_ms,
             binds,
+            ..Default::default()
         };
         Ok(Some((rec, outcome)))
     }
@@ -642,6 +728,7 @@ impl AppState {
                 .iter()
                 .any(|m| m.principal.kind == kind && m.principal.id == id)
         };
+        let (mut creator_hex, mut creator_incarnation) = (String::new(), String::new());
         if object == OBJECT_SERVICE {
             let ins = Installation::from_body(&body).map_err(|_| "installation_malformed")?;
             if ins.scope != (SCOPE_ROOM, conv.to_vec()) {
@@ -687,6 +774,12 @@ impl AppState {
                 return Err("installation_without_member_admit");
             }
             rs.installs.accept(ins).map_err(install_reason)?;
+            // It stands for as long as this membership of its creator does (ADR-0463).
+            creator_incarnation = g
+                .member(&Principal::account(creator.clone()))
+                .map(|m| h(&m.incarnation))
+                .ok_or("installation_not_authorized")?;
+            creator_hex = h(&creator);
         } else if object == OBJECT_BRIDGE {
             let (id, m) = mapping_of(&body).ok_or("mapping_malformed")?;
             let scope = v.opt(4).ok_or("mapping_malformed")?;
@@ -745,6 +838,8 @@ impl AppState {
             device: device.to_string(),
             at_ms,
             binds: false,
+            creator: creator_hex,
+            creator_incarnation,
         });
         Ok(out)
     }
@@ -1123,7 +1218,49 @@ impl AppState {
         chain.head().map(|s| s.hash)
     }
 
-    /// Lets an added bot post (ADR-0446). A refusal here leaves it a member that only reads, which the group shows.
+    /// Approves a paused bot again (ADR-0463): a new installation by this person, who answers for the bot from here on.
+    /// Everybody's app takes it, so what is said after it reaches the bot; what was said while it was paused does not.
+    pub(super) fn group_approve_bot(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        service: &[u8],
+        rep: &mut GroupReply,
+    ) -> R<()> {
+        let service: [u8; 32] = service.try_into().map_err(|_| GroupError("malformed"))?;
+        let g = self.group_state(conv)?;
+        if !g
+            .capabilities_of(&Principal::account(ctx.my_account.to_vec()))
+            .contains(crate::service_room_member::INSTALL)
+        {
+            return err("not_authorized");
+        }
+        let who = Principal {
+            kind: PRINCIPAL_SERVICE,
+            id: service.to_vec(),
+        };
+        if g.member(&who).is_none() {
+            return err("not_a_member");
+        }
+        if !self.group_paused_bots(&g).contains(service.as_slice()) {
+            return err("already_known");
+        }
+        let head = self
+            .group_service_head(conv, &service)
+            .ok_or(GroupError("scope_head_missing"))?;
+        // What was approved when it was added (the card), where this device holds that record; else the head itself.
+        let approved = (self.group_scope_log.get(&h(conv)).into_iter().flatten())
+            .rev()
+            .filter(|r| r.kind == K_INSTALLATION && r.object == OBJECT_SERVICE)
+            .filter_map(|r| envelope(&unhex(&r.signed).ok()?))
+            .filter_map(|(body, _)| cbor::decode(&body).ok())
+            .find(|v| v.opt(3).and_then(|s| s.b().ok()) == Some(service.as_slice()))
+            .and_then(|v| digest(v.opt(9)?.opt(1)))
+            .unwrap_or(head);
+        self.group_sign_installation(ctx, conv, &service, &head, &approved, rep)
+    }
+
+    /// Lets an added bot read and post (ADR-0446). A refusal here leaves it paused, which the group shows.
     pub(super) fn group_bot_install(
         &mut self,
         ctx: &mut GroupCtx<'_>,
@@ -1142,13 +1279,25 @@ impl AppState {
         let (Ok(head), Ok(card)) = (<[u8; 32]>::try_from(head), <[u8; 32]>::try_from(card)) else {
             return;
         };
+        let _ = self.group_sign_installation(ctx, conv, &service, &head, &card, rep);
+    }
+
+    /// Signs a new installation of `service` as this device and announces it to the group.
+    fn group_sign_installation(
+        &mut self,
+        ctx: &mut GroupCtx<'_>,
+        conv: &[u8],
+        service: &[u8; 32],
+        head: &[u8; 32],
+        approved: &[u8; 32],
+        rep: &mut GroupReply,
+    ) -> R<()> {
         let mut incarnation = [0u8; 16];
         ctx.rng.fill_bytes(&mut incarnation);
-        let Ok(device) = <[u8; 16]>::try_from(ctx.engine.device_id()) else {
-            return;
-        };
+        let device =
+            <[u8; 16]>::try_from(ctx.engine.device_id()).map_err(|_| GroupError("malformed"))?;
         let body =
-            bot_card::installation(conv, &service, &ctx.my_account, &incarnation, &head, &card);
+            bot_card::installation(conv, service, &ctx.my_account, &incarnation, head, approved);
         let mut rnd = [0u8; 32];
         ctx.rng.fill_bytes(&mut rnd);
         let signature = ctx.signer.sign_with(
@@ -1170,7 +1319,7 @@ impl AppState {
                 signature,
             )],
         );
-        let _ = self.group_announce_record(ctx, conv, OBJECT_SERVICE as u8, &record, None, rep);
+        self.group_announce_record(ctx, conv, OBJECT_SERVICE as u8, &record, None, rep)
     }
 
     /// The Room's services and bridges as its log shows them.
@@ -1179,6 +1328,16 @@ impl AppState {
             return Vec::new();
         };
         let rs = rebuild(log);
+        let g = self.group_state(conv).ok();
+        let paused = (g.as_ref())
+            .map(|g| self.group_paused_bots(g))
+            .unwrap_or_default();
+        let may_approve = g.as_ref().is_some_and(|g| {
+            unhex(account).is_ok_and(|a| {
+                g.capabilities_of(&Principal::account(a))
+                    .contains(crate::service_room_member::INSTALL)
+            })
+        });
         rs.chains
             .keys()
             .filter_map(|(object, id)| {
@@ -1196,10 +1355,7 @@ impl AppState {
                     })
                     .unwrap_or(0);
                 let posts = *object == OBJECT_SERVICE
-                    && rs
-                        .installs
-                        .active(id, &(SCOPE_ROOM, conv.to_vec()))
-                        .iter()
+                    && (g.iter().flat_map(|g| rs.standing(g, id)))
                         .any(|i| i.capabilities.iter().any(|c| c == "message.send"));
                 let name = chain.head().and_then(|hd| head_name(log, &hd.hash));
                 let records = if *object == OBJECT_SERVICE {
@@ -1231,6 +1387,10 @@ impl AppState {
                     records,
                     name,
                     posts,
+                    paused: *object == OBJECT_SERVICE && paused.contains(id.as_slice()),
+                    can_approve: may_approve
+                        && *object == OBJECT_SERVICE
+                        && paused.contains(id.as_slice()),
                     mine: *object == OBJECT_SERVICE
                         && chain.head().is_some_and(|hd| {
                             hd.controllers.iter().any(|(kind, id)| {

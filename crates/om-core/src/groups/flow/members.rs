@@ -409,7 +409,8 @@ impl AppState {
     }
 
     /// What a newcomer to `g` needs to check its bots (ADR-0447): the heads and installations of the services that are
-    /// members, in the order held, and the route of each of their endpoints. `None` for a group without one.
+    /// members, in the order held, and the route of each of their endpoints. Only installations that stand: one whose maker
+    /// left would stand again for a newcomer once they came back (ADR-0463). `None` for a group without a bot.
     pub(in crate::groups) fn group_bot_evidence(&self, g: &GroupState) -> Option<cg::BotEvidence> {
         let members: Vec<&[u8]> = (g.membership.iter())
             .filter(|m| m.principal.kind == PRINCIPAL_SERVICE)
@@ -419,7 +420,9 @@ impl AppState {
             return None;
         }
         let key = h(&g.conversation_id);
+        let standing = self.scope_standing_records(g);
         let records = (self.group_scope_log.get(&key).into_iter().flatten())
+            .filter(|r| r.kind != super::scope::K_INSTALLATION || standing.contains(&r.signed))
             .filter_map(|r| {
                 let signed = unhex(&r.signed).ok()?;
                 super::scope::record_service(r.kind, r.object, &signed)

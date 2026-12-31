@@ -1,6 +1,7 @@
 # 2026-12-31 PHT — Web app 0.5.0 and relay 0.7.0 (not released)
 
 - **Web app 0.5.0, over 0.4.2:** communities, reply threads, channel alerts and several posters, Spanish and Chinese (machine-translated) and more. No rollback. Notes: [`docs/releases/om-web-0.5.0.md`](docs/releases/om-web-0.5.0.md).
+- **A bot is paused when the person who added it leaves the group.** Nobody's messages reach it until an admin approves it again, and it never gets what was said meanwhile ([ADR-0463](decisions/ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md)). 0.4.2 and earlier have no bots; early test builds of 0.5.0 go on sending to the bot until they are updated.
 - **Relay 0.7.0, over 0.6.0:** a queue for larger groups, channel alerts and followers, and kept files. One more storage migration (`v9`, a new class only). Owners update their Beacon from the app.
 - Nothing was signed, tagged or published. Not independently audited; no security claims.
 
