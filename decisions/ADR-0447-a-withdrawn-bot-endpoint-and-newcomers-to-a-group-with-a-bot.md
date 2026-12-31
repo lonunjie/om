@@ -3,6 +3,7 @@
 - **Status:** Accepted by operator delegation (Majal, 2026-12-29: "Bots can be started."). The choices below are by the
   agent; the operator may change them. Independent review belongs to the stability phase (ADR-0347).
 - **Date:** 2026-12-29
+- **Amended by:** [ADR-0463](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md) (rule 6 and the first limit: a bot whose adder left is paused for everybody).
 - **Class:** Core behaviour, screens and one added wire field, engineering only (`scope-engines`, ADR-0268). No new
   object type, operation or label. The frozen `frame-body-welcome` gains the optional key 5 (`group-bot-evidence`), with
   vectors.
@@ -46,8 +47,9 @@ bot. And a group holding a bot took in nobody new.
 
 ## Limits
 
-- A newcomer does not hear a bot post if whoever added it has since left: the installation was signed by their device,
-  which the newcomer cannot check. Removing and adding the bot again fixes it.
+- ~~A newcomer does not hear a bot post if whoever added it has since left: the installation was signed by their device,
+  which the newcomer cannot check. Removing and adding the bot again fixes it.~~ Since ADR-0463 such a bot is paused for
+  everybody until an admin approves it again.
 - Earlier messages passed to a newcomer (ADR-0431) leave out a bot's, which would otherwise read as a person's.
 - Services only. A bridge's mapping keeps the interim rule until bridges are built (ADR-0345).
 - A head that forked is not acted on: sending stays stopped until its owner publishes one head or an admin removes the

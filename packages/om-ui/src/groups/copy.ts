@@ -690,10 +690,17 @@ export interface GroupsCopy {
       readonly addedBy: (who: string, date: string) => string;
       /** On the group's first page while it has bots. */
       readonly here: (count: number) => string;
+      /** On the same page, for the ones that are paused (ADR-0463). */
+      readonly herePaused: (count: number) => string;
       readonly reads: string;
       readonly posts: string;
       readonly silent: string;
       readonly withdrawn: string;
+      /** Whoever added it left (ADR-0463): shown to every member. */
+      readonly paused: string;
+      readonly approve: string;
+      readonly approveAsk: (name: string) => string;
+      readonly approveNote: string;
       readonly withdraw: string;
       readonly withdrawAsk: (name: string) => string;
       readonly withdrawNote: string;

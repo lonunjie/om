@@ -14,6 +14,8 @@ service (relay) release 0.7.0.
   and the new recovery clock.
 - **Older versions** (0.4.2 and earlier) show hidden words openly, show no "Forwarded" label and ignore the request not to
   be named. They show no community or discussion group, only the owner's channel posts, and only the words of a photo post.
+- **Bots:** 0.4.2 and earlier have none and cannot take part in a group with one. Early test builds of 0.5.0 go on sending
+  messages to a bot after the person who added it left, until they are updated.
 - **A block** carries to your other devices only when both have the update.
 
 ## What changed since 0.4.2
@@ -60,6 +62,8 @@ service (relay) release 0.7.0.
 
 - You can let your own AI agent read and write in chats you choose. Others see in the chat that you have one.
 - A group's creator can add a bot that somebody runs.
+- When the person who added a bot leaves the group, the bot is paused: nobody's messages reach it until an admin approves
+  it again. It never gets what was said meanwhile.
 
 ### Recovery
 

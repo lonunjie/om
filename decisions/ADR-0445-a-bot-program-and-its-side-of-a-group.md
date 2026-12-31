@@ -5,6 +5,7 @@
   P-09 (ADR-0379) where they concern ease of use, and the operator may change them. Independent review belongs to the
   stability phase (ADR-0347).
 - **Date:** 2026-12-29
+- **Amended by:** [ADR-0463](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md) (rule 6: the installation has to stand; without one a bot neither reads nor posts).
 - **Class:** Core behaviour and a new program, engineering only (`scope-engines`, ADR-0268). Additive: no frozen wire
   object, registry or CDDL changes; no release carries it until jobs 2 to 4 of
   [`2026-12-29-bots-in-the-app.md`](../docs/reports/completed/2026-12-29-bots-in-the-app.md).

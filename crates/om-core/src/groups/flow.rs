@@ -583,6 +583,12 @@ pub struct GroupScopeRec {
     /// was not yet bound: it binds the id to this head's chain (review note N9-1).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub binds: bool,
+    /// For a service's installation: the account that made it and the membership it held when this device took the
+    /// record (hex). The installation stands while that membership does (ADR-0463).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub creator: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub creator_incarnation: String,
 }
 
 /// What one Room shows of a service or bridge it carries (ADR-0303 slice 3; the pages are slice 4).
@@ -603,8 +609,12 @@ pub struct GroupScopeView {
     pub records: Vec<(String, u64)>,
     /// The name a service gives itself in its head; a claim, never identity (ADR-0446).
     pub name: Option<String>,
-    /// A live installation lets this service post (ADR-0445).
+    /// A standing installation lets this service post (ADR-0445).
     pub posts: bool,
+    /// A bot nobody's messages go to until an admin approves it again: whoever let it in has left (ADR-0463).
+    pub paused: bool,
+    /// The person using this device may approve it again.
+    pub can_approve: bool,
     /// This account controls the service's head, so it may withdraw its keys (ADR-0447).
     pub mine: bool,
 }
@@ -1029,6 +1039,11 @@ pub enum GroupIntent {
     },
     /// Withdraw every key of the bot `id` this account controls (ADR-0447): a new head revokes its endpoints.
     WithdrawBotKey {
+        conversation_id: Vec<u8>,
+        id: Vec<u8>,
+    },
+    /// Approve the paused bot `id` again (ADR-0463): this person's own installation, so they answer for it now.
+    ApproveBot {
         conversation_id: Vec<u8>,
         id: Vec<u8>,
     },
@@ -1955,6 +1970,9 @@ impl AppState {
     fn group_scope_endpoints_of(&self, _conv: &[u8], _target: &Principal) -> Vec<Vec<u8>> {
         Vec::new()
     }
+    pub(in crate::groups) fn group_paused_endpoints(&self, _conv_hex: &str) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
     pub(in crate::groups) fn group_bot_evidence(
         &self,
         _g: &GroupState,
@@ -2511,6 +2529,7 @@ impl AppState {
             GroupIntent::PublishScopeHead { .. }
             | GroupIntent::AddBot { .. }
             | GroupIntent::WithdrawBotKey { .. }
+            | GroupIntent::ApproveBot { .. }
             | GroupIntent::AnnounceScopeRecord { .. }
             | GroupIntent::AdmitScopeMember { .. }
             | GroupIntent::RemoveScopeMember { .. } => {
@@ -4376,6 +4395,10 @@ impl AppState {
                 conversation_id,
                 id,
             } => self.group_withdraw_bot_key(ctx, &conversation_id, &id, rep),
+            GroupIntent::ApproveBot {
+                conversation_id,
+                id,
+            } => self.group_approve_bot(ctx, &conversation_id, &id, rep),
             GroupIntent::AdmitScopeMember {
                 conversation_id,
                 object,
@@ -5126,8 +5149,9 @@ impl AppState {
             ciphertext: h(&ct),
         });
         let queued = rep.out.len();
+        let paused = self.group_paused_endpoints(&h(conv));
         for (d, r) in self.group_leaf_targets(&h(conv), ctx.now_ms / 1000) {
-            if d != h(&my_dev) {
+            if d != h(&my_dev) && !paused.contains(&d) {
                 rep.out.push(Outbound {
                     to: Target::Device {
                         account: un(&r.account)?,
@@ -5268,6 +5292,25 @@ impl AppState {
         Ok(id)
     }
 
+    /// Takes the messages still queued for a paused bot out of the outbox (ADR-0463), so that approving it later does not
+    /// bring them. The other destinations keep theirs, and the bot keeps its Commits.
+    fn group_drop_paused(&mut self) {
+        let paused: BTreeMap<String, BTreeSet<String>> = self
+            .group_scope_members
+            .keys()
+            .map(|room| (room.clone(), self.group_paused_endpoints(room)))
+            .filter(|(_, endpoints)| !endpoints.is_empty())
+            .collect();
+        if paused.is_empty() {
+            return;
+        }
+        self.group_carriage.outbox.retain(|item| {
+            !matches!((&item.to, &*item.wire),
+                (super::carriage::OutTarget::Device { device, .. }, GroupWire::App { conversation_id, .. })
+                    if paused.get(conversation_id).is_some_and(|p| p.contains(device)))
+        });
+    }
+
     /// ADR-0173 rule 3 applied to an epoch move: an application frame still queued in the outbox was encrypted at the
     /// epoch it was written in, and receivers open only the current epoch, so a frame written offline (or held behind a
     /// missing route) while another member's Commit moved the Room would be refused by everyone as `wrong_epoch`. Each
@@ -5276,6 +5319,7 @@ impl AppState {
     /// Commit is still pending) is left as it is and tried again after the next step. Also forgets the plaintext of
     /// frames no longer queued. Runs after every group step (`Core::group_step`).
     pub fn group_outbox_rekey(&mut self, ctx: &mut GroupCtx<'_>) {
+        self.group_drop_paused();
         self.group_carriage.forget_sent_apps();
         let keys: Vec<String> = self.group_carriage.app_resend.keys().cloned().collect();
         let mut moved = BTreeSet::new();

@@ -807,6 +807,14 @@ impl AppState {
                 {
                     return err("not_a_member");
                 }
+                // Never a message to a paused bot, whatever put it here (ADR-0463).
+                if endpoint
+                    && self
+                        .group_paused_endpoints(conversation_id)
+                        .contains(&hex(device))
+                {
+                    return err("bot_paused");
+                }
                 if self.group_has_revoked_leaf(&un(conversation_id)?) {
                     return err("revoked_leaf_pending");
                 }

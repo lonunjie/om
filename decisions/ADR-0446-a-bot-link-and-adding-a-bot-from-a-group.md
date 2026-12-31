@@ -5,6 +5,7 @@
   P-09 (ADR-0379) where they concern ease of use, and the operator may change them. Independent review belongs to the
   stability phase (ADR-0347).
 - **Date:** 2026-12-29
+- **Amended by:** [ADR-0463](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md) (rules 5 and 8: when the person who added it leaves, it is paused until an admin approves it).
 - **Class:** additive wire object, Core behaviour and screens, engineering only (`scope-engines`, ADR-0268). One new
   object type (76, `ServiceCard`), two domain labels and [`spec/cddl/service-card.cddl`](../spec/cddl/service-card.cddl); no frozen object changes.
 - **Builds on:** [`SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md`](../docs/architecture/ecosystem/SERVICE_CREATION_DISCOVERY_AND_DELEGATED_AGENCY.md)
