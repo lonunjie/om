@@ -78,6 +78,6 @@
 .om-group-call__note { margin: 0; padding: 0 var(--om-space-4) var(--om-space-2); text-align: center; }
 :has(> .om-group-call__note) > .om-call__controls { justify-content: center; }
 
-.om-group-call--idle { display: flex; align-items: center; gap: var(--om-space-2); padding-block: var(--om-space-1); }
-.om-group-call--idle > .om-call__controls { flex: none; flex-wrap: nowrap; }
-.om-group-call--idle > .om-group-call__note { flex: 1; padding: 0; text-align: start; }
+.om-group-call--idle { display: flex; align-items: center; gap: var(--om-space-2); padding: var(--om-space-1) var(--om-space-2); }
+.om-group-call--idle > .om-call__controls { flex: none; flex-wrap: nowrap; gap: 0; }
+.om-group-call--idle > .om-group-call__note { flex: 1; padding: 0; text-align: start; font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); }

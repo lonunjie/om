@@ -108,7 +108,8 @@
 /* A narrow window with a mouse: the buttons beside a message would leave it no width, so they float above it instead and
    take no room until the message is pointed at or has focus. */
 @media (hover: hover) and (max-width: 70em) {
-  .om-conv-view__row { position: relative; }
+  /* The whole line here too, or the bubble's share is of its own text and short messages break in two. */
+  .om-conv-view__row { position: relative; inline-size: 100%; }
   .om-conv-view__acts { display: flex; flex-wrap: wrap; position: absolute; z-index: var(--om-z-sticky); inset-block-end: calc(100% - var(--om-space-1)); inset-inline-start: 0; inline-size: max-content; max-inline-size: min(22rem, 80vw); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-surface); box-shadow: var(--om-elevation-1); opacity: 0; pointer-events: none; }
   .om-conv-view__item[data-direction="outgoing"] .om-conv-view__acts { inset-inline-start: auto; inset-inline-end: 0; justify-content: flex-end; }
   /* Keyboard focus only: after a mouse click the focus stays, and the buttons would sit over the message above. */

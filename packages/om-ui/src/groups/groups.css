@@ -1,5 +1,7 @@
 /* Groups reuse the conversation look (conversations.css); only what a group adds is here. Tokens only. */
-.om-group-people { margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: var(--om-space-1); }
+.om-group-people { margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: var(--om-space-1); padding-inline: var(--om-space-2); }
+/* A shorter floor for the name, so a longer word for "people" stays on the line of a narrow phone. */
+.om-conv-view__header:has(> .om-group-people) > .om-conv-view__who { flex-basis: 4ch; }
 .om-group-sender { display: block; margin-block-end: var(--om-space-1); padding-inline: var(--om-space-2); font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); font-weight: 600; overflow-wrap: anywhere; }
 .om-group-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .om-group-paused { margin: 0; padding: var(--om-space-2) var(--om-space-4); background: var(--om-color-bg-sunken); color: var(--om-color-text-secondary); font-size: var(--om-text-sm-size); }

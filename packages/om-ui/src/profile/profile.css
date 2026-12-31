@@ -5,7 +5,7 @@
 .om-photo-picker__badge { position: absolute; inset-block-end: 0; inset-inline-end: 0; display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: var(--om-color-accent); color: var(--om-color-accent-text); font-weight: var(--om-weight-bold); line-height: 1; box-shadow: 0 0 0 2px var(--om-color-bg-surface); }
 .om-photo-picker__remove { border: 0; background: none; color: var(--om-color-text-secondary); text-decoration: underline; cursor: pointer; min-block-size: 44px; }
 .om-photo-picker__problem { margin: 0; font-size: var(--om-text-sm-size); }
-.om-photo-card { display: grid; gap: var(--om-space-2); justify-items: center; margin: var(--om-space-3) auto; padding: var(--om-space-4); max-inline-size: 22rem; border-radius: var(--om-radius-lg); background: var(--om-color-bg-sunken); text-align: center; }
+.om-photo-card { display: grid; gap: var(--om-space-2); justify-items: center; margin: var(--om-space-3) auto; padding: var(--om-space-4); box-sizing: border-box; max-inline-size: min(22rem, 100% - 2 * var(--om-space-3)); border-radius: var(--om-radius-lg); background: var(--om-color-bg-sunken); text-align: center; }
 .om-photo-card__later { border: 0; background: none; color: var(--om-color-text-secondary); cursor: pointer; min-block-size: 44px; font: inherit; font-size: var(--om-text-sm-size); }
 /* Choosing the part of a picture (ADR-UIUX-0028): a square the finger moves, with the circle contacts will see. */
 .om-crop { display: flex; flex-direction: column; align-items: stretch; gap: var(--om-space-4); }
