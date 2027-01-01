@@ -5,6 +5,7 @@ import type { EncryptedKv, MessageId, ProfileExecutionContext } from "@om/platfo
 import type { WasmCoreClient } from "@om/core-wasm";
 import { hostBridge } from "@om/web-platform";
 import { readAdmissionFor, resolveProviderConfig, type ProviderEnv } from "../core/providerConfig";
+import { browserDevicePort } from "./device";
 import { appSignInPorts, driveProfile, revokeDrive, signInDrive } from "./google";
 import { createPoolService, type PoolService } from "./service";
 
@@ -20,6 +21,7 @@ export function createAppPoolService(init: { readonly rt: WasmCoreClient; readon
       return r.ok ? r.bytes : null;
     },
     kv: init.kv,
+    device: browserDevicePort(host !== undefined),
     ownBeacon: async () => (await resolveProviderConfig(env))?.baseUrl,
     beaconStore: async (baseUrl) => {
       const admission = await readAdmissionFor(env, { baseUrl });

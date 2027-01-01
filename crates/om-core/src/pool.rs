@@ -58,10 +58,17 @@ pub const SLOT_FILES_CODE: u64 = 2;
 pub const STORE_BEACON: u64 = 1;
 /// S3-compatible storage, including a NAS.
 pub const STORE_S3: u64 = 2;
-/// A device that keeps files (not a cache).
+/// A device of the person's own that keeps files durably (not a cache).
 pub const STORE_DEVICE: u64 = 3;
 /// The person's Google Drive (ADR-0428).
 pub const STORE_DRIVE: u64 = 4;
+/// A device that keeps files in storage that may be cleared: listed, never counted as a copy (ADR-0464).
+pub const STORE_DEVICE_CLEARABLE: u64 = 5;
+
+/// A place that is one of the person's devices. Only that device says which pieces it holds (ADR-0464).
+pub fn is_device(kind: u64) -> bool {
+    kind == STORE_DEVICE || kind == STORE_DEVICE_CLEARABLE
+}
 
 /// The default target (ADR-0419 decision 5).
 pub const TARGET_COPIES: usize = 2;
@@ -558,13 +565,25 @@ fn read_padded(plain: &[u8]) -> Result<FileList, PoolError> {
 }
 
 /// Every list merged. A removal wins over an addition, so the result does not depend on the order the lists arrive in.
-/// Copies of a piece are the union of what the lists say, less removed stores.
+/// Copies of a piece are the union of what the lists say, less removed stores. A device's pieces are taken only from the
+/// list that describes it, which is its own.
 pub fn union<'a>(lists: impl IntoIterator<Item = &'a FileList>) -> FileList {
     let mut removed = BTreeSet::new();
     let mut removed_stores = BTreeSet::new();
     let mut files = BTreeMap::<Id, FileEntry>::new();
     let mut stores = BTreeMap::<Id, Store>::new();
+    // For each device, the pieces its own list says it holds.
+    let mut held = BTreeMap::<Id, BTreeSet<[u8; 32]>>::new();
     for list in lists {
+        for s in list.stores.iter().filter(|s| is_device(s.kind)) {
+            held.entry(s.store_id).or_default().extend(
+                list.files
+                    .iter()
+                    .flat_map(|f| f.pieces.iter())
+                    .filter(|p| p.stores.contains(&s.store_id))
+                    .map(|p| p.blob_id),
+            );
+        }
         removed.extend(list.removed.iter().copied());
         removed_stores.extend(list.removed_stores.iter().copied());
         for s in &list.stores {
@@ -598,7 +617,10 @@ pub fn union<'a>(lists: impl IntoIterator<Item = &'a FileList>) -> FileList {
     stores.retain(|id, _| !removed_stores.contains(id));
     let mut files: Vec<FileEntry> = files.into_values().collect();
     for p in files.iter_mut().flat_map(|f| f.pieces.iter_mut()) {
-        p.stores.retain(|s| !removed_stores.contains(s));
+        let blob = p.blob_id;
+        p.stores.retain(|s| {
+            !removed_stores.contains(s) && held.get(s).is_none_or(|h| h.contains(&blob))
+        });
     }
     FileList {
         files,
@@ -616,7 +638,7 @@ pub fn copies(list: &FileList, file: &FileEntry) -> usize {
         .map(|p| {
             list.stores
                 .iter()
-                .filter(|s| p.stores.contains(&s.store_id))
+                .filter(|s| p.stores.contains(&s.store_id) && s.kind != STORE_DEVICE_CLEARABLE)
                 .map(|s| (s.kind, s.location.as_str()))
                 .collect::<BTreeSet<_>>()
                 .len()
@@ -741,6 +763,40 @@ mod tests {
         };
         let abc = union([&a, &b, &c]);
         assert_eq!(copies(&abc, &abc.files[0]), 1);
+    }
+
+    #[test]
+    fn a_device_says_what_it_holds_and_a_clearable_one_is_not_a_copy() {
+        let device = |kind| Store {
+            store_id: [8; 16],
+            kind,
+            label: "Android".into(),
+            location: "device:08".into(),
+            cap: 100,
+        };
+        // Another list still carries the device as a holder of the piece; the device's own list no longer does.
+        let other = FileList {
+            files: vec![file(1, &[1, 8])],
+            stores: vec![store(1)],
+            ..FileList::default()
+        };
+        let dropped = FileList {
+            files: vec![file(1, &[])],
+            stores: vec![device(STORE_DEVICE)],
+            ..FileList::default()
+        };
+        let all = union([&other, &dropped]);
+        assert_eq!(copies(&all, &all.files[0]), 1);
+        let holds = |kind| FileList {
+            files: vec![file(1, &[8])],
+            stores: vec![device(kind)],
+            ..FileList::default()
+        };
+        let durable = union([&other, &holds(STORE_DEVICE)]);
+        assert_eq!(copies(&durable, &durable.files[0]), 2);
+        let clearable = union([&other, &holds(STORE_DEVICE_CLEARABLE)]);
+        assert_eq!(copies(&clearable, &clearable.files[0]), 1);
+        assert_eq!(clearable.files[0].pieces[0].stores.len(), 2);
     }
 
     #[test]

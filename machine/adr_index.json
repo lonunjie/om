@@ -5207,6 +5207,15 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0464",
+      "title": "A person's own devices as places of the storage pool",
+      "status": "Accepted",
+      "date": "2027-01-01",
+      "path": "decisions/ADR-0464-phones-and-computers-as-pool-members.md",
+      "amends": [],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0465",
       "title": "A large file sent straight to the other person, in pieces",
       "status": "Accepted by operator delegation (2027-01-01)",

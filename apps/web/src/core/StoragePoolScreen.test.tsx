@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryBlobStore, type PoolOp, type PoolReply, type PoolView } from "@om/core-wasm";
 import type { EncryptedKv } from "@om/platform-api";
 import { PoolStoreError } from "@om/provider-http";
+import type { PoolDevicePort } from "../pool/device";
 import { createPoolService } from "../pool/service";
 import { StoragePoolScreen } from "./StoragePoolScreen";
 
@@ -14,7 +15,7 @@ const ON: PoolView = { ...OFF, on: true, recoveryKey: true, needsRecoveryKey: fa
 
 type Drive = NonNullable<Parameters<typeof createPoolService>[0]["drive"]>;
 
-function setup(start: PoolView = OFF, more: { readonly drive?: Drive; readonly now?: () => number } = {}) {
+function setup(start: PoolView = OFF, more: { readonly drive?: Drive; readonly now?: () => number; readonly device?: PoolDevicePort } = {}) {
   let view = start;
   const ops: PoolOp[] = [];
   const kept = new Map<string, Uint8Array>();
@@ -31,6 +32,10 @@ function setup(start: PoolView = OFF, more: { readonly drive?: Drive; readonly n
       view = ON;
     }
     if (op.op === "add_store") view = { ...view, stores: [...view.stores, { storeId: `s${String(view.stores.length)}`, store: op.store, label: op.label, location: op.location, cap: op.cap ?? 0 }] };
+    if (op.op === "set_device") {
+      const mine = { storeId: "me", store: op.durable ? 3 : 5, label: op.label, location: "device:me", cap: op.cap, mine: true } as const;
+      view = { ...view, stores: [...view.stores.filter((s) => s.mine !== true), mine] };
+    }
     if (op.op === "forget_store") view = { ...view, stores: view.stores.filter((s) => s.storeId !== op.storeId) };
     if (op.op === "list_object") return Promise.resolve({ name: "n", bytes: "00" });
     return Promise.resolve({ view });
@@ -44,8 +49,9 @@ function setup(start: PoolView = OFF, more: { readonly drive?: Drive; readonly n
     s3Store: (_, keys) => (keys.secretAccessKey === "good" ? createMemoryBlobStore() : { ...createMemoryBlobStore(), pools: () => Promise.reject(new PoolStoreError("unauthorized")) }),
     ...more,
   });
-  render(<StoragePoolScreen pool={pool} />);
-  return { ops, kept, pool };
+  const saved: string[] = [];
+  render(<StoragePoolScreen pool={pool} save={(file) => { saved.push(file.name); return Promise.resolve(); }} />);
+  return { ops, kept, pool, saved };
 }
 
 afterEach(cleanup);
@@ -137,5 +143,52 @@ describe("your own storage", () => {
     setup(ON);
     await screen.findByText("Where files are kept");
     expect(screen.queryByRole("button", { name: "Use Google Drive" })).toBeNull();
+  });
+
+  const port = (over: Partial<PoolDevicePort> = {}): PoolDevicePort => ({ label: "Android", durable: () => Promise.resolve(true), free: () => Promise.resolve(100e9), unmetered: () => true, ...over });
+
+  it("keeps files on this device by default, at most 5 GB, and stays off once switched off", async () => {
+    const user = userEvent.setup();
+    const { ops, pool } = setup(ON, { device: port() });
+    expect(await screen.findByText("This device")).toBeTruthy();
+    expect(ops.find((o) => o.op === "set_device")).toEqual({ op: "set_device", label: "Android", cap: 5_000_000_000, durable: true });
+    await user.click(screen.getByRole("button", { name: "Remove This device" }));
+    await vi.waitFor(() => { expect(screen.queryByText("This device")).toBeNull(); });
+    await pool.resume();
+    expect(ops.filter((o) => o.op === "set_device")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Keep files on this device" }));
+    expect(await screen.findByText("This device")).toBeTruthy();
+    await user.clear(screen.getByLabelText("Space on this device (GB)"));
+    await user.type(screen.getByLabelText("Space on this device (GB)"), "2");
+    await user.click(screen.getByRole("button", { name: "Change the limit" }));
+    await vi.waitFor(() => { expect(ops.filter((o) => o.op === "set_device").at(-1)).toMatchObject({ cap: 2_000_000_000 }); });
+    // Turning the pool off does not make the place again on the way out.
+    const made = ops.filter((o) => o.op === "set_device").length;
+    await user.click(screen.getByRole("button", { name: "Turn off on this device" }));
+    await vi.waitFor(() => { expect(ops.some((o) => o.op === "turn_off")).toBe(true); });
+    expect(ops.filter((o) => o.op === "set_device")).toHaveLength(made);
+  });
+
+  it("says a browser that may clear the files does not count, and that files wait on mobile data", async () => {
+    setup(ON, { device: port({ durable: () => Promise.resolve(false), unmetered: () => false }) });
+    expect(await screen.findByText("Not counted as a copy: this browser may clear it")).toBeTruthy();
+    expect(screen.getByText("New files wait for Wi-Fi")).toBeTruthy();
+    // The device is no second place while it does not count.
+    expect(screen.getByText("Add two places so every file has two copies")).toBeTruthy();
+  });
+
+  it("keeps nothing by itself on a nearly full device", async () => {
+    const { ops } = setup(ON, { device: port({ free: () => Promise.resolve(100e6) }) });
+    expect(await screen.findByRole("button", { name: "Keep files on this device" })).toBeTruthy();
+    expect(ops.some((o) => o.op === "set_device")).toBe(false);
+  });
+
+  it("shows a file that is only on a device that is not here, without offering to save it", async () => {
+    const other = { storeId: "p", store: 3, label: "iPhone", location: "device:p", cap: 1 } as const;
+    const piece = { blobId: "b", name: "pool/x/piece/b", size: 5, stores: ["p"] };
+    setup({ ...ON, stores: [other], files: [{ fileId: "f", name: "trip.mp4", mediaType: "video/mp4", size: 5, addedMs: 0, copies: 1, pieces: [piece] }] });
+    expect(await screen.findByText("Only on another device")).toBeTruthy();
+    expect(screen.getByText("Your other device (iPhone)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save trip.mp4" })).toBeNull();
   });
 });

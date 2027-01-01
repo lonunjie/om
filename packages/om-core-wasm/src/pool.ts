@@ -9,6 +9,7 @@ export type PoolOp =
   | { readonly op: "join"; readonly secret: string; readonly objects: readonly string[] }
   | { readonly op: "add_store"; readonly store: PoolStoreKind; readonly label: string; readonly location: string; readonly cap?: number }
   | { readonly op: "forget_store"; readonly storeId: string }
+  | { readonly op: "set_device"; readonly label: string; readonly cap: number; readonly durable: boolean }
   | { readonly op: "keep"; readonly messageId: string; readonly index: number }
   | { readonly op: "forget_file"; readonly fileId: string }
   | { readonly op: "stored" | "missing"; readonly blobId: string; readonly storeId: string }
@@ -17,13 +18,16 @@ export type PoolOp =
   | { readonly op: "seal_piece"; readonly blobId: string; readonly plaintext: string }
   | { readonly op: "open_piece"; readonly blobId: string; readonly ciphertext: string };
 
-/** 1: the owner's Beacon (their R2 bucket). 2: S3-compatible, a NAS included. 4: Google Drive (3 is a device that keeps files). */
+/** 1: the owner's Beacon (their R2 bucket). 2: S3-compatible, a NAS included. 4: Google Drive. */
 export type PoolStoreKind = 1 | 2 | 4;
+/** A device of the person's own (ADR-0464): 3 keeps files durably, 5 may have them cleared and is not counted as a copy. */
+export type PoolDeviceKind = 3 | 5;
+export const isPoolDevice = (kind: PoolStoreKind | PoolDeviceKind): kind is PoolDeviceKind => kind === 3 || kind === 5;
 
 export interface PoolPieceView { readonly blobId: string; readonly name: string; readonly size: number; readonly stores: readonly string[] }
 export interface PoolFileView { readonly fileId: string; readonly name: string; readonly mediaType: string; readonly size: number; readonly addedMs: number; readonly copies: number; readonly pieces: readonly PoolPieceView[] }
 /** `cap`: the most the pool writes there, in bytes; 0 for no cap of its own. */
-export interface PoolStoreView { readonly storeId: string; readonly store: PoolStoreKind; readonly label: string; readonly location: string; readonly cap: number }
+export interface PoolStoreView { readonly storeId: string; readonly store: PoolStoreKind | PoolDeviceKind; readonly label: string; readonly location: string; readonly cap: number; readonly mine?: boolean }
 export interface PoolView {
   readonly on: boolean;
   /** The files code to write down, until `code_saved`. */
@@ -77,6 +81,12 @@ export interface PoolSync {
   readonly view: PoolView;
 }
 
+/** What this device does as a place: which files it keeps, and whether it may move bytes to itself now. */
+export interface PoolDeviceChoice {
+  readonly wants: (fileId: string) => boolean;
+  readonly fetch: boolean;
+}
+
 /** Copies each kept file should have, in places that can fail separately (ADR-0419 decision 5). */
 export const POOL_TARGET_COPIES = 2;
 
@@ -119,8 +129,12 @@ export async function joinPool(core: PoolCore, store: BlobStore, secret: string)
  * One pass: read the other devices' lists, check what each store really holds, make the missing copies, delete the pieces
  * of removed files and write this device's list. A store that fails is left out of the pass; nothing is taken from it as
  * gone. Safe to run again at any point.
+ *
+ * This device as a place (`mine`, ADR-0464) comes after the stores, so that its copy never means one fewer of theirs. It
+ * takes the files it `wants`, up to its cap, when it may `fetch` now, and drops one it no longer wants only when a store
+ * reached in this pass holds it. Another device is never opened: it copies for itself.
  */
-export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => BlobStore | null): Promise<PoolSync> {
+export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => BlobStore | null, device: PoolDeviceChoice = { wants: () => true, fetch: true }): Promise<PoolSync> {
   const failed = new Set<string>();
   const full = new Set<string>();
   let view = await viewOf(core, { op: "view" });
@@ -131,7 +145,7 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
   const known = new Map<string, BlobStore>();
   for (let round = 0; round < 2; round++) {
     for (const s of view.stores) {
-      if (known.has(s.storeId) || failed.has(s.storeId)) continue;
+      if (isPoolDevice(s.store) || known.has(s.storeId) || failed.has(s.storeId)) continue;
       const store = open(s);
       if (!store) continue;
       try {
@@ -145,12 +159,19 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
     view = await viewOf(core, { op: "view" });
   }
 
-  // What each store really holds: a lost object counts as no copy, an unlisted one counts again.
-  for (const [storeId, store] of known) {
+  // Where pieces are: the stores reached, and this device. Lists are written only to the stores.
+  const holding = new Map(known);
+  const mine = view.stores.find((s) => s.mine === true);
+  const local = mine ? open(mine) : null;
+  if (mine && local) holding.set(mine.storeId, local);
+
+  // What each really holds: a lost object counts as no copy, an unlisted one counts again.
+  for (const [storeId, store] of holding) {
     let names: Set<string>;
     try {
       names = new Set(await store.list(`pool/${poolId}/piece/`));
     } catch {
+      holding.delete(storeId);
       known.delete(storeId);
       failed.add(storeId);
       continue;
@@ -168,36 +189,64 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
   for (const p of view.files.flatMap((f) => f.pieces)) for (const s of p.stores) used.set(s, (used.get(s) ?? 0) + sealedSize(p));
   const caps = new Map(view.stores.map((s) => [s.storeId, s.cap]));
 
+  /** Write one piece into one store, within its cap. False when it did not go. */
+  const copy = async (p: PoolPieceView, storeId: string, store: BlobStore, sealed: () => Promise<Uint8Array | null>): Promise<boolean> => {
+    const cap = caps.get(storeId) ?? 0;
+    if (cap > 0 && (used.get(storeId) ?? 0) + sealedSize(p) > cap) {
+      full.add(storeId);
+      return false;
+    }
+    const bytes = await sealed();
+    if (!bytes) return false;
+    try {
+      await store.put(p.name, bytes);
+    } catch (e) {
+      (isFull(e) ? full : failed).add(storeId);
+      return false;
+    }
+    used.set(storeId, (used.get(storeId) ?? 0) + sealedSize(p));
+    await core.do({ op: "stored", blobId: p.blobId, storeId });
+    return true;
+  };
+  const from = (p: PoolPieceView): BlobStore[] => p.stores.flatMap((s) => holding.get(s) ?? []);
+
+  const uncounted = new Set(view.stores.filter((s) => s.store === 5).map((s) => s.storeId));
   for (const p of view.files.flatMap((f) => f.pieces)) {
-    const have = p.stores.filter((s) => known.has(s));
-    let need = POOL_TARGET_COPIES - p.stores.length;
+    let need = POOL_TARGET_COPIES - p.stores.filter((s) => !uncounted.has(s)).length;
     if (need <= 0) continue;
     let sealed: Uint8Array | null | undefined;
     for (const [storeId, store] of known) {
-      if (need <= 0 || have.includes(storeId)) continue;
-      const cap = caps.get(storeId) ?? 0;
-      if (cap > 0 && (used.get(storeId) ?? 0) + sealedSize(p) > cap) {
-        full.add(storeId);
-        continue;
-      }
-      sealed ??= await sealedPiece(core, p, have.flatMap((s) => known.get(s) ?? []));
-      if (!sealed) break;
-      try {
-        await store.put(p.name, sealed);
-      } catch (e) {
-        (isFull(e) ? full : failed).add(storeId);
-        continue;
-      }
-      used.set(storeId, (used.get(storeId) ?? 0) + sealedSize(p));
-      await core.do({ op: "stored", blobId: p.blobId, storeId });
-      need--;
+      if (need <= 0 || p.stores.includes(storeId)) continue;
+      if (await copy(p, storeId, store, async () => (sealed ??= await sealedPiece(core, p, from(p))))) need--;
+      if (sealed === null) break;
     }
+  }
+
+  view = await viewOf(core, { op: "view" });
+
+  if (mine && local && holding.has(mine.storeId)) {
+    for (const file of view.files) {
+      const wanted = device.wants(file.fileId);
+      for (const p of file.pieces) {
+        const here = p.stores.includes(mine.storeId);
+        if (wanted && !here && device.fetch) await copy(p, mine.storeId, local, () => sealedPiece(core, p, from(p)));
+        if (!wanted && here && p.stores.some((s) => known.has(s))) {
+          try {
+            await local.delete(p.name);
+            await core.do({ op: "missing", blobId: p.blobId, storeId: mine.storeId });
+          } catch {
+            failed.add(mine.storeId);
+          }
+        }
+      }
+    }
+    view = await viewOf(core, { op: "view" });
   }
 
   for (const p of view.removedPieces) {
     for (const storeId of p.stores) {
       try {
-        const store = known.get(storeId);
+        const store = holding.get(storeId);
         if (!store) continue;
         await store.delete(p.name);
         await core.do({ op: "missing", blobId: p.blobId, storeId });
@@ -218,6 +267,19 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
     }
   }
   return { failed, full, view: await viewOf(core, { op: "view" }) };
+}
+
+/** A kept piece's plaintext, from the first of `from` with a good copy. Core checks the digest and the seal. */
+export async function openPoolPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[]): Promise<Uint8Array | null> {
+  for (const store of from) {
+    try {
+      const got = await store.get(piece.name);
+      if (!got) continue;
+      const opened = await core.do({ op: "open_piece", blobId: piece.blobId, ciphertext: toHex(got) });
+      if (opened.bytes !== undefined) return fromHex(opened.bytes);
+    } catch { /* try the next */ }
+  }
+  return null;
 }
 
 /** A store's own "no room" (`PoolStoreError` of the real stores). */

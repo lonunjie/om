@@ -140,4 +140,45 @@ describe.skipIf(!present)("the storage pool through the real Core", () => {
     expect(pass.view.files[0]?.copies).toBe(0);
     expect([...small.objects.keys()].filter((n) => n.includes("/piece/"))).toEqual([]);
   }, 60_000);
+
+  it("fills the stores first, then this device, and another device believes only what this one says (ADR-0464)", async () => {
+    const { alice, messageId } = await aliceWithAFile(createMemoryProvider(), Uint8Array.from({ length: 70_000 }, (_, i) => i & 255));
+    const key = await newKey(alice);
+    await alice.core.do({ op: "turn_on", secret: key });
+    await alice.core.do({ op: "add_store", store: 2, label: "NAS", location: "nas.example/om" });
+    const made = await alice.core.do({ op: "set_device", label: "Android", cap: 1_000_000, durable: false });
+    const mine = made.view?.stores.find((s) => s.mine === true);
+    if (!mine) throw new Error("no device place");
+    expect(mine.store).toBe(5);
+    await alice.core.do({ op: "keep", messageId, index: 0 });
+    const nas = createMemoryBlobStore();
+    const here = createMemoryBlobStore();
+    const open = (s: PoolStoreView) => (s.mine === true ? here : nas);
+
+    // Mobile data: the store is filled, the device waits.
+    await syncPool(alice.core, open, { wants: () => true, fetch: false });
+    expect([...here.objects.keys()]).toEqual([]);
+    let pass = await syncPool(alice.core, open);
+    const piece = pass.view.files[0]?.pieces[0];
+    if (!piece) throw new Error("nothing kept");
+    expect(here.objects.has(piece.name)).toBe(true);
+    // Storage that may be cleared is no copy; no list is written there.
+    expect(pass.view.files[0]?.copies).toBe(1);
+    expect([...here.objects.keys()]).toEqual([piece.name]);
+    await alice.core.do({ op: "set_device", label: "Android", cap: 1_000_000, durable: true });
+    pass = await syncPool(alice.core, open);
+    expect(pass.view.files[0]?.copies).toBe(2);
+
+    const carol = await boot(createMemoryProvider(), asProfileId("carol"));
+    expect((await joinPool(carol.core, nas, key)).view?.files[0]?.copies).toBe(2);
+    expect((await carol.core.do({ op: "missing", blobId: piece.blobId, storeId: mine.storeId })).refused).toBe("invalid");
+
+    // Unticked: dropped here because the NAS has it, and the other device learns that.
+    pass = await syncPool(alice.core, open, { wants: () => false, fetch: true });
+    expect(here.objects.size).toBe(0);
+    expect(pass.view.files[0]?.copies).toBe(1);
+    const after = await syncPool(carol.core, (s) => (s.mine === true ? null : nas));
+    expect(after.view.files[0]?.copies).toBe(1);
+  }, 60_000);
 });
+

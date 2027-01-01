@@ -2,9 +2,10 @@
 // The storage pool in the app (ADR-0419): Core keeps the key and the file list, `syncPool` moves the sealed bytes, and this
 // keeps the two in step. Storage keys (S3, a NAS) stay in the identity's sealed store on this device; Google's hour-long
 // token is held in memory only, so closing the app forgets it (ADR-0130 point 2). The pool's list carries only where a store is.
-import { joinPool, syncPool, type BlobStore, type PoolCore, type PoolOp, type PoolRefusal, type PoolReply, type PoolStoreView, type PoolView } from "@om/core-wasm";
+import { isPoolDevice, joinPool, openPoolPiece, syncPool, type BlobStore, type PoolCore, type PoolOp, type PoolRefusal, type PoolReply, type PoolStoreView, type PoolView } from "@om/core-wasm";
 import type { EncryptedKv } from "@om/platform-api";
 import { PoolStoreError, parseS3Location, type S3Credentials } from "@om/provider-http";
+import { createDevicePoolStore, defaultDeviceCap, type PoolDevicePort } from "./device";
 import type { DriveGrant } from "./google";
 
 /**
@@ -17,6 +18,29 @@ export type PoolPlace =
   | { readonly kind: "drive"; readonly cap?: number };
 
 export type PlaceProblem = "unreachable" | "unauthorized" | "invalid" | "declined" | "other_account";
+
+/** How this device keeps files (ADR-0464). Kept on this device only. */
+export interface DeviceChoice {
+  /** The person switched keeping files here off. */
+  readonly off?: boolean;
+  /** The place this device last was, so that a removal from another device is not undone. */
+  readonly storeId?: string | undefined;
+  readonly mode: "all" | "chosen";
+  /** File ids, for "chosen". */
+  readonly chosen: readonly string[];
+  /** Copy files here over a connection that may cost money too. */
+  readonly anyNetwork: boolean;
+}
+const FRESH: DeviceChoice = { mode: "all", chosen: [], anyNetwork: false };
+const DEVICE_KEY = "pool-device";
+
+export interface PoolDeviceState extends DeviceChoice {
+  readonly durable: boolean;
+  /** Files wait for a connection that costs nothing. */
+  readonly waiting: boolean;
+}
+
+export interface SavedFile { readonly name: string; readonly mediaType: string; readonly parts: readonly Uint8Array[] }
 
 /** Below the free allowance of the services people mostly have (ADR-0419 decision 6). */
 export const DEFAULT_CAP = 10_000_000_000;
@@ -33,6 +57,8 @@ export interface PoolSnapshot {
   readonly signedOut: readonly string[];
   /** This build can offer Google Drive. */
   readonly drive: boolean;
+  /** Null where this device cannot be a place, or the pool is off. */
+  readonly device: PoolDeviceState | null;
 }
 
 export interface PoolService {
@@ -53,6 +79,14 @@ export interface PoolService {
   /** Get the files back on a new device, from one store. */
   join(secret: string, place: PoolPlace): Promise<PlaceProblem | PoolRefusal | null>;
   turnOff(): Promise<void>;
+  /** Keep files on this device, at most `cap` bytes. Call straight from a press: the browser may ask to keep them. */
+  keepHere(cap: number): Promise<PlaceProblem | null>;
+  /** Ask the browser again not to clear the files. Call straight from a press. */
+  askToKeep(): Promise<void>;
+  setDevice(change: Partial<Pick<DeviceChoice, "mode" | "anyNetwork">>): Promise<void>;
+  chooseFile(fileId: string, on: boolean): Promise<void>;
+  /** A kept file's bytes, from this device or a store that can be reached; null when neither has it. */
+  read(fileId: string): Promise<SavedFile | null>;
 }
 
 export interface PoolPorts {
@@ -73,6 +107,8 @@ export interface PoolPorts {
     readonly revoke: (token: string) => Promise<void>;
   };
   readonly now?: () => number;
+  /** This device as a place; absent where it cannot be one. */
+  readonly device?: PoolDevicePort;
 }
 
 const BEACON = 1;
@@ -94,7 +130,7 @@ interface Reached {
 const problemOf = (e: unknown): PlaceProblem => (e instanceof PoolStoreError && e.failure === "unauthorized" ? "unauthorized" : "unreachable");
 
 export function createPoolService(ports: PoolPorts): PoolService {
-  let snapshot: PoolSnapshot = { view: null, busy: false, failed: [], full: [], signedOut: [], drive: ports.drive !== undefined };
+  let snapshot: PoolSnapshot = { view: null, busy: false, failed: [], full: [], signedOut: [], drive: ports.drive !== undefined, device: null };
   const now = ports.now ?? Date.now;
   const listeners = new Set<() => void>();
   const set = (next: Partial<PoolSnapshot>): void => {
@@ -134,7 +170,50 @@ export function createPoolService(ports: PoolPorts): PoolService {
     return g && g.expiresAt > now() + 60_000 ? g : null;
   };
 
+  const local = createDevicePoolStore(ports.kv);
+  const choice = async (): Promise<DeviceChoice> => {
+    const got = await ports.kv.get(DEVICE_KEY);
+    if (!got.ok || got.value === undefined) return FRESH;
+    return { ...FRESH, ...(JSON.parse(new TextDecoder().decode(got.value)) as Partial<DeviceChoice>) };
+  };
+  const remember = async (next: DeviceChoice): Promise<void> => {
+    await ports.kv.put(DEVICE_KEY, new TextEncoder().encode(JSON.stringify(next)));
+  };
+  const clearLocal = async (): Promise<void> => {
+    for (const name of await local.list("pool/")) await local.delete(name);
+  };
+
+  /** Make, keep or drop this device's place, as the person's choice says. On by default (ADR-0464). */
+  const settleDevice = async (view: PoolView): Promise<DeviceChoice> => {
+    let c = await choice();
+    const port = ports.device;
+    if (!port) return c;
+    let mine = view.stores.find((s) => s.mine === true);
+    // Removed from another device: that was the person's choice too.
+    if (!mine && c.storeId !== undefined) {
+      c = { ...c, off: true, storeId: undefined };
+      await remember(c);
+    }
+    const cap = mine ? mine.cap : c.off === true ? 0 : defaultDeviceCap(await port.free());
+    if (cap <= 0) {
+      set({ device: { ...c, durable: false, waiting: false } });
+      return c;
+    }
+    const durable = await port.durable(false);
+    if (!mine || (mine.store === 3) !== durable) {
+      const r = await core({ op: "set_device", label: port.label, cap, durable });
+      mine = r.view?.stores.find((s) => s.mine === true);
+    }
+    if (mine && c.storeId !== mine.storeId) {
+      c = { ...c, storeId: mine.storeId };
+      await remember(c);
+    }
+    set({ device: { ...c, durable, waiting: !c.anyNetwork && !port.unmetered() } });
+    return c;
+  };
+
   const openStore = async (s: PoolStoreView): Promise<BlobStore | null> => {
+    if (isPoolDevice(s.store)) return s.mine === true ? local : null;
     if (s.store === BEACON) return ports.beaconStore(s.location);
     if (s.store === DRIVE) {
       const g = grant(s.location);
@@ -145,8 +224,15 @@ export function createPoolService(ports: PoolPorts): PoolService {
   };
 
   const pass = async (): Promise<void> => {
-    const view = (await core({ op: "view" })).view;
-    if (!view?.on) return;
+    let view = (await core({ op: "view" })).view;
+    if (!view?.on) {
+      set({ device: null });
+      return;
+    }
+    const c = await settleDevice(view);
+    view = (await core({ op: "view" })).view ?? view;
+    // A place this device no longer is keeps nothing.
+    if (ports.device && !view.stores.some((s) => s.mine === true)) await clearLocal();
     const stores = new Map<string, BlobStore>();
     const signedOut: string[] = [];
     for (const s of view.stores) {
@@ -154,9 +240,13 @@ export function createPoolService(ports: PoolPorts): PoolService {
       if (store) stores.set(s.storeId, store);
       else if (s.store === DRIVE && ports.drive) signedOut.push(s.storeId);
     }
-    const done = await syncPool({ do: core, open: ports.open }, (s) => stores.get(s.storeId) ?? null);
+    const chosen = new Set(c.chosen);
+    const done = await syncPool({ do: core, open: ports.open }, (s) => stores.get(s.storeId) ?? null, {
+      wants: (fileId) => c.mode === "all" || chosen.has(fileId),
+      fetch: c.anyNetwork || (ports.device?.unmetered() ?? true),
+    });
     // A store this device has no key for is one it could not use.
-    const unopened = done.view.stores.filter((s) => !stores.has(s.storeId) && !signedOut.includes(s.storeId)).map((s) => s.storeId);
+    const unopened = done.view.stores.filter((s) => !isPoolDevice(s.store) && !stores.has(s.storeId) && !signedOut.includes(s.storeId)).map((s) => s.storeId);
     set({ view: done.view, failed: [...new Set([...done.failed, ...unopened])], full: [...done.full], signedOut });
   };
 
@@ -206,7 +296,9 @@ export function createPoolService(ports: PoolPorts): PoolService {
   /** Google's window has to open while the press is still being handled, so this runs before anything is waited for. */
   const signInFor = (place: PoolPlace): Promise<DriveGrant | null> | undefined => (place.kind === "drive" ? ports.drive?.signIn() : undefined);
 
+  /** Keys of a place that is being left. */
   const forgetSecret = async (s: PoolStoreView): Promise<void> => {
+    if (s.mine === true) await clearLocal();
     if (s.store === S3) await ports.kv.delete(keysAt(s.location));
     if (s.store === DRIVE) {
       const g = grant(s.location);
@@ -222,7 +314,15 @@ export function createPoolService(ports: PoolPorts): PoolService {
     },
     getSnapshot: () => snapshot,
     resume: () => busy(pass),
-    turnOn: (secret) => busy(async () => (await core({ op: "turn_on", ...(secret === undefined ? {} : { secret }) })).refused ?? null),
+    turnOn: async (secret) => {
+      // Asked while the press is being handled.
+      await ports.device?.durable(true);
+      return busy(async () => {
+        const refused = (await core({ op: "turn_on", ...(secret === undefined ? {} : { secret }) })).refused ?? null;
+        if (refused === null) await pass();
+        return refused;
+      });
+    },
     codeSaved: () => busy(async () => { await core({ op: "code_saved" }); }),
     addStore: async (place) => {
       const signedIn = await signInFor(place);
@@ -254,6 +354,7 @@ export function createPoolService(ports: PoolPorts): PoolService {
     removeStore: (storeId) => busy(async () => {
       const s = snapshot.view?.stores.find((x) => x.storeId === storeId);
       if (s) await forgetSecret(s);
+      if (s?.mine === true) await remember({ ...(await choice()), off: true, storeId: undefined });
       await core({ op: "forget_store", storeId });
       await pass();
     }),
@@ -269,7 +370,10 @@ export function createPoolService(ports: PoolPorts): PoolService {
       await pass();
     }),
     join: async (secret, place) => {
-      const signedIn = await signInFor(place);
+      // Google's window first: it has to open while the press is being handled.
+      const signingIn = signInFor(place);
+      await ports.device?.durable(true);
+      const signedIn = await signingIn;
       return busy(async () => {
         const at = await reach(place, signedIn);
         if (typeof at === "string") return at;
@@ -286,9 +390,64 @@ export function createPoolService(ports: PoolPorts): PoolService {
       });
     },
     turnOff: () => busy(async () => {
+      // Tell the other devices that this one no longer holds anything, while the stores can still be written.
+      const mine = snapshot.view?.stores.find((s) => s.mine === true);
+      if (mine) {
+        await core({ op: "forget_store", storeId: mine.storeId });
+        await remember({ ...FRESH, off: true });
+        await pass();
+      }
       for (const s of snapshot.view?.stores ?? []) await forgetSecret(s);
       await core({ op: "turn_off" });
-      set({ failed: [], full: [], signedOut: [] });
+      if (ports.device) {
+        await clearLocal();
+        await ports.kv.delete(DEVICE_KEY);
+      }
+      set({ failed: [], full: [], signedOut: [], device: null });
+    }),
+    keepHere: async (cap) => {
+      if (!Number.isSafeInteger(cap) || cap <= 0) return "invalid";
+      const durable = await ports.device?.durable(true);
+      return busy(async () => {
+        if (!ports.device || durable === undefined) return "unreachable";
+        const r = await core({ op: "set_device", label: ports.device.label, cap, durable });
+        const mine = r.view?.stores.find((s) => s.mine === true);
+        if (r.refused || !mine) return "invalid";
+        await remember({ ...(await choice()), off: false, storeId: mine.storeId });
+        await pass();
+        return null;
+      });
+    },
+    askToKeep: async () => {
+      await ports.device?.durable(true);
+      await busy(pass);
+    },
+    setDevice: (change) => busy(async () => {
+      await remember({ ...(await choice()), ...change });
+      await pass();
+    }),
+    chooseFile: (fileId, on) => busy(async () => {
+      const c = await choice();
+      await remember({ ...c, chosen: on ? [...new Set([...c.chosen, fileId])] : c.chosen.filter((f) => f !== fileId) });
+      await pass();
+    }),
+    read: (fileId) => busy(async () => {
+      const file = snapshot.view?.files.find((f) => f.fileId === fileId);
+      if (!file) return null;
+      const parts: Uint8Array[] = [];
+      for (const p of file.pieces) {
+        // This device first, then the stores that answered.
+        const holders = (snapshot.view?.stores ?? []).filter((s) => p.stores.includes(s.storeId)).sort((a, b) => Number(b.mine === true) - Number(a.mine === true));
+        const from: BlobStore[] = [];
+        for (const s of holders) {
+          const store = await openStore(s);
+          if (store) from.push(store);
+        }
+        const plain = await openPoolPiece({ do: core, open: ports.open }, p, from);
+        if (!plain) return null;
+        parts.push(plain);
+      }
+      return { name: file.name, mediaType: file.mediaType, parts };
     }),
   };
 }

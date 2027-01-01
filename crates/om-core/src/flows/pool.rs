@@ -73,6 +73,9 @@ pub struct PoolRec {
     /// `blob_id/store_id` pairs found not to be there; local only.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     missing: BTreeSet<String>,
+    /// The store id of this device as a place, while it keeps files (ADR-0464).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<Hex>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -102,6 +105,12 @@ pub enum PoolOp {
     },
     ForgetStore {
         store_id: String,
+    },
+    /// Keep files on this device, or change how (ADR-0464). `durable`: the storage will not be cleared on its own.
+    SetDevice {
+        label: String,
+        cap: u64,
+        durable: bool,
     },
     /// Keep a file of a message; a large file's pieces are kept together.
     Keep {
@@ -174,6 +183,8 @@ pub struct PoolStoreView {
     pub label: String,
     pub location: String,
     pub cap: u64,
+    /// This is the device asking.
+    pub mine: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -402,6 +413,7 @@ impl PoolRec {
                     label: s.label.clone(),
                     location: s.location.clone(),
                     cap: s.cap,
+                    mine: self.device.as_ref() == Some(&hex(&s.store_id)),
                 })
                 .collect(),
             files: all
@@ -517,6 +529,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             code: None,
             sources: BTreeMap::new(),
             missing: BTreeSet::new(),
+            device: None,
         }
     }
 
@@ -666,6 +679,53 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 let mut own = rec.own_list();
                 own.removed_stores.insert(id);
                 rec.set_own(&own);
+                if rec.device.as_ref() == Some(&hex(&id)) {
+                    rec.device = None;
+                }
+            }
+            PoolOp::SetDevice {
+                label,
+                cap,
+                durable,
+            } => {
+                if label.len() > pool::MAX_LABEL_BYTES || cap == 0 {
+                    return refused("invalid");
+                }
+                let kind = if durable {
+                    pool::STORE_DEVICE
+                } else {
+                    pool::STORE_DEVICE_CLEARABLE
+                };
+                let all = rec.union();
+                let mine = rec
+                    .device
+                    .as_deref()
+                    .and_then(id16)
+                    .filter(|id| !all.removed_stores.contains(id));
+                let mut own = rec.own_list();
+                match own.stores.iter_mut().find(|s| Some(s.store_id) == mine) {
+                    Some(s) => {
+                        s.kind = kind;
+                        s.label = label;
+                        s.cap = cap;
+                    }
+                    None => {
+                        if all.stores.len() >= pool::MAX_STORES {
+                            return refused("full");
+                        }
+                        // Random, not the DeviceID.
+                        let store_id = self.rand16();
+                        own.stores.push(Store {
+                            store_id,
+                            kind,
+                            label,
+                            location: format!("device:{}", hex(&store_id)),
+                            cap,
+                        });
+                        rec.device = Some(hex(&store_id));
+                    }
+                }
+                rec.set_own(&own);
             }
             PoolOp::Keep { message_id, index } => {
                 let Some(refs) = self.pool_refs(&message_id, index) else {
@@ -723,6 +783,10 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 let (Some(blob), Some(store)) = (id32(&blob_id), id16(&store_id)) else {
                     return refused("not_found");
                 };
+                // Nobody says what another device holds.
+                if rec.another_device(&store) {
+                    return refused("invalid");
+                }
                 rec.missing.remove(&format!("{blob_id}/{store_id}"));
                 if !rec.edit_piece(&blob, |p| {
                     p.stores.insert(store);
@@ -731,9 +795,24 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 }
             }
             PoolOp::Missing { blob_id, store_id } => {
-                let (Some(blob), Some(_)) = (id32(&blob_id), id16(&store_id)) else {
+                let (Some(blob), Some(store)) = (id32(&blob_id), id16(&store_id)) else {
                     return refused("not_found");
                 };
+                if rec.another_device(&store) {
+                    return refused("invalid");
+                }
+                // This device's own list is what others believe, so it stops claiming the piece there.
+                if rec.device.as_ref() == Some(&hex(&store)) {
+                    let mut own = rec.own_list();
+                    own.files
+                        .iter_mut()
+                        .flat_map(|f| f.pieces.iter_mut())
+                        .filter(|p| p.blob_id == blob)
+                        .for_each(|p| {
+                            p.stores.remove(&store);
+                        });
+                    rec.set_own(&own);
+                }
                 rec.missing
                     .insert(format!("{}/{}", hex(&blob), store_id.to_ascii_lowercase()));
             }
@@ -842,6 +921,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 }
 
 impl PoolRec {
+    fn another_device(&self, store: &Id) -> bool {
+        self.device.as_ref() != Some(&hex(store))
+            && self
+                .union()
+                .stores
+                .iter()
+                .any(|s| &s.store_id == store && pool::is_device(s.kind))
+    }
+
     fn piece(&self, blob_id: &str) -> Option<Piece> {
         self.union()
             .files

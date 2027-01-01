@@ -3651,6 +3651,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/pool/device.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/pool/device.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/pool/google.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -10260,6 +10274,13 @@
     },
     {
       "path": "decisions/ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0464-phones-and-computers-as-pool-members.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
