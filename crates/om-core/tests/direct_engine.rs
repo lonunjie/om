@@ -301,7 +301,7 @@ fn the_message_goes_at_once_and_the_file_crosses_a_direct_channel() {
 fn a_large_file_takes_one_live_offer_for_each_piece() {
     let mut p = active_pair();
     // Preparing sees no offer yet, so only the send can hold the bound for a message with more pieces than that.
-    let mut pieces = |p: &mut Pair, op: &str, n: usize| {
+    let pieces = |p: &mut Pair, op: &str, n: usize| {
         let attachments = (0..n)
             .map(|_| {
                 let (out, step) = p
