@@ -679,6 +679,14 @@ export interface AttachmentCopy {
     readonly unavailable: string;
     /** A file that goes straight to them cannot share a message with ordinary files. */
     readonly alone: string;
+    /** A large file in pieces (ADR-0465): what both people must do until it arrives. */
+    readonly keepOpen: string;
+    /** Over what can go straight to them; `limit` is the largest such file. */
+    readonly tooBigDirect: (limit: number) => string;
+    /** No room among the live offers until others finish or are taken back. */
+    readonly busy: string;
+    /** The same-Wi-Fi choice for this contact is off, and it is the way to send it. */
+    readonly needNearby: string;
     /** Outgoing states. */
     readonly waiting: string;
     readonly waitingNoWay: string;

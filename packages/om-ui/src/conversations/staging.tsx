@@ -74,6 +74,10 @@ export const MAX_STAGED = 8;
 export const PIECE_BYTES = 16 * 1024 * 1024 - SEAL_OVERHEAD;
 /** A message holds this many attachments, so a file is at most this many pieces. */
 export const MAX_PIECES = 32;
+/** Sent straight to them, each piece is one of Core's 16 live offers and stays sealed in memory until it arrives (ADR-0465). */
+export const MAX_DIRECT_PIECES = 16;
+/** Offers that still hold a place among those 16. */
+const LIVE_OFFER: ReadonlySet<string> = new Set(["waiting_for_recipient", "transferring", "peer_says_received"]);
 /** A video message stops by itself after this long (ADR-0402). */
 export const MAX_VIDEO_MS = 60_000;
 
@@ -140,6 +144,28 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
     return count <= MAX_PIECES && (limits.maxSpoolBytes === undefined || size + count * SEAL_OVERHEAD <= limits.maxSpoolBytes);
   };
 
+  /**
+   * A file too big for one object, offered straight to them in pieces (ADR-0465). Nothing is read here. Answers the tray
+   * item, or the words that refuse it. Without a way to send it straight, today's refusal stands.
+   */
+  const directPieces = async (f: PickedFile, slice: (start: number, end: number) => Promise<Uint8Array>, staging: readonly StagedItem[]): Promise<{ readonly item: StagedItem } | { readonly refused: string }> => {
+    const refused = { refused: att.tooBig(maxFile()) };
+    if (services.directChannel !== true) return refused;
+    // Where this host has the same-Wi-Fi choice, it is the way there: off for this contact means no way.
+    if (services.nearby !== undefined) {
+      const view = await services.nearby.state(conversationId).catch(() => null);
+      if (view?.enabled !== true) return view?.available === true ? { refused: `${att.tooBig(maxFile())} ${att.direct.needNearby}` } : refused;
+    }
+    const plan: AttachmentPlanView | null = await services.client.query({ kind: "PlanAttachment", ctx: services.ctx, size: PIECE_BYTES }).catch(() => null);
+    if (plan?.kind !== "offer_direct") return refused;
+    const count = Math.ceil(f.size / PIECE_BYTES);
+    if (count > MAX_DIRECT_PIECES) return { refused: att.direct.tooBigDirect(MAX_DIRECT_PIECES * PIECE_BYTES) };
+    const offers = await services.client.query({ kind: "GetDirectOffers", ctx: services.ctx }).catch(() => []);
+    const taken = offers.filter((o) => LIVE_OFFER.has(o.state)).length + staging.reduce((n, i) => n + (i.direct === true ? i.pieces?.count ?? 1 : 0), 0);
+    if (taken + count > MAX_DIRECT_PIECES) return { refused: att.direct.busy };
+    return { item: { id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: f.mimeType || "application/octet-stream", size: f.size, bytes: new Uint8Array(0), direct: true, pieces: { count, read: (i) => slice(i * PIECE_BYTES, Math.min(f.size, (i + 1) * PIECE_BYTES)) } } };
+  };
+
   const pickFiles = async (): Promise<void> => {
     if (files === undefined) return;
     setNotice(null);
@@ -175,6 +201,13 @@ export function useStaging({ services, att, conversationId, capture, staged, onS
       if (tooBig(f.size) && !isPack && slice !== undefined && goesInPieces(f.size)) {
         const count = Math.ceil(f.size / PIECE_BYTES);
         next.push({ id: `s${String(++stagedSeq)}`, kind: "file", name: safeFileName(f.name, att.file), mediaType: f.mimeType || "application/octet-stream", size: f.size, bytes: new Uint8Array(0), pieces: { count, read: (i) => slice(i * PIECE_BYTES, Math.min(f.size, (i + 1) * PIECE_BYTES)) } });
+        continue;
+      }
+      // Without a store no limit is known, and one object still holds at most a piece.
+      if (f.size > PIECE_BYTES && (tooBig(f.size) || services.client.attachments?.limits() === null) && !isPack && allowDirect && slice !== undefined) {
+        const out = await directPieces(f, slice, [...itemsRef.current, ...next]);
+        if (!alive()) return;
+        if ("item" in out) { next.push(out.item); refused = att.direct.keepOpen; } else refused = out.refused;
         continue;
       }
       if (tooBig(f.size)) {

@@ -75,10 +75,17 @@ const GIF = "image/gif";
 
 type Fetch = { readonly status: "idle" | "busy" | "done" } | { readonly status: "failed"; readonly refusal: AttachmentRefusal };
 
+/** The states of a direct offer, what most needs saying first; "they have it" holds only when no piece is in another. */
+const DIRECT_ORDER: readonly AttachmentView["state"][] = ["not_offered", "not_confirmed", "transferring", "waiting_for_recipient", "peer_says_received", "delivered_locally"];
+/** While these hold, a file sent straight in pieces still needs both apps open (ADR-0465). */
+const STILL_GOING: ReadonlySet<AttachmentView["state"]> = new Set(["transferring", "waiting_for_recipient", "peer_says_received", "remote_direct"]);
+
 /** The pieces of one large file shown as that file: the whole size, still on its way while any piece is. */
 const asOneFile = (parts: readonly AttachmentView[], size: number): AttachmentView => {
   const first = parts[0] as AttachmentView;
-  const state = parts.find((p) => p.state !== first.state && (p.state === "uploading" || first.state === "stored_for_later"))?.state ?? first.state;
+  // Sent straight to them, each piece arrives by itself: the file is only as far along as its least advanced piece.
+  const behind = DIRECT_ORDER.find((s) => parts.some((p) => p.state === s));
+  const state = behind ?? parts.find((p) => p.state !== first.state && (p.state === "uploading" || first.state === "stored_for_later"))?.state ?? first.state;
   return { ...first, size, state };
 };
 
@@ -146,7 +153,8 @@ function useWithdraw(services: ConversationServices, messageId: MessageId): { re
 function FileChip({ services, messageId, a, copy, onView, recordedName, count = 1 }: { /** Attachments that make up this file (ADR-0422). */ readonly count?: number; /** The name for a recording, which travels without one. */ readonly recordedName?: string; readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
   const { state, run, available } = useOpen(services, messageId, a.index, count);
   const name = safeFileName(a.filename ?? recordedName, copy.file);
-  const status = storedText(a, copy, services.directChannel === true);
+  const stored = storedText(a, copy, services.directChannel === true);
+  const status = stored !== null && count > 1 && services.directChannel === true && STILL_GOING.has(a.state) ? `${stored} · ${copy.direct.keepOpen}` : stored;
   const withdraw = useWithdraw(services, messageId);
   const [saved, setSaved] = useState<SaveFileOutcome | "choosing" | "started" | null>(null);
   const download = async () => {
@@ -190,7 +198,7 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
           <Icon name="download" size={18} /> {state.status === "busy" ? copy.downloading : copy.download("").trim()}
         </Button>
       ) : null}
-      {a.state === "not_confirmed" && services.sendAgain !== undefined ? (
+      {a.state === "not_confirmed" && count === 1 && services.sendAgain !== undefined ? (
         <Button variant="quiet" className="om-file__action" onClick={() => { services.sendAgain?.(messageId, a.index); }}>{copy.direct.sendAgain}</Button>
       ) : null}
       {a.state === "waiting_for_recipient" || a.state === "transferring" || a.state === "peer_says_received" ? (

@@ -467,3 +467,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0461 — Review and tester links, on a Beacon kept for review (operator decision)](ADR-0461-review-and-tester-links.md)
 - [ADR-0462 — Languages: English stays in the copy, translations are JSON files](ADR-0462-languages-copy-keys-and-json-files.md)
 - [ADR-0463 — A bot whose adder left waits until an admin approves it again (operator decision)](ADR-0463-a-bot-whose-adder-left-waits-for-an-admin.md)
+- [ADR-0465 — A large file sent straight to the other person, in pieces (by delegation)](ADR-0465-a-large-file-sent-straight-in-pieces.md)

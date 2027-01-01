@@ -5205,6 +5205,16 @@
         "ADR-0445"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0465",
+      "title": "A large file sent straight to the other person, in pieces",
+      "status": "Accepted by operator delegation (2027-01-01)",
+      "date": "2027-01-01",
+      "path": "decisions/ADR-0465-a-large-file-sent-straight-in-pieces.md",
+      "amends": [],
+      "index_title": "A large file sent straight to the other person, in pieces (by delegation)",
+      "amended_by": []
     }
   ]
 }

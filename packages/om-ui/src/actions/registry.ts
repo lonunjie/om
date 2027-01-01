@@ -664,21 +664,25 @@ const SPECS: Readonly<Record<string, Spec>> = {
   } },
   "send-attachments-direct": { destructive: false, parse: (p) => {
     const c = id(p["conversationId"]); const t = p["text"]; const a = p["attachments"]; const r = replyOf(p);
-    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 8) return null;
-    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean }[] = [];
+    if (!exactly(p, ["conversationId", "text", "attachments", "replyTo"]) || r === null || !c || typeof t !== "string" || t.length > MAX_TEXT || !Array.isArray(a) || a.length < 1 || a.length > 16) return null;
+    const items: { blobId: string; voiceNote?: { waveform?: string }; videoNote?: boolean; piece?: boolean }[] = [];
     for (const x of a as unknown[]) {
       if (x === null || typeof x !== "object") return null;
       const o = x as Rec;
       const blobId = o["blobId"];
-      const voice = o["voiceNote"]; const video = o["videoNote"];
+      const voice = o["voiceNote"]; const video = o["videoNote"]; const piece = o["piece"];
+      if (piece !== undefined && (piece !== true || voice !== undefined || video !== undefined)) return null;
       if (typeof blobId !== "string" || !/^[0-9a-f]{64}$/.test(blobId)) return null;
       if (video !== undefined && (video !== true || voice !== undefined)) return null;
-      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}) }); continue; }
+      if (voice === undefined) { items.push({ blobId, ...(video === true ? { videoNote: true } : {}), ...(piece === true ? { piece: true } : {}) }); continue; }
       const wf = voice !== null && typeof voice === "object" ? (voice as Rec)["waveform"] : undefined;
       if (voice === null || typeof voice !== "object" || (wf !== undefined && (typeof wf !== "string" || !/^([0-9a-f]{2}){16,256}$/.test(wf)))) return null;
       items.push({ blobId, voiceNote: wf === undefined ? {} : { waveform: wf } });
     }
     if (items.filter((i) => i.voiceNote !== undefined).length > 1 || items.some((i) => i.videoNote === true)) return null; // a video message goes through the delivery service
+    // Up to 8 files in a message, or one large file in up to 16 pieces, each of which is one live offer (ADR-0465).
+    const pieces = items.filter((i) => i.piece === true).length;
+    if (pieces === 0 ? items.length > 8 : pieces !== items.length || pieces < 2) return null;
     return { intent: (ctx, op) => ({ kind: "SendAttachmentsDirect", ctx, operationId: op, conversationId: asConversationId(c), draft: { text: t, ...(r === undefined ? {} : { replyTo: r }) }, attachments: items }) };
   } },
   "withdraw-direct-offer": { destructive: false, parse: (p) => {

@@ -298,6 +298,60 @@ fn the_message_goes_at_once_and_the_file_crosses_a_direct_channel() {
 }
 
 #[test]
+fn a_large_file_takes_one_live_offer_for_each_piece() {
+    let mut p = active_pair();
+    // Preparing sees no offer yet, so only the send can hold the bound for a message with more pieces than that.
+    let mut pieces = |p: &mut Pair, op: &str, n: usize| {
+        let attachments = (0..n)
+            .map(|_| {
+                let (out, step) = p
+                    .alice
+                    .core
+                    .prepare_direct_attachment(
+                        &p.a,
+                        &file(1024),
+                        Meta {
+                            piece: true,
+                            ..meta()
+                        },
+                    )
+                    .unwrap();
+                assert!(p.alice.settle(&step));
+                AttachmentInput {
+                    blob_id: out.expect("prepared").blob_id,
+                    voice_note: None,
+                    video_note: false,
+                    piece: true,
+                }
+            })
+            .collect();
+        p.alice.dispatch(
+            &p.a,
+            op,
+            IntentBody::SendAttachmentsDirect {
+                conversation_id: p.a_conv.clone(),
+                draft: Draft {
+                    text: String::new(),
+                    reply_to: None,
+                    topic_id: None,
+                    thread_root_id: None,
+                },
+                attachments,
+            },
+        );
+    };
+    let offers = |p: &Pair| -> usize {
+        p.alice
+            .query::<Vec<DirectOfferView>>(Query::GetDirectOffers { ctx: p.a.clone() })
+            .len()
+    };
+    pieces(&mut p, "too-many", 17);
+    assert_eq!(offers(&p), 0, "nothing of a refused file is offered");
+    pieces(&mut p, "sixteen", 16);
+    assert_eq!(offers(&p), 16);
+}
+
+#[test]
 fn an_offer_survives_a_restart_and_is_served_again_only_from_the_same_file() {
     let mut p = active_pair();
     let plain = file(BIG);

@@ -665,3 +665,63 @@ describe("a large file in pieces (ADR-0422)", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("go alone");
   }, 30_000);
 });
+
+describe("a file too big for one object, sent straight to them in pieces (ADR-0465)", () => {
+  const PIECE = 16 * 1024 * 1024 - 16;
+  const LIMITS = { attachmentLimits: { maxBlobBytes: 4 * 1024 * 1024 } } as const;
+  const large = (name: string, size: number): PickedFile => ({ name, size, mimeType: "video/mp4", bytes: () => Promise.reject(new Error("never read whole")), slice: (start, end) => Promise.resolve(new Uint8Array(end - start)) });
+  const nearby = (enabled: boolean): NonNullable<ConversationServices["nearby"]> => ({ platform: "available", state: () => Promise.resolve({ enabled, available: true }), set: () => Promise.resolve({ enabled, available: true }) });
+  const attach = async (services: ConversationServices, file: PickedFile) => {
+    render(<Screen services={services} capture={{ files: files(file) }} />);
+    await fromMore("Attach a file");
+    return (await screen.findByRole("alert")).textContent;
+  };
+
+  it("says both must stay open, seals a piece at a time and offers the pieces in one message", async () => {
+    const { h, make } = setup([], LIMITS);
+    const prepared: number[] = [];
+    const sent: unknown[] = [];
+    const client: CoreClient = {
+      ...h,
+      dispatch: (intent) => { if (intent.kind === "SendAttachmentsDirect") sent.push(intent.attachments.map((a) => a.piece)); return h.dispatch(intent); },
+      attachments: { ...h.attachments, limits: h.attachments.limits.bind(h.attachments), prepareDirect: (ctx, b, meta) => { expect(meta.piece).toBe(true); prepared.push(b.length); return h.attachments.prepare(ctx, new Uint8Array(1), meta); } },
+    };
+    expect(await attach({ ...make(client), directChannel: true, nearby: nearby(true) }, large("trip.mp4", PIECE + 5))).toBe("Keep both apps open until it arrives.");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(sent).toEqual([[true, true]]); });
+    expect(prepared).toEqual([PIECE, 5]);
+  }, 30_000);
+
+  it("offers the pieces where there is no store at all", async () => {
+    const { h, make } = setup([], { attachmentLimits: null });
+    expect(await attach({ ...make(h), directChannel: true, nearby: nearby(true) }, large("trip.mp4", PIECE + 5))).toBe("Keep both apps open until it arrives.");
+    expect(within(screen.getByRole("list", { name: "Ready to send" })).getByText("trip.mp4")).toBeTruthy();
+  });
+
+  it.each([
+    ["no way to send straight on this device", false, undefined, PIECE + 5, "This file is too big to send right now. Up to 4194288 bytes."],
+    ["same Wi-Fi off for the contact", true, false, PIECE + 5, "This file is too big to send right now. Up to 4194288 bytes. Turn on same Wi-Fi for them."],
+    ["more than 16 pieces", true, true, 16 * PIECE + 1, `Too big even straight to them. Up to ${String(16 * PIECE)}.`],
+  ] as const)("refuses: %s", async (_why, direct, wifi, size, words) => {
+    const { h, make } = setup([], LIMITS);
+    const services = { ...make(h), directChannel: direct, ...(wifi === undefined ? {} : { nearby: nearby(wifi) }) };
+    expect(await attach(services, large("trip.mp4", size))).toBe(words);
+    expect(screen.queryByRole("list", { name: "Ready to send" })).toBeNull();
+  });
+
+  it("is only as far along as its least advanced piece", async () => {
+    const attachment = { filename: "film.mov", mediaType: "video/mp4", bytes: bytes(500) };
+    const { h, make } = setup([{ direction: "outgoing", text: "big", attachments: [attachment, attachment] }], LIMITS);
+    const client = { ...h, query: async (q: { readonly kind: string }) => {
+      const r: unknown = await h.query(q as never);
+      if (q.kind !== "GetConversationView") return r;
+      const v = r as { timeline: { attachments?: object[] }[] };
+      return { ...v, timeline: v.timeline.map((t) => ({ ...t, presentation: { filePieces: { size: 1000 } }, attachments: t.attachments?.map((a, i) => ({ ...a, state: i === 0 ? "delivered_locally" : "waiting_for_recipient" })) })) };
+    } } as unknown as CoreClient;
+    render(<Screen services={{ ...make(client), directChannel: true }} capture={{}} />);
+    const log = await screen.findByRole("log");
+    await waitFor(() => { expect(within(log).getByText(/Waiting for them · Keep both apps open/)).toBeTruthy(); });
+    expect(within(log).queryByText(/They have it/)).toBeNull();
+    expect(within(log).getByRole("button", { name: "Take it back" })).toBeTruthy();
+  });
+});

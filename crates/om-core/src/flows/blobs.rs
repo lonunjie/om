@@ -24,7 +24,8 @@ const PREPARED_TTL_MS: u64 = DAY_MS;
 const MAX_PREPARED: usize = 2 * attach::MAX_ATTACHMENTS;
 /// A direct offer lapses after this long (the spool's default retention, so both routes read the same).
 const DIRECT_OFFER_TTL_MS: u64 = DEFAULT_STORE_MS;
-/// Live direct offers at once (bounded).
+/// Live direct offers at once (bounded). Each holds one sealed object of at most 16 MiB in memory, and a file sent in
+/// pieces takes one per piece (ADR-0465).
 const MAX_DIRECT_OFFERS: usize = 16;
 /// A delete that makes no progress this many times is given up on; the blob expires on its own.
 const DELETE_GIVE_UP: u32 = 10;
@@ -554,6 +555,12 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             reject(self, RejectReason::Invalid);
             return Ok(());
         };
+        // Preparing counts only offers already made, so the bound on live offers is held again for the whole message.
+        let live = self.st.app.direct_offers.values();
+        if live.filter(|o| o.status.is_live()).count() + recs.len() > MAX_DIRECT_OFFERS {
+            reject(self, RejectReason::Quota);
+            return Ok(());
+        }
         let ext = pieces.map(|_| Extensions {
             pieces,
             ..Default::default()
