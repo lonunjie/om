@@ -6,7 +6,7 @@ export type { QueueClient, QueueHost, QueueSocketHandlers, QueueWork } from "./g
 export type { FrameSend, GroupCarriageStatus, GroupCore, GroupDriver, GroupDriverOptions, GroupOutItem, SealedFrame } from "./groups-driver";
 export type { CallDescription, CallDriver, CoreRuntimeOptions, GroupCallDriver, WasmCoreClient } from "./runtime";
 export { POOL_TARGET_COPIES, createMemoryBlobStore, joinPool, syncPool, openPoolPiece, isPoolDevice } from "./pool";
-export type { BlobStore, PoolCore, PoolDeviceChoice, PoolDeviceKind, PoolFileView, PoolOp, PoolPieceView, PoolRefusal, PoolReply, PoolStoreKind, PoolStoreView, PoolSync, PoolView } from "./pool";
+export type { BlobStore, PoolCore, PoolDeviceChoice, PoolDeviceKind, PoolFileView, PoolOp, PoolPieceView, PoolRefusal, PoolReply, PoolSource, PoolStoreKind, PoolStoreView, PoolSync, PoolView } from "./pool";
 export type { ChannelOp, ChannelPhoto, ChannelPost, ChannelRefused, ChannelReplies, ChannelReply, ChannelView, OwnedChannel, PostingChannel } from "./channels";
 export { parseGroupCallKeys } from "./group-call-keys";
 export { BACKUP_REFUSALS, CoreCallError, CoreStorageError, backupRefusal, fromHex, toHex } from "./types";

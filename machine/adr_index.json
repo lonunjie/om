@@ -5224,6 +5224,15 @@
       "amends": [],
       "index_title": "A large file sent straight to the other person, in pieces (by delegation)",
       "amended_by": []
+    },
+    {
+      "id": "ADR-0466",
+      "title": "Pool pieces straight between a person's own devices",
+      "status": "Accepted",
+      "date": "2027-01-01",
+      "path": "decisions/ADR-0466-pool-pieces-straight-between-own-devices.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

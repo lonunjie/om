@@ -198,6 +198,8 @@ export interface ShellProps {
   readonly backup?: BackupServices;
   /** The storage pool (ADR-0419); absent where the host has none. */
   readonly pool?: PoolService;
+  /** The camera for connecting the person's own devices (ADR-0466). */
+  readonly poolScan?: () => Promise<string | null>;
   /** Settings > Alerts: a notice when OM is closed (ADR-0210), when the host can offer it (the production entry). */
   readonly alerts?: AlertsServices;
   /** What you did on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
@@ -235,7 +237,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><EmojiUseContext.Provider value={emoji}><ShellBody {...props} /></EmojiUseContext.Provider></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, poolScan, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -1341,7 +1343,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "about": return <AboutApp install={installState} {...(invite === undefined ? {} : { copyText })} />;
         case "beaconSees": return home === undefined ? null : <Tiered setting="beacon.whatItSees"><BeaconSees /></Tiered>;
         case "storageUsed": return <Tiered setting="storage.used"><StorageUsed /></Tiered>;
-        case "pool": return pool === undefined ? null : <Tiered setting="storage.pool"><StoragePoolScreen pool={pool} /></Tiered>;
+        case "pool": return pool === undefined ? null : <Tiered setting="storage.pool"><StoragePoolScreen pool={pool} {...(poolScan === undefined ? {} : { scanQr: poolScan })} /></Tiered>;
         case "diagnostics": return <Tiered setting="advanced.diagnostics"><Diagnostics {...(display === undefined ? {} : { theme: display.value.appearance })} {...(invite === undefined ? {} : { copyText })} /></Tiered>;
         case "rawEditor": return <Tiered setting="advanced.editAll"><EditAllSettings isOn={keyOn} values={rawValues} onOpen={(key) => { const e = settingEntry(key); if (e !== undefined) openSettings(e.page, e.section, key); }} /></Tiered>;
         case "delete": return onIdentityClosed === undefined ? null : <Tiered setting="profile.delete"><DeleteIdentityScreen services={services} unconnected={unconnected} onClosed={onIdentityClosed} guest={guest?.active === true} ownChannels={channels?.getSnapshot().channels.filter((ch) => ch.own).length ?? 0} {...deleting} /></Tiered>;

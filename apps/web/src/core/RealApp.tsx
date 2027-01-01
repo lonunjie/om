@@ -49,12 +49,13 @@ import { clearNotice, clearNoticesWhenShown, mapsOf } from "./handoff";
 import { createAppChannelStore } from "../channels/app";
 import type { ChannelStore } from "../channels/types";
 import { createAppPoolService } from "../pool/app";
+import { createPoolDirect } from "../pool/direct";
 import type { PoolService } from "../pool/service";
 import { CHANNELS_ON } from "./canary";
 import type { ProviderEnv } from "./providerConfig";
 import { createBackupServices, type BackupServices } from "./backupServices";
 import { createBrowserFileHost, pickAttachment } from "./browserFiles";
-import { browserLanEnvironment, createLanPeer, sha256Hex } from "@om/web-platform/lan";
+import { browserLanEnvironment, createLanPeer, lanChannelCapability, sha256Hex } from "@om/web-platform/lan";
 import { createIndexedDbCiphertextCache, createLanDirectTransport, createSameWifiServices, type LanDirectTransport } from "../host/lan";
 import { LOCAL_DELIVERY_ON } from "./canary";
 import { createCoreHistorySource, createPortabilityService } from "../host/portability/portability";
@@ -141,6 +142,16 @@ function sameWifiFor(rt: WebCoreClient, direct: LanDirectTransport | undefined):
     });
     return { nearby, typing };
   };
+}
+
+/** Pool files straight between the person's own devices (ADR-0466), where the module and this browser can. */
+function poolDirectFor(rt: WebCoreClient, ctx: ProfileExecutionContext): ReturnType<typeof createPoolDirect> | undefined {
+  const core = rt.sameWifiCore;
+  const lan = browserLanEnvironment();
+  if (core === undefined || lanChannelCapability(lan) === "unavailable") return undefined;
+  return createPoolDirect({
+    core, ctx, newPeer: () => createLanPeer(lan), sha256: sha256Hex, renderQr: (code) => <QrCode payload={code} />,
+  });
 }
 
 interface Ready {
@@ -495,10 +506,12 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   const channels = useMemo<ChannelStore | undefined>(() => (!CHANNELS_ON || ctx === null || activeId === null || providerEnv === undefined ? undefined
     : createAppChannelStore({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv, origin: globalThis.location.origin, myName: () => myName.current, alerts: () => channelAlerts.current })),
   [rt, ctx, activeId, vault, providerEnv, restored]);
+  const nearbyScan = useQrScanner(nearbyScannerCopy);
   // The storage pool (ADR-0419): off until turned on; once on, the copies owed are made when the app starts.
   const pool = useMemo<PoolService | undefined>(() => (ctx === null || activeId === null || providerEnv === undefined ? undefined
-    : createAppPoolService({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv })),
+    : createAppPoolService({ rt, ctx, kv: createEncryptedKv(vault, { indexedDB: providerEnv.indexedDB }, activeId), env: providerEnv, direct: poolDirectFor(rt, ctx) })),
   [rt, ctx, activeId, vault, providerEnv]);
+  useEffect(() => () => { pool?.close(); }, [pool]);
   useEffect(() => { void pool?.resume().catch(() => undefined); }, [pool]);
   const draftSync = useMemo<DraftSync | null>(
     () => (activeId === null ? null : { load: () => drafts.load(activeId), save: (conversation, text) => { drafts.set(activeId, conversation, text); }, loadSeen: () => drafts.loadSeen(activeId), saveSeen: (conversation, at) => { drafts.setSeen(activeId, conversation, at); }, loadScheduled: () => drafts.loadScheduled(activeId), saveScheduled: (items) => { drafts.setScheduled(activeId, items); },
@@ -548,7 +561,6 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   const portability = useMemo<PortabilityService | undefined>(() => scoped.portability ?? (ctx === null || rt.history === undefined ? undefined
     : createPortabilityService({ ctx, engine: rt.history, files: createBrowserFileHost(), history: createCoreHistorySource({ ctx, client: rt }) })),
   [scoped.portability, ctx, rt]);
-  const nearbyScan = useQrScanner(nearbyScannerCopy);
   const nearby = useMemo(() => withNearbyScanner(scoped.nearby, nearbyScan.scanQr), [scoped.nearby, nearbyScan.scanQr]);
   // Online and last seen (ADR-0403): only with a provider that can ask a Beacon.
   const presence = useMemo(() => (beacon === undefined || ctx === null ? undefined : createPresenceFeed(rt, ctx, beacon)), [beacon, rt, ctx]);
@@ -599,7 +611,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
     <DeviceNotices services={settingsServices} copy={devicesCopy} />
     <DisplayContext.Provider value={syncedDisplay}>
     <Shell
-      key={`${activeId}:${ctx.generation}`} services={screenServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} {...(pool === undefined ? {} : { pool })} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={synced.sync} onAllRead={onAllRead} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
+      key={`${activeId}:${ctx.generation}`} services={screenServices} expressiveHost={expressiveHost} callDriver={rt.calls} groupCallDriver={rt.groupCalls} callMedia={callMedia} {...(groupsSetup === undefined ? {} : { groupsSetup })} capture={composerTools} onAddProfile={onAddProfile} onIdentityClosed={onIdentityClosed} {...(deleting === undefined ? {} : { deleting })} lock={lock} backup={backup} {...(pool === undefined ? {} : { pool, poolScan: nearbyScan.scanQr })} channels={channels} {...(alerts === undefined ? {} : { alerts })} draftSync={synced.sync} onAllRead={onAllRead} searchStore={searchStore} invite={{ platform, renderQr: (payload) => <QrCode payload={payload} />, shareLink }} {...(home === undefined ? {} : { home })} {...(scoped.plugins === undefined ? {} : { plugins: scoped.plugins })} {...(portability === undefined ? {} : { portability })}
       guest={{ active: guestRec !== null, onSwitched: markUseExisting, stage: guestStageNow, replied: guestRec?.replyAt !== undefined, ...(guestRec?.closesAt === undefined ? {} : { closesAt: guestRec.closesAt }), onFinished: () => { clearGuest(); setGuestRec(null); }, onReply: (at) => { const g = readGuest(); if (g !== null && g.replyAt === undefined) { const next = { ...g, replyAt: at }; writeGuest(next); setGuestRec(next); } } }}
       incoming={{ token, newChatAfter, autoAccept: guestRec !== null, onAccepted: (known) => { clearPendingInvite(); expectNewChat(known); }, onDeclined: clearPendingInvite, onNewChatOpened: clearExpectedNewChat }}
       {...(pending === null ? {} : { safetyCode: { keyOperationId: pending, platform, onResolved: resolve } })}

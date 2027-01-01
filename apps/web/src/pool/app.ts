@@ -3,13 +3,14 @@
 import { createBeaconPoolStore, createDrivePoolStore, createS3PoolStore, driveAccount } from "@om/provider-http";
 import type { EncryptedKv, MessageId, ProfileExecutionContext } from "@om/platform-api";
 import type { WasmCoreClient } from "@om/core-wasm";
+import type { PoolDirect } from "./direct";
 import { hostBridge } from "@om/web-platform";
 import { readAdmissionFor, resolveProviderConfig, type ProviderEnv } from "../core/providerConfig";
 import { browserDevicePort } from "./device";
 import { appSignInPorts, driveProfile, revokeDrive, signInDrive } from "./google";
 import { createPoolService, type PoolService } from "./service";
 
-export function createAppPoolService(init: { readonly rt: WasmCoreClient; readonly ctx: ProfileExecutionContext; readonly kv: EncryptedKv; readonly env: ProviderEnv }): PoolService {
+export function createAppPoolService(init: { readonly rt: WasmCoreClient; readonly ctx: ProfileExecutionContext; readonly kv: EncryptedKv; readonly env: ProviderEnv; readonly direct?: PoolDirect | undefined }): PoolService {
   const { rt, ctx, env } = init;
   const fetch = env.fetch === undefined ? {} : { fetch: env.fetch };
   const google = driveProfile(import.meta.env, globalThis.location.origin);
@@ -22,6 +23,7 @@ export function createAppPoolService(init: { readonly rt: WasmCoreClient; readon
     },
     kv: init.kv,
     device: browserDevicePort(host !== undefined),
+    ...(init.direct === undefined ? {} : { direct: init.direct }),
     ownBeacon: async () => (await resolveProviderConfig(env))?.baseUrl,
     beaconStore: async (baseUrl) => {
       const admission = await readAdmissionFor(env, { baseUrl });

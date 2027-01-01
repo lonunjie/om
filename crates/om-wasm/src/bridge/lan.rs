@@ -602,6 +602,70 @@ pub fn lan_signal_sealed(r: Result<Vec<u8>, om_core::crypto::lan_signal::SignalE
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum OwnDeviceLanOp {
+    /// `{devices}`: the own devices a channel may be opened with right now.
+    Devices,
+    /// `{envelopes: [{deviceId, envelope}]}`, one for each own device, or only for `deviceId`.
+    Seal {
+        signal: String,
+        session_id: String,
+        sdp: String,
+        #[serde(default)]
+        device_id: Option<String>,
+    },
+    /// `{deviceId, kind, sessionId, sdp}` of the envelope one of our devices sealed for this one.
+    Open { envelopes: Vec<String> },
+}
+
+pub fn own_device_lan<R: super::RngCore + super::CryptoRng>(
+    core: &mut om_core::Core<R>,
+    ctx: &super::ProfileExecutionContext,
+    op: OwnDeviceLanOp,
+) -> Result<Value, super::CoreError> {
+    Ok(match op {
+        OwnDeviceLanOp::Devices => json!({ "devices": core.own_lan_devices(ctx)? }),
+        OwnDeviceLanOp::Seal {
+            signal,
+            session_id,
+            sdp,
+            device_id,
+        } => {
+            let Some((kind, sid)) = lan_signal_args(&signal, &session_id) else {
+                return Ok(refused("malformed"));
+            };
+            match core.own_lan_signal_seal(ctx, kind, sid, &sdp, device_id.as_deref())? {
+                Ok(all) => json!({ "envelopes": all.iter()
+                    .map(|(d, e)| json!({ "deviceId": d, "envelope": hex_out(e) }))
+                    .collect::<Vec<_>>() }),
+                Err(e) => refused(signal_refusal(e)),
+            }
+        }
+        OwnDeviceLanOp::Open { envelopes } => {
+            let Some(bytes) = envelopes
+                .iter()
+                .map(|e| lan_bytes(e))
+                .collect::<Option<Vec<_>>>()
+            else {
+                return Ok(refused("malformed"));
+            };
+            match core.own_lan_signal_open(ctx, &bytes)? {
+                Ok((device, opened)) => {
+                    let mut v = lan_signal_opened(Ok(opened));
+                    v["deviceId"] = json!(device);
+                    v
+                }
+                Err(e) => refused(signal_refusal(e)),
+            }
+        }
+    })
+}
+
 pub fn lan_signal_opened(
     r: Result<
         (om_core::crypto::lan_signal::Kind, [u8; 16], String),

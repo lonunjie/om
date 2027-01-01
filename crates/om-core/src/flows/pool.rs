@@ -159,6 +159,8 @@ pub struct PoolPieceView {
     /// The name of the sealed piece within a store.
     pub name: String,
     pub size: u64,
+    /// The sealed bytes' digest, which a direct request names (ADR-0466).
+    pub digest: String,
     pub stores: Vec<String>,
 }
 
@@ -368,6 +370,7 @@ impl PoolRec {
             blob_id: hex(&p.blob_id),
             name: pool::piece_name(&pool_id, &p.blob_id),
             size: p.size,
+            digest: hex(&p.digest),
             stores: p.stores.iter().map(|s| hex(s)).collect(),
         };
         let live: BTreeSet<[u8; 32]> = all

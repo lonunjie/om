@@ -24,7 +24,7 @@ export type PoolStoreKind = 1 | 2 | 4;
 export type PoolDeviceKind = 3 | 5;
 export const isPoolDevice = (kind: PoolStoreKind | PoolDeviceKind): kind is PoolDeviceKind => kind === 3 || kind === 5;
 
-export interface PoolPieceView { readonly blobId: string; readonly name: string; readonly size: number; readonly stores: readonly string[] }
+export interface PoolPieceView { readonly blobId: string; readonly name: string; readonly size: number; readonly digest: string; readonly stores: readonly string[] }
 export interface PoolFileView { readonly fileId: string; readonly name: string; readonly mediaType: string; readonly size: number; readonly addedMs: number; readonly copies: number; readonly pieces: readonly PoolPieceView[] }
 /** `cap`: the most the pool writes there, in bytes; 0 for no cap of its own. */
 export interface PoolStoreView { readonly storeId: string; readonly store: PoolStoreKind | PoolDeviceKind; readonly label: string; readonly location: string; readonly cap: number; readonly mine?: boolean }
@@ -85,7 +85,12 @@ export interface PoolSync {
 export interface PoolDeviceChoice {
   readonly wants: (fileId: string) => boolean;
   readonly fetch: boolean;
+  /** A piece's sealed bytes straight from another device of ours that is connected (ADR-0466), or null. */
+  readonly direct?: PoolSource;
 }
+
+/** Sealed bytes of a piece from somewhere that is not a store. Core checks them like any other. */
+export type PoolSource = (piece: PoolPieceView) => Promise<Uint8Array | null>;
 
 /** Copies each kept file should have, in places that can fail separately (ADR-0419 decision 5). */
 export const POOL_TARGET_COPIES = 2;
@@ -217,7 +222,7 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
     let sealed: Uint8Array | null | undefined;
     for (const [storeId, store] of known) {
       if (need <= 0 || p.stores.includes(storeId)) continue;
-      if (await copy(p, storeId, store, async () => (sealed ??= await sealedPiece(core, p, from(p))))) need--;
+      if (await copy(p, storeId, store, async () => (sealed ??= await sealedPiece(core, p, from(p), device.direct)))) need--;
       if (sealed === null) break;
     }
   }
@@ -229,7 +234,7 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
       const wanted = device.wants(file.fileId);
       for (const p of file.pieces) {
         const here = p.stores.includes(mine.storeId);
-        if (wanted && !here && device.fetch) await copy(p, mine.storeId, local, () => sealedPiece(core, p, from(p)));
+        if (wanted && !here && device.fetch) await copy(p, mine.storeId, local, () => sealedPiece(core, p, from(p), device.direct));
         if (!wanted && here && p.stores.some((s) => known.has(s))) {
           try {
             await local.delete(p.name);
@@ -269,11 +274,12 @@ export async function syncPool(core: PoolCore, open: (store: PoolStoreView) => B
   return { failed, full, view: await viewOf(core, { op: "view" }) };
 }
 
-/** A kept piece's plaintext, from the first of `from` with a good copy. Core checks the digest and the seal. */
-export async function openPoolPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[]): Promise<Uint8Array | null> {
-  for (const store of from) {
+/** A kept piece's plaintext, from the first of `from` with a good copy, else straight from another device. Core checks the
+ *  digest and the seal. */
+export async function openPoolPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[], direct?: PoolSource): Promise<Uint8Array | null> {
+  for (const get of sources(piece, from, direct)) {
     try {
-      const got = await store.get(piece.name);
+      const got = await get();
       if (!got) continue;
       const opened = await core.do({ op: "open_piece", blobId: piece.blobId, ciphertext: toHex(got) });
       if (opened.bytes !== undefined) return fromHex(opened.bytes);
@@ -282,14 +288,21 @@ export async function openPoolPiece(core: PoolCore, piece: PoolPieceView, from: 
   return null;
 }
 
+/** The stores first (this device among them), then another device that is connected. */
+const sources = (piece: PoolPieceView, from: readonly BlobStore[], direct?: PoolSource): (() => Promise<Uint8Array | null>)[] => [
+  ...from.map((store) => () => store.get(piece.name)),
+  ...(direct ? [() => direct(piece)] : []),
+];
+
 /** A store's own "no room" (`PoolStoreError` of the real stores). */
 const isFull = (e: unknown): boolean => (e as { failure?: unknown } | null)?.failure === "full";
 
-/** The piece's sealed bytes: from a store that has a good copy, else sealed again from this device's copy of the message. */
-async function sealedPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[]): Promise<Uint8Array | null> {
-  for (const store of from) {
+/** The piece's sealed bytes: from a store or a connected device that has a good copy, else sealed again from this device's
+ *  copy of the message. */
+async function sealedPiece(core: PoolCore, piece: PoolPieceView, from: readonly BlobStore[], direct?: PoolSource): Promise<Uint8Array | null> {
+  for (const get of sources(piece, from, direct)) {
     try {
-      const got = await store.get(piece.name);
+      const got = await get();
       // Core checks the digest and the seal before these bytes are copied anywhere.
       if (got && !(await core.do({ op: "open_piece", blobId: piece.blobId, ciphertext: toHex(got) })).refused) return got;
     } catch { /* try the next */ }

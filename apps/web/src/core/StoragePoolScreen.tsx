@@ -2,7 +2,7 @@
 // Settings > Chats and storage > Your own storage (ADR-0419): turn it on, add places, see how many copies each file has, and
 // get the files back on a new device. It says "2 copies" or "Only 1 copy", never that one copy is safe.
 import { useEffect, useState, useSyncExternalStore, type SyntheticEvent } from "react";
-import { Button, Text } from "@om/ui";
+import { Button, NearbyConnect, Text } from "@om/ui";
 import { storagePoolCopy as c } from "../copy/en";
 import { downloadBytes } from "./backupServices";
 import { hostFileSaver } from "./hostSave";
@@ -65,8 +65,8 @@ async function saveFile(file: SavedFile): Promise<void> {
   await downloadBytes(bytes, name);
 }
 
-export function StoragePoolScreen({ pool, save = saveFile }: { readonly pool: PoolService; readonly save?: (file: SavedFile) => Promise<void> }) {
-  const { view, busy, failed, full, signedOut, drive, device } = useSyncExternalStore(pool.subscribe, pool.getSnapshot, pool.getSnapshot);
+export function StoragePoolScreen({ pool, save = saveFile, scanQr }: { readonly pool: PoolService; readonly save?: (file: SavedFile) => Promise<void>; readonly scanQr?: () => Promise<string | null> }) {
+  const { view, busy, failed, full, signedOut, drive, device, linked } = useSyncExternalStore(pool.subscribe, pool.getSnapshot, pool.getSnapshot);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [key, setKey] = useState("");
   const [back, setBack] = useState("");
@@ -175,6 +175,12 @@ export function StoragePoolScreen({ pool, save = saveFile }: { readonly pool: Po
               )}
             </fieldset>
           )}
+          {pool.direct === undefined ? null : (
+            <div className="om-lock__panel">
+              <NearbyConnect link={scanQr === undefined ? pool.direct : { ...pool.direct, scanQr }} conversationId="" copy={c.direct.connect} />
+              <Text as="p" size="sm" tone="secondary" {...(linked ? { role: "status" } : {})}>{linked ? c.direct.linked : c.direct.note}</Text>
+            </div>
+          )}
           {view.stores.some((s) => s.store === 1) ? null : (
             <>
               <Button disabled={busy} onClick={() => { run(pool.addStore({ kind: "beacon" })); }}>{c.places.useBeacon}</Button>
@@ -200,7 +206,7 @@ export function StoragePoolScreen({ pool, save = saveFile }: { readonly pool: Po
               const name = f.name === "" ? c.files.unnamed : f.name;
               const elsewhere = f.pieces.some((p) => p.stores.length > 0 && p.stores.every((s) => devices.has(s) && s !== here?.storeId));
               const reachable = f.pieces.length > 0 && f.pieces.every((p) => view.stores.some((s) => p.stores.includes(s.storeId)
-                && (s.mine === true || (!devices.has(s.storeId) && !failed.includes(s.storeId) && !signedOut.includes(s.storeId)))));
+                && (s.mine === true || (devices.has(s.storeId) ? linked : !failed.includes(s.storeId) && !signedOut.includes(s.storeId)))));
               return (
                 <li key={f.fileId}>
                   <span>{name}</span>

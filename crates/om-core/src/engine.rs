@@ -2907,6 +2907,121 @@ impl<R: RngCore + CryptoRng> Core<R> {
         Ok(device.lan_signal_open(guard, &peer, now, bytes))
     }
 
+    /// This account's other devices that a direct channel may be opened with (ADR-0466): eligible in our own verified
+    /// account state, holding a pair seed, and only at the level that allows the same-Wi-Fi channel at all. Device ids, hex.
+    pub fn own_lan_devices(&self, ctx: &ProfileExecutionContext) -> Result<Vec<String>, CoreError> {
+        Ok(self
+            .own_lan_peers(ctx)?
+            .into_iter()
+            .map(|(_, dev)| crate::crypto::hex(&dev))
+            .collect())
+    }
+
+    /// (identity key, device id) of each device of [`Self::own_lan_devices`].
+    #[allow(clippy::type_complexity)]
+    fn own_lan_peers(
+        &self,
+        ctx: &ProfileExecutionContext,
+    ) -> Result<Vec<([u8; 32], [u8; 16])>, CoreError> {
+        let app = &self.slot(ctx)?.state.app;
+        if crate::api::PrivacyPolicyLevel::rank(app.privacy_level) != 0 || app.retirement.is_some()
+        {
+            return Ok(Vec::new());
+        }
+        let Some(d) = self
+            .profiles
+            .get(&ctx.profile_id)
+            .and_then(|s| s.state.device.as_ref())
+        else {
+            return Err(CoreError::Invalid("no identity"));
+        };
+        Ok(d.peer_devices
+            .iter()
+            .filter(|p| p.3 && p.1 == d.account_id && p.2 != d.device_id && d.has_lan_seed(&p.0))
+            .map(|p| (p.0, p.2))
+            .collect())
+    }
+
+    /// Seals one offer or answer for each of our other devices (or only `to`), each under that pair's LAN seed, so the
+    /// person never has to say which device they are holding. Answers (device id hex, envelope).
+    #[allow(clippy::type_complexity)]
+    pub fn own_lan_signal_seal(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        kind: crate::crypto::lan_signal::Kind,
+        session_id: [u8; 16],
+        sdp: &str,
+        to: Option<&str>,
+    ) -> Result<Result<Vec<(String, Vec<u8>)>, crate::crypto::lan_signal::SignalError>, CoreError>
+    {
+        let peers = self.own_lan_peers(ctx)?;
+        let now = self.clock.now_ms() / 1000;
+        let mut out = Vec::new();
+        for (ik, dev) in peers {
+            let dev = crate::crypto::hex(&dev);
+            if to.is_some_and(|t| t != dev) {
+                continue;
+            }
+            let mut nonce = [0u8; 12];
+            self.rng.fill_bytes(&mut nonce);
+            let guard = self
+                .lan_signal_guards
+                .entry(ctx.profile_id.clone())
+                .or_default();
+            let Some(device) = self
+                .profiles
+                .get(&ctx.profile_id)
+                .and_then(|s| s.state.device.as_ref())
+            else {
+                return Err(CoreError::Invalid("no identity"));
+            };
+            match device.lan_signal_seal(guard, &ik, now, kind, session_id, nonce, sdp) {
+                Ok(envelope) => out.push((dev, envelope)),
+                Err(e) => return Ok(Err(e)),
+            }
+        }
+        if out.is_empty() {
+            return Ok(Err(crate::crypto::lan_signal::SignalError::NoSeed));
+        }
+        Ok(Ok(out))
+    }
+
+    /// Opens whichever of `envelopes` one of our other devices sealed for this one, and says which device that was.
+    #[allow(clippy::type_complexity)]
+    pub fn own_lan_signal_open(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        envelopes: &[Vec<u8>],
+    ) -> Result<
+        Result<(String, crate::crypto::lan_signal::Opened), crate::crypto::lan_signal::SignalError>,
+        CoreError,
+    > {
+        use crate::crypto::lan_signal::SignalError;
+        let peers = self.own_lan_peers(ctx)?;
+        let now = self.clock.now_ms() / 1000;
+        let guard = self
+            .lan_signal_guards
+            .entry(ctx.profile_id.clone())
+            .or_default();
+        let Some(device) = self
+            .profiles
+            .get(&ctx.profile_id)
+            .and_then(|s| s.state.device.as_ref())
+        else {
+            return Err(CoreError::Invalid("no identity"));
+        };
+        let mut why = SignalError::NoSeed;
+        for (ik, dev) in &peers {
+            for envelope in envelopes.iter().take(crate::pool::MAX_STORES) {
+                match device.lan_signal_open(guard, ik, now, envelope) {
+                    Ok(opened) => return Ok(Ok((crate::crypto::hex(dev), opened))),
+                    Err(e) => why = e,
+                }
+            }
+        }
+        Ok(Err(why))
+    }
+
     /// Issues a local capability for an already-bound relationship. Fetch authority is checked independently.
     #[cfg(feature = "local-delivery")]
     pub fn lan_async_key_issue(

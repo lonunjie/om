@@ -185,7 +185,7 @@ describe("your own storage", () => {
 
   it("shows a file that is only on a device that is not here, without offering to save it", async () => {
     const other = { storeId: "p", store: 3, label: "iPhone", location: "device:p", cap: 1 } as const;
-    const piece = { blobId: "b", name: "pool/x/piece/b", size: 5, stores: ["p"] };
+    const piece = { blobId: "b", name: "pool/x/piece/b", size: 5, stores: ["p"], digest: "00" };
     setup({ ...ON, stores: [other], files: [{ fileId: "f", name: "trip.mp4", mediaType: "video/mp4", size: 5, addedMs: 0, copies: 1, pieces: [piece] }] });
     expect(await screen.findByText("Only on another device")).toBeTruthy();
     expect(screen.getByText("Your other device (iPhone)")).toBeTruthy();

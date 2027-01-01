@@ -2,10 +2,11 @@
 // The storage pool in the app (ADR-0419): Core keeps the key and the file list, `syncPool` moves the sealed bytes, and this
 // keeps the two in step. Storage keys (S3, a NAS) stay in the identity's sealed store on this device; Google's hour-long
 // token is held in memory only, so closing the app forgets it (ADR-0130 point 2). The pool's list carries only where a store is.
-import { isPoolDevice, joinPool, openPoolPiece, syncPool, type BlobStore, type PoolCore, type PoolOp, type PoolRefusal, type PoolReply, type PoolStoreView, type PoolView } from "@om/core-wasm";
+import { isPoolDevice, joinPool, openPoolPiece, syncPool, type BlobStore, type PoolCore, type PoolOp, type PoolPieceView, type PoolRefusal, type PoolReply, type PoolStoreView, type PoolView } from "@om/core-wasm";
 import type { EncryptedKv } from "@om/platform-api";
 import { PoolStoreError, parseS3Location, type S3Credentials } from "@om/provider-http";
 import { createDevicePoolStore, defaultDeviceCap, type PoolDevicePort } from "./device";
+import type { PoolDirect } from "./direct";
 import type { DriveGrant } from "./google";
 
 /**
@@ -57,6 +58,8 @@ export interface PoolSnapshot {
   readonly signedOut: readonly string[];
   /** This build can offer Google Drive. */
   readonly drive: boolean;
+  /** A channel to another of the person's devices is open. */
+  readonly linked: boolean;
   /** Null where this device cannot be a place, or the pool is off. */
   readonly device: PoolDeviceState | null;
 }
@@ -64,6 +67,10 @@ export interface PoolSnapshot {
 export interface PoolService {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getSnapshot: () => PoolSnapshot;
+  /** "Connect now" between the person's own devices (ADR-0466); absent where this build or device cannot. */
+  readonly direct?: PoolDirect["link"];
+  /** Closes the channels to other devices; the service is not used after. */
+  close(): void;
   /** Read the pool and, when it is on, make the copies owed. */
   resume(): Promise<void>;
   turnOn(secret?: string): Promise<PoolRefusal | null>;
@@ -109,6 +116,8 @@ export interface PoolPorts {
   readonly now?: () => number;
   /** This device as a place; absent where it cannot be one. */
   readonly device?: PoolDevicePort;
+  /** The channel to the person's other devices; absent where there is none. */
+  readonly direct?: PoolDirect;
 }
 
 const BEACON = 1;
@@ -130,7 +139,7 @@ interface Reached {
 const problemOf = (e: unknown): PlaceProblem => (e instanceof PoolStoreError && e.failure === "unauthorized" ? "unauthorized" : "unreachable");
 
 export function createPoolService(ports: PoolPorts): PoolService {
-  let snapshot: PoolSnapshot = { view: null, busy: false, failed: [], full: [], signedOut: [], drive: ports.drive !== undefined, device: null };
+  let snapshot: PoolSnapshot = { view: null, busy: false, failed: [], full: [], signedOut: [], drive: ports.drive !== undefined, linked: false, device: null };
   const now = ports.now ?? Date.now;
   const listeners = new Set<() => void>();
   const set = (next: Partial<PoolSnapshot>): void => {
@@ -223,6 +232,22 @@ export function createPoolService(ports: PoolPorts): PoolService {
     return keys ? ports.s3Store(s.location, keys) : null;
   };
 
+  const linked = (): boolean => ports.direct?.linked() ?? false;
+  /** Straight from another device of ours, when one is connected. */
+  const fromDevice = async (p: PoolPieceView): Promise<Uint8Array | null> => {
+    const poolId = snapshot.view?.poolId;
+    return poolId ? (await ports.direct?.fetch(poolId, p)) ?? null : null;
+  };
+  /** What another device of ours may have: a kept piece this device holds itself. Runs beside a pass, never behind one. */
+  const offer = async (blobId: string): Promise<{ poolId: string; bytes: Uint8Array } | null> => {
+    const view = (await ports.core({ op: "view" })).view;
+    const mine = view?.stores.find((s) => s.mine === true);
+    const piece = view?.files.flatMap((f) => f.pieces).find((p) => p.blobId === blobId);
+    if (!view?.on || view.poolId === null || !mine || !piece?.stores.includes(mine.storeId)) return null;
+    const bytes = await local.get(piece.name);
+    return bytes ? { poolId: view.poolId, bytes } : null;
+  };
+
   const pass = async (): Promise<void> => {
     let view = (await core({ op: "view" })).view;
     if (!view?.on) {
@@ -244,10 +269,11 @@ export function createPoolService(ports: PoolPorts): PoolService {
     const done = await syncPool({ do: core, open: ports.open }, (s) => stores.get(s.storeId) ?? null, {
       wants: (fileId) => c.mode === "all" || chosen.has(fileId),
       fetch: c.anyNetwork || (ports.device?.unmetered() ?? true),
+      ...(ports.direct ? { direct: fromDevice } : {}),
     });
     // A store this device has no key for is one it could not use.
     const unopened = done.view.stores.filter((s) => !isPoolDevice(s.store) && !stores.has(s.storeId) && !signedOut.includes(s.storeId)).map((s) => s.storeId);
-    set({ view: done.view, failed: [...new Set([...done.failed, ...unopened])], full: [...done.full], signedOut });
+    set({ view: done.view, failed: [...new Set([...done.failed, ...unopened])], full: [...done.full], signedOut, linked: linked() });
   };
 
   const busy = <T>(run: () => Promise<T>): Promise<T> =>
@@ -307,7 +333,17 @@ export function createPoolService(ports: PoolPorts): PoolService {
     }
   };
 
+  ports.direct?.attach({
+    offer,
+    connected: () => {
+      set({ linked: true });
+      void busy(pass).catch(() => undefined);
+    },
+  });
+
   return {
+    ...(ports.direct ? { direct: ports.direct.link } : {}),
+    close: () => { ports.direct?.close(); },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -399,11 +435,12 @@ export function createPoolService(ports: PoolPorts): PoolService {
       }
       for (const s of snapshot.view?.stores ?? []) await forgetSecret(s);
       await core({ op: "turn_off" });
+      ports.direct?.close();
       if (ports.device) {
         await clearLocal();
         await ports.kv.delete(DEVICE_KEY);
       }
-      set({ failed: [], full: [], signedOut: [], device: null });
+      set({ failed: [], full: [], signedOut: [], linked: false, device: null });
     }),
     keepHere: async (cap) => {
       if (!Number.isSafeInteger(cap) || cap <= 0) return "invalid";
@@ -443,7 +480,7 @@ export function createPoolService(ports: PoolPorts): PoolService {
           const store = await openStore(s);
           if (store) from.push(store);
         }
-        const plain = await openPoolPiece({ do: core, open: ports.open }, p, from);
+        const plain = await openPoolPiece({ do: core, open: ports.open }, p, from, ports.direct ? fromDevice : undefined);
         if (!plain) return null;
         parts.push(plain);
       }

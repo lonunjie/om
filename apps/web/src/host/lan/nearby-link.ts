@@ -34,7 +34,7 @@ export function decodeCode(text: string): string | null {
 }
 
 export interface NearbyLinkOptions {
-  readonly localLink: LocalLinkService;
+  readonly localLink: Pick<LocalLinkService, "open">;
   /** A fresh `om-lan-v1` peer for each attempt (`createLanPeer(browserLanEnvironment())`). */
   readonly newPeer: () => SessionPeer<LocalLinkBytes>;
   /** The channel is open: the host hands `link.rest` to its other drivers (direct transfer, typing). */

@@ -344,6 +344,12 @@ enum Command {
         conversation_id: String,
         bytes: String,
     },
+    /// `local_delivery` (ADR-0466): the direct channel between this person's own devices.
+    #[cfg(feature = "local-delivery")]
+    OwnDeviceLan {
+        ctx: ProfileExecutionContext,
+        op: lan::OwnDeviceLanOp,
+    },
     /// `local_delivery`: the person's "find each other on the same Wi-Fi" choice for one conversation. Answers
     /// `{enabled, available}`.
     #[cfg(feature = "local-delivery")]
@@ -2849,6 +2855,8 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 let r = self.core()?.lan_signal_open(&ctx, &conversation_id, &b)?;
                 Ok(lan::lan_signal_opened(r))
             }
+            #[cfg(feature = "local-delivery")]
+            Command::OwnDeviceLan { ctx, op } => lan::own_device_lan(self.core()?, &ctx, op),
             #[cfg(feature = "local-delivery")]
             Command::LanNearbySet {
                 ctx,
