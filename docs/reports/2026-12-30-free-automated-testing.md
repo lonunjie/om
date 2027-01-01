@@ -19,7 +19,18 @@ Emulators and simulators are not phones: no real touch, camera, push or Home Scr
 |---|---|---|---|
 | Firebase Test Lab (Google), free plan: 5 physical and 10 virtual runs a day | A robot taps through the Android app on three real phones: crashes, freezes, layout on real Android and WebView versions, with video | Get past what needs an account or an invite; two people chatting; push | Run `tools/testlab_setup.sh` once in Cloud Shell, send back the two values it prints |
 | Play pre-launch report | Google's own robot on its devices: crashes, performance, accessibility and security warnings for an uploaded build | It cannot type test credentials into a sign-in inside a WebView, so it sees what is open without an account | Open Play Console, Pre-launch report, and see whether build 0.4.2 has one |
-| BrowserStack open source program | Real iPhones and Android phones in a browser: the one free way to reach real iOS Safari | Waiting on their answer (applied) | Nothing until they answer |
+| BrowserStack open source plan (approved): Automate with 5 parallel sessions, Percy 25k, Live for 1 user; no App Live | Real iPhone Safari and Android Chrome, and desktop Safari, Edge, Chrome and Firefox, against a deployed address | The installed Android app; past the Beacon or Home Screen step; push, camera, calls | Add the repository secrets `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY`, then run the `browserstack` workflow |
+
+### The BrowserStack smoke check
+
+[`browserstack.yml`](../../.github/workflows/browserstack.yml) runs
+[`browserstack-smoke.mjs`](../../apps/web/e2e/browserstack-smoke.mjs) by hand (any HTTPS address, by default
+`https://omchat.app`) or on a push to a `browserstack/**` or `claude/browserstack-**` branch, never for a pull request.
+It presses "Say hi", checks the layout, and stops at the Home Screen step on the iPhone and at the Beacon step elsewhere,
+so no identity or server state is created. It speaks plain WebDriver, which drives the real browsers (Playwright's Safari
+and Firefox are its own builds) and needs no package. It has not run on BrowserStack yet; on 2027-01-01 the same script
+passed against `https://omchat.app` through a local stand-in for the WebDriver server, in Playwright's Chromium, WebKit and
+Firefox. Not used yet: Percy and Live. The local end-to-end suite is not tunnelled there.
 
 Test Lab is deprecated and shuts down on 2027-09-30. Google's replacement, Developer Device Platform, asks for billing; decide
 in mid-2027.

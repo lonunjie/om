@@ -1,0 +1,62 @@
+# Smoke check of a deployed web app on BrowserStack's open source plan: real iPhone Safari, real Android Chrome and desktop
+# Safari, Edge, Chrome and Firefox (apps/web/e2e/browserstack-smoke.mjs). By hand, or by pushing a browserstack/** or
+# claude/browserstack-** branch. Never for pull requests: it uses the repository's BrowserStack secrets, which forks must
+# not get. Public repository: logs are public; the test creates no identity and no server state.
+name: browserstack
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: HTTPS address of the web app to check
+        default: https://omchat.app
+        type: string
+  push:
+    branches:
+      - "browserstack/**"
+      - "claude/browserstack-**"
+permissions:
+  contents: read
+# One run at a time: the plan has five parallel sessions in total.
+concurrency:
+  group: browserstack
+  cancel-in-progress: false
+jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the BrowserStack secrets exist
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: |
+          if [ -z "$BROWSERSTACK_USERNAME" ] || [ -z "$BROWSERSTACK_ACCESS_KEY" ]; then
+            echo "::error::Add the repository secrets BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY (Settings, Secrets and variables, Actions)."
+            exit 1
+          fi
+
+  smoke:
+    needs: secrets
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        target: [iphone-safari, android-chrome, mac-safari, windows-edge, windows-chrome, windows-firefox]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Smoke check
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+          URL: ${{ inputs.url || 'https://omchat.app' }}
+          TARGET: ${{ matrix.target }}
+        run: node apps/web/e2e/browserstack-smoke.mjs "$TARGET" "$URL"
