@@ -87,7 +87,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
   if (conversations.length === 0) return <p className="om-conv-list__empty">{copy.list.empty}</p>;
   const followed = followId === null ? -1 : conversations.findIndex((c) => c.id === followId);
   const active = followed >= 0 ? followed : Math.min(activeIndex, conversations.length - 1);
-  const names = sameNameCopy === undefined ? null : contactCollisions(conversations, (id) => marks?.has(id) === true || tags?.has(id) === true);
+  const names = sameNameCopy === undefined ? null : contactCollisions(conversations, (id) => marks?.has(id) === true);
   const nameOf = (c: ConversationSummary): string => { const n = shownName(c); const s = names?.of(c.id) ?? null; return s === null || sameNameCopy === undefined ? n : sameNameCopy.of(n, s.index, s.of); };
   const optionId = (i: number): string => `${base}-opt-${String(i)}`;
   const activate = (i: number): void => { setFollow(null); setActive(i); };
@@ -214,7 +214,7 @@ export function ConversationList({ conversations: latest, selectedId, onSelect, 
             {names?.of(c.id) == null ? <Avatar name={shownName(c)} photo={photoOf(c.id, c.photoTag)} /> : <PatternAvatar seed={c.id} />}
             <span className="om-conv-list__main">
               <span className="om-conv-list__top">
-                <span className="om-conv-list__name">{marks?.has(c.id) ? <span className="om-group-mark"><Icon name={markIcons?.get(c.id) ?? "users"} size={16} /><VisuallyHidden>{marks.get(c.id)}</VisuallyHidden></span> : null}<bdi>{nameOf(c)}</bdi>{tags?.has(c.id) === true ? <span className="om-conv-view__agent"> {tags.get(c.id)}</span> : null}</span>
+                <span className="om-conv-list__name">{marks?.has(c.id) && tags?.has(c.id) !== true ? <span className="om-group-mark"><Icon name={markIcons?.get(c.id) ?? "users"} size={16} /><VisuallyHidden>{marks.get(c.id)}</VisuallyHidden></span> : null}<bdi>{nameOf(c)}</bdi>{tags?.has(c.id) === true ? <span className="om-conv-view__agent"> {tags.get(c.id)}</span> : null}</span>
                 <span className="om-conv-list__meta">
                   {stuck ? <span className="om-conv-list__pinned"><Icon name="pinned" size={14} /><VisuallyHidden>{copy.list.pinned}</VisuallyHidden></span> : null}
                   {quiet ? <span className="om-conv-list__muted"><Icon name="bellOff" size={14} /><VisuallyHidden>{copy.list.muted}</VisuallyHidden></span> : null}

@@ -37,8 +37,10 @@ of two accounts (RelationshipBinding) is not used, and a bot never becomes an Ac
 5. **The limits are those of a bot in a group** and are enforced by each member's device as before: words only, at most
    4,096 bytes, at most 30 a minute, nothing from another service is handed to it, and no authority over anything
    (ADR-0445 rules 6 and 8, ADR-0122 rule 5).
-6. **It is a group underneath.** It is protected like a group: classically, not post-quantum (ADR-0107). Nothing here
-   calls it post-quantum, and it has none of the things that exist only between two accounts (typing, online, calls).
+6. **It is a group underneath.** It starts on the profile every new group starts on, profile 3 (ADR-0306): the group
+   keys use a hybrid post-quantum key exchange from a draft standard, and each message's sender signature stays
+   classical (ADR-0306 rule 5). Nothing here adds a protection claim. It has none of the things that exist only between
+   two accounts (typing, online, calls).
 
 ## What others can learn
 

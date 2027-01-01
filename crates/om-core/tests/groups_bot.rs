@@ -748,7 +748,13 @@ fn a_person_alone_with_a_bot_talks_both_ways_and_can_leave() {
     let conv = only_group(&p[0]);
     let conv_hex = om_core::crypto::hex(&conv);
     let mut robot = Robot::new(p[0].rt.clock.get(), [0x6d; 32]);
+    // A chat with a bot is on the hybrid post-quantum group profile, like every new group (ADR-0306). The bot offers
+    // a key for that profile only, and a key joins only a group on its profile's suite, so the join below proves it.
     let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    assert_eq!(
+        profile,
+        om_core::groups::migration::HYBRID_PQ_DRAFT_GROUP_PROFILE
+    );
     let card = robot.env(|b, e| b.card(e, profile, "Weather bot")).unwrap();
     p[0].rt.supply_routes(4);
     let rep = p[0]

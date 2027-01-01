@@ -426,7 +426,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       let botChat = false;
       try { botChat = isBotChat(services, groupApi.get(services.ctx, g.conversationId)); } catch { /* stale context */ }
       // A chat with one bot is listed as that bot, marked in words (ADR-0468).
-      if (botChat) tags.set(id, groupsCopy.scope.bot.mark); else marks.set(id, groupsCopy.list.mark(g.members));
+      // It is still a group: `marks` says which rows are, and everything that opens or counts a group reads it.
+      marks.set(id, groupsCopy.list.mark(g.members));
+      if (botChat) tags.set(id, groupsCopy.scope.bot.mark);
       let addedAt: number | undefined;
       if (d.lastSentAt === null) try { addedAt = groupAddedAt(g.conversationId, groups.invites, groupApi.recentChanges?.(services.ctx, g.conversationId) ?? groupApi.notices(services.ctx, g.conversationId)); } catch { /* stale context */ }
       rows.push({ id, ...(g.photoTag === undefined ? {} : { photoTag: g.photoTag }), personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
@@ -1610,7 +1612,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   <Button variant="quiet" onClick={() => { setShowArchived(false); }}>{conversationCopy.list.hideArchived}</Button>
                   <Text as="h2" size="md" weight="bold" id="om-conv-archived-h">{conversationCopy.list.archivedLabel}</Text>
                 </div>
-                <ConversationList key="archived" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(split.archived, pinned ?? new Set())} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
+                <ConversationList key="archived" organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(split.archived, pinned ?? new Set())} selectedId={selected} onSelect={select} copy={{ ...conversationCopy, list: { ...conversationCopy.list, label: conversationCopy.list.archivedLabel } }} digests={digests} drafts={drafts} unread={unread} marks={groupRows.marks} tags={groupRows.tags} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
               </section>
             ) : (
               <>
