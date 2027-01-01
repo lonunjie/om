@@ -3950,6 +3950,23 @@
             ]
           },
           "req": true
+        },
+        {
+          "key": 1,
+          "name": "admin_order",
+          "type": {
+            "array": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              256
+            ]
+          },
+          "req": true
         }
       ]
     },
@@ -16014,7 +16031,7 @@
       },
       "wave": "W1",
       "adr": "ADR-0467",
-      "note": "the latest changes of a Space's control state, newest first: what each one followed (two or more versions for a conflict resolution), who made it, and what it added or removed"
+      "note": "the latest changes of a Space's control state, newest first: what each one followed (two or more versions for a conflict resolution), who made it, and what it added or removed; and the admins in the order they were first made"
     }
   ]
 }

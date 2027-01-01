@@ -6591,6 +6591,22 @@ fn a_second_admin_changes_the_community_and_the_first_can_step_down() {
     for (i, d) in devs.iter().take(3).enumerate() {
         assert!(communities(d)[0].mine, "device {i}");
     }
+    // one made later takes no longer-standing admin out
+    assert_eq!(
+        refused(&mut devs, 1, drop_admin(&a)),
+        Some("community_senior_admin")
+    );
+    assert_eq!(
+        refused(
+            &mut devs,
+            1,
+            GroupIntent::CommunityRemoveMember {
+                space_id: space.clone(),
+                account: a.clone(),
+            }
+        ),
+        Some("community_senior_admin")
+    );
     go(&mut devs, 0, drop_admin(&a));
     assert!(!communities(&devs[0])[0].mine);
     // B renames it, and the one who made it is now a member who learns of it

@@ -639,7 +639,10 @@ fn someone_removed_from_a_community_and_its_group_at_once_learns_both() {
         .unwrap();
     talk_it_out(&mut ps, &[0, 1, 2]);
     assert_eq!(communities(&ps[1]).len(), 1);
-    let account = communities(&ps[0])[0].people[0].account.clone();
+    let other = |c: &[om_core::groups::flow::CommunityView]| {
+        c[0].people.iter().find(|p| !p.me).cloned().unwrap()
+    };
+    let account = other(&communities(&ps[0])).account;
     // the account the community lists is the one the group's member list names
     assert!(
         ps[0]
@@ -673,5 +676,5 @@ fn someone_removed_from_a_community_and_its_group_at_once_learns_both() {
             "device {i}"
         );
     }
-    assert!(communities(&ps[0])[0].people[0].removed);
+    assert!(other(&communities(&ps[0])).removed);
 }

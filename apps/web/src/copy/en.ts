@@ -1197,6 +1197,7 @@ export interface AppStrings {
  * leaving or removing never erases what people already hold (GROUPS_AND_SPACES_UX 13). Nothing here says anything about quantum safety.
  */
 const GROUP_REFUSED: Readonly<Record<string, string>> = {
+  community_senior_admin: t("GROUP_REFUSED.community_senior_admin", "Only an admin made before them can do that."),
   community_on_hold: t("GROUP_REFUSED.community_on_hold", "This community is on hold until an admin picks a version."),
   community_last_admin: t("GROUP_REFUSED.community_last_admin", "A community needs at least one admin."),
   not_authorized: t("GROUP_REFUSED.not_authorized", "You are not allowed to do that in this group."),
@@ -1606,7 +1607,7 @@ export const groupsCopy: GroupsCopy = {
     makeAdmin: t("groupsCopy.community.makeAdmin", "Make admin"),
     makeAdminLabel: (v) => t("groupsCopy.community.makeAdminLabel", "Make {n} an admin", { n: v }),
     makeAdminAsk: (v) => t("groupsCopy.community.makeAdminAsk", "Make {n} an admin?", { n: v }),
-    makeAdminNote: t("groupsCopy.community.makeAdminNote", "They can do everything you can in this community, including removing you as admin. Not in its groups"),
+    makeAdminNote: t("groupsCopy.community.makeAdminNote", "They can change this community as you can, but can’t remove admins made before them. Not its groups"),
     dropAdmin: t("groupsCopy.community.dropAdmin", "Remove as admin"),
     dropAdminLabel: (v) => t("groupsCopy.community.dropAdminLabel", "Remove {n} as admin", { n: v }),
     dropAdminAsk: (v) => t("groupsCopy.community.dropAdminAsk", "Remove {n} as admin?", { n: v }),

@@ -145,9 +145,10 @@ describe("communities", () => {
     const { asked } = await open({
       mayPut: true, part: true,
       communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }],
-        people: [{ account: "0e", removed: false, admin: true, me: true }, { account: "0f", name: "Bo", removed: false, admin: true }, { account: "ab", name: "Ana", removed: false }] }],
+        people: [{ account: "0e", removed: false, admin: true, me: true }, { account: "0f", name: "Bo", removed: false, admin: true }, { account: "ab", name: "Ana", removed: false }, { account: "0a", name: "Cleo", removed: false, admin: true, removable: false }] }],
     });
     await press(/^Community/);
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: /^Remove Cleo/ })).toBeNull();
     await press(/^Make Ana an admin/);
     expect(asked).toEqual([]);
     await press(/^Make admin$/);

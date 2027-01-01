@@ -214,7 +214,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
                     {p.removed ? <>
                       <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
                       {onHold ? null : <Button variant="quiet" disabled={busy} aria-label={c.addBackLabel(label)} onClick={() => { void run("group-community-add-back", { spaceId: current.id, account: p.account }); }}>{c.addBack}</Button>}
-                    </> : p.me === true ? (admins < 2 ? null : <Button variant="quiet" disabled={busy} onClick={() => { press("stepDown"); }}>{c.stepDown}</Button>) : <>
+                    </> : p.removable === false && p.me !== true ? null : p.me === true ? (admins < 2 ? null : <Button variant="quiet" disabled={busy} onClick={() => { press("stepDown"); }}>{c.stepDown}</Button>) : <>
                       {p.admin === true ? <Button variant="quiet" disabled={busy} aria-label={c.dropAdminLabel(label)} onClick={() => { press("unadmin"); }}>{c.dropAdmin}</Button>
                         : onHold ? null : <Button variant="quiet" disabled={busy} aria-label={c.makeAdminLabel(label)} onClick={() => { press("admin"); }}>{c.makeAdmin}</Button>}
                       <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { press(); }}>{c.remove}</Button>

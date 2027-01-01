@@ -9,6 +9,9 @@
 //! Nothing is chosen by time or arrival order. The change log that says what each version followed is the registered
 //! critical extension `om.critical.space-control-log.v1`.
 //!
+//! Admins are also ordered by when they were first made (ADR-0467 rule 7): none removes one made before them, so an
+//! admin who was taken out and still signs old versions can take no admin out.
+//!
 //! The caller has verified each head's signature; [`Head::by`] is that verified signer, and no claim in a log replaces it.
 
 use crate::crypto::cbor::{self, V};
@@ -19,9 +22,13 @@ pub const LOG_EXTENSION: &str = "om.critical.space-control-log.v1";
 pub const WINDOW: usize = 32;
 /// Competing versions kept of one Space.
 pub const MAX_HEADS: usize = 8;
+/// Accounts the order of admins keeps.
+pub const MAX_ORDER: usize = 256;
 
 pub type Id = [u8; 32];
 pub type Ids = BTreeSet<Id>;
+/// A removal of an admin that this device verified: who signed the version that made it, and who it took out.
+pub type Proof = (Id, Id);
 
 /// One change, as a version's log tells it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -56,6 +63,8 @@ pub struct Head {
     pub children: Vec<Child>,
     /// Newest first; the first entry's id is `hash`.
     pub log: Vec<Change>,
+    /// Every account that was made an admin, in the order they first were.
+    pub order: Vec<Id>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -94,6 +103,57 @@ pub fn primary(heads: &[Head]) -> usize {
         .unwrap_or(0)
 }
 
+/// The order of admins the held heads say together. Versions that count agree on it as far as their signers go.
+pub fn order(heads: &[Head]) -> Vec<Id> {
+    let mut sorted: Vec<&Head> = heads.iter().collect();
+    sorted.sort_by_key(|h| (std::cmp::Reverse(h.version), h.hash));
+    let mut all: Vec<Id> = Vec::new();
+    for id in sorted.iter().flat_map(|h| &h.order) {
+        if !all.contains(id) {
+            all.push(*id);
+        }
+    }
+    all
+}
+
+fn place(order: &[Id], id: &Id) -> usize {
+    order.iter().position(|x| x == id).unwrap_or(usize::MAX)
+}
+
+/// Whether `by` may take `target` out as an admin: themselves, or one made after them.
+pub fn outranks(order: &[Id], by: &Id, target: &Id) -> bool {
+    by == target || place(order, by) < place(order, target)
+}
+
+/// The accounts the verified removals keep out, the removals of the longest-standing admins counting first.
+fn dismissed(order: &[Id], proofs: &[Proof]) -> Ids {
+    let mut sorted: Vec<&Proof> = proofs
+        .iter()
+        .filter(|(by, t)| outranks(order, by, t))
+        .collect();
+    sorted.sort_by_key(|(by, target)| (place(order, by), by != target));
+    let mut out = Ids::new();
+    for (by, target) in sorted {
+        if by == target || !out.contains(by) {
+            out.insert(*target);
+        }
+    }
+    out
+}
+
+/// The removals the newest change of `head` makes, which its signature proves.
+pub fn proofs_of(head: &Head, order: &[Id]) -> Vec<Proof> {
+    let Some(change) = head.log.first() else {
+        return Vec::new();
+    };
+    (change.admins_removed.iter())
+        .chain(&change.members_removed)
+        .chain(&change.members_left)
+        .filter(|t| order.contains(t) && outranks(order, &head.by, t))
+        .map(|t| (head.by, *t))
+        .collect()
+}
+
 fn everyone(h: &Head) -> Ids {
     h.admins.union(&h.members).copied().collect()
 }
@@ -115,7 +175,7 @@ struct Branch {
 
 impl Branch {
     /// What `head` did in the changes that `other` picks.
-    fn of(head: &Head, other: impl Fn(&Id) -> bool) -> Branch {
+    fn of(head: &Head, order: &[Id], other: impl Fn(&Id) -> bool) -> Branch {
         let mut b = Branch::default();
         for c in head
             .log
@@ -124,9 +184,13 @@ impl Branch {
         {
             b.adds |= c.adds;
             b.admins_added.extend(c.admins_added.iter().copied());
-            b.admins_removed.extend(c.admins_removed.iter().copied());
-            b.members_removed.extend(c.members_removed.iter().copied());
-            b.members_left.extend(c.members_left.iter().copied());
+            let may = |t: &&Id| outranks(order, &c.by, t);
+            b.admins_removed
+                .extend(c.admins_removed.iter().filter(may).copied());
+            b.members_removed
+                .extend(c.members_removed.iter().filter(may).copied());
+            b.members_left
+                .extend(c.members_left.iter().filter(may).copied());
             b.children_removed
                 .extend(c.children_removed.iter().copied());
         }
@@ -148,21 +212,21 @@ struct Content {
 }
 
 /// What the held heads say together.
-pub fn view(heads: &[Head]) -> View {
-    combine(heads, None).0
+pub fn view(heads: &[Head], proofs: &[Proof]) -> View {
+    combine(heads, proofs, None).0
 }
 
 /// The heads whose side a hold can be settled for: those that added something and still count, one of each kind.
-pub fn choices(heads: &[Head]) -> Vec<usize> {
-    combine(heads, None).1
+pub fn choices(heads: &[Head], proofs: &[Proof]) -> Vec<usize> {
+    combine(heads, proofs, None).1
 }
 
 /// What keeping head `keep` gives: its name, admins and children, without what any side removed, and everyone who joined.
-pub fn resolved(heads: &[Head], keep: usize) -> View {
-    combine(heads, Some(keep)).0
+pub fn resolved(heads: &[Head], proofs: &[Proof], keep: usize) -> View {
+    combine(heads, proofs, Some(keep)).0
 }
 
-fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
+fn combine(heads: &[Head], proofs: &[Proof], keep: Option<usize>) -> (View, Vec<usize>) {
     let Some(first) = heads.get(primary(heads)) else {
         return (View::default(), Vec::new());
     };
@@ -176,16 +240,23 @@ fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
         };
         return (alone, Vec::new());
     }
+    let order = order(heads);
     let common = intersection(heads.iter().map(known));
     let branches: Vec<Branch> = heads
         .iter()
-        .map(|h| Branch::of(h, |id| !common.contains(id)))
+        .map(|h| Branch::of(h, &order, |id| !common.contains(id)))
         .collect();
-    // an admin another side took out adds nothing
+    // an admin who was taken out changes nothing about admins, and adds nothing
+    let proven = dismissed(&order, proofs);
     let voided: Vec<bool> = (0..heads.len())
         .map(|i| {
-            (branches.iter().enumerate())
-                .any(|(j, b)| i != j && b.admins_removed.contains(&heads[i].by))
+            let by = heads[i].by;
+            proven.contains(&by)
+                || (branches.iter().enumerate()).any(|(j, b)| {
+                    i != j
+                        && !proven.contains(&heads[j].by)
+                        && (b.admins_removed.contains(&by) || b.members_removed.contains(&by))
+                })
         })
         .collect();
     // what nothing else settles is read from versions that still count, never from a voided one
@@ -196,15 +267,27 @@ fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
     let first = (valid.iter().copied())
         .min_by_key(|h| (std::cmp::Reverse(h.version), h.hash))
         .unwrap_or(first);
+    // from a voided side only removals of people who are no admin count
+    let all_admins: Ids = (heads.iter())
+        .flat_map(|h| h.admins.iter().copied())
+        .collect();
     let mut admins_out = Ids::new();
+    let mut admins_added = Ids::new();
     let mut people_out = Ids::new();
     let mut children_out = Ids::new();
-    for b in &branches {
-        admins_out.extend(b.admins_removed.iter().copied());
-        people_out.extend(b.members_removed.iter().copied());
-        people_out.extend(b.members_left.iter().copied());
+    for (b, voided) in branches.iter().zip(&voided) {
+        admins_added.extend(b.admins_added.iter().copied());
+        if !*voided {
+            admins_out.extend(b.admins_removed.iter().copied());
+        }
+        people_out.extend(
+            (b.members_removed.iter().chain(&b.members_left))
+                .filter(|p| !*voided || !all_admins.contains(*p))
+                .copied(),
+        );
         children_out.extend(b.children_removed.iter().copied());
     }
+    admins_out.extend(people_out.iter().copied());
     let content = |h: &Head| Content {
         name: h.name.clone(),
         admins: h.admins.difference(&admins_out).copied().collect(),
@@ -228,11 +311,14 @@ fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
         .as_ref()
         .or_else(|| adders.first().filter(|_| !conflict));
 
-    // what every side agrees on
-    let base_admins: Ids = intersection(heads.iter().map(|h| h.admins.clone()))
-        .difference(&admins_out)
-        .copied()
+    // an admin stays one unless a side that counts took them out: leaving someone off a list is not removing them
+    let mut base_admins: Ids = (valid.iter())
+        .flat_map(|h| h.admins.iter().copied())
+        .filter(|a| !admins_out.contains(a))
         .collect();
+    if conflict {
+        base_admins.retain(|a| !admins_added.contains(a));
+    }
     let base_people = intersection(heads.iter().map(everyone));
     let base_children: BTreeSet<Id> = intersection(
         heads
@@ -241,12 +327,13 @@ fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
     );
     // people who joined stay, whichever side let them in
     let mut people = base_people;
-    for (h, _) in heads.iter().zip(&voided).filter(|(_, v)| !**v) {
+    for h in &valid {
         people.extend(everyone(h));
     }
     if let Some(h) = keep.and_then(|i| heads.get(i)) {
         people.extend(everyone(h));
     }
+    people.extend(base_admins.iter().copied());
     let people: Ids = people.difference(&people_out).copied().collect();
 
     let (name, admins, children) = match chosen {
@@ -281,22 +368,45 @@ fn combine(heads: &[Head], keep: Option<usize>) -> (View, Vec<usize>) {
 }
 
 /// Whether a version whose signature checked out counts, beside the `held` ones.
-pub fn admit(held: &[Head], new: &Head) -> Admit {
+pub fn admit(held: &[Head], proofs: &[Proof], new: &Head) -> Admit {
     if held.iter().any(|h| known(h).contains(&new.hash)) {
         return Admit::Known;
+    }
+    let seniority = order(held);
+    // the signer cannot move anyone who came before them, nor take them out
+    let place_of_signer = place(&seniority, &new.by);
+    if place_of_signer != usize::MAX && !new.order.starts_with(&seniority[..=place_of_signer]) {
+        return Admit::Refused;
+    }
+    if new.log.first().is_some_and(|c| {
+        (c.admins_removed.iter().chain(&c.members_removed))
+            .any(|t| !outranks(&seniority, &new.by, t))
+    }) {
+        return Admit::Refused;
     }
     let follows = known(new);
     let (dropped, keep): (Vec<usize>, Vec<usize>) =
         (0..held.len()).partition(|&i| follows.contains(&held[i].hash));
+    let now = view(held, proofs);
     if !dropped.is_empty() {
         let behind: Vec<Head> = dropped.iter().map(|&i| held[i].clone()).collect();
-        return if view(&behind).admins.contains(&new.by) && keep.len() < MAX_HEADS {
+        let before = view(&behind, proofs);
+        // a longer-standing admin is gone only where a change since says so
+        let seen: Ids = behind.iter().flat_map(known).collect();
+        let since = Branch::of(new, &seniority, |id| !seen.contains(id));
+        let silently = before.admins.iter().any(|a| {
+            !outranks(&seniority, &new.by, a)
+                && !new.admins.contains(a)
+                && !since.admins_removed.contains(a)
+                && !since.members_removed.contains(a)
+                && !since.members_left.contains(a)
+        });
+        return if before.admins.contains(&new.by) && !silently && keep.len() < MAX_HEADS {
             Admit::Keep(keep)
         } else {
             Admit::Refused
         };
     }
-    let now = view(held);
     let shared: Ids = held.iter().flat_map(known).collect();
     if follows.is_disjoint(&shared) {
         // too far ahead for the log to reach back to what is held
@@ -311,7 +421,7 @@ pub fn admit(held: &[Head], new: &Head) -> Admit {
     let mut added = Ids::new();
     let mut removed = Ids::new();
     for h in held {
-        let b = Branch::of(h, |id| !follows.contains(id));
+        let b = Branch::of(h, &seniority, |id| !follows.contains(id));
         added.extend(b.admins_added);
         removed.extend(b.admins_removed);
     }
@@ -355,7 +465,7 @@ fn id_set(ids: &Ids) -> V {
 }
 
 /// The extension entry for a state's key 23.
-pub fn log_entry(log: &[Change]) -> V {
+pub fn log_entry(log: &[Change], order: &[Id]) -> V {
     let changes = log
         .iter()
         .map(|c| {
@@ -384,7 +494,13 @@ pub fn log_entry(log: &[Change]) -> V {
         .collect();
     V::M(vec![
         (0, V::Bool(true)),
-        (1, V::M(vec![(0, V::A(changes))])),
+        (
+            1,
+            V::M(vec![
+                (0, V::A(changes)),
+                (1, V::A(order.iter().map(|i| V::B(i.to_vec())).collect())),
+            ]),
+        ),
     ])
 }
 
@@ -445,4 +561,21 @@ pub fn read_log(extensions: Option<&V>, hash: Id, prev: Option<Id>, by: Id) -> O
         log.push(change);
     }
     (!log.is_empty()).then_some(log)
+}
+
+/// The order of admins a checked state body carries; a body without one names its signer alone.
+pub fn read_order(extensions: Option<&V>, by: Id) -> Option<Vec<Id>> {
+    let entry = match extensions {
+        Some(V::TM(m)) => m.iter().find(|(k, _)| k == LOG_EXTENSION).map(|(_, v)| v),
+        _ => None,
+    };
+    let Some(entry) = entry else {
+        return Some(vec![by]);
+    };
+    let V::A(items) = entry.get(1).ok()?.get(1).ok()? else {
+        return None;
+    };
+    let order: Vec<Id> = items.iter().map(id).collect::<Option<_>>()?;
+    let distinct: Ids = order.iter().copied().collect();
+    (distinct.len() == order.len() && order.len() <= MAX_ORDER).then_some(order)
 }

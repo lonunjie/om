@@ -74,6 +74,10 @@ pub struct CommunityRec {
     /// On hold: only removals until an admin resolves it.
     #[serde(default)]
     pub conflict: bool,
+    /// Removals of admins this device verified, as (signer, who was taken out): they keep an old version signed by one
+    /// of them from changing the admins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proofs: Vec<(Hex, Hex)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +157,8 @@ pub struct CommunityPerson {
     pub admin: bool,
     /// This person.
     pub me: bool,
+    /// This person may take them out: not an admin made before them.
+    pub removable: bool,
 }
 
 /// One side of a hold: what the community would be if it is kept.
@@ -212,6 +218,8 @@ struct Draft {
     admins: Ids,
     members: Ids,
     groups: Vec<CommunityGroup>,
+    /// The admins in the order they were first made.
+    order: Vec<Id>,
 }
 
 /// One change an admin makes.
@@ -279,6 +287,9 @@ impl Op {
             Op::MakeAdmin(account) => {
                 draft.members.remove(&account);
                 draft.admins.insert(account);
+                if !draft.order.contains(&account) {
+                    draft.order.push(account);
+                }
                 change.admins_added.insert(account);
             }
             Op::DropAdmin(account) => {
@@ -359,7 +370,7 @@ fn state_body(
         23,
         V::TM(vec![(
             space_admins::LOG_EXTENSION.to_string(),
-            space_admins::log_entry(log),
+            space_admins::log_entry(log, &draft.order),
         )]),
     ));
     Ok(cbor::encode(&V::M(body)))
@@ -447,6 +458,7 @@ fn read_state(signed: &[u8], by: &str) -> Option<(SpaceState, Held)> {
         members,
         children: children_in(&v),
         log,
+        order: space_admins::read_order(v.opt(23), id32(by)?)?,
     };
     let held = Held {
         head,
@@ -484,6 +496,16 @@ fn open_state(
     Some((state, rec.account.clone(), held))
 }
 
+/// An admin takes out nobody who was made an admin before them (ADR-0467 rule 7).
+fn community_may_remove(rec: &CommunityRec, me: &[u8], target: &Id) -> R<()> {
+    let order = space_admins::order(&heads_of(&held_of(rec)));
+    let me = id32(&h(me)).ok_or(GroupError("record_corrupt"))?;
+    if !space_admins::outranks(&order, &me, target) {
+        return err("community_senior_admin");
+    }
+    Ok(())
+}
+
 /// The versions behind a record.
 fn held_of(rec: &CommunityRec) -> Vec<Held> {
     let newest = SignedState {
@@ -500,10 +522,35 @@ fn heads_of(held: &[Held]) -> Vec<Head> {
     held.iter().map(|h| h.head.clone()).collect()
 }
 
+fn proofs_of(rec: &CommunityRec) -> Vec<space_admins::Proof> {
+    (rec.proofs.iter())
+        .filter_map(|(by, target)| Some((id32(by)?, id32(target)?)))
+        .collect()
+}
+
+/// The verified removals once `version` is taken in: its own are added, and one it makes an admin again is cleared.
+fn proofs_with(
+    mut proofs: Vec<space_admins::Proof>,
+    version: &Head,
+    order: &[Id],
+) -> Vec<space_admins::Proof> {
+    if let Some(change) = version.log.first() {
+        proofs.retain(|(_, target)| !change.admins_added.contains(target));
+    }
+    for proof in space_admins::proofs_of(version, order) {
+        if !proofs.contains(&proof) {
+            proofs.push(proof);
+        }
+    }
+    let over = proofs.len().saturating_sub(space_admins::MAX_ORDER);
+    proofs.drain(..over);
+    proofs
+}
+
 /// The record of the versions held (at least one).
-fn record(held: &[Held]) -> CommunityRec {
+fn record(held: &[Held], proofs: &[space_admins::Proof]) -> CommunityRec {
     let heads = heads_of(held);
-    let view = space_admins::view(&heads);
+    let view = space_admins::view(&heads, proofs);
     let first = space_admins::primary(&heads);
     let newest = &held[first];
     CommunityRec {
@@ -530,6 +577,9 @@ fn record(held: &[Held]) -> CommunityRec {
             })
             .collect(),
         conflict: view.conflict,
+        proofs: (proofs.iter())
+            .map(|(by, target)| (hex(by), hex(target)))
+            .collect(),
     }
 }
 
@@ -608,6 +658,7 @@ impl AppState {
             admins: Ids::from([me]),
             members: Ids::new(),
             groups: Vec::new(),
+            order: vec![me],
         };
         let change = Change {
             by: me,
@@ -615,7 +666,7 @@ impl AppState {
             ..Change::default()
         };
         let made = self.community_sign(ctx, &space, 1, None, &draft, &[], change)?;
-        self.communities.insert(hex(&space), record(&[made]));
+        self.communities.insert(hex(&space), record(&[made], &[]));
         rep.events.push(GroupEvent::CommunityMade {
             space_id: space.to_vec(),
         });
@@ -694,9 +745,11 @@ impl AppState {
         let heads = heads_of(&held);
         let first = space_admins::primary(&heads);
         let newest = heads.get(first).ok_or(GroupError("record_corrupt"))?;
+        let proofs = proofs_of(&rec);
+        let order = space_admins::order(&heads);
         let (draft, parents): (Draft, Vec<&Head>) = if rec.conflict {
             // never on a version whose signer another one took out: signing after it would give it back its additions
-            let newest = space_admins::choices(&heads)
+            let newest = space_admins::choices(&heads, &proofs)
                 .into_iter()
                 .filter_map(|i| heads.get(i))
                 .min_by_key(|h| (std::cmp::Reverse(h.version), h.hash))
@@ -708,15 +761,17 @@ impl AppState {
                 groups: (newest.children.iter())
                     .filter_map(|(room, evidence)| group_of(room, evidence))
                     .collect(),
+                order,
             };
             (draft, vec![newest])
         } else {
-            let view = space_admins::view(&heads);
+            let view = space_admins::view(&heads, &proofs);
             let draft = Draft {
                 name: rec.name.clone(),
                 admins: view.admins,
                 members: view.members,
                 groups: rec.groups.clone(),
+                order,
             };
             (draft, heads.iter().collect())
         };
@@ -759,8 +814,10 @@ impl AppState {
             .filter(|h| !parents.iter().any(|p| p.hash == h.head.hash))
             .cloned()
             .collect();
+        let proofs = proofs_with(proofs_of(before), &made.head, &made.head.order);
         now.push(made);
-        self.communities.insert(space.to_string(), record(&now));
+        self.communities
+            .insert(space.to_string(), record(&now, &proofs));
         self.community_push(ctx, space, before, rep);
         self.community_after(ctx, space, rep);
         Ok(())
@@ -780,12 +837,13 @@ impl AppState {
         }
         let held = held_of(&rec);
         let heads = heads_of(&held);
-        let chosen = space_admins::choices(&heads)
+        let proofs = proofs_of(&rec);
+        let chosen = space_admins::choices(&heads, &proofs)
             .into_iter()
             .find(|&i| hex(&heads[i].hash) == keep)
             .ok_or(GroupError("not_found"))?;
-        let now = space_admins::view(&heads);
-        let kept = space_admins::resolved(&heads, chosen);
+        let now = space_admins::view(&heads, &proofs);
+        let kept = space_admins::resolved(&heads, &proofs, chosen);
         let me = id32(&h(&ctx.my_account)).ok_or(GroupError("record_corrupt"))?;
         let change = Change {
             by: me,
@@ -801,6 +859,7 @@ impl AppState {
             groups: (kept.children.iter())
                 .filter_map(|(room, evidence)| group_of(room, evidence))
                 .collect(),
+            order: space_admins::order(&heads),
         };
         let first = space_admins::primary(&heads);
         let version = heads.iter().map(|h| h.version).max().unwrap_or(0) + 1;
@@ -814,7 +873,9 @@ impl AppState {
             &parents,
             change,
         )?;
-        self.communities.insert(space.to_string(), record(&[made]));
+        let proofs = proofs_with(proofs, &made.head, &made.head.order);
+        self.communities
+            .insert(space.to_string(), record(&[made], &proofs));
         self.community_push(ctx, space, &rec, rep);
         self.community_after(ctx, space, rep);
         for g in &rec.groups {
@@ -839,7 +900,9 @@ impl AppState {
         if !held.members.iter().any(|a| a == account) {
             return err("not_found");
         }
-        if held.governance.len() >= MAX_ADMINS {
+        if held.governance.len() >= MAX_ADMINS
+            || space_admins::order(&heads_of(&held_of(&held))).len() >= space_admins::MAX_ORDER
+        {
             return err("too_many");
         }
         let id = id32(account).ok_or(GroupError("not_found"))?;
@@ -862,6 +925,7 @@ impl AppState {
             return err("community_last_admin");
         }
         let id = id32(account).ok_or(GroupError("not_found"))?;
+        community_may_remove(&held, &ctx.my_account, &id)?;
         self.community_next(ctx, space, Op::DropAdmin(id), rep)
     }
 
@@ -1169,6 +1233,7 @@ impl AppState {
             return err("not_found");
         }
         let id = id32(account).ok_or(GroupError("not_found"))?;
+        community_may_remove(&held, &ctx.my_account, &id)?;
         self.communities_removed
             .entry(space.to_string())
             .or_default()
@@ -1479,7 +1544,8 @@ impl AppState {
             .unwrap_or_default();
         let now = if held.is_empty() {
             // first sight: our own community from another of our devices, or one a group of ours says this signer runs
-            let rec = record(std::slice::from_ref(&new));
+            let proofs = proofs_with(Vec::new(), &new.head, &new.head.order);
+            let rec = record(std::slice::from_ref(&new), &proofs);
             let expected = signer == me
                 || self
                     .group_community
@@ -1496,7 +1562,12 @@ impl AppState {
             rec
         } else {
             // after that only its admins change it, and it never goes back
-            let keep = match space_admins::admit(&heads_of(&held), &new.head) {
+            let proofs = self
+                .communities
+                .get(&space)
+                .map(proofs_of)
+                .unwrap_or_default();
+            let keep = match space_admins::admit(&heads_of(&held), &proofs, &new.head) {
                 Admit::Known => return Ok(()),
                 Admit::Refused => {
                     rep.events.push(GroupEvent::Dropped("not_authorized"));
@@ -1505,8 +1576,11 @@ impl AppState {
                 Admit::Keep(keep) => keep,
             };
             let mut versions: Vec<Held> = keep.iter().map(|&i| held[i].clone()).collect();
+            let mut heads = heads_of(&held);
+            heads.push(new.head.clone());
+            let proofs = proofs_with(proofs, &new.head, &space_admins::order(&heads));
             versions.push(new);
-            record(&versions)
+            record(&versions, &proofs)
         };
         // who an admin took out is not let back in by this device either
         let removed = self.communities_removed.entry(space.clone()).or_default();
@@ -1684,12 +1758,21 @@ impl AppState {
                 groups
                     .sort_by(|a, b| (!a.announcements, &a.name).cmp(&(!b.announcements, &b.name)));
                 let mine = rec.governance.iter().any(|a| a == me);
+                let order = if mine {
+                    space_admins::order(&heads_of(&held_of(rec)))
+                } else {
+                    Vec::new()
+                };
                 let person = |account: &str, removed: bool, admin: bool| CommunityPerson {
                     account: account.to_string(),
                     name: self.group_contact_name(account),
                     removed,
                     admin,
                     me: account == me,
+                    removable: !admin
+                        || (id32(me).zip(id32(account))).is_some_and(|(by, target)| {
+                            space_admins::outranks(&order, &by, &target)
+                        }),
                 };
                 let mut people: Vec<CommunityPerson> = Vec::new();
                 let mut choices = Vec::new();
@@ -1704,8 +1787,9 @@ impl AppState {
                     });
                     if rec.conflict {
                         let heads = heads_of(&held_of(rec));
-                        for i in space_admins::choices(&heads) {
-                            let kept = space_admins::resolved(&heads, i);
+                        let proofs = proofs_of(rec);
+                        for i in space_admins::choices(&heads, &proofs) {
+                            let kept = space_admins::resolved(&heads, &proofs, i);
                             choices.push(CommunityChoice {
                                 id: hex(&heads[i].hash),
                                 by: person(&hex(&heads[i].by), false, true),

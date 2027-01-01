@@ -4733,7 +4733,8 @@
       "path": "decisions/ADR-0415-communities-first-version.md",
       "amends": [],
       "amended_by": [
-        "ADR-0424"
+        "ADR-0424",
+        "ADR-0467"
       ]
     },
     {
@@ -4824,7 +4825,8 @@
         "ADR-0415"
       ],
       "amended_by": [
-        "ADR-0441"
+        "ADR-0441",
+        "ADR-0467"
       ]
     },
     {

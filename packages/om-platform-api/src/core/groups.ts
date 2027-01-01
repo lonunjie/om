@@ -542,6 +542,8 @@ export interface CommunityPersonView {
   readonly removed: boolean;
   readonly admin?: boolean;
   readonly me?: boolean;
+  /** `false`: an admin made before this person, whom they cannot take out. */
+  readonly removable?: boolean;
 }
 
 export interface GroupDetailView {
