@@ -125,6 +125,9 @@ test("a person chats with a bot one-to-one, from its link alone", async ({ brows
     await bySoon({ kind: "message", text: "rain today?" });
     running.stdin.write(`${JSON.stringify({ conversationId, text: "rain at three" })}\n`);
     await hears(ana, "rain at three");
+    // On a phone the open chat covers the list.
+    const back = ana.page.getByRole("button", { name: "Back to chats" });
+    if (await back.isVisible()) await back.click();
     await expect(ana.page.getByRole("option", { name: /Weather bot.*Bot/ })).toBeVisible();
     expect(heard.filter((l) => l.kind === "error")).toEqual([]);
   } finally {
