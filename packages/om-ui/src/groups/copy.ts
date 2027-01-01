@@ -717,6 +717,13 @@ export interface GroupsCopy {
       readonly removeAsk: (name: string) => string;
       readonly removeNote: string;
       readonly cancel: string;
+      /** A one-to-one chat with a bot (ADR-0468): the way in, the question, what it means, and the yes. */
+      readonly chatStart: string;
+      readonly chatConfirm: (name: string) => string;
+      readonly chatWarning: string;
+      readonly chatYes: string;
+      /** Under the bot's name at the top of that chat. */
+      readonly chatLine: string;
     };
   };
   /** Plain words for what Core refused; `code` is its machine code. */

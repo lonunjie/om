@@ -727,6 +727,79 @@ fn a_bot_added_from_its_link_posts_at_once_and_a_wrong_link_adds_nothing() {
     assert_eq!(e.0, "already_member");
 }
 
+/// The bot's frames for the only person of a one-to-one chat.
+fn to_owner(p: &mut [Party; 2], frames: &[Sealed]) {
+    let mine = p[0].device();
+    for s in frames {
+        assert_eq!(s.device, mine);
+        p[0].open(&s.wrapper);
+    }
+}
+
+// ADR-0468: a one-to-one bot chat is a group whose only person is the one who made it.
+#[test]
+fn a_person_alone_with_a_bot_talks_both_ways_and_can_leave() {
+    let mut p = connected();
+    p[0].dob(GroupIntent::Create {
+        name: "Weather bot".into(),
+        relationship_ids: vec![],
+    })
+    .unwrap();
+    let conv = only_group(&p[0]);
+    let conv_hex = om_core::crypto::hex(&conv);
+    let mut robot = Robot::new(p[0].rt.clock.get(), [0x6d; 32]);
+    let profile = om_core::groups::migration::NEW_GROUP_PROFILE;
+    let card = robot.env(|b, e| b.card(e, profile, "Weather bot")).unwrap();
+    p[0].rt.supply_routes(4);
+    let rep = p[0]
+        .dob(GroupIntent::AddBot {
+            conversation_id: conv.clone(),
+            link: link_of(&card),
+            blob: card.ciphertext,
+        })
+        .unwrap();
+    let steps = carry(&mut p, &mut robot, 0, &rep.out);
+    assert!(
+        steps
+            .iter()
+            .flat_map(|s| &s.heard)
+            .any(|h| matches!(h, Heard::Joined { .. }))
+    );
+    let announce: Vec<Sealed> = steps.into_iter().flat_map(|s| s.out).collect();
+    to_owner(&mut p, &announce);
+
+    let rep = p[0]
+        .dob(GroupIntent::SendText {
+            conversation_id: conv.clone(),
+            text: "rain today?".into(),
+        })
+        .unwrap();
+    let heard = carry(&mut p, &mut robot, 0, &rep.out);
+    assert!(
+        heard
+            .iter()
+            .flat_map(|s| &s.heard)
+            .any(|h| matches!(h, Heard::Message { text, .. } if text == "rain today?"))
+    );
+    let answer = robot.say(&conv_hex, "rain at three");
+    to_owner(&mut p, &answer);
+    let last = p[0].messages(&conv).pop().unwrap();
+    assert_eq!(last.text, "rain at three");
+    assert!(last.automated);
+
+    // The only person leaves: the chat is forgotten here, with no one to ask.
+    let rep = p[0]
+        .dob(GroupIntent::Leave {
+            conversation_id: conv.clone(),
+        })
+        .unwrap();
+    assert!(
+        rep.events
+            .iter()
+            .any(|e| matches!(e, GroupEvent::NoLongerMember { .. }))
+    );
+}
+
 // Bridges are not in a release (ADR-0345): the release feature set starts nothing for one.
 #[cfg(not(feature = "scope-engines"))]
 #[test]

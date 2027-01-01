@@ -57,6 +57,7 @@ import { useToast } from "../shell/layout/Toast";
 import type { GroupsCopy } from "./copy";
 import { useUnexpired } from "../conversations/disappearing";
 import { GroupDetails } from "./GroupDetails";
+import { isBotChat } from "./BotChat";
 import { useSecondsLeft } from "./GroupModeration";
 import { NoticeLine } from "./notices";
 import { GroupRejoinReview } from "./GroupRejoin";
@@ -303,6 +304,9 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
   const keys = useMessageKeys((id, command, item) => onCommand.current(id, command, item));
   if (detail === null) return <div className="om-conv-view" aria-busy="true" />;
   const group = detail.summary.name;
+  // A person's own chat with one bot reads as a chat with it, always marked as a bot (ADR-0468).
+  const botChat = isBotChat(services, detail);
+  const headcount = botChat ? copy.scope.bot.mark : c.people(detail.summary.members);
   const shown = (a: string, name: string): string => { const s = names.sameName(a); return s === null ? name : copy.sameName.of(name, s.index, s.of); };
   const senderLabel = (a: string): string => { const bot = bots.get(a); if (bot !== undefined) return bot; const n = names.nameOf(a); return n === null ? copy.members.someone(names.unnamedNumber(a)) : shown(a, n); };
   const entries = timeline(inView, whole ? notices : []);
@@ -491,9 +495,10 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
           <Avatar name={group} photo={photoOf(groupId, detail.summary.photoTag)} />
           <div className="om-conv-view__who">
             <Text as="h2" size="lg" weight="bold">{group}</Text>
+            {botChat ? <Text as="p" size="sm" tone="secondary">{copy.scope.bot.chatLine}</Text> : null}
           </div>
-          <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group, c.people(detail.summary.members))} onClick={() => { setSheet(true); }}>
-            <Icon name="users" size={20} />{c.people(detail.summary.members)}
+          <Button variant="quiet" className="om-group-people" aria-label={c.openPeople(group, headcount)} onClick={() => { setSheet(true); }}>
+            <Icon name="users" size={20} />{headcount}
           </Button>
         </header>
       ) : (
@@ -507,7 +512,7 @@ export function GroupChat({ services, copy, groupId, chats, footer, callBar, onB
         </header>
       )}
       {root === undefined || topicAttention === undefined ? null : <ThreadAttention copy={copy} control={topicAttention} rootId={root.id} onChanged={() => { setBump((n) => n + 1); }} />}
-      {callBar}
+      {botChat ? null : callBar}
       {rejoinReviews.map((review) => (
         <GroupRejoinReview key={review.id} services={services} copy={copy} chats={chats} review={review} onChanged={() => { onChanged?.(); }} />
       ))}

@@ -5076,7 +5076,10 @@
       "amends": [
         "ADR-0303"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0468",
+        "ADR-0469"
+      ]
     },
     {
       "id": "ADR-0449",
@@ -5232,6 +5235,28 @@
       "date": "2027-01-01",
       "path": "decisions/ADR-0466-pool-pieces-straight-between-own-devices.md",
       "amends": [],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0468",
+      "title": "A one-to-one chat with a bot is a group of one person and the bot (delegated)",
+      "status": "Accepted by operator delegation (the operator asked for it on 2027-01-01). The choices below are by the",
+      "date": "2027-01-01",
+      "path": "decisions/ADR-0468-a-one-to-one-chat-with-a-bot.md",
+      "amends": [
+        "ADR-0448"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0469",
+      "title": "The bot program as a folder that runs on its own (delegated; packaging)",
+      "status": "Accepted by operator delegation (the operator asked for it on 2027-01-01). The choices below are by the",
+      "date": "2027-01-01",
+      "path": "decisions/ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md",
+      "amends": [
+        "ADR-0448"
+      ],
       "amended_by": []
     }
   ]

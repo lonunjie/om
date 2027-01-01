@@ -11,6 +11,7 @@ export type { TopicAttention, TopicAttentionControl } from "./Topics";
 export * from "./GroupStatus";
 export * from "./RoomSettings";
 export * from "./RoomScope";
+export * from "./BotChat";
 export * from "./protection";
 export * from "./GroupLinkJoin";
 export * from "./CommunityList";

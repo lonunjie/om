@@ -2,6 +2,7 @@
 // om-bot init <beacon-url> | card [name] | run. See apps/bot/README.md. It runs no command and opens no file it hears of: what
 // people write comes out as one JSON line each, and what to answer goes in the same way.
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +25,9 @@ const stop = (message: string): never => {
 };
 
 async function deps(config: Config): Promise<BotDeps> {
-  const module = process.env["OM_BOT_WASM"] ?? new URL("../../../packages/om-core-wasm/dist/om_wasm_groups.wasm", import.meta.url);
+  // The packaged folder (pack.mjs) has the module beside the program; a build in the repository has it in its package.
+  const beside = new URL("./om_wasm_groups.wasm", import.meta.url);
+  const module = process.env["OM_BOT_WASM"] ?? (existsSync(beside) ? beside : new URL("../../../packages/om-core-wasm/dist/om_wasm_groups.wasm", import.meta.url));
   // Plain http is for a Beacon on this computer, in tests, and only when asked for.
   const allowLoopbackHttp = process.env["OM_BOT_ALLOW_LOOPBACK"] === "1";
   const home = parseProviderUrl(config.home, { allowLoopbackHttp }) ?? stop("The Beacon address must start with https://");

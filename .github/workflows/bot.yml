@@ -1,0 +1,49 @@
+# Builds the bot program's folder (apps/bot/pack.mjs, ADR-0469) and keeps it as a workflow artifact.
+# It is not a release: nothing is signed, tagged, published to a package registry or attached to a GitHub release.
+name: bot
+on:
+  push:
+    branches: [main]
+    paths: ["apps/bot/**", ".github/workflows/bot.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bot-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Pinned tools
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          rustup toolchain install
+      - name: Build the folder
+        run: node apps/bot/pack.mjs
+      - name: A second build from an empty target directory gives the same files
+        run: |
+          set -eu
+          OM_WASM_TARGET_DIR="$RUNNER_TEMP/target2" node apps/bot/pack.mjs --out "$RUNNER_TEMP/again"
+          diff -r apps/bot/dist-pack "$RUNNER_TEMP/again"
+      - name: The folder runs on its own
+        run: |
+          set -eu
+          cp -r apps/bot/dist-pack/om-bot-* "$RUNNER_TEMP/alone"
+          cd "$RUNNER_TEMP/alone"
+          sha256sum -c SHA256SUMS
+          # Makes the bot's keys with Core's module; no network is used.
+          OM_BOT_DIR="$RUNNER_TEMP/bot-state" node om-bot.mjs init https://beacon.example.invalid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: om-bot-unsigned
+          path: apps/bot/dist-pack/
+          if-no-files-found: error

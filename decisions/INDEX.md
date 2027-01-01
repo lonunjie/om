@@ -470,3 +470,5 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0464 — A person's own devices as places of the storage pool](ADR-0464-phones-and-computers-as-pool-members.md)
 - [ADR-0465 — A large file sent straight to the other person, in pieces (by delegation)](ADR-0465-a-large-file-sent-straight-in-pieces.md)
 - [ADR-0466 — Pool pieces straight between a person's own devices](ADR-0466-pool-pieces-straight-between-own-devices.md)
+- [ADR-0468 — A one-to-one chat with a bot is a group of one person and the bot (delegated)](ADR-0468-a-one-to-one-chat-with-a-bot.md)
+- [ADR-0469 — The bot program as a folder that runs on its own (delegated; packaging)](ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md)

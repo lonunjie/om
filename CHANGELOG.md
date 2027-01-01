@@ -1,3 +1,9 @@
+# 2027-01-01 PHT — A chat with a bot, and the bot program as a folder (not released)
+
+- **You can chat with a bot one-to-one** from its link: **New chat**, **Chat with a bot**. It is always tagged "Bot", and OM asks first, saying that whoever runs it reads what you write ([ADR-0468](decisions/ADR-0468-a-one-to-one-chat-with-a-bot.md)).
+- **The bot program comes as a folder that runs with Node 24 alone** (`node apps/bot/pack.mjs`, or the `bot` workflow's download). It is not signed and not a release ([ADR-0469](decisions/ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md)).
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2026-12-31 PHT — Message alerts for guests in a browser (not released)
 
 - **Someone who joined by link and has not finished setup can turn on alerts for messages** while OM is closed. They start off, and channel alerts still need setup, so the inviter never learns which channels a guest follows ([ADR-0354](decisions/ADR-0354-invite-first-join-on-the-inviters-beacon-and-one-button-setup.md)). The inviter's Beacon needs relay 0.7.0.

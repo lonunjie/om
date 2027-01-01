@@ -11,6 +11,7 @@ dist/
 dist-harness/
 dist-core-e2e/
 dist-groups-e2e/
+dist-pack/
 dist-types/
 coverage/
 playwright-report/

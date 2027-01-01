@@ -239,6 +239,7 @@ export const groupsTestCopy: GroupsCopy = {
       paused: "Paused, because whoever answered for it left. It gets no messages until an admin approves it again.", herePaused: (n) => (n === 1 ? "A bot here is paused and gets no messages." : `${String(n)} bots here are paused and get no messages.`), approve: "Approve", approveAsk: (name) => `Approve ${name} again?`, approveNote: "Whoever runs it can read everything said here from now on, and it can post here. It never gets what was said while it was paused. If you leave, it is paused again.",
       withdraw: "Withdraw key", withdrawAsk: (name) => `Withdraw the key of ${name}?`, withdrawNote: "For a lost or unsafe bot. It stops reading and posting in this group. To use it again, remove it and add it with a new link.",
       add: "Add a bot", link: "Bot link", linkHint: "Whoever runs the bot gives you this link. It starts with om:bot/.", check: "Check link",
+      chatStart: "Chat with a bot", chatConfirm: (name) => `Chat with ${name}?`, chatWarning: "Whoever runs this bot can read everything you write in this chat, and it can write to you.", chatYes: "Start chat", chatLine: "Bot. Whoever runs it reads what you write here.",
       confirm: (name) => `Add ${name}?`,
       warning: "Whoever runs this bot can read everything said in this group from now on, and it can post here. Only add a bot from someone you trust.",
       yes: "Add bot", added: "Bot added.", remove: "Remove", removeAsk: (name) => `Remove ${name}?`, removeNote: "It can't read new messages after that.", cancel: "Cancel",

@@ -369,6 +369,12 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (protection !== 1 && protection !== 2 && protection !== 3) return null;
     return { group: { kind: "create_with_protection", name: name.trim(), relationshipIds, protection, ...(only === true ? { adminsOnly: true } : {}) } };
   } },
+  // ADR-0468: the group a one-to-one bot chat is. Nobody is invited into it; `group-add-bot` follows.
+  "group-create-bot-chat": { destructive: false, parse: (p) => {
+    const name = p["name"];
+    if (!exactly(p, ["name"]) || typeof name !== "string" || name.trim() !== name || name === "" || name.length > 64) return null;
+    return { group: { kind: "create", name, relationshipIds: [] } };
+  } },
   // One Room setting. Tightening applies at once; a loosening carries `confirmed: true` only after the screen named what changes (Core refuses it otherwise).
   "group-room-setting": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]); const s = p["setting"]; const c = p["confirmed"];

@@ -19,7 +19,7 @@ import { asConversationId, asGroupId, parseInviteLink, type ConversationId, type
 import {
   AlertsScreen, CallTimelineLine, CallsView, callsInChat, FilesView, PeopleView, useAlertsRefresh, AppShell, Avatar, Button, Composer, ConnectedProfileSwitcher, ProfileSwitcher, ConversationList, ConversationView, EmojiUseContext, DevicesScreen, ProtectionScreen, HomeFacts, HomeScreen, Icon, IconButton, LiveRegion, Omnibar, OmnibarTrigger, RecoveryScreen, Sheet, Text, useActiveProfile, useLayoutMode, useLocalSearch,
   type IconName, type OmniEntry, scoreEntry, useProfiles, useConversationDigests, shownName, contactCollisions, newestFirst,
-  CommunityList, GroupBots, roomScopeApiOf, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
+  BotChatStart, CommunityList, GroupBots, isBotChat, isBotLink, roomScopeApiOf, GroupChat, GroupComposer, GroupInvites, GroupLinkJoin, GroupRejoinRequests, GroupStatus, HeldGroupInvites, NewGroup, type NewGroupDraft, digestOfGroup, groupAddedAt, groupApiOf, communitiesOf, useGroupEvents, useGroups, useHeldGroupInvites,
   AcceptInvite, FindByAddress, InviteFirst, MyAddress, ReconnectContacts, RecoveryKeyStep, useLiveQuery, useConversationList, type ConversationServices, type HomeSettingsServices, type InviteSeed, type OnboardingPlatform, heldFile, type EmojiHistory,
 } from "@om/ui";
 import { useEmojiUse } from "./useEmojiUse";
@@ -409,7 +409,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     const marks = new Map<ConversationId, string>();
     const mentions = new Map<ConversationId, readonly number[]>();
     const followed = new Map<ConversationId, readonly number[]>();
-    if (groupApi === null) return { rows, digs, marks, mentions, followed };
+    const tags = new Map<ConversationId, string>();
+    if (groupApi === null) return { rows, digs, marks, tags, mentions, followed };
     for (const g of groups.groups) {
       const id = asConversationId(g.conversationId);
       let messages: ReturnType<typeof groupApi.messages> = [];
@@ -422,12 +423,15 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       const d = { ...digestOfGroup(messages), incomingAt: heard.counted };
       if (heard.followed.length > 0) followed.set(id, heard.followed);
       digs.set(id, d);
-      marks.set(id, groupsCopy.list.mark(g.members));
+      let botChat = false;
+      try { botChat = isBotChat(services, groupApi.get(services.ctx, g.conversationId)); } catch { /* stale context */ }
+      // A chat with one bot is listed as that bot, marked in words (ADR-0468).
+      if (botChat) tags.set(id, groupsCopy.scope.bot.mark); else marks.set(id, groupsCopy.list.mark(g.members));
       let addedAt: number | undefined;
       if (d.lastSentAt === null) try { addedAt = groupAddedAt(g.conversationId, groups.invites, groupApi.recentChanges?.(services.ctx, g.conversationId) ?? groupApi.notices(services.ctx, g.conversationId)); } catch { /* stale context */ }
       rows.push({ id, ...(g.photoTag === undefined ? {} : { photoTag: g.photoTag }), personId: id as unknown as ConversationSummary["personId"], displayName: g.name, lastMessageAt: d.lastSentAt, ...(addedAt === undefined ? {} : { addedAt }), notices: [], relationship: "active" });
     }
-    return { rows, digs, marks, mentions, followed };
+    return { rows, digs, marks, tags, mentions, followed };
   }, [groupApi, groups.groups, groups.invites, services.ctx, topicAsked]);
   const digests = useMemo(() => (groupRows.digs.size === 0 ? chatDigests : new Map([...chatDigests, ...groupRows.digs])), [chatDigests, groupRows]);
   const chatRows = useMemo<readonly ConversationSummary[] | null>(() => {
@@ -709,7 +713,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // What was typed and picked there stays while the sheet is open, even if it is drawn again; closing or creating empties it.
   const newGroupDraft = useRef<NewGroupDraft | null>(null);
   const closeNewGroup = (): void => { newGroupDraft.current = null; setNewGroupOpen(false); };
-  const [groupsGateOpen, setGroupsGateOpen] = useState<"new_group" | "invitation" | "rejoin" | null>(null);
+  const [groupsGateOpen, setGroupsGateOpen] = useState<"new_group" | "invitation" | "rejoin" | "bot_chat" | null>(null);
   // Groups are offered when this device has them, or can get them on first use. Without the module the first tap fetches it; with it, it opens the sheet.
   // A signed release offers no way into Rooms until they are released (ADR-0301); the groups below are then never shown.
   const groupsOffered = ROOMS_OFFERED && (groups.available || groupsSetup !== undefined);
@@ -811,6 +815,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     return true;
   }, []);
   const closeGroupLink = (): void => { setPendingGroupLink(null); };
+  // A chat with a bot (ADR-0468): the link waits in this sheet; nothing is fetched or made until the person presses.
+  const [botChatAsked, setBotChatAsked] = useState<{ readonly link: string } | null>(null);
+  const startBotChat = useCallback((link: string): void => {
+    setNewChat(null);
+    if (groups.available) setBotChatAsked({ link }); else setGroupsGateOpen("bot_chat");
+  }, [groups.available]);
   const channelOpen = channelOfRow(selected) !== null;
   // Files dragged onto the window go to the open chat's tray (never sent until Send); a channel or a chat with no box takes none.
   const dropInto = selected === null || channelOpen ? null : selected;
@@ -1096,12 +1106,15 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
     if (channels !== undefined && (parseChannelLink(query, { allowLoopbackHttp: true }) !== null || parsePosterLink(query, { allowLoopbackHttp: true }) !== null)) {
       return [{ id: "use-channel", kind: "action", label: channelsCopy.openLink, keywords: channelsCopy.keywords, run: () => { setOmniOpen(false); go(CHATS); channelSurface.openLink(query.trim()); } }];
     }
+    if (groupsOffered && isBotLink(query)) {
+      return [{ id: "use-bot-link", kind: "action", label: groupsCopy.scope.bot.chatStart, keywords: t.omniKeywords.useLink, run: () => { setOmniOpen(false); go(CHATS); startBotChat(query.trim()); } }];
+    }
     if (ROOMS_OFFERED && parseGroupLink(query) !== null) {
       return [{ id: "use-group-link", kind: "action", label: t.omniActions.useLink, keywords: t.omniKeywords.useLink, run: () => { setOmniOpen(false); go(CHATS); openGroupLink(query); } }];
     }
     if (invite === undefined || !parseInviteLink(query).ok) return [];
     return [{ id: "use-link", kind: "action", label: t.omniActions.useLink, keywords: t.omniKeywords.useLink, run: () => { openNew("share", query.trim()); } }];
-  }, [invite, openNew, calls, list, channels, openGroupLink]);
+  }, [invite, openNew, calls, list, channels, openGroupLink, groupsOffered, startBotChat]);
   // Search over what this device has already decrypted, chats and groups: kept at rest only as ciphertext in this identity's vault (ADR-0208), read back after unlock, gone with the identity.
   const localSearch = useLocalSearch(services, searchStore);
   // The search function is pinned while the Omnibar is open, so a message arriving meanwhile cannot move a result under the person's finger (NV-06).
@@ -1141,6 +1154,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A channel's code scanned where an invitation is expected opens the same sheet as an opened channel link.
   const scannedChannel = (text: string): boolean => {
     if (openGroupLink(text)) return true;
+    if (groupsOffered && isBotLink(text)) { startBotChat(text.trim()); return true; }
     if (channels === undefined || (parseChannelLink(text, { allowLoopbackHttp: true }) === null && parsePosterLink(text, { allowLoopbackHttp: true }) === null)) return false;
     setNewChat(null);
     channelSurface.openLink(text);
@@ -1161,6 +1175,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         focusChoice={newChat.focus} {...(newChat.link === undefined ? {} : { initialLink: newChat.link })} onShowQr={openQr}
         onAccepted={() => { setAcceptedAfter(chatIdsAtOpen.current); setNewChat(null); }}
       />
+      {groupsOffered ? <Button variant="quiet" onClick={() => { startBotChat(""); }}>{groupsCopy.scope.bot.chatStart}</Button> : null}
       {DISCOVERY ? <FindByAddress services={services} copy={discoveryCopy.find} /> : null}
       {channelEntries}
     </Sheet>
@@ -1609,7 +1624,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                   </div>
                 )}
                 {!foldersOn ? null : <FolderBar folders={folders} selectedId={folder?.id ?? null} onSelect={setFolderId} onEdit={() => { setFolderSheet({ chat: null }); }} copy={conversationCopy.folders} />}
-                <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
+                <ConversationList key={`chats:${folder?.id ?? ""}`} organizeFor={organizeFor} pinned={pinned ?? undefined} markedUnread={markedUnread ?? undefined} conversations={pinnedFirst(inFolder(withChannels(split.shown, channelSurface.rows), folder), pinned ?? new Set())} selectedId={selected} onSelect={select} copy={folder === undefined ? conversationCopy : { ...conversationCopy, list: { ...conversationCopy.list, empty: conversationCopy.folders.empty } }} digests={new Map([...digests, ...channelSurface.digests])} drafts={drafts} unread={new Map([...unread, ...channelSurface.unread])} marks={new Map([...groupRows.marks, ...channelSurface.marks])} markIcons={channelSurface.markIcons} tags={groupRows.tags} sameNameCopy={groupsCopy.sameName} muted={mutedNow} mentioned={mentioned} />
                 {split.archived.length === 0 ? null : <ListRow label={conversationCopy.list.showArchived(split.archived.length)} onOpen={() => { setShowArchived(true); }} />}
                 {!starsOn || starred.size === 0 ? null : <ListRow label={conversationCopy.star.title} onOpen={() => { setShowStarred(true); }} />}
                 {!notesOn ? null : <ListRow label={conversationCopy.notes.title} onOpen={() => { setShowNotes(true); }} />}
@@ -1708,6 +1723,12 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <NewGroup services={services} copy={groupsCopy} chats={list.value} kept={newGroupDraft} onCreated={() => { groups.refresh(); closeNewGroup(); }} />
         </Sheet>
       ) : null}
+      {botChatAsked === null || !groups.available ? null : (
+        <Sheet title={groupsCopy.scope.bot.chatStart} closeLabel={groupsCopy.newGroup.close} onClose={() => { setBotChatAsked(null); }}>
+          <BotChatStart key={`${services.ctx.profileId}:${botChatAsked.link}`} services={services} copy={groupsCopy} initialLink={botChatAsked.link}
+            onStarted={(id) => { setBotChatAsked(null); groups.refresh(); select(id as string as ConversationId); }} />
+        </Sheet>
+      )}
       {groupLink === null || !ROOMS_OFFERED ? null : groups.available ? (
         <GroupLinkJoin key={`${services.ctx.profileId}:${groupLink}`} services={services} copy={groupsCopy} text={groupLink} onClose={closeGroupLink} onAsked={groups.refresh}
           onOpenGroup={(id) => { closeGroupLink(); select(id as string as ConversationId); }} />
