@@ -3398,7 +3398,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         Ok(())
     }
 
-    /// Drop senders whose offer is no longer live and record the ones that finished. The only durable effect of serving.
+    /// Drop senders whose offer is no longer live (one sealed and not yet offered is kept) and record the ones that finished. The only durable effect of serving.
     fn direct_reconcile(&mut self, profile: &str) -> Result<Option<Commit>, CoreError> {
         use crate::direct::OfferState;
         let now = self.clock.now_ms();
@@ -3410,9 +3410,11 @@ impl<R: RngCore + CryptoRng> Core<R> {
         let mut confirmed = vec![];
         let mut drop_keys = vec![];
         for (k, s) in self.direct_senders.iter().filter(|(k, _)| k.0 == profile) {
-            let live = offers
-                .get(&k.1)
-                .is_some_and(|o| o.status.is_live() && o.expires_ms > now);
+            // Sealed and waiting for its message: no offer names it yet, and serving another file must not drop it.
+            let live = match offers.get(&k.1) {
+                Some(o) => o.status.is_live() && o.expires_ms > now,
+                None => slot.state.app.prepared.contains_key(&k.1),
+            };
             // Only the transitions that change what is stored are written: a claim that is already stored is not
             // rewritten on every frame, and a receipt is the only way to `Confirmed`.
             match (s.state(), offers.get(&k.1).map(|o| o.status)) {

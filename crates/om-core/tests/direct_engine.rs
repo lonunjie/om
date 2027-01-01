@@ -352,6 +352,56 @@ fn a_large_file_takes_one_live_offer_for_each_piece() {
 }
 
 #[test]
+fn serving_one_offer_keeps_a_sealed_object_not_yet_sent() {
+    let mut p = active_pair();
+    offer(&mut p, "d1", "the first", &file(BIG));
+    settle(&mut p);
+    let first_msg = mid(&p.bob, &p.b, &p.b_conv);
+    // The next file is sealed while the first one crosses, and offered only afterwards.
+    let (out, step) = p
+        .alice
+        .core
+        .prepare_direct_attachment(&p.a, &file(BIG), meta())
+        .unwrap();
+    assert!(p.alice.settle(&step));
+    let prepared = out.expect("prepared");
+    let fetch = p.bob.core.direct_fetch_start(&p.b, &first_msg, 0).unwrap();
+    run_channel(&mut p, &first_msg, fetch, None);
+    p.alice.dispatch(
+        &p.a,
+        "d2",
+        IntentBody::SendAttachmentsDirect {
+            conversation_id: p.a_conv.clone(),
+            draft: Draft {
+                text: "the second".into(),
+                reply_to: None,
+                topic_id: None,
+                thread_root_id: None,
+            },
+            attachments: vec![AttachmentInput {
+                blob_id: prepared.blob_id,
+                voice_note: None,
+                video_note: false,
+                piece: false,
+            }],
+        },
+    );
+    settle(&mut p);
+    let second_msg = mid(&p.bob, &p.b, &p.b_conv);
+    assert_ne!(second_msg, first_msg);
+    let fetch = p.bob.core.direct_fetch_start(&p.b, &second_msg, 0).unwrap();
+    run_channel(&mut p, &second_msg, fetch, None);
+    assert_eq!(
+        p.bob
+            .core
+            .direct_fetch_progress(&p.b, &second_msg, 0)
+            .unwrap()
+            .0,
+        FetchState::Complete
+    );
+}
+
+#[test]
 fn an_offer_survives_a_restart_and_is_served_again_only_from_the_same_file() {
     let mut p = active_pair();
     let plain = file(BIG);
