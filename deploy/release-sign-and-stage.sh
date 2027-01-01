@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Signs a frozen OM web release with the online key and stages it on the website repository, in one run.
+# Publishing to omchat.app is a separate step on GitHub (om-web-publish.yml in lonunjie/hq), which this script only prints.
 #
 #   deploy/release-sign-and-stage.sh <version> <commit> [website checkout]     e.g.  deploy/release-sign-and-stage.sh 0.2.0 dd4771ed
 #
@@ -18,11 +19,14 @@
 #   3. tags the commit om-web-<version>, commits the new digest-log line to OM main and pushes both;
 #   4. stages the signed site on the branch release/om-web-<version> of the website checkout (default ../om.lonunjie.org,
 #      cloned if missing): public/ and the setup pass-through's functions/ (ADR-0353), checking the commit holds every file of
-#      the release's functions/, and pushes that branch, so Pages builds a preview;
-#   4b. waits for the preview and requires /cf-setup/client/v4/accounts?per_page=50 to answer JSON 401 "Sign in again." (an HTML
-#      page means Pages is not running functions/); if it does not, it stops there and does not offer to go live;
-#   5. asks before going live: typing "go live" fast-forwards the website's main to that branch and pushes it (the production deploy).
-#      Anything else stops there; the preview branch stays for a later merge.
+#      the release's functions/, and pushes that branch (om.lonunjie.org's own Pages project builds a preview of it);
+#   5. stops there and prints the next commands: the GitHub workflow that previews and publishes to omchat.app with its own
+#      Cloudflare token, and, after publishing, the push that moves the website's main to the branch (the next release builds on it).
+# With OM_PAGES_LOCAL=1 it uploads from this machine instead (pages-omchat.sh, which mints a token with cf-mint):
+#   5a. uploads the preview and requires /cf-setup/client/v4/accounts?per_page=50 to answer JSON 401 "Sign in again." (an HTML
+#       page means Pages is not running functions/); if it does not, it stops there and does not offer to go live;
+#   5b. asks before going live: typing "go live" fast-forwards the website's main to that branch, pushes it and uploads it to
+#       omchat.app (the production deploy). Anything else stops there; the preview branch stays for a later merge.
 # It never touches a root key, the PQ seed or a Ledger, and never writes the online key to disk.
 set -euo pipefail
 
@@ -145,6 +149,14 @@ if [ -d "$folder/functions" ]; then
   done < <(cd "$folder/functions" && find . -type f)
 fi
 git -C "$site" push -q -u origin "$branch"
+if [ "${OM_PAGES_LOCAL:-}" != "1" ]; then
+  say "Signed, tagged, logged and staged. Nothing is on omchat.app yet"
+  printf 'Preview on GitHub, check it (deploy/CUTOVER.md step 4), then run it again with action=publish:\n'
+  printf '  gh workflow run om-web-publish.yml -R lonunjie/hq -f web_version=%s -f action=preview\n' "$version"
+  printf 'After publishing, move the website'\''s main to the published branch:\n'
+  printf '  git -C %q fetch && git -C %q push origin origin/%s:main\n' "$site" "$site" "$branch"
+  exit 0
+fi
 "$work/om/deploy/pages-omchat.sh" "$site" "$branch"
 alias=$(printf '%s' "$branch" | tr '/.' '--' | cut -c1-28)
 preview="https://$alias.omchat-cpt.pages.dev"

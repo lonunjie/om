@@ -35,6 +35,21 @@ Output (git-ignored) in `apps/web/release/`: `om-web-<version>[-dev]/` and `.zip
   How a third party rebuilds and compares: [`REBUILD-AND-COMPARE.md`](REBUILD-AND-COMPARE.md).
 - Never edit files in `site/` (including `index.html`): the service worker rejects any byte that differs from the manifest.
 
+## Publishing a signed web release
+
+[`release-sign-and-stage.sh`](release-sign-and-stage.sh) signs on the operator's machine, tags, records the digest-log line and
+pushes the branch `release/om-web-<version>` of the website repository. It publishes nothing to `omchat.app`. That is done on
+GitHub by the `om-web-publish` workflow in the private `lonunjie/hq` repository, which verifies the signed branch and deploys it
+with a Cloudflare token limited to Pages; the signing key is not on GitHub. The script prints these commands:
+
+```sh
+gh workflow run om-web-publish.yml -R lonunjie/hq -f web_version=<version> -f action=preview   # then again with action=publish
+git -C <website checkout> fetch && git -C <website checkout> push origin origin/release/om-web-<version>:main   # after publish
+```
+
+The push moves the website's `main`, which the next release builds on and `om.lonunjie.org` serves. To upload from the signing
+machine instead (preview, then a "go live" question), run the script with `OM_PAGES_LOCAL=1`.
+
 ## No release without passed checks
 
 [`require-checks.mjs`](require-checks.mjs) stops a release unless the exact commit being released has passed all five checks on

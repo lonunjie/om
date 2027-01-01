@@ -1,7 +1,7 @@
 # Cutover: `om.lonunjie.org` becomes the OM app (beta)
 
-> **2026-12-28 (ADR-0417):** the app's address is now `https://omchat.app` (Pages project `omchat`, direct upload by
-> `deploy/pages-omchat.sh`). `om.lonunjie.org` keeps serving the same release. The steps below are the 2026 cutover record.
+> **2026-12-28 (ADR-0417):** the app's address is now `https://omchat.app` (Pages project `omchat`, direct upload).
+> **2027-01-01:** publishing there runs on GitHub ([`README.md`](README.md), "Publishing a signed web release"). `om.lonunjie.org` keeps serving the same release. The steps below are the 2026 cutover record.
 
 Today `https://om.lonunjie.org` is the static marketing site (`lonunjie/om.lonunjie.org`, Cloudflare Pages project
 `om-lonunjie`, git-connected, no build, serves `public/`, push to `main` = production). The app becomes the site
@@ -19,8 +19,8 @@ The repo has no `release/` folder and no "Deploy to Cloudflare" source: ADR-0186
 
 ## Steps
 
-0. Steps 1 to 3 and 6 in one run, from the vault machine: `deploy/release-sign-and-stage.sh <version> <commit>` (it builds the frozen commit, tags it `om-web-<version>`,
-   records the digest-log line, pushes the preview branch and asks before the merge to `main`). It first stops unless that commit
+0. Steps 1 to 3 in one run, from the vault machine: `deploy/release-sign-and-stage.sh <version> <commit>` (it builds the frozen commit, tags it `om-web-<version>`,
+   records the digest-log line and pushes the preview branch; publishing is then the commands it prints). It first stops unless that commit
    passed its checks ([`require-checks.mjs`](require-checks.mjs); needs `gh`, signed in).
 1. Build and sign: `cd "$OM/apps/web" && node build/release.mjs --sign-from-vault` (it picks the
    newest online key that is valid now; delegation v1 and its key expire 2027-01-26, see
