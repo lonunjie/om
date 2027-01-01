@@ -2,7 +2,7 @@
 // The group's community page (ADR-0415): which community it is part of and that community's groups, or, for an admin, how to
 // put it into one. Core decides what each person may do; this page offers only what the views say.
 import { useState } from "react";
-import type { CommunityGroupView, CommunityView, GroupDetailView, GroupLinkPreview } from "@om/platform-api";
+import type { CommunityGroupView, CommunityPersonView, CommunityView, GroupDetailView, GroupLinkPreview } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
 import { Text } from "../shell/primitives/Text";
 import type { ConversationServices } from "../conversations/services";
@@ -57,8 +57,10 @@ export function JoinGroup({ services, copy, group, asked, busy, onAsk }: {
   return <Button variant="secondary" disabled={busy} aria-label={c.askToJoinLabel(group.name)} onClick={() => { onAsk(link); }}>{c.askToJoin}</Button>;
 }
 
-/** Someone in a community, as its maker's list shows them. */
-type Person = { readonly account: string; readonly label: string };
+/** Someone in a community, as its admins' list shows them, and what is about to be done to them. */
+type Person = { readonly account: string; readonly label: string; readonly step?: "admin" | "unadmin" | "stepDown" };
+/** The side of a hold about to be kept. */
+type Version = { readonly keep: string; readonly label: string };
 
 export function CommunityPage({ services, copy, detail, onChanged }: CommunityPageProps) {
   const c = copy.community;
@@ -66,7 +68,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
   const [problem, setProblem] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [announcements, setAnnouncements] = useState(false);
-  const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | Person | null>(null);
+  const [ask, setAsk] = useState<"quit" | "takeOut" | CommunityGroupView | Person | Version | null>(null);
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   // Off until ticked: taking someone out of a community does not change a group by itself.
@@ -111,35 +113,68 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     </label>
   );
   const said = problem === null ? null : <p role="alert" className="om-group-form__problem">{problem}</p>;
-  const question = ask === null ? "" : ask === "quit" ? c.leaveAsk : ask === "takeOut" ? c.takeOutAsk : c.removeAsk("account" in ask ? ask.label : ask.name);
-  const theirs = ask !== null && typeof ask === "object" && "account" in ask && current !== undefined ? groupsToRemoveFrom(services, current, ask.account) : [];
+  const person = ask !== null && typeof ask === "object" && "account" in ask ? ask : null;
+  const version = ask !== null && typeof ask === "object" && "keep" in ask ? ask : null;
+  const group = ask !== null && typeof ask === "object" && "conversationId" in ask ? ask : null;
+  const theirs = person !== null && person.step === undefined && current !== undefined ? groupsToRemoveFrom(services, current, person.account) : [];
   const also = alsoGroups && theirs.length > 0;
-  const confirm = ask === null ? null : (
-    <div role="group" aria-label={question} className="om-request__confirm">
-      <Text as="p">{question}</Text>
-      <Text as="p" size="sm" tone="secondary">{ask === "quit" ? c.quitNote : ask !== "takeOut" && "account" in ask ? (also ? c.removePersonAllNote : c.removePersonNote) : c.removeNote}</Text>
+  const spaceId = current?.id ?? "";
+  // What is asked, what it does, and the second press that does it.
+  const step = ask === null ? null
+    : ask === "quit" ? { question: c.leaveAsk, note: c.quitNote, go: c.leave, act: () => run("group-community-quit", { spaceId: detail.community?.id ?? "" }) }
+    : ask === "takeOut" ? { question: c.takeOutAsk, note: c.removeNote, go: c.takeOut, act: () => run("group-community-leave", { conversationId }) }
+    : version !== null ? { question: c.keepVersionAsk(version.label), note: c.keepVersionNote, go: c.keepVersion, act: () => run("group-community-resolve", { spaceId, keep: version.keep }) }
+    : group !== null ? { question: c.removeAsk(group.name), note: c.removeNote, go: c.remove, act: () => run("group-community-remove", { spaceId, conversationId: group.conversationId }) }
+    : person === null ? null
+    : person.step === "admin" ? { question: c.makeAdminAsk(person.label), note: c.makeAdminNote, go: c.makeAdmin, act: () => run("group-community-make-admin", { spaceId, account: person.account }) }
+    : person.step === "unadmin" ? { question: c.dropAdminAsk(person.label), note: c.dropAdminNote, go: c.dropAdmin, act: () => run("group-community-drop-admin", { spaceId, account: person.account }) }
+    : person.step === "stepDown" ? { question: c.stepDownAsk, note: c.stepDownNote, go: c.stepDown, act: () => run("group-community-drop-admin", { spaceId, account: person.account }) }
+    : { question: c.removeAsk(person.label), note: also ? c.removePersonAllNote : c.removePersonNote, go: c.remove, act: () => removePerson(spaceId, person.account, also ? theirs : []) };
+  const confirm = step === null ? null : (
+    <div role="group" aria-label={step.question} className="om-request__confirm">
+      <Text as="p">{step.question}</Text>
+      <Text as="p" size="sm" tone="secondary">{step.note}</Text>
       {theirs.length === 0 ? null : (
         <label className="om-poll-form__check">
           <input type="checkbox" checked={alsoGroups} disabled={busy} onChange={(e) => { setAlsoGroups(e.target.checked); }} /> {c.alsoRemove(theirs.map((g) => g.name).join(", "))}
         </label>
       )}
       <Button variant="secondary" onClick={() => { setAsk(null); }}>{c.keep}</Button>
-      <Button variant="danger" disabled={busy} onClick={() => {
-        const done = ask === "quit" ? run("group-community-quit", { spaceId: detail.community?.id ?? "" })
-          : ask === "takeOut" ? run("group-community-leave", { conversationId })
-          : "account" in ask ? removePerson(current?.id ?? "", ask.account, also ? theirs : [])
-          : run("group-community-remove", { spaceId: current?.id ?? "", conversationId: ask.conversationId });
-        void done.then((ok) => { if (ok !== null && ok !== false) setAsk(null); });
-      }}>{ask === "quit" ? c.leave : ask === "takeOut" ? c.takeOut : c.remove}</Button>
+      <Button variant={person?.step === "admin" || version !== null ? "primary" : "danger"} disabled={busy} onClick={() => {
+        void step.act().then((ok) => { if (ok !== null && ok !== false) setAsk(null); });
+      }}>{step.go}</Button>
     </div>
   );
   const takeOut = mayPut ? <Button variant="quiet" disabled={busy} onClick={() => { setAsk("takeOut"); }}>{c.takeOut}</Button> : null;
 
   if (current !== undefined) {
+    const onHold = current.onHold === true;
+    const people = current.people ?? [];
+    const admins = people.filter((p) => p.admin === true).length;
+    const named = (p: CommunityPersonView, i: number) => (p.me === true ? c.you : p.name ?? c.unnamedPerson(i + 1));
+    // The same number for the same person wherever they are listed.
+    const labelOf = (p: CommunityPersonView) => named(p, Math.max(0, people.findIndex((x) => x.account === p.account)));
     return (
       <>
         <Text as="h3" size="md" weight="bold"><bdi>{current.name}</bdi></Text>
-        {!current.mine ? null : renaming === null ? <Button variant="quiet" disabled={busy} onClick={() => { setRenaming(current.name); }}>{c.rename}</Button> : (
+        {!onHold ? null : (
+          <>
+            <Text as="p" role="status" weight="bold">{c.onHold}</Text>
+            <Text as="p" size="sm" tone="secondary">{current.mine ? c.onHoldPick : c.onHoldWait}</Text>
+            <ul className="om-group-links">
+              {(current.choices ?? []).map((v) => (
+                <li key={v.id} className="om-group-settings__row">
+                  <Text as="p" weight="bold"><bdi>{c.version(labelOf(v.by))}</bdi></Text>
+                  <Text as="p" size="sm"><bdi>{v.name}</bdi></Text>
+                  <Text as="p" size="sm" tone="secondary">{c.versionAdmins(v.admins.map(labelOf).join(", "))}</Text>
+                  <Text as="p" size="sm" tone="secondary">{v.groups.length === 0 ? c.noGroups : c.versionGroups(v.groups.join(", "))}</Text>
+                  <Button variant="secondary" disabled={busy} aria-label={c.keepVersionLabel(labelOf(v.by))} onClick={() => { setAsk({ keep: v.id, label: labelOf(v.by) }); }}>{c.keepVersion}</Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {!current.mine || onHold ? null : renaming === null ? <Button variant="quiet" disabled={busy} onClick={() => { setRenaming(current.name); }}>{c.rename}</Button> : (
           <form aria-label={c.rename} className="om-request__confirm" onSubmit={(e) => {
             e.preventDefault();
             if (renaming.trim() !== "") void run("group-community-rename", { spaceId: current.id, name: renaming }).then((ok) => { if (ok !== null) setRenaming(null); });
@@ -165,19 +200,25 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
             </li>
           ))}
         </ul>
-        {current.people === undefined || current.people.length === 0 ? null : (
+        {people.length === 0 ? null : (
           <>
             <Text as="h4" size="sm" weight="bold">{c.people}</Text>
             <ul className="om-group-links">
-              {current.people.map((p, i) => {
-                const label = p.name ?? c.unnamedPerson(i + 1);
+              {people.map((p, i) => {
+                const label = named(p, i);
+                const press = (step?: Person["step"]) => { setAlsoGroups(false); setAsk({ account: p.account, label, ...(step === undefined ? {} : { step }) }); };
                 return (
                   <li key={p.account} className="om-group-settings__row">
                     <Text as="p"><bdi>{label}</bdi></Text>
+                    {p.admin === true ? <Text as="p" size="sm" tone="secondary">{c.admin}</Text> : null}
                     {p.removed ? <>
                       <Text as="p" size="sm" tone="secondary">{c.removed}</Text>
-                      <Button variant="quiet" disabled={busy} aria-label={c.addBackLabel(label)} onClick={() => { void run("group-community-add-back", { spaceId: current.id, account: p.account }); }}>{c.addBack}</Button>
-                    </> : <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { setAlsoGroups(false); setAsk({ account: p.account, label }); }}>{c.remove}</Button>}
+                      {onHold ? null : <Button variant="quiet" disabled={busy} aria-label={c.addBackLabel(label)} onClick={() => { void run("group-community-add-back", { spaceId: current.id, account: p.account }); }}>{c.addBack}</Button>}
+                    </> : p.me === true ? (admins < 2 ? null : <Button variant="quiet" disabled={busy} onClick={() => { press("stepDown"); }}>{c.stepDown}</Button>) : <>
+                      {p.admin === true ? <Button variant="quiet" disabled={busy} aria-label={c.dropAdminLabel(label)} onClick={() => { press("unadmin"); }}>{c.dropAdmin}</Button>
+                        : onHold ? null : <Button variant="quiet" disabled={busy} aria-label={c.makeAdminLabel(label)} onClick={() => { press("admin"); }}>{c.makeAdmin}</Button>}
+                      <Button variant="quiet" disabled={busy} aria-label={c.removeLabel(label)} onClick={() => { press(); }}>{c.remove}</Button>
+                    </>}
                   </li>
                 );
               })}
@@ -208,7 +249,7 @@ export function CommunityPage({ services, copy, detail, onChanged }: CommunityPa
     );
   }
   if (!mayPut) return <Text as="p">{c.none}</Text>;
-  const mine = all.filter((x) => x.mine);
+  const mine = all.filter((x) => x.mine && x.onHold !== true);
   return (
     <>
       <Text as="p" size="sm" tone="secondary">{c.intro}</Text>

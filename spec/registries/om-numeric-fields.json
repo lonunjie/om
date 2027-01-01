@@ -3799,6 +3799,160 @@
         }
       ]
     },
+    "SpaceControlChange": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "state_hash",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 1,
+          "name": "parents",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              16
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 2,
+          "name": "by",
+          "type": {
+            "bstr": [
+              32,
+              32
+            ]
+          },
+          "req": true
+        },
+        {
+          "key": 3,
+          "name": "adds",
+          "type": {
+            "bool": null
+          },
+          "req": true
+        },
+        {
+          "key": 4,
+          "name": "admins_added",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              64
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 5,
+          "name": "admins_removed",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              64
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 6,
+          "name": "members_removed",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              1024
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 7,
+          "name": "members_left",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              1024
+            ]
+          },
+          "req": false
+        },
+        {
+          "key": 8,
+          "name": "children_removed",
+          "type": {
+            "set": {
+              "bstr": [
+                32,
+                32
+              ]
+            },
+            "n": [
+              1,
+              512
+            ]
+          },
+          "req": false
+        }
+      ]
+    },
+    "SpaceControlLogV1Extension": {
+      "fields": [
+        {
+          "key": 0,
+          "name": "changes",
+          "type": {
+            "array": {
+              "ref": "SpaceControlChange"
+            },
+            "n": [
+              1,
+              32
+            ]
+          },
+          "req": true
+        }
+      ]
+    },
     "ForkAck": {
       "fields": [
         {
@@ -15850,6 +16004,17 @@
       "wave": "W1",
       "adr": "ADR-0365",
       "note": "non-critical: the key a follower who chooses to show their name seals it to; an app that does not know it shows no names (ADR-0155)"
+    },
+    {
+      "name": "om.critical.space-control-log.v1",
+      "object": "SpaceControlState",
+      "critical": true,
+      "value": {
+        "ref": "SpaceControlLogV1Extension"
+      },
+      "wave": "W1",
+      "adr": "ADR-0467",
+      "note": "the latest changes of a Space's control state, newest first: what each one followed (two or more versions for a conflict resolution), who made it, and what it added or removed"
     }
   ]
 }

@@ -6493,7 +6493,15 @@ fn a_member_the_maker_removes_stays_out_until_added_back() {
     let (mut devs, conv) = room();
     let space = community_with(&mut devs, &conv, false);
     ask_to_join(&mut devs, 1, &conv);
-    let person = communities(&devs[0])[0].people[0].clone();
+    let other = |d: &Dev| {
+        communities(d)[0]
+            .people
+            .iter()
+            .find(|p| !p.me)
+            .cloned()
+            .unwrap()
+    };
+    let person = other(&devs[0]);
     assert!(!person.removed);
     // a member sees nobody else and removes nobody
     assert!(communities(&devs[1])[0].people.is_empty());
@@ -6509,7 +6517,7 @@ fn a_member_the_maker_removes_stays_out_until_added_back() {
     go(&mut devs, 0, out());
     assert!(communities(&devs[1]).is_empty());
     assert!(!part_of(&devs[1], &conv).unwrap().member);
-    assert!(communities(&devs[0])[0].people[0].removed);
+    assert!(other(&devs[0]).removed);
     ask_to_join(&mut devs, 1, &conv);
     assert!(communities(&devs[1]).is_empty());
     go(
@@ -6521,7 +6529,206 @@ fn a_member_the_maker_removes_stays_out_until_added_back() {
         },
     );
     assert_eq!(communities(&devs[1]).len(), 1);
-    assert!(!communities(&devs[0])[0].people[0].removed);
+    assert!(!other(&devs[0]).removed);
+}
+
+fn refused(devs: &mut [Dev], i: usize, intent: GroupIntent) -> Option<&'static str> {
+    let d = &mut devs[i];
+    d.app.group_do(ctx!(d), intent).err().map(|e| e.0)
+}
+
+/// Two intents made before either reaches the other.
+fn at_once(devs: &mut [Dev], a: (usize, GroupIntent), b: (usize, GroupIntent)) {
+    let mut sent = Vec::new();
+    for (i, intent) in [a, b] {
+        let d = &mut devs[i];
+        sent.push((i, d.app.group_do(ctx!(d), intent).unwrap()));
+    }
+    for (i, rep) in sent {
+        pump(devs, i, rep);
+    }
+}
+
+/// A's community with B in it, and B made an admin; returns its id, A's account and B's.
+fn two_admins(devs: &mut [Dev], conv: &[u8]) -> (String, String, String) {
+    let space = community_with(devs, conv, false);
+    ask_to_join(devs, 1, conv);
+    let a = om_core::crypto::hex(&devs[0].account);
+    let b = om_core::crypto::hex(&devs[1].account);
+    go(
+        devs,
+        0,
+        GroupIntent::CommunityMakeAdmin {
+            space_id: space.clone(),
+            account: b.clone(),
+        },
+    );
+    (space, a, b)
+}
+
+#[test]
+fn a_second_admin_changes_the_community_and_the_first_can_step_down() {
+    let (mut devs, conv) = room();
+    let space = community_with(&mut devs, &conv, false);
+    ask_to_join(&mut devs, 1, &conv);
+    let a = om_core::crypto::hex(&devs[0].account);
+    let b = om_core::crypto::hex(&devs[1].account);
+    let make = |account: &str| GroupIntent::CommunityMakeAdmin {
+        space_id: space.clone(),
+        account: account.into(),
+    };
+    let drop_admin = |account: &str| GroupIntent::CommunityDropAdmin {
+        space_id: space.clone(),
+        account: account.into(),
+    };
+    // a member makes nobody an admin, and the only admin cannot step down
+    assert_eq!(refused(&mut devs, 1, make(&b)), Some("not_authorized"));
+    assert_eq!(
+        refused(&mut devs, 0, drop_admin(&a)),
+        Some("community_last_admin")
+    );
+    go(&mut devs, 0, make(&b));
+    for (i, d) in devs.iter().take(3).enumerate() {
+        assert!(communities(d)[0].mine, "device {i}");
+    }
+    go(&mut devs, 0, drop_admin(&a));
+    assert!(!communities(&devs[0])[0].mine);
+    // B renames it, and the one who made it is now a member who learns of it
+    go(
+        &mut devs,
+        1,
+        GroupIntent::CommunityRename {
+            space_id: space.clone(),
+            name: "Our street".into(),
+        },
+    );
+    for (i, d) in devs.iter().take(3).enumerate() {
+        assert_eq!(communities(d)[0].name, "Our street", "device {i}");
+    }
+    assert_eq!(refused(&mut devs, 0, make(&a)), Some("not_authorized"));
+    // being a community admin gives nothing in the group
+    assert_eq!(
+        refused(
+            &mut devs,
+            1,
+            GroupIntent::CommunityAdd {
+                space_id: space.clone(),
+                conversation_id: conv.clone(),
+                announcements: true,
+            }
+        ),
+        Some("not_authorized")
+    );
+}
+
+#[test]
+fn two_admins_changing_it_at_once_hold_it_until_one_picks() {
+    let (mut devs, conv) = room();
+    let (space, _, _) = two_admins(&mut devs, &conv);
+    let rename = |name: &str| GroupIntent::CommunityRename {
+        space_id: space.clone(),
+        name: name.into(),
+    };
+    at_once(&mut devs, (0, rename("North")), (1, rename("South")));
+    let seen = communities(&devs[0])[0].clone();
+    assert!(seen.on_hold);
+    assert_eq!(seen.choices.len(), 2);
+    for (i, d) in devs.iter().take(3).enumerate() {
+        let v = &communities(d)[0];
+        assert!(v.on_hold, "device {i}");
+        assert_eq!(v.name, seen.name, "device {i}");
+    }
+    assert_eq!(
+        refused(&mut devs, 0, rename("Again")),
+        Some("community_on_hold")
+    );
+    // taking away still works, and does not end the hold
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityRemove {
+            space_id: space.clone(),
+            conversation_id: conv.clone(),
+        },
+    );
+    for (i, d) in devs.iter().take(3).enumerate() {
+        let v = &communities(d)[0];
+        assert!(v.on_hold && v.groups.is_empty(), "device {i}");
+    }
+    let south = communities(&devs[1])[0]
+        .choices
+        .iter()
+        .find(|c| c.name == "South")
+        .unwrap()
+        .id
+        .clone();
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityResolve {
+            space_id: space.clone(),
+            keep: south,
+        },
+    );
+    for (i, d) in devs.iter().take(3).enumerate() {
+        let v = &communities(d)[0];
+        assert!(!v.on_hold && v.mine, "device {i}");
+        assert_eq!(v.name, "South", "device {i}");
+        // what was removed stays removed
+        assert!(v.groups.is_empty(), "device {i}");
+    }
+}
+
+#[test]
+fn a_request_to_join_waits_while_the_community_is_on_hold() {
+    let (mut devs, conv) = room();
+    let (space, _, _) = two_admins(&mut devs, &conv);
+    let rename = |name: &str| GroupIntent::CommunityRename {
+        space_id: space.clone(),
+        name: name.into(),
+    };
+    at_once(&mut devs, (0, rename("North")), (1, rename("South")));
+    ask_to_join(&mut devs, 3, &conv);
+    assert!(communities(&devs[3]).is_empty());
+    let keep = communities(&devs[0])[0].choices[0].id.clone();
+    go(
+        &mut devs,
+        0,
+        GroupIntent::CommunityResolve {
+            space_id: space,
+            keep,
+        },
+    );
+    assert_eq!(communities(&devs[3]).len(), 1);
+}
+
+#[test]
+fn an_admin_who_was_removed_adds_nothing() {
+    let (mut devs, conv) = room();
+    let (space, _, b) = two_admins(&mut devs, &conv);
+    at_once(
+        &mut devs,
+        (
+            0,
+            GroupIntent::CommunityDropAdmin {
+                space_id: space.clone(),
+                account: b.clone(),
+            },
+        ),
+        (
+            1,
+            GroupIntent::CommunityRename {
+                space_id: space.clone(),
+                name: "Mine".into(),
+            },
+        ),
+    );
+    for (i, d) in devs.iter().take(3).enumerate() {
+        let v = &communities(d)[0];
+        assert!(!v.on_hold, "device {i}");
+        assert_eq!(v.name, "Neighbours", "device {i}");
+        assert_eq!(v.mine, i == 0, "device {i}");
+    }
 }
 
 /// Make `devs[who]` a moderator of `topic`, or no longer one.

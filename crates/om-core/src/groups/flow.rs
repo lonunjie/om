@@ -813,6 +813,20 @@ pub enum GroupIntent {
         space_id: String,
         name: String,
     },
+    /// An admin makes a member an admin, or stops one (ADR-0467). Naming oneself steps down.
+    CommunityMakeAdmin {
+        space_id: String,
+        account: String,
+    },
+    CommunityDropAdmin {
+        space_id: String,
+        account: String,
+    },
+    /// Settle two changes made at once by keeping the version `keep`.
+    CommunityResolve {
+        space_id: String,
+        keep: String,
+    },
     /// An admin of the group takes it out of its community.
     CommunityLeave {
         conversation_id: Vec<u8>,
@@ -2425,6 +2439,15 @@ impl AppState {
             }
             GroupIntent::CommunityAddBack { space_id, account } => {
                 self.community_add_back(ctx, &space_id, &account, &mut rep)?
+            }
+            GroupIntent::CommunityMakeAdmin { space_id, account } => {
+                self.community_make_admin(ctx, &space_id, &account, &mut rep)?
+            }
+            GroupIntent::CommunityDropAdmin { space_id, account } => {
+                self.community_drop_admin(ctx, &space_id, &account, &mut rep)?
+            }
+            GroupIntent::CommunityResolve { space_id, keep } => {
+                self.community_resolve(ctx, &space_id, &keep, &mut rep)?
             }
             GroupIntent::CommunityRename { space_id, name } => {
                 self.community_rename(ctx, &space_id, &name, &mut rep)?

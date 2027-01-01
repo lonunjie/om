@@ -1996,6 +1996,10 @@ pub struct AppState {
     /// answered until the maker adds them back (ADR-0424). Kept by the maker's devices only. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub communities_removed: BTreeMap<Hex, std::collections::BTreeSet<Hex>>,
+    /// Requests to join a community that is on hold (SpaceID, hex -> group, account, device), answered when it is
+    /// resolved (ADR-0467). Kept by an admin's device. Additive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub communities_waiting: BTreeMap<Hex, std::collections::BTreeSet<(Hex, Hex, Hex)>>,
     /// Links whose key may be on a device that was taken out as revoked, by `join_ref` (hex): the group, and when (ms)
     /// this device ends the link if nobody else has. Additive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

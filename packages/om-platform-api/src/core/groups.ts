@@ -100,6 +100,8 @@ export type GroupIntent =
   | { readonly kind: "community_remove"; readonly spaceId: string; readonly conversationId: GroupId }
   | { readonly kind: "community_rename"; readonly spaceId: string; readonly name: string }
   | { readonly kind: "community_remove_member" | "community_add_back"; readonly spaceId: string; readonly account: string }
+  | { readonly kind: "community_make_admin" | "community_drop_admin"; readonly spaceId: string; readonly account: string }
+  | { readonly kind: "community_resolve"; readonly spaceId: string; readonly keep: string }
   | { readonly kind: "community_leave"; readonly conversationId: GroupId }
   | { readonly kind: "community_join"; readonly conversationId: GroupId }
   | { readonly kind: "community_quit"; readonly spaceId: string }
@@ -516,11 +518,30 @@ export interface CommunityGroupView {
 export interface CommunityView {
   readonly id: string;
   readonly name: string;
-  /** This person made it and may add or remove groups. */
+  /** This person is one of its admins and may change it. */
   readonly mine: boolean;
   readonly groups: readonly CommunityGroupView[];
-  /** For its maker: the other people in it and those taken out, by account; `name` is this device's contact name (ADR-0424). */
-  readonly people?: readonly { readonly account: string; readonly name?: string; readonly removed: boolean }[];
+  /** For an admin: the admins, this person among them (`me`), the other people in it and those taken out, by account;
+   * `name` is this device's contact name (ADR-0424, ADR-0467). */
+  readonly people?: readonly CommunityPersonView[];
+  /** Two admins changed it at once: only removals until an admin keeps one of `choices` (ADR-0467). */
+  readonly onHold?: boolean;
+  /** For an admin while on hold: the versions that can be kept. `id` is what `community_resolve` takes. */
+  readonly choices?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly by: CommunityPersonView;
+    readonly admins: readonly CommunityPersonView[];
+    readonly groups: readonly string[];
+  }[];
+}
+/** Someone in a community, as its admins see them. */
+export interface CommunityPersonView {
+  readonly account: string;
+  readonly name?: string;
+  readonly removed: boolean;
+  readonly admin?: boolean;
+  readonly me?: boolean;
 }
 
 export interface GroupDetailView {

@@ -372,6 +372,31 @@ export interface GroupsCopy {
     readonly removed: string;
     readonly addBack: string;
     readonly addBackLabel: (name: string) => string;
+    /** More than one admin (ADR-0467). */
+    readonly admin: string;
+    readonly you: string;
+    readonly makeAdmin: string;
+    readonly makeAdminLabel: (name: string) => string;
+    readonly makeAdminAsk: (name: string) => string;
+    readonly makeAdminNote: string;
+    readonly dropAdmin: string;
+    readonly dropAdminLabel: (name: string) => string;
+    readonly dropAdminAsk: (name: string) => string;
+    readonly dropAdminNote: string;
+    readonly stepDown: string;
+    readonly stepDownAsk: string;
+    readonly stepDownNote: string;
+    readonly onHold: string;
+    readonly onHoldWait: string;
+    readonly onHoldPick: string;
+    readonly version: (name: string) => string;
+    readonly versionAdmins: (names: string) => string;
+    readonly versionGroups: (names: string) => string;
+    readonly noGroups: string;
+    readonly keepVersion: string;
+    readonly keepVersionLabel: (name: string) => string;
+    readonly keepVersionAsk: (name: string) => string;
+    readonly keepVersionNote: string;
   };
   /** Links that let people ask to join (ADR-0373): the admin's page, the sheet of whoever opens one, and their waiting card. */
   readonly links: {

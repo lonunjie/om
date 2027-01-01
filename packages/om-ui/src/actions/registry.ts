@@ -487,6 +487,18 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const c = id(p["spaceId"]); const account = id(p["account"]);
     return !exactly(p, ["spaceId", "account"]) || c === null || account === null ? null : { group: { kind: "community_add_back", spaceId: c, account } };
   } },
+  "group-community-make-admin": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const account = id(p["account"]);
+    return !exactly(p, ["spaceId", "account"]) || c === null || account === null ? null : { group: { kind: "community_make_admin", spaceId: c, account } };
+  } },
+  "group-community-drop-admin": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const account = id(p["account"]);
+    return !exactly(p, ["spaceId", "account"]) || c === null || account === null ? null : { group: { kind: "community_drop_admin", spaceId: c, account } };
+  } },
+  "group-community-resolve": { destructive: false, parse: (p) => {
+    const c = id(p["spaceId"]); const keep = id(p["keep"]);
+    return !exactly(p, ["spaceId", "keep"]) || c === null || keep === null ? null : { group: { kind: "community_resolve", spaceId: c, keep } };
+  } },
   "group-community-leave": { destructive: false, parse: (p) => {
     const g = id(p["conversationId"]);
     return !exactly(p, ["conversationId"]) || g === null ? null : { group: { kind: "community_leave", conversationId: asGroupId(g) } };

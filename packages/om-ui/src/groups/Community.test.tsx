@@ -141,6 +141,48 @@ describe("communities", () => {
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 
+  it("makes a member an admin only after a second press, and offers to step down once there are two", async () => {
+    const { asked } = await open({
+      mayPut: true, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }],
+        people: [{ account: "0e", removed: false, admin: true, me: true }, { account: "0f", name: "Bo", removed: false, admin: true }, { account: "ab", name: "Ana", removed: false }] }],
+    });
+    await press(/^Community/);
+    await press(/^Make Ana an admin/);
+    expect(asked).toEqual([]);
+    await press(/^Make admin$/);
+    await press(/^Remove Bo as admin/);
+    await press(/^Remove as admin$/);
+    await press(/^Step down$/);
+    await userEvent.click(within(screen.getByRole("group", { name: "Stop being an admin?" })).getByRole("button", { name: "Step down" }));
+    expect(asked).toEqual([
+      { kind: "community_make_admin", spaceId: "c0ffee", account: "ab" },
+      { kind: "community_drop_admin", spaceId: "c0ffee", account: "0f" },
+      { kind: "community_drop_admin", spaceId: "c0ffee", account: "0e" },
+    ]);
+  });
+
+  it("while on hold, adds nothing and lets an admin pick a version", async () => {
+    const me = { account: "0e", removed: false, admin: true, me: true };
+    const bo = { account: "0f", name: "Bo", removed: false, admin: true };
+    const { asked } = await open({
+      mayPut: true, part: true,
+      communities: (gid) => [{ id: "c0ffee", name: "Neighbours", mine: true, onHold: true, groups: [{ conversationId: asGroupId(gid), name: "Family", announcements: false, joined: true, link: null }],
+        people: [me, bo, { account: "ab", name: "Ana", removed: false }],
+        choices: [{ id: "aa", name: "North", by: me, admins: [me, bo], groups: ["Family"] }, { id: "bb", name: "South", by: bo, admins: [me, bo], groups: [] }] }],
+    });
+    await press(/^Community/);
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByRole("status").textContent).toBe("On hold: two admins changed this community at once");
+    expect(within(sheet).queryByRole("button", { name: /^Rename|^Make / })).toBeNull();
+    const r = await axe.run(sheet, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+    await press(/^Keep Bo's version/);
+    expect(asked).toEqual([]);
+    await press(/^Keep this$/);
+    expect(asked).toEqual([{ kind: "community_resolve", spaceId: "c0ffee", keep: "bb" }]);
+  });
+
   it("removes a group only after a second press", async () => {
     const { gid, asked } = await open({
       mayPut: true, part: true,

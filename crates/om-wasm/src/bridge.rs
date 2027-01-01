@@ -1080,6 +1080,18 @@ enum GroupIntentJson {
         space_id: String,
         account: String,
     },
+    CommunityMakeAdmin {
+        space_id: String,
+        account: String,
+    },
+    CommunityDropAdmin {
+        space_id: String,
+        account: String,
+    },
+    CommunityResolve {
+        space_id: String,
+        keep: String,
+    },
     CommunityRename {
         space_id: String,
         name: String,
@@ -1388,6 +1400,15 @@ impl GroupIntentJson {
             }
             Self::CommunityAddBack { space_id, account } => {
                 GroupIntent::CommunityAddBack { space_id, account }
+            }
+            Self::CommunityMakeAdmin { space_id, account } => {
+                GroupIntent::CommunityMakeAdmin { space_id, account }
+            }
+            Self::CommunityDropAdmin { space_id, account } => {
+                GroupIntent::CommunityDropAdmin { space_id, account }
+            }
+            Self::CommunityResolve { space_id, keep } => {
+                GroupIntent::CommunityResolve { space_id, keep }
             }
             Self::CommunityRename { space_id, name } => {
                 GroupIntent::CommunityRename { space_id, name }

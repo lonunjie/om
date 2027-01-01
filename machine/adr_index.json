@@ -5238,6 +5238,18 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0467",
+      "title": "More than one community admin",
+      "status": "Accepted",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0467-more-than-one-community-admin.md",
+      "amends": [
+        "ADR-0415",
+        "ADR-0424"
+      ],
+      "amended_by": []
+    },
+    {
       "id": "ADR-0468",
       "title": "A one-to-one chat with a bot is a group of one person and the bot (delegated)",
       "status": "Accepted by operator delegation (the operator asked for it on 2027-01-01). The choices below are by the",
