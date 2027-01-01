@@ -151,7 +151,7 @@ If `node-hid` will not build, stop and report the error; do not substitute anoth
 ## 1. Personal vault (separate data dir; never the agents' profile)
 
 The root PEM goes only into **your personal** Vaultwarden account. Use a dedicated `bw` data directory so this cannot touch
-the agents' profile (`lonunjie-agents`) or any other login. Replace the two placeholders with your personal server URL and
+the agents' profile (`om`) or any other login. Replace the two placeholders with your personal server URL and
 account email (your own account, never the agents' account):
 
 ```sh
@@ -315,12 +315,12 @@ cd "$OM" && pnpm exec vitest run apps/web/build && make web-release-check
 cd "$OM/apps/web" && node build/release.mjs --sign-from-vault   # embeds apps/web/release-delegation.json
 ```
 
-`--sign-from-vault` runs `bw-agent --profile lonunjie-agents get item "OM release signing key (ed25519) - lonunjie"` and reads the key from the hidden
+`--sign-from-vault` runs `bw-agent --profile om get item "OM release signing key (ed25519) - lonunjie"` and reads the key from the hidden
 custom field `ed25519-pkcs8-2026-10-28` (legacy: `secret`, then the note body). To move a legacy online key into the hidden field (agents' vault; `bw-agent --exec` supplies
 `BW_SESSION` and the profile's `BITWARDENCLI_APPDATA_DIR` to the tool, which calls plain `bw`):
 
 ```sh
-cd "$OM" && bw-agent --profile lonunjie-agents --exec -- \
+cd "$OM" && bw-agent --profile om --exec -- \
   node apps/web/build/root-ceremony.mjs migrate-vault-item --kind online-ed25519 --dry-run     # then again without --dry-run
 ```
 
@@ -353,7 +353,7 @@ with the next release. Put a calendar reminder 30 days before expiry. (Software-
    with the key in the hidden field `ed25519-pkcs8-YYYY-MM-DD`, reads it back, and prints only the public key:
 
 ```sh
-cd "$OM" && bw-agent --profile lonunjie-agents --exec -- \
+cd "$OM" && bw-agent --profile om --exec -- \
   node apps/web/build/root-ceremony.mjs gen-online --key-id om-release-2027-04-01
 ```
 2. Draft it onto the current delegation (the old key stays valid until you revoke it), then sign with two roots (step 5):

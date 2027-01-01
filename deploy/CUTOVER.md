@@ -1,7 +1,7 @@
 # Cutover: `om.lonunjie.org` becomes the OM app (beta)
 
 > **2026-12-28 (ADR-0417):** the app's address is now `https://omchat.app` (Pages project `omchat`, direct upload).
-> **2027-01-01:** publishing there runs on GitHub ([`README.md`](README.md), "Publishing a signed web release"). `om.lonunjie.org` keeps serving the same release. The steps below are the 2026 cutover record.
+> **2027-01-01:** publishing there runs on GitHub ([`README.md`](README.md), "Publishing a signed web release"). `om.lonunjie.org` redirects (301) to `https://omchat.app` (ADR-0417). The steps below are the 2026 cutover record.
 
 Today `https://om.lonunjie.org` is the static marketing site (`lonunjie/om.lonunjie.org`, Cloudflare Pages project
 `om-lonunjie`, git-connected, no build, serves `public/`, push to `main` = production). The app becomes the site
