@@ -52,6 +52,18 @@ export function AboutApp({ install, copyText, version = appVersion(), build = ap
         </Tiered>
       ) : null}
       <Tiered setting="help.whatsNew"><WhatsNew version={version} /></Tiered>
+      {/* The page the welcome screen links, so it stays reachable after setup (a store requires it in the app). Android shows it in
+          OM's own window (multiple windows are off), where Back returns. */}
+      <Tiered setting="help.privacy">
+        <ul className="om-menu__list">
+          <li>
+            <a className="om-menu__row" href="/privacy.html" target="_blank" rel="noopener noreferrer">
+              <span className="om-menu__text"><span className="om-menu__title">{c.privacy.title}</span><span className="om-menu__hint">{c.privacy.hint}</span></span>
+              <Icon name="chevron" size={20} />
+            </a>
+          </li>
+        </ul>
+      </Tiered>
       <Tiered setting="help.licenses"><Licenses /></Tiered>
     </section>
   );

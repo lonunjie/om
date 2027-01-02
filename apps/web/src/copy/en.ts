@@ -1149,6 +1149,7 @@ export interface AppStrings {
     readonly install: { readonly title: string; readonly hint: string; readonly iosTitle: string; readonly iosHint: string };
     readonly whatsNew: { readonly title: string; readonly hint: string; readonly heading: (version: string) => string; readonly none: string };
     readonly licenses: { readonly title: string; readonly hint: string; readonly close: string; readonly retry: string; readonly loading: string; readonly failed: string; readonly label: string };
+    readonly privacy: { readonly title: string; readonly hint: string };
   };
   /** Settings > Your Beacon > What your Beacon can see. Plain facts from the metadata design; no security claims. */
   readonly beaconSees: { readonly heading: string; readonly cannot: string; readonly sees: readonly string[]; readonly runner: string; readonly beta: string };
@@ -2088,6 +2089,7 @@ export const appStrings: AppStrings = {
     "help.version": t("appStrings.settingsWords.help.version", "version build number about which copy site served"),
     "help.install": t("appStrings.settingsWords.help.install", "install app home screen add window desktop"),
     "help.whatsNew": t("appStrings.settingsWords.help.whatsNew", "what's new whats new changes update release notes changelog"),
+    "help.privacy": t("appStrings.settingsWords.help.privacy", "privacy policy data collection delete legal"),
     "help.licenses": t("appStrings.settingsWords.help.licenses", "licenses licences open source third party notices credits legal"),
     "beacon.whatItSees": t("appStrings.settingsWords.beacon.whatItSees", "what can it see privacy metadata visible who knows beacon relay delivery"),
     "storage.used": t("appStrings.settingsWords.storage.used", "storage space used size disk full clear quota"),
@@ -2147,6 +2149,7 @@ export const appStrings: AppStrings = {
     "help.version": t("appStrings.settingsNames.help.version", "Version and build"),
     "help.install": t("appStrings.settingsNames.help.install", "Install OM"),
     "help.whatsNew": t("appStrings.settingsNames.help.whatsNew", "What's new"),
+    "help.privacy": t("appStrings.settingsNames.help.privacy", "Privacy policy"),
     "help.licenses": t("appStrings.settingsNames.help.licenses", "Open-source licenses"),
     "beacon.whatItSees": t("appStrings.settingsNames.beacon.whatItSees", "What your Beacon can see"),
     "storage.used": t("appStrings.settingsNames.storage.used", "Space used"),
@@ -2177,6 +2180,10 @@ export const appStrings: AppStrings = {
       hint: t("appStrings.settingsAbout.whatsNew.hint", "Changes in this version"),
       heading: (version) => t("appStrings.settingsAbout.whatsNew.heading", "What's new in OM {version}", { version }),
       none: t("appStrings.settingsAbout.whatsNew.none", "No notes for this version yet"),
+    },
+    privacy: {
+      title: t("appStrings.settingsAbout.privacy.title", "Privacy policy"),
+      hint: t("appStrings.settingsAbout.privacy.hint", "What OM keeps and who sees it"),
     },
     licenses: {
       title: t("appStrings.settingsAbout.licenses.title", "Open-source licenses"),

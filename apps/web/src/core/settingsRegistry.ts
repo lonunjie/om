@@ -145,6 +145,7 @@ export const SETTINGS_REGISTRY = [
   { key: "help.version", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0023" },
   { key: "help.install", kind: "action", page: "help", section: "about", tier: 1, adr: "ADR-UIUX-0019" },
   { key: "help.whatsNew", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
+  { key: "help.privacy", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
   { key: "help.licenses", kind: "action", page: "help", section: "about", tier: 2, adr: "ADR-UIUX-0019" },
 
   { key: "advanced.plugins", kind: "setting", default: null, page: "advanced", section: "plugins", tier: 3, adr: "ADR-0298" },
