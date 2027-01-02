@@ -367,6 +367,7 @@ test("an authenticated but disallowed contact offer does not ring or start media
     const consumed = bob.waitForResponse((r) => r.url().endsWith("/v1/relay/ack") && r.ok());
     await pressButton(alice, "Audio call");
     // The message following the offer proves the recipient ratchet and application have moved past the drop.
+    await pressButton(alice, "Show chat"); // the call covers the chat until then
     await alice.getByRole("textbox", { name: /message/i }).fill("After the offer");
     await alice.getByRole("button", { name: /send/i }).click();
     await expect(bob.getByRole("log").getByText("After the offer")).toBeVisible();
@@ -408,6 +409,7 @@ test("turning Allow calls off clears a ringing call, and turning it back on lets
     // While it is off a new call does not ring either.
     await alice.getByRole("button", { name: "Dismiss" }).click();
     await pressButton(alice, "Audio call");
+    await pressButton(alice, "Show chat"); // the call covers the chat until then
     await alice.getByRole("textbox", { name: /message/i }).fill("Still off");
     await alice.getByRole("button", { name: /send/i }).click();
     await expect(bob.getByRole("log").getByText("Still off")).toBeVisible();
