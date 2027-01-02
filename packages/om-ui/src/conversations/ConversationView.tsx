@@ -48,6 +48,7 @@ const NO_ITEMS: readonly ConversationTimelineItem[] = [];
 import { SecurityNotices } from "./notices";
 import type { RecoveryContactCopy } from "../recovery/copy";
 import { RichText, plainTextToRichText } from "./richtext";
+import { emojiOnly } from "./emojiUse";
 import { isFormatted, plainOf } from "./markup";
 import { firstOutcome, resolveIntent, type ConversationServices } from "./services";
 import "./conversations.css";
@@ -426,7 +427,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                   <VisuallyHidden>{outgoing ? copy.view.outgoing : copy.view.incoming}</VisuallyHidden>
                   <div className="om-conv-view__row">
                   {selected === null ? null : <label className="om-conv-view__pick"><input type="checkbox" checked={selected.has(item.messageId)} aria-label={copy.select.message(messageGist(item, copy))} onChange={() => { toggle(item.messageId); }} /></label>}
-                  <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
+                  <TouchBubble className="om-conv-view__bubble" data-state={delivery?.kind} data-emoji-only={editing?.id !== item.messageId && item.reply === undefined && item.presentation === undefined && item.viewOnce === undefined && (item.attachments?.length ?? 0) === 0 && richTextFor?.(item) === undefined && emojiOnly(item.text) ? "true" : undefined} data-expressive-only={expressive !== undefined && item.reply === undefined && item.attachments?.length === 1 && item.attachments[0]?.mediaType === "image/webp" ? "" : undefined}
                     onClickCapture={selected === null ? undefined : tapToPick(() => { toggle(item.messageId); })}
                     onOpenActions={gestures ? (origin) => { setActionsFor({ id: item.messageId, origin }); } : undefined} onSwipeReply={gestures && canReply ? () => { reply(item); } : undefined}
                     onSwipeDetails={gestures && canInfo ? () => { setInfoFor(item.messageId); } : undefined}>

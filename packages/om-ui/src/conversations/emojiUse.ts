@@ -53,6 +53,13 @@ export function readEmojiHistory(raw: unknown): EmojiHistory {
 
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
 
+/** A message of one to three emoji and nothing else: shown larger, without a bubble. "©" or "1" on their own are text. */
+export function emojiOnly(text: string): boolean {
+  if (typeof Intl.Segmenter !== "function" || text.length > 64) return false;
+  const parts = Array.from(new Intl.Segmenter().segment(text.trim()), (s) => s.segment).filter((p) => p.trim() !== "");
+  return parts.length >= 1 && parts.length <= 3 && parts.every((p) => EMOJI.test(p) && /\p{Emoji_Presentation}|\uFE0F|\u20E3/u.test(p) && !/\p{L}/u.test(p));
+}
+
 /** The first emoji in what was typed, whole (a flag or a family is one), or null. */
 export function firstEmoji(text: string): string | null {
   const parts = typeof Intl.Segmenter === "function" ? Array.from(new Intl.Segmenter().segment(text), (s) => s.segment) : Array.from(text);

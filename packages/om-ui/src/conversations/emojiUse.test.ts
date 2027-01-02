@@ -1,7 +1,7 @@
 // Which emoji are offered as the person's own (ADR-UIUX-0025).
 import { describe, expect, it } from "vitest";
 import { EMOJI_GROUPS } from "./emojiList";
-import { firstEmoji, MAX_EMOJI_HISTORY, ownEmoji, readEmojiHistory, recordEmoji, type EmojiHistory } from "./emojiUse";
+import { emojiOnly, firstEmoji, MAX_EMOJI_HISTORY, ownEmoji, readEmojiHistory, recordEmoji, type EmojiHistory } from "./emojiUse";
 
 const DAY = 86_400_000;
 const use = (...taps: readonly (readonly [string, number])[]): EmojiHistory => taps.reduce<EmojiHistory>((h, [k, at]) => recordEmoji(h, k, at), []);
@@ -41,5 +41,12 @@ describe("the person's own emoji", () => {
       expect(new Set(group).size).toBe(group.length);
       for (const k of group) expect(firstEmoji(k)).toBe(k);
     }
+  });
+});
+
+describe("a message that is only emoji", () => {
+  it("is one to three emoji and nothing else", () => {
+    for (const yes of ["👍", " ❤️ ", "🎉🎉🎉", "👨‍👩‍👧", "🇯🇵", "1️⃣", "👋🏽 🙂"]) expect(emojiOnly(yes), yes).toBe(true);
+    for (const no of ["", "hi", "ok 👍", "🎉🎉🎉🎉", "©", "1", "✓"]) expect(emojiOnly(no), no).toBe(false);
   });
 });
