@@ -9,6 +9,11 @@ Branch `work/om-beacon-server`. Decision: [ADR-0477](../../decisions/ADR-0477-a-
 - **Signed automatic updates** with a seven-day wait, start-up check, backup and rollback; OS security updates; daily backups, three kept.
 - **Google Cloud VM guide** with costs: [`CLOUD.md`](../../infra/sqlite-home/CLOUD.md) (not tried; about US$3.60 a month for the IPv4 address).
 
+- **`om-beacon check`**: one command that says whether the Beacon works and what to fix.
+- **AI-agent setup**: a short prompt in the README and [`AGENT_SETUP.md`](../../infra/sqlite-home/AGENT_SETUP.md). The prompt links `main` until a Beacon release tag exists.
+- **Guided Google Cloud setup** (`infra/sqlite-home/gcp.sh`), tested against a stand-in for `gcloud` only.
+- **Pull requests from forks reach no secrets**: only the `beacon` workflow runs on pull requests (read-only token), and `tools/web/workflow-secrets.test.ts` holds that. The repository has auto-merge off. Not checked: GitHub's "require approval for fork workflows" setting and branch protection of `main`.
+
 ## Gaps against the conformance suite and the design
 
 Closed here: unprivileged and sandboxed service that can reach only this machine, TLS by default, release integrity and update with rollback refusal (PC-I01 in OM's own chain, PC-I03), backups, database waits while one is taken.
