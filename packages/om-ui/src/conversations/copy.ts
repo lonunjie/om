@@ -1,3 +1,4 @@
+import type { WallpaperCopy } from "./wallpaper";
 import type { LiveCopy, StatusCopy } from "./liveCopy";
 import type { ScheduleCopy } from "./Schedule";
 import type { MentionsCopy } from "./MentionPicker";
@@ -351,6 +352,7 @@ export interface ConversationCopy {
     readonly allowCalls: string;
     readonly allowCallsFailed: string;
     /** "Find each other on the same Wi-Fi" (LAN_RENDEZVOUS_AND_OFFLINE_LOCAL_MODE 2.1). Never says "LAN". */
+    readonly wallpaper: WallpaperCopy;
     readonly nearby: {
       readonly label: string;
       /** What it does and the cost: the other person can tell when you are on the same Wi-Fi. Off unless turned on, for this person only. */

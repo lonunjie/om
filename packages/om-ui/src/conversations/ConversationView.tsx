@@ -14,6 +14,7 @@ import { BlockRow, ContactDetail } from "./ContactDetail";
 import type { MuteControl } from "./mute";
 import type { ArchiveControl } from "./archive";
 import type { OrganizeControl } from "./organize";
+import type { WallpaperControl } from "./wallpaper";
 import type { StarControl } from "./star";
 import { shownName } from "./shownName";
 import { JumpToNewest, useStickToEnd } from "./stickToEnd";
@@ -99,6 +100,8 @@ export interface ConversationViewProps {
   readonly archive?: ArchiveControl | undefined;
   /** Pin and mark unread on this device (ADR-0384), offered in the chat's details. */
   readonly organize?: OrganizeControl | undefined;
+  /** This chat's wallpaper, set from its details (ADR-0394). */
+  readonly wallpaper?: WallpaperControl | undefined;
   /** Stars messages on this device (ADR-0385). Without it no star is offered. */
   readonly stars?: StarControl | undefined;
   /** Puts a message's text on the clipboard, at the person's request. Without it the touch menu offers no copy. */
@@ -113,7 +116,7 @@ const RUN_GAP_MS = 5 * 60 * 1000;
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, calls, onChatCleared, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, calls, onChatCleared, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, wallpaper, stars, onCopyText, readUpTo }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -538,7 +541,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         ...(infoItem.direction === "outgoing" ? { receipts: { state: infoItem.delivery.state, deliveredAt: infoItem.deliveredAt, readAt: infoItem.readAt } } : {}),
       }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} wallpaper={wallpaper} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

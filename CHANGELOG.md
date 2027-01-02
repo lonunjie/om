@@ -4,6 +4,9 @@
 - **A photo you have opened is not fetched again** when you come back to the chat: this device keeps the encrypted file, within fixed limits, until the message is deleted or disappears.
 - **The Beacon page says how it is and what to do first**; the rest is folded. It no longer leaves an old answer up after an update or a repair.
 - **On Android, the Cloudflare sign-in can return to OM by itself** (Chrome 137 or later). Elsewhere it returns as before.
+- **Wallpapers:** three more drawings, your own photo (kept on this device), and a different one for a single chat.
+- A message of one to three emoji is shown larger in a one-to-one chat. Clearer iPhone Home Screen pictures, larger app icons, waiting lines in a random order.
+- The list of extra Beacons is one closed row, and removing one says its file storage stays.
 - Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2027-01-02 PHT — Web app 0.5.1

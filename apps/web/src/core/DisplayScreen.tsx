@@ -2,8 +2,8 @@
 // in this browser (displayPrefs); nothing here is synced, sent or backed up.
 import type { SettingKey } from "./settingsRegistry";
 import { useSettingsPass, useShows } from "./settingsTiers";
-import { createContext, useContext, type ReactNode } from "react";
-import { Icon, IconButton, Text } from "@om/ui";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { Button, Icon, IconButton, Text } from "@om/ui";
 import { displayCopy as c } from "../copy/en";
 import { APPEARANCES, DENSITIES, EXTRA_TABS, FEELS, MOTIONS, TEXT_SIZES, WALLPAPERS, type DisplayPrefs, type ExtraTab } from "./displayPrefs";
 import { CALLS_ON } from "./canary";
@@ -18,7 +18,14 @@ export interface DisplayServices {
 export const DisplayContext = createContext<DisplayServices | undefined>(undefined);
 export const useDisplay = (): DisplayServices | undefined => useContext(DisplayContext);
 
-export function DisplayScreen({ services }: { readonly services: DisplayServices }) {
+/** The person's own photo as the wallpaper for all chats, on this device (ADR-0394). */
+export interface WallpaperPhoto {
+  readonly on: boolean;
+  readonly use: (file: Blob) => Promise<boolean>;
+  readonly clear: () => void;
+}
+
+export function DisplayScreen({ services, photo }: { readonly services: DisplayServices; readonly photo?: WallpaperPhoto | undefined }) {
   const { value, set } = services;
   const choose = <K extends keyof DisplayPrefs>(key: K, v: DisplayPrefs[K]): void => { set({ ...value, [key]: v }); };
   // Inside a page's "More" fold only the Tier 2 choices show, under the fold's own heading (ADR-UIUX-0019).
@@ -47,12 +54,36 @@ export function DisplayScreen({ services }: { readonly services: DisplayServices
         {FEELS.map((f) => <Choice key={f} group="feel" label={c.feel[f]} checked={value.feel === f} onPick={() => { choose("feel", f); }} />)}
       </Choices>
       <Choices id="wallpaper" setting="appearance.wallpaper" heading={c.wallpaper.heading}>
-        {WALLPAPERS.map((w) => <Choice key={w} group="wallpaper" label={c.wallpaper[w]} checked={value.wallpaper === w} onPick={() => { choose("wallpaper", w); }} />)}
+        {WALLPAPERS.map((w) => <Choice key={w} group="wallpaper" label={c.wallpaper[w]} checked={photo?.on !== true && value.wallpaper === w} onPick={() => { photo?.clear(); choose("wallpaper", w); }} />)}
+        {photo === undefined ? null : <PhotoChoice photo={photo} />}
       </Choices>
       <Choices id="tabs" setting="appearance.tabs" heading={c.tabs.heading} hint={c.tabs.hint}>
         <TabChoices shown={value.tabs} set={(tabs) => { choose("tabs", tabs); }} />
       </Choices>
     </section>
+  );
+}
+
+function PhotoChoice({ photo }: { readonly photo: WallpaperPhoto }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [failed, setFailed] = useState(false);
+  return (
+    <>
+      {photo.on ? <Text as="p" size="sm" weight="bold">{c.wallpaper.photo}</Text> : null}
+      <input ref={input} type="file" accept="image/*" hidden tabIndex={-1} onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file === undefined) return;
+        setFailed(false);
+        void photo.use(file).then((ok) => { setFailed(!ok); });
+      }} />
+      <div className="om-settings__actions">
+        <Button onClick={() => { input.current?.click(); }}>{c.wallpaper.choosePhoto}</Button>
+        {photo.on ? <Button variant="quiet" onClick={photo.clear}>{c.wallpaper.removePhoto}</Button> : null}
+      </div>
+      <Text as="p" size="sm" tone="secondary">{c.wallpaper.photoHint}</Text>
+      {failed ? <Text as="p" size="sm" role="alert">{c.wallpaper.photoFailed}</Text> : null}
+    </>
   );
 }
 

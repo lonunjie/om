@@ -30,7 +30,7 @@ import { BeaconList, BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portab
 import { useReadReceipts } from "./useReadReceipts";
 import { LiveSharing } from "./LiveSharing";
 import { useStatusArea } from "./useStatusArea";
-import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PhotoSetting, PresenceSetting, ReadReceiptsSetting, useCelebrateNew } from "@om/ui";
+import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PhotoSetting, ChatWallpaperLayer, PresenceSetting, ReadReceiptsSetting, useCelebrateNew } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { attentionPrefix, followedThroughMute, heardTimes, readAttention } from "./topicAttention";
@@ -41,6 +41,8 @@ import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from ".
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
 import { readAutoShowPhotos, writeAutoShowPhotos } from "./photoPrefs";
+import { useWallpapers } from "./wallpapers";
+import type { EncryptedKv } from "@om/platform-api";
 import { mutedAt, nextMuteEnd, type MuteControl, type TopicAttentionControl, type MutedUntil } from "@om/ui";
 import { BlockRow, pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
@@ -205,6 +207,8 @@ export interface ShellProps {
   readonly alerts?: AlertsServices;
   /** What you did on another of your devices left nothing unread here: the host closes its "New message" notice (ADR-0408). */
   readonly onAllRead?: () => void;
+  /** This identity's own sealed store for wallpapers chosen on this device (ADR-0394). */
+  readonly wallpaperKv?: EncryptedKv;
   /** Settings > Plugins, only from the engineering entry over the engineering Core (ADR-0268, ADR-0299); no release host supplies it. */
   readonly plugins?: PluginsService;
   /** Settings > Import and export (history archives), only from the engineering entry (ADR-0299); no release host supplies it. */
@@ -238,7 +242,7 @@ export function Shell(props: ShellProps) {
   return <PhotoSourceContext.Provider value={photos}><EmojiUseContext.Provider value={emoji}><ShellBody {...props} /></EmojiUseContext.Provider></PhotoSourceContext.Provider>;
 }
 
-function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, poolScan, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead }: ShellProps) {
+function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedia, groupsSetup, capture, devicesExtra, expressiveHost, richTextFor, onAddProfile, onIdentityClosed, deleting, home, lock, backup, pool, poolScan, alerts, plugins, portability, draftSync, searchStore, safetyCode, invite, incoming, guest, channels, onAllRead, wallpaperKv }: ShellProps) {
   useAlertsRefresh(services, alerts); // renews the Home's registration at start when alerts are on (ADR-0210)
   const inviteScan = useQrScanner(scannerCopy);
   const mine = useMyPhoto(services);
@@ -634,6 +638,13 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // A search hit names a message too; it is kept in memory only (never in the address) and dropped when the chat changes.
   const [hitFocus, setHitFocus] = useState<{ readonly chat: string; readonly messageId: MessageId; readonly ctx: unknown } | null>(null);
   const selected = place.kind === "chats" ? (place.chat as ConversationId | null) : null;
+  const wall = useWallpapers(wallpaperKv, selected);
+  const wallpaperFor = (id: ConversationId) => (wallpaperKv === undefined ? undefined : {
+    value: wall.own,
+    set: (next: Parameters<typeof wall.setChat>[1]) => { wall.setChat(id, next); },
+    usePhoto: (file: Blob) => wall.usePhotoFor(id, file),
+    openAll: () => { openSettings("appearance", "display", "appearance.wallpaper"); },
+  });
   // The sound for a new message (ADR-0398): the quiet chats above stay silent here too.
   const quietNow = useMemo(() => (mutedUntil === null ? null : new Set(quietKey === "" ? [] : quietKey.split("\n").map(asConversationId))), [mutedUntil, quietKey]);
   // A followed topic is heard through its group's mute (ADR-0434), unless group alerts are off altogether.
@@ -1340,7 +1351,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         case "bots": return <Tiered setting="devices.bots"><GroupBots services={services} copy={groupsCopy} /></Tiered>;
         // Lock and Appearance hold settings of two tiers; each screen shows only the current pass's own.
         case "lock": return lock === undefined ? null : <LockScreen services={lock} />;
-        case "display": return display === undefined ? null : <DisplayScreen services={display} />;
+        case "display": return display === undefined ? null : <DisplayScreen services={display} {...(wallpaperKv === undefined ? {} : { photo: { on: wall.all, use: (file: Blob) => wall.usePhotoFor(null, file), clear: wall.clearAll } })} />;
         case "backup": return backup === undefined ? null : <Tiered setting="storage.backupFile"><BackupScreen services={backup} /></Tiered>;
         case "alerts": return alerts === undefined ? null : (
           <>
@@ -1669,7 +1680,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)}
-              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={chatServices} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} readUpTo={seen?.get(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={chatServices} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} wallpaper={wallpaperFor(selected)} stars={starsFor(selected)} readUpTo={seen?.get(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />
@@ -1732,6 +1743,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         </Sheet>
       )}
       {channelSurface.sheets}
+      <ChatWallpaperLayer value={wall.value} photo={wall.photo} />
       {newGroupOpen && list.status === "ready" ? (
         <Sheet title={groupsCopy.newGroup.action} closeLabel={groupsCopy.newGroup.close} onClose={closeNewGroup}>
           <NewGroup services={services} copy={groupsCopy} chats={list.value} kept={newGroupDraft} onCreated={() => { groups.refresh(); closeNewGroup(); }} />

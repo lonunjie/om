@@ -3238,6 +3238,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/wallpapers.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/wallpapers.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/windowTurn.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -21047,6 +21061,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/videoNote.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/wallpaper.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

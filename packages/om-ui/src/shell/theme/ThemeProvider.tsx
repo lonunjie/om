@@ -15,7 +15,7 @@ export type Feel = "focus" | "balanced" | "playful";
 /** Comfortable is the default; Compact tightens spacing only (text and touch targets keep their size). */
 export type Density = "comfortable" | "compact";
 /** What sits behind a chat (ADR-0394): built-in, drawn in CSS from colour tokens, this device only. */
-export type Wallpaper = "none" | "blue" | "grey" | "dots" | "stripes";
+export type Wallpaper = "none" | "blue" | "grey" | "dots" | "stripes" | "rings" | "waves" | "grid";
 
 interface ThemeState {
   readonly theme: Theme;

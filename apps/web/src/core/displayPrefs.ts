@@ -26,7 +26,7 @@ export const TEXT_SIZES: readonly TextSize[] = ["default", "large", "larger", "l
 export const DENSITIES: readonly Density[] = ["comfortable", "compact"];
 export const MOTIONS: readonly MotionChoice[] = ["system", "reduced"];
 export const FEELS: readonly Feel[] = ["focus", "balanced", "playful"];
-export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes"];
+export const WALLPAPERS: readonly Wallpaper[] = ["none", "blue", "grey", "dots", "stripes", "rings", "waves", "grid"];
 export const EXTRA_TABS: readonly ExtraTab[] = ["calls", "people", "files"];
 export const DEFAULT_DISPLAY: DisplayPrefs = { appearance: "auto", textSize: "default", density: "comfortable", motion: "system", feel: "balanced", wallpaper: "none", tabs: EXTRA_TABS };
 

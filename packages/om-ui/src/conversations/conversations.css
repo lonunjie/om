@@ -87,21 +87,22 @@
 .om-conv-view__forwarded { display: block; font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); font-style: italic; color: var(--om-color-text-secondary); }
 /* The mark on a message an AI agent sent by itself (ADR-0421). */
 .om-conv-view__agent { padding-inline: var(--om-space-1); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); font-weight: 600; color: var(--om-color-text-secondary); }
-:root[data-wallpaper] .om-conv-view__agent { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
+:root:is([data-wallpaper], [data-chat-wallpaper]:not([data-chat-wallpaper="none"])) .om-conv-view__agent { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
 .om-conv-view__end { block-size: 1px; flex: none; }
 
 /* Chat wallpaper (ADR-0394). Never the contrast reference for text: what sits outside a bubble gets its own backing, and every
    bubble an edge. Off under high or forced contrast. */
-:root[data-wallpaper="blue"] .om-conv-view__log { background-color: var(--om-color-accent-soft); }
-:root[data-wallpaper="grey"] .om-conv-view__log { background-color: var(--om-color-bg-sunken); }
-:root[data-wallpaper="dots"] .om-conv-view__log { background-image: radial-gradient(var(--om-color-border-subtle) 1.5px, transparent 1.5px); background-size: var(--om-space-4) var(--om-space-4); }
-:root[data-wallpaper="stripes"] .om-conv-view__log { background-image: repeating-linear-gradient(45deg, transparent 0 var(--om-space-3), var(--om-color-border-subtle) var(--om-space-3) calc(var(--om-space-3) + 1px)); }
-:root[data-wallpaper] .om-conv-view__bubble { box-shadow: 0 0 0 1px var(--om-color-border-subtle); }
-:root[data-wallpaper] :is(.om-conv-view__foot, .om-conv-view__timer-change, .om-conv-view__backup, .om-conv-view__empty) { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); }
-:root[data-wallpaper] .om-conv-view__timer-change { align-self: center; padding-inline: var(--om-space-2); }
-:root[data-wallpaper] .om-conv-view__foot:empty { display: none; }
+:root[data-wallpaper="blue"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="blue"] .om-conv-view__log { background-color: var(--om-color-accent-soft); }
+:root[data-wallpaper="grey"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="grey"] .om-conv-view__log { background-color: var(--om-color-bg-sunken); }
+:root[data-wallpaper="dots"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="dots"] .om-conv-view__log { background-image: radial-gradient(var(--om-color-border-subtle) 1.5px, transparent 1.5px); background-size: var(--om-space-4) var(--om-space-4); }
+:root[data-wallpaper="stripes"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="stripes"] .om-conv-view__log { background-image: repeating-linear-gradient(45deg, transparent 0 var(--om-space-3), var(--om-color-border-subtle) var(--om-space-3) calc(var(--om-space-3) + 1px)); }
+:root[data-wallpaper="rings"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="rings"] .om-conv-view__log { background-image: repeating-radial-gradient(circle at 100% 100%, transparent 0 2.4rem, var(--om-color-accent-soft) 2.4rem 3rem); }
+:root[data-wallpaper="waves"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="waves"] .om-conv-view__log { background-image: radial-gradient(circle at 50% 100%, transparent 58%, var(--om-color-accent-soft) 59% 68%, transparent 69%); background-size: 3rem 1.5rem; }
+:root[data-wallpaper="grid"]:not([data-chat-wallpaper]) .om-conv-view__log, :root[data-chat-wallpaper="grid"] .om-conv-view__log { background-image: linear-gradient(var(--om-color-border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--om-color-border-subtle) 1px, transparent 1px); background-size: 1.5rem 1.5rem; }
+/* A person's own photo, behind a wash of the page colour so that words stay readable on any picture. */
+:root[data-chat-wallpaper="photo"] .om-conv-view__log { background-image: linear-gradient(color-mix(in srgb, var(--om-color-bg-canvas) 45%, transparent), color-mix(in srgb, var(--om-color-bg-canvas) 45%, transparent)), var(--om-chat-photo); background-size: cover; background-position: center; }
 @media (forced-colors: active), (prefers-contrast: more) {
-  :root[data-wallpaper] .om-conv-view__log { background: none; }
+  :root:is([data-wallpaper], [data-chat-wallpaper]) .om-conv-view__log { background: none; }
 }
 
 /* A reply: the quoted block sits inside the bubble, and the Reply control beside it is quiet until hovered or focused (always there on touch). */
@@ -458,7 +459,7 @@ ol.om-richtext__list { list-style: decimal; }
 /* Not colour alone: the words, between two rules. The margin keeps it clear of the sticky header when the chat opens at it. */
 .om-conv-view__unread { align-self: stretch; display: flex; align-items: center; gap: var(--om-space-2); margin: var(--om-space-2) 0; scroll-margin-block-start: 5rem; font-size: var(--om-text-sm-size); line-height: var(--om-text-sm-line); font-weight: var(--om-weight-medium); }
 .om-conv-view__unread::before, .om-conv-view__unread::after { content: ""; flex: 1; border-block-start: 1px solid var(--om-color-accent); }
-:root[data-wallpaper] .om-conv-view__day { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); padding-inline: var(--om-space-2); }
+:root:is([data-wallpaper], [data-chat-wallpaper]:not([data-chat-wallpaper="none"])) .om-conv-view__day { background: var(--om-color-bg-canvas); border-radius: var(--om-radius-md); padding-inline: var(--om-space-2); }
 /* Picking messages: a box beside each, and the bar that says what can be done with them. */
 .om-conv-view__pick { display: flex; align-items: center; justify-content: center; min-inline-size: 44px; min-block-size: 44px; flex: none; }
 .om-conv-view__pick input { inline-size: 20px; block-size: 20px; }

@@ -17,6 +17,14 @@ In full: the `ux_accessibility_personalization`, `client_endpoint_distribution`,
 - **Photos.** A setting, off by default, shows them without a tap and says what that tells the sender's side. An opened
   photo is kept encrypted on the device and not fetched again.
 
+## Added later the same night
+
+- The extra-Beacons list is one closed row; removal says the file storage stays (OM asks for no storage permission there).
+- Waiting lines in a random order. App icons fill their canvas (the maskable ones keep their safe zone).
+- iPhone pictures use four Lucide glyphs (ISC and MIT notices in `safariGlyphs.tsx`; that file and [`tools/om_registry.py`](../../tools/om_registry.py) say so).
+- One to three emoji alone are shown larger in one-to-one chats. **Group chats are not done:** they need the group design read in full.
+- Wallpapers (ADR-0394 amendment). Per-chat choice is in one-to-one chats only, for the same reason.
+
 ## Not tried
 
 - Nothing was tried on a real phone. Auth Tab in particular needs one: Chrome 137 or later, and an app signed with a key
