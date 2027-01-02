@@ -1,7 +1,7 @@
 import type { AccountControlStateCode, DeviceCautionCode, DeviceRole, DeviceStateCode, LastSeenClass, LinkOfferState, LinkRequestState, RecoveryCustodianCode, RecoveryPolicyState, RecoveryRequestState, RecoveryScope } from "@om/platform-api";
 import type { ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { describe, expect, it } from "vitest";
-import { appStrings, channelsCopy, loadingLines, mixLines, ownershipLines, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, beaconExplainerCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
+import { appStrings, channelsCopy, loadingLines, mixLines, shuffled, ownershipLines, backupCopy, conversationCopy, deviceScannerCopy, expressiveCopy, groupsCopy, landingCopy, devicesCopy, homeCopy, joinCopy, beaconExplainerCopy, onboardingCopy, protectionCopy, recoveryCopy, scannerCopy, shellLabels, switcherLabels, unlockCopy } from "./en";
 
 /** Every leaf must be a non-empty string; functions are called with sample arguments. */
 function leaves(v: unknown, path: string, out: [string, string][]): void {
@@ -252,5 +252,14 @@ describe("people-facing words (operator, 2026-12-21)", () => {
     };
     for (const [k, v] of Object.entries(mod)) walk(v, k, 0);
     expect(found).toEqual([]);
+  });
+});
+
+describe("shuffled", () => {
+  it("keeps every line once, in an order the given chance decides", () => {
+    const lines = ["a", "b", "c", "d"];
+    expect(shuffled(lines, () => 0)).toEqual(["b", "c", "d", "a"]);
+    expect(shuffled(lines, () => 0.999)).toEqual(lines);
+    expect(lines).toEqual(["a", "b", "c", "d"]);
   });
 });

@@ -17,7 +17,7 @@ import { AndroidHomeScreenFirst } from "../install/AndroidHomeScreenFirst";
 import { getPendingGroupPasses, usePendingGroupLink } from "../invite/pendingGroupLink";
 import { getPendingInviteExtras, clearExpectedNewChat, clearPendingInvite, expectNewChat, useExpectedNewChat, usePendingInvite } from "../invite/pendingInvite";
 import { Landing } from "../landing/Landing";
-import { appStrings as t, iosHomeScreenCopy, joinCopy, joinInviteCopy, joinGroupCopy, loadingLines, mixLines, ownershipLines, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
+import { appStrings as t, iosHomeScreenCopy, joinCopy, joinInviteCopy, joinGroupCopy, loadingLines, mixLines, ownershipLines, shuffled, deviceScannerCopy, devicesCopy, nearbyScannerCopy, beaconExplainerCopy, onboardingCopy, privateReportForm, recoveryScannerCopy, unlockCopy, useExistingCopy } from "../copy/en";
 import { QrCode } from "../qr/QrCode";
 import { CHATS, navigate } from "../route/place";
 import { useQrScanner } from "../qr/Scanner";
@@ -256,9 +256,8 @@ export function RealApp({ provider, banner, pollMs, home, alerts, relaySetup, di
 function Starting() {
   const { theme, feel } = useTheme();
   const playful = loadingLines[theme.loader ?? "calm"];
-  const lines = useMemo(() => mixLines(playful, ownershipLines, 3), [playful]); // about one in three says why OM is good
-  const [start] = useState(() => Math.floor(Math.random() * lines.length));
-  return <Loader label={t.coreLoading} lines={feel === "focus" ? [] : lines} start={start} />;
+  const lines = useMemo(() => mixLines(shuffled(playful), shuffled(ownershipLines), 3), [playful]); // about one in three says why OM is good
+  return <Loader label={t.coreLoading} lines={feel === "focus" ? [] : lines} />;
 }
 
 function Notice({ heading, body }: { readonly heading: string; readonly body: string }) {
@@ -653,7 +652,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
   // "Use my existing OM" (ADR-0377 decision 4): asked before anything is made, or after the new account was closed for it.
   const [useExisting, setUseExisting] = useState(() => first && wantsExisting());
   const playfulLines = loadingLines[theme.loader ?? "calm"];
-  const waitingLines = useMemo(() => (feel === "focus" ? [] : mixLines(ownershipLines, playfulLines, 3)), [playfulLines, feel]); // setup takes up to a minute: mostly why OM is good, a few playful ones
+  const waitingLines = useMemo(() => (feel === "focus" ? [] : mixLines(shuffled(ownershipLines), shuffled(playfulLines), 3)), [playfulLines, feel]); // setup takes up to a minute: mostly why OM is good, a few playful ones
   const waitingServices = useMemo(() => (relaySetup === undefined ? undefined : { ...relaySetup, waitingLines }), [relaySetup, waitingLines]);
   if (iosTab && started) {
     const invited = token !== null || pass !== null ? { name: getPendingInviteExtras().name } : undefined;

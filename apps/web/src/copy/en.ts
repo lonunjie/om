@@ -1933,6 +1933,16 @@ export const ownershipLines: readonly string[] = [
   t("ownershipLines.12", "No phone number needed"),
 ];
 
+/** The same lines in a random order, so a wait does not always open with the same one. The source of chance is passed in for tests. */
+export function shuffled(lines: readonly string[], random: () => number = Math.random): readonly string[] {
+  const out = [...lines];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j] ?? "", out[i] ?? ""];
+  }
+  return out;
+}
+
 /** Interleaves two small arrays: `every - 1` lines of `main`, then one of `other`. Pure, so the mix is testable. */
 export function mixLines(main: readonly string[], other: readonly string[], every: number): readonly string[] {
   const out: string[] = [];
