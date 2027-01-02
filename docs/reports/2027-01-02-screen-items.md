@@ -4,7 +4,7 @@
 
 In full: the `ux_accessibility_personalization`, `client_endpoint_distribution`, `crypto_1to1`,
 `identity_control_recovery` and `metadata_privacy` documents and ADRs. Summaries only: `discovery_first_contact`,
-`relay_reachability`, `time_ordering_events`.
+`relay_reachability`, `time_ordering_events`, `groups` (only a test stand-in there changed).
 
 ## What works (in tests; web app, not released)
 
