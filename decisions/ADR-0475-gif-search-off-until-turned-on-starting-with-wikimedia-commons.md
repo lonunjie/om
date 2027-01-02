@@ -37,8 +37,7 @@ key whose supply does not tie every OM user to SeedLife's account, and the terms
 
 ## Not yet
 
-Saved GIFs of one's own; saving or turning on a service from a received GIF (sending one on is the ordinary Forward);
-animated previews in the results.
+Animated previews in the results. Saved GIFs and what a receiver can keep are [ADR-0476](ADR-0476-saved-gifs-and-keeping-what-arrives.md).
 
 ## Where did authority go?
 

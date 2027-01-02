@@ -50,6 +50,16 @@ export interface ExpressiveCopy {
   readonly gifSending: string;
   readonly gifSent: string;
   readonly gifSendFailed: string;
+  readonly gifSaved: string;
+  readonly gifKeep: string;
+  readonly gifKeeping: string;
+  readonly gifKept: string;
+  readonly gifKeepFailed: string;
+  readonly gifSaveReceived: string;
+  readonly stickerSaveReceived: string;
+  readonly gifSameService: string;
+  readonly gifSendKept: (title: string) => string;
+  readonly gifKeepNamed: (title: string) => string;
   readonly gifSend: (title: string, author: string, license: string) => string;
   readonly removing: string;
   readonly removeFailed: string;
@@ -91,6 +101,7 @@ export interface ExpressiveCopy {
   readonly stickerName: string;
   readonly stickerNameDefault: string;
   readonly saveSticker: string;
+  readonly stickerSaved: string;
   readonly savingSticker: string;
   readonly saveStickerFailed: string;
   readonly stickerPackFull: string;

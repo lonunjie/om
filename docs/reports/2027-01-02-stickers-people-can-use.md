@@ -61,9 +61,13 @@ What the providers allow (read 2027-01-02; the table is in ADR-0475):
 - **Tenor:** takes no new API clients.
 - **Commons:** reuse under each file's licence. A proxy is not addressed, so there is no Beacon route.
 
-**Not built, from what was asked:** saved GIFs of one's own; on a received GIF, save and "turn on the same service" (Forward
-already sends it on); GIPHY's "Show once / Always show"; a route through the person's Beacon. Results show a still first
-frame. Not tried against live Commons search from the app, only a stand-in (Commons answered "too busy" when checked).
+**Added after that ([ADR-0476](../../decisions/ADR-0476-saved-gifs-and-keeping-what-arrives.md)):** saved GIFs in the picker; on a received GIF or sticker, save
+it; on a Commons GIF, turn the same search on after its notice. Live Commons search was tried once from a local build of
+the app (Chromium): results, thumbnails and sending worked.
+
+**Not built:** GIPHY and its "Show once / Always show". The route through the person's Beacon: it needs a new endpoint in
+the Beacon's interface (a wire change), every Beacon updated, and gate PR-007 for a fetching Beacon; Wikimedia does not
+say a proxy is allowed. It would hide the person's address from Wikimedia but not what they search for. Animated previews.
 
 **For the operator**
 

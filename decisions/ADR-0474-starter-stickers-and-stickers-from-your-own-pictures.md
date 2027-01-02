@@ -18,7 +18,7 @@
 ## Decision
 
 1. **Encoder.** The browser's own WebP encoder (a canvas). No codec or dependency is added. A browser that cannot write
-   WebP (Safari's engine) says so and saves nothing.
+   WebP (Safari on Apple devices, as far as known; the Linux WebKit the tests use can) says so and saves nothing.
 2. **Making a sticker.** A person picks a picture, places and sizes it in a square, may make a plain background
    transparent, names it and saves it. It is static, at most 512 by 512 pixels and 150 KiB. All of it happens on the
    device. Drawing it again drops the source file's metadata, and Core removes any colour profile, EXIF and XMP chunk

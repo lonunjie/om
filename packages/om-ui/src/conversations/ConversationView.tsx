@@ -23,6 +23,7 @@ import { PatternAvatar } from "../groups/PatternAvatar";
 import type { SameName } from "../groups/sameName";
 import { contactsLine, type SameNameCopy } from "./nameCues";
 import { ExpressiveAsset } from "../expressive/Asset";
+import { KeepMedia } from "../expressive/KeepMedia";
 import { ExpressivePickerSheet } from "../expressive/Picker";
 import type { ExpressiveSurface } from "../expressive/host";
 import { MessageAttachments } from "./Attachments";
@@ -447,6 +448,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
                         },
                       }}
                       renderWebp={expressive === undefined ? undefined : (index, fallback) => <ExpressiveAsset services={services} surface={expressive} messageId={item.messageId} source={{ kind: "attachment", index }} size="message" fallback={fallback} revision={item.attachments?.find((attachment) => attachment.index === index)?.state} />} />
+                    {expressive === undefined || selected !== null ? null : <KeepMedia services={services} surface={expressive} conversationId={conversationId} messageId={item.messageId} text={item.text} attachments={item.attachments} />}
                   </TouchBubble>
                   {selected !== null ? null : <div className="om-conv-view__acts">
                   {!canReact ? null : (

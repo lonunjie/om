@@ -15,6 +15,9 @@ use zeroize::Zeroizing;
 
 mod author;
 mod file;
+mod gifs;
+
+pub use gifs::{SAVED_GIF_BYTES_MAX, SAVED_GIFS_MAX, SavedGifView};
 
 pub use author::{MY_STICKER_BYTES_MAX, MY_STICKERS_MAX, NewSticker, build_sticker_pack};
 pub use file::PACK_FILE_MAX;
@@ -322,8 +325,14 @@ struct Stored {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub(crate) struct Packs(BTreeMap<String, Stored>);
+pub(crate) struct Packs {
+    /// Pack inventory by hex pack ID.
+    #[serde(flatten)]
+    by_id: BTreeMap<String, Stored>,
+    /// ADR-0476. A pack ID is 64 hex digits, so the name cannot collide.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    gifs: Vec<gifs::SavedGif>,
+}
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -409,7 +418,7 @@ struct Lineage {
 
 impl Packs {
     pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.by_id.is_empty() && self.gifs.is_empty()
     }
 
     pub(crate) fn install(&mut self, input: Install<'_>) -> Result<(), Error> {
@@ -422,7 +431,7 @@ impl Packs {
         }
         let lineage = self.lineage(&release, input.control)?;
         let key = hex(&release.pack_id);
-        let old = self.0.get(&key);
+        let old = self.by_id.get(&key);
 
         if input.favourites.len() > release.items.len() || input.cached.len() > release.items.len()
         {
@@ -457,7 +466,7 @@ impl Packs {
         if input.policy != CachePolicy::Lazy && cached.len() != eligible.len() {
             return Err("cache_incomplete");
         }
-        self.0.insert(
+        self.by_id.insert(
             key,
             Stored {
                 manifest: Some(hex(input.release).into()),
@@ -483,7 +492,7 @@ impl Packs {
 
     fn lineage(&self, release: &Release, supplied: Option<&[u8]>) -> Result<Lineage, Error> {
         let key = hex(&release.pack_id);
-        let old = self.0.get(&key);
+        let old = self.by_id.get(&key);
         let old_control = old.and_then(|p| p.control.as_deref());
         if supplied.is_some_and(|bytes| {
             bytes.len() > registry().types["ContentPackControlState"].max_bytes
@@ -583,7 +592,7 @@ impl Packs {
                 return Err("fork_cycle");
             }
             target = None;
-            if let Some(held) = self.0.values().find(|held| held.release_id == id) {
+            if let Some(held) = self.by_id.values().find(|held| held.release_id == id) {
                 if held.pack_id == release.pack_id {
                     return Err("fork_pack_id");
                 }
@@ -595,12 +604,12 @@ impl Packs {
 
     pub(crate) fn remove(&mut self, id: [u8; 32]) -> Result<(), Error> {
         // Our own pack needs no lineage pin: nobody else can write under its ID.
-        if self.0.get(&hex(&id)).is_some_and(|p| p.mine) {
-            self.0.remove(&hex(&id));
+        if self.by_id.get(&hex(&id)).is_some_and(|p| p.mine) {
+            self.by_id.remove(&hex(&id));
             return Ok(());
         }
         let p = self
-            .0
+            .by_id
             .get_mut(&hex(&id))
             .filter(|p| p.manifest.is_some())
             .ok_or("pack_missing")?;
@@ -614,7 +623,7 @@ impl Packs {
 
     pub(crate) fn evict(&mut self, id: [u8; 32], blob: [u8; 32]) -> Result<(), Error> {
         let p = self
-            .0
+            .by_id
             .get_mut(&hex(&id))
             .filter(|p| p.manifest.is_some())
             .ok_or("pack_missing")?;
@@ -623,21 +632,21 @@ impl Packs {
     }
 
     pub(crate) fn release(&self, id: [u8; 32]) -> Option<Release> {
-        let p = self.0.get(&hex(&id)).filter(|p| p.manifest.is_some())?;
+        let p = self.by_id.get(&hex(&id)).filter(|p| p.manifest.is_some())?;
         let bytes = Zeroizing::new(unhex(p.manifest.as_deref()?).ok()?);
         let release = Release::parse(&bytes).ok()?;
         (release.id == p.release_id && release.pack_id == id).then_some(release)
     }
 
     pub(crate) fn list(&self) -> Vec<(String, PackView)> {
-        self.0
+        self.by_id
             .values()
             .filter_map(|p| self.view(p.pack_id).map(|view| (hex(&p.pack_id), view)))
             .collect()
     }
 
     pub(crate) fn picker(&self, id: [u8; 32]) -> Option<PackPicker> {
-        let p = self.0.get(&hex(&id))?;
+        let p = self.by_id.get(&hex(&id))?;
         let release = self.release(id)?;
         let mut recent: Vec<_> = p.recents.iter().collect();
         recent.sort_unstable_by_key(|(_, order)| std::cmp::Reverse(**order));
@@ -665,7 +674,7 @@ impl Packs {
     }
 
     pub(crate) fn cache_digests(&self) -> BTreeSet<String> {
-        self.0
+        self.by_id
             .values()
             .flat_map(|p| {
                 self.release(p.pack_id)
@@ -674,6 +683,7 @@ impl Packs {
                     .filter(|a| p.cached.contains(&a.attachment.blob_id))
                     .map(|a| hex(&a.attachment.ciphertext_digest))
             })
+            .chain(self.gifs.iter().map(|g| hex(&g.digest)))
             .collect()
     }
 
@@ -683,7 +693,7 @@ impl Packs {
         release: [u8; 32],
         item: &str,
     ) -> Option<AssetRef> {
-        let p = self.0.get(&hex(&pack))?;
+        let p = self.by_id.get(&hex(&pack))?;
         if p.release_id != release {
             return None;
         }
@@ -705,7 +715,7 @@ impl Packs {
             return Err("release_id_mismatch");
         }
         let asset = release.item(item).ok_or("item_missing_or_duplicate")?;
-        let p = self.0.get_mut(&hex(&id)).ok_or("pack_missing")?;
+        let p = self.by_id.get_mut(&hex(&id)).ok_or("pack_missing")?;
         match change {
             PickerChange::Favourite { present: true } => {
                 p.favourites.insert(item.to_owned());
@@ -733,7 +743,7 @@ impl Packs {
     }
 
     pub(crate) fn view(&self, id: [u8; 32]) -> Option<PackView> {
-        let p = self.0.get(&hex(&id))?;
+        let p = self.by_id.get(&hex(&id))?;
         let r = self.release(id)?;
         Some(PackView {
             release_id: r.id,
@@ -831,19 +841,22 @@ mod tests {
             recents: BTreeMap::new(),
             mine: false,
         };
-        let mut packs = Packs(BTreeMap::from([("source".into(), anchor)]));
+        let mut packs = Packs {
+            by_id: BTreeMap::from([("source".into(), anchor)]),
+            ..Default::default()
+        };
         assert_eq!(packs.check_fork(&release, release.forked_from), Ok(()));
         assert_eq!(release.follows([2; 32], 2), Err("sequence_skip"));
         assert_eq!(
             packs.check_fork(&release, Some(release.id)),
             Err("fork_cycle")
         );
-        packs.0.get_mut("source").unwrap().forked_from = Some(release.id);
+        packs.by_id.get_mut("source").unwrap().forked_from = Some(release.id);
         assert_eq!(
             packs.check_fork(&release, release.forked_from),
             Err("fork_cycle")
         );
-        packs.0.get_mut("source").unwrap().pack_id = release.pack_id;
+        packs.by_id.get_mut("source").unwrap().pack_id = release.pack_id;
         assert_eq!(
             packs.check_fork(&release, release.forked_from),
             Err("fork_pack_id")

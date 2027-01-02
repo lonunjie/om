@@ -4,7 +4,7 @@
 import { captureProfileContext, isTerminalOutcome, PACK_FILE_MAX_BYTES } from "@om/platform-api";
 import type {
   CallRoute, CallView, AttachmentApi, AttachmentLimits, AttachmentMeta, AttachmentOpenResult, AttachmentPrepareResult, AttachmentRefusal, ForwardedFile,
-  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, CommunityView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
+  CoreClient, CoreIntent, CoreQuery, DecodedExpressive, ExpressiveApi, SavedGif, ExpressivePackInput, ExpressivePackIntent, ExpressivePackQuery, ExpressiveQueryResult, ExpressiveSource, OpenedExpressive, ValidatedExpressiveAsset, EncryptedKv, GroupApi, GroupCallKeyChange, GroupCallView, GroupDetailView, GroupId, GroupEvent, GroupOutbound, GroupInviteView, GroupLinkPreview, GroupMessageView, GroupNoticeView, GroupRejoinView, GroupScopeView, GroupTopicView, CommunityView, GroupStep, GroupSummaryView, HomeSummary, OperationHandle, OperationId, OutcomeClass, PendingOperationView,
   ProfileExecutionContext, ProfileId, QueryResult, RecoveryStatusView, Unsubscribe,
 } from "@om/platform-api";
 import { asConversationId, asProfileGeneration, asProfileId } from "@om/platform-api";
@@ -1048,6 +1048,17 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     return stored.ok ? { accepted: true } : { refused: "pack_storage" };
   }
 
+  /** ADR-0476. As with a sticker: the sealed GIF is stored before the inventory that names it. */
+  async function saveGif(ctx: ProfileExecutionContext, title: string, credit: string, gif: Uint8Array): ReturnType<ExpressiveApi["do"]> {
+    if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
+    const r = core.call({ cmd: "gif_save", ctx, title, credit, gif: toHex(gif) }) as
+      { digest: string; ciphertext: string; commit: Commit | null; refused?: undefined } | { refused: string };
+    if (r.refused !== undefined) return r;
+    const stored = await opts.storage(ctx.profileId).put(PACK_CACHE_PREFIX + r.digest, fromHex(r.ciphertext));
+    await commit(r.commit, ctx);
+    return stored.ok ? { accepted: true } : { refused: "pack_storage" };
+  }
+
   const expressive: ExpressiveApi = {
     available: () => expressiveEnabled,
     reviewPackFile(inputCtx, bytes) {
@@ -1100,6 +1111,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       return packExclusive(ctx, async () => {
         if (!expressiveEnabled) return { refused: "expressive_disabled" };
         if (intent.kind === "add_sticker") return addSticker(ctx, intent.label, intent.webp);
+        if (intent.kind === "save_gif") return saveGif(ctx, intent.title, intent.credit, intent.gif);
+        if (intent.kind === "remove_gif") {
+          if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
+          const r = core.call({ cmd: "gif_remove", ctx, id: intent.id }) as { commit?: Commit | null; refused?: string };
+          if (r.refused !== undefined) return { refused: r.refused };
+          await commit(r.commit ?? null, ctx);
+          await prunePackCache(ctx);
+          return { accepted: true };
+        }
         if (intent.kind === "remove_sticker") {
           if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
           const r = core.call({ cmd: "sticker_remove", ctx, itemId: intent.itemId }) as { commit?: Commit | null; refused?: string };
@@ -1142,6 +1162,20 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       }
       const query = q.kind === "preview_pack" ? { kind: q.kind, input: packInput(q.input) } : q;
       return core.call({ cmd: "expressive_query", ctx, query }) as ExpressiveQueryResult[Q["kind"]];
+    },
+    savedGifs(inputCtx) {
+      const ctx = ctxOf(inputCtx);
+      return packExclusive(ctx, () => Promise.resolve(expressiveEnabled ? (core.call({ cmd: "gif_list", ctx }) as { gifs: readonly SavedGif[] }).gifs : []));
+    },
+    openSavedGif(inputCtx, id) {
+      const ctx = ctxOf(inputCtx);
+      return packExclusive(ctx, async () => {
+        if (!expressiveEnabled || !/^[a-f0-9]{64}$/.test(id)) return null;
+        const held = await opts.storage(ctx.profileId).get(PACK_CACHE_PREFIX + id);
+        if (!held.ok || held.value === undefined) return null;
+        const r = core.call({ cmd: "gif_open", ctx, id, ciphertext: toHex(new Uint8Array(held.value)) }) as { gif?: string };
+        return r.gif === undefined ? null : fromHex(r.gif);
+      });
     },
     exportPackFile(inputCtx, packId) {
       const ctx = ctxOf(inputCtx);

@@ -2,7 +2,7 @@
 // "My stickers" so the other person installs it. The starter pack must need no network beyond the chat itself.
 import { expect, test } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink, toList } from "./helpers.ts";
 
 const APP = "http://localhost:4179";
 test.use({ baseURL: APP });
@@ -53,6 +53,7 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await page.getByRole("button", { name: "Accept invitation" }).click();
   // The invite adds Bob without asking (ADR-0361).
   await expect(page.getByRole("listbox", { name: "Conversations" }).getByRole("option")).toBeVisible();
+  await toList(page);
   await switchIdentity(page, "Alice", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
 
@@ -73,8 +74,19 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await picker.getByRole("button", { name: "Search", exact: true }).click();
   const gif = picker.getByRole("button", { name: "Send Waving cat, by Ann, CC BY 4.0" });
   await expect(gif.locator("canvas")).toBeVisible();
+  // Kept on this device, then sent from there with no request (ADR-0476).
+  await picker.getByRole("button", { name: "Save Waving cat" }).click();
+  await expect(picker.getByText("GIF saved on this device.")).toBeVisible();
   await gif.click();
   await expect(picker.getByText("GIF sent.")).toBeVisible();
+  await picker.getByRole("button", { name: "Back" }).click();
+  await picker.getByRole("button", { name: "GIFs", exact: true }).click();
+  const kept = picker.getByRole("button", { name: "Send Waving cat", exact: true });
+  await expect(kept.locator("canvas")).toBeVisible();
+  const before = asked.length;
+  await kept.click();
+  await expect(picker.getByText("GIF sent.")).toBeVisible();
+  expect(asked).toHaveLength(before);
   await picker.getByRole("button", { name: "Turn off Wikimedia Commons" }).click();
   await picker.getByRole("button", { name: "Back" }).click();
   await picker.getByRole("button", { name: "Add OM’s starter stickers" }).click();
@@ -102,12 +114,14 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await picker.getByLabel("Remove a plain background").check();
   await picker.getByLabel(/^Name/).fill("Red disc");
   await picker.getByRole("button", { name: "Save to my stickers" }).click();
-  // Safari's engine cannot write WebP; it says so and saves nothing.
-  if (browserName === "webkit") {
-    await expect(picker.getByText(/can’t make stickers yet/)).toBeVisible();
+  // Safari on Apple devices cannot write WebP and says so; the WebKit build used in tests may well be able to.
+  const mine = picker.getByRole("button", { name: "Send Red disc" });
+  const unsupported = picker.getByText(/can’t make stickers yet/);
+  await expect(mine.or(unsupported).first()).toBeVisible();
+  if (await unsupported.isVisible()) {
+    expect(browserName).toBe("webkit");
     return;
   }
-  const mine = picker.getByRole("button", { name: "Send Red disc" });
   await expect(mine.locator("canvas")).toBeVisible();
   await mine.click();
   await expect(picker.getByText("Sticker sent.")).toBeVisible();
@@ -119,6 +133,7 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await expect(picker.getByRole("button", { name: "My stickers" })).toHaveCount(0);
   await close();
 
+  await toList(page);
   await switchIdentity(page, "Bob", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   await page.getByRole("log", { name: "Messages" }).getByRole("button", { name: "Review pack" }).click();
@@ -127,6 +142,15 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await expect(review.getByText("Pack saved on this device.")).toBeVisible();
   // Bob got the GIF from Alice, with its credit, and this page asked Wikimedia only for what Alice did.
   await review.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page.getByRole("log", { name: "Messages" }).getByText(/Waving cat.*Ann.*CC BY 4\.0/)).toBeVisible();
-  expect(asked).toEqual(["commons.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org"]);
+  const log = page.getByRole("log", { name: "Messages" });
+  await expect(log.getByText(/Waving cat.*Ann.*CC BY 4\.0/).first()).toBeVisible();
+  await log.getByRole("button", { name: "Save GIF" }).first().click();
+  await expect(log.getByText("GIF saved on this device.")).toBeVisible();
+  await log.getByRole("button", { name: "Save to my stickers" }).first().click();
+  await expect(log.getByText("Saved to my stickers.")).toBeVisible();
+  // The same service is offered with its notice first; nothing is asked of it.
+  await log.getByRole("button", { name: "GIFs from Wikimedia Commons" }).first().click();
+  await expect(picker.getByRole("button", { name: "Turn on Wikimedia Commons" })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Send Waving cat", exact: true })).toBeVisible();
+  expect(asked).toEqual(["commons.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org"]);
 });

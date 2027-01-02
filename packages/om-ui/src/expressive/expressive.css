@@ -74,6 +74,13 @@
   padding: 0.75rem;
 }
 
+.om-keep-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+}
+
 .om-expressive-picker form {
   display: flex;
   flex-wrap: wrap;

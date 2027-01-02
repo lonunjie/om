@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink, toList } from "./helpers.ts";
 
 const APP = "http://localhost:4179";
 const vectors = JSON.parse(readFileSync(new URL("../../../verification/vectors/pack-file-vectors.json", import.meta.url), "utf8")) as {
@@ -56,6 +56,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await expect(page.getByRole("listbox", { name: "Conversations" }).getByRole("option")).toBeVisible();
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
 
+  await toList(page);
   await switchIdentity(page, "Alice", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   const log = page.getByRole("log", { name: "Messages" });
@@ -65,6 +66,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log.getByText("faces.ompack")).toBeVisible();
 
+  await toList(page);
   await switchIdentity(page, "Bob", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   const review = log.getByRole("button", { name: "Review pack" });
@@ -114,6 +116,7 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   expect(thirdParty()).toEqual([]);
   await picker.getByRole("button", { name: "Close", exact: true }).click();
 
+  await toList(page);
   await switchIdentity(page, "Alice", true);
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   await expect(log.getByText("🙂", { exact: true })).toBeVisible();

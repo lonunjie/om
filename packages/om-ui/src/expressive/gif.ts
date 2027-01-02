@@ -23,6 +23,12 @@ export interface GifSource {
   file(result: GifResult, signal: AbortSignal): Promise<Uint8Array>;
 }
 
+/** Whether a message's text is the credit of a Commons GIF, so the receiver can be offered the same service. */
+export const fromCommons = (text: string): boolean => text.includes("commons.wikimedia.org/wiki/File:");
+
+/** The title a credit starts with, for a saved GIF. */
+export const creditTitle = (credit: string): string => /^"([^"]+)"/.exec(credit)?.[1] ?? "GIF";
+
 /** The credit that travels with a sent GIF (ADR-0475 point 4). */
 export function gifCredit(r: GifResult): string {
   return [`"${r.title}"`, r.author, r.license, r.licenseUrl, r.pageUrl].filter((part) => part !== "").join(" · ");

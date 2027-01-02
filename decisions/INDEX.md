@@ -477,3 +477,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0471 — Agent access may have no end date](ADR-0471-agent-access-may-have-no-end-date.md)
 - [ADR-0474 — OM ships starter stickers, and a person makes stickers from their own pictures](ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md)
 - [ADR-0475 — GIF search, off until turned on, starting with Wikimedia Commons](ADR-0475-gif-search-off-until-turned-on-starting-with-wikimedia-commons.md)
+- [ADR-0476 — Saved GIFs, and keeping what arrives](ADR-0476-saved-gifs-and-keeping-what-arrives.md)

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 import { useEffect, useId, useRef, useState } from "react";
 import { PACK_FILE_MAX_BYTES, PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
-import type { ConversationId, DecodedExpressive, ExpressiveApi, ExpressivePackFileReview, ExpressivePackItem, ExpressivePackPreview, ExpressivePicker, ExpressiveQueryResult, MessageId, PickedFile } from "@om/platform-api";
+import type { ConversationId, DecodedExpressive, ExpressiveApi, ExpressivePackFileReview, SavedGif, ExpressivePackItem, ExpressivePackPreview, ExpressivePicker, ExpressiveQueryResult, MessageId, PickedFile } from "@om/platform-api";
 import { resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
 import { Canvas } from "./Asset";
 import { MakeSticker } from "./MakeSticker";
-import { GifPanel } from "./GifPanel";
+import { GifPanel, type KeptGif } from "./GifPanel";
 import { gifCredit, type GifResult } from "./gif";
 import type { ExpressiveCopy } from "./copy";
 import type { ExpressiveSurface } from "./host";
@@ -35,6 +35,8 @@ interface ControlProps {
   readonly receivedPack?: { readonly messageId: MessageId; readonly index: number; readonly sender: string };
   readonly localPack?: PickedFile;
   readonly onSent?: () => void;
+  /** Open on the GIFs, for someone who received one (ADR-0476). */
+  readonly startAt?: "gifs";
 }
 
 export function ExpressivePickerControl(props: ControlProps) {
@@ -126,7 +128,7 @@ function PackReview({ preview, copy, sender }: { readonly preview: ExpressivePac
 // A profile switch or dismissal can abort while a Core promise is pending.
 const cancelled = (signal: AbortSignal): boolean => signal.aborted;
 
-function Picker({ services, surface, conversationId, reactionTo, threadRootId, receivedPack, localPack, onSent, api }: ControlProps & { readonly api: ExpressiveApi }) {
+function Picker({ services, surface, conversationId, reactionTo, threadRootId, receivedPack, localPack, onSent, startAt, api }: ControlProps & { readonly api: ExpressiveApi }) {
   const { copy } = surface;
   const { ctx } = services;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -158,6 +160,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       try {
         const packs = await api.query(ctx, { kind: "packs" });
         if (cancelled(job.signal)) return;
+        if (startAt === "gifs") { setPanel({ kind: "gifs" }); await readKept(job.signal); return; }
         if (localPack !== undefined) { await reviewLocal(localPack, packs, job.signal); return; }
         if (receivedPack === undefined) { setPanel({ kind: "packs", packs }); return; }
         const opened = await services.client.attachments?.open(ctx, receivedPack.messageId, receivedPack.index);
@@ -173,7 +176,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       } catch { if (!cancelled(job.signal)) setStatus(receivedPack === undefined && localPack === undefined ? copy.loadFailed : copy.reviewFailed); }
     })();
     return () => { job.abort(); };
-  }, [api, ctx, copy, receivedPack, localPack, reviewAttempt, services.client.attachments]);
+  }, [api, ctx, copy, receivedPack, localPack, reviewAttempt, startAt, services.client.attachments]);
 
   const ticket = panel?.kind === "review" ? panel.file?.ticket : undefined;
   useEffect(() => () => {
@@ -278,16 +281,49 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   };
 
   const canMake = reactionTo === undefined && surface.files !== undefined && services.client.expressive !== undefined;
+  // Kept GIFs and their first frames (ADR-0476).
+  const [kept, setKept] = useState<readonly KeptGif[] | null>(null);
+  const readKept = async (signal: AbortSignal) => {
+    if (api.savedGifs === undefined || api.openSavedGif === undefined) return;
+    const list: KeptGif[] = [];
+    for (const gif of await api.savedGifs(ctx)) {
+      list.push({ gif, bytes: await api.openSavedGif(ctx, gif.id) });
+      if (cancelled(signal)) return;
+    }
+    setKept(list);
+  };
+  const showGifs = () => {
+    setStatus("");
+    setPanel({ kind: "gifs" });
+    run("", copy.loadFailed, async (signal) => { await readKept(signal); if (!cancelled(signal)) setStatus(""); });
+  };
+  const keepGif = (gif: GifResult) => {
+    run(copy.gifKeeping, copy.gifKeepFailed, async (signal) => {
+      if (surface.gifs === undefined) return;
+      const bytes = await surface.gifs.file(gif, signal);
+      if (!await mutate("save-gif", { title: gif.title, credit: gifCredit(gif), gif: bytes })) throw new Error("not kept");
+      await readKept(signal);
+      if (!cancelled(signal)) setStatus(copy.gifKept);
+    });
+  };
+  const removeGif = (gif: SavedGif) => {
+    run(copy.removing, copy.removeFailed, async (signal) => {
+      if (!await mutate("remove-gif", { id: gif.id })) throw new Error("removal refused");
+      await readKept(signal);
+      if (!cancelled(signal)) setStatus("");
+    });
+  };
   // The picked GIF is sealed and sent like any file, with its credit as the text (ADR-0475).
-  const sendGif = (gif: GifResult) => {
+  const sendGif = (load: (signal: AbortSignal) => Promise<Uint8Array | null>, credit: string) => {
     run(copy.gifSending, copy.gifSendFailed, async (signal) => {
       const attachments = services.client.attachments;
-      if (conversationId === undefined || attachments === undefined || surface.gifs === undefined) return;
-      const bytes = await surface.gifs.file(gif, signal);
+      if (conversationId === undefined || attachments === undefined) return;
+      const bytes = await load(signal);
+      if (bytes === null) throw new Error("no such GIF");
       const prepared = await attachments.prepare(ctx, bytes, { mediaType: "image/gif", filename: "animation.gif" });
       if (!prepared.ok || cancelled(signal)) { if (!cancelled(signal)) setStatus(copy.gifSendFailed); return; }
       const r = resolveIntent(services, "send-attachments", {
-        conversationId, text: gifCredit(gif), attachments: [{ blobId: prepared.blobId }],
+        conversationId, text: credit, attachments: [{ blobId: prepared.blobId }],
         ...(threadRootId === undefined ? {} : { threadRootId }),
       });
       if (r.status !== "intent") throw new Error("send refused");
@@ -299,8 +335,8 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
     });
   };
   const gifBytes = (services.client.attachments?.limits()?.maxBlobBytes ?? 0) - 16;
-  const gifButton = surface.gifs === undefined || reactionTo !== undefined || conversationId === undefined || gifBytes <= 0 ? null
-    : <Button disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "gifs" }); }}>{copy.gifs}</Button>;
+  const gifButton = (surface.gifs === undefined && api.savedGifs === undefined) || reactionTo !== undefined || conversationId === undefined || gifBytes <= 0 ? null
+    : <Button disabled={busy} onClick={showGifs}>{copy.gifs}</Button>;
 
   const makeButton = !canMake ? null
     : <Button disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "make" }); }}>{copy.makeSticker}</Button>;
@@ -481,10 +517,12 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
         }}>{copy.review}</Button>}
       </> : null}
       {panel?.kind === "items" && conversationId !== undefined ? showItems(panel.picker) : null}
-      {panel?.kind === "gifs" && surface.gifs !== undefined ? <>
+      {panel?.kind === "gifs" ? <>
         <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
         <h3 data-expressive-heading tabIndex={-1}>{copy.gifs}</h3>
-        <GifPanel copy={copy} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} onPick={sendGif} onStatus={setStatus} />
+        <GifPanel copy={copy} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} saved={kept} onStatus={setStatus}
+          onPick={(gif) => { sendGif(async (signal) => await surface.gifs?.file(gif, signal) ?? null, gifCredit(gif)); }} onKeep={keepGif}
+          onSendSaved={(gif) => { sendGif(async () => await api.openSavedGif?.(ctx, gif.id) ?? null, gif.credit); }} onRemove={removeGif} />
       </> : null}
       {panel?.kind === "make" ? <>
         <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>

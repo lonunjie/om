@@ -178,23 +178,23 @@ fn item_id_of(item: &V) -> &str {
 
 impl Packs {
     fn mine(&self) -> Option<&Stored> {
-        self.0.values().find(|p| p.mine && p.manifest.is_some())
+        self.by_id.values().find(|p| p.mine && p.manifest.is_some())
     }
 
     fn write_mine(&mut self, pack_id: [u8; 32], items: Vec<V>) -> Result<(), Error> {
         let key = hex(&pack_id);
         if items.is_empty() {
-            self.0.remove(&key);
+            self.by_id.remove(&key);
             return Ok(());
         }
         let bytes = Zeroizing::new(manifest(pack_id, MY_TITLE, items));
         let release = Release::parse(&bytes)?;
-        let old = self.0.get(&key);
+        let old = self.by_id.get(&key);
         let mut favourites = old.map(|p| p.favourites.clone()).unwrap_or_default();
         let mut recents = old.map(|p| p.recents.clone()).unwrap_or_default();
         favourites.retain(|id| release.items.contains_key(id));
         recents.retain(|id, _| release.items.contains_key(id));
-        self.0.insert(
+        self.by_id.insert(
             key,
             Stored {
                 manifest: Some(hex(&bytes).into()),
@@ -266,7 +266,7 @@ impl Packs {
     /// cannot be written out again. "My stickers" leaves under an ID made from its contents: a later export is then a
     /// new pack to the receiver, not an unsigned update of an earlier one (which installing refuses).
     pub(crate) fn export_file(&self, id: [u8; 32], cached: &[Vec<u8>]) -> Result<Vec<u8>, Error> {
-        let p = self.0.get(&hex(&id)).ok_or("pack_missing")?;
+        let p = self.by_id.get(&hex(&id)).ok_or("pack_missing")?;
         let release = self.release(id).ok_or("pack_missing")?;
         if p.control.is_some() || release.sequence != 1 || release.forked_from.is_some() {
             return Err("pack_not_shareable");

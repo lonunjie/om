@@ -126,3 +126,25 @@ fn write_starter_pack() {
     )
     .unwrap();
 }
+
+#[test]
+fn a_saved_gif_is_kept_sealed_and_opens_again() {
+    let mut rng = OsRng.unwrap_err();
+    let mut packs = Packs::default();
+    let gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00".to_vec();
+    assert!(packs.save_gif(&mut rng, "x", "", b"not a gif").is_err());
+    let kept = packs
+        .save_gif(&mut rng, "Waving\ncat", "Ann", &gif)
+        .unwrap();
+    assert!(!kept.ciphertext.windows(gif.len()).any(|w| w == gif));
+    let list = packs.saved_gifs();
+    assert_eq!(list[0].title, "Wavingcat");
+    assert!(packs.cache_digests().contains(&list[0].id));
+    assert_eq!(packs.open_gif(&list[0].id, &kept.ciphertext).unwrap(), gif);
+    // The inventory survives its own record, beside the packs.
+    let back: Packs = serde_json::from_slice(&serde_json::to_vec(&packs).unwrap()).unwrap();
+    assert_eq!(back, packs);
+    assert!(!back.is_empty());
+    packs.remove_gif(&list[0].id).unwrap();
+    assert!(packs.cache_digests().is_empty() && packs.is_empty());
+}
