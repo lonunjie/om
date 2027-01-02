@@ -3,6 +3,20 @@
 - **Settings > Your Beacon > More shows how many Beacons your Cloudflare account has**, which ones OM uses, and removes the others one at a time, after saying what is destroyed ([ADR-0470](decisions/ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)).
 - Tried in tests, not against a live Cloudflare account. Nothing was signed or published. Not independently audited; no security claims.
 
+# 2027-01-02 PHT — Web app 0.5.1
+
+- **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).
+- It ships everything marked "not released" below since 0.5.0, plus a privacy-policy link under Settings, Help and about, a smaller Android install and the wide-screen fixes from [ADR-UIUX-0030](docs/ux-design/design-decisions/ADR-UIUX-0030-desktop-feedback-one-search-one-composer-pill.md).
+- Not independently audited; no security claims.
+
+# 2027-01-02 PHT — Calls that ring, a photo in the chat, calmer Beacon screens (not released)
+
+- **An incoming call now rings while OM is open**, and your own call plays a ringing tone while you wait. It does not ring while OM is closed, and may not while it is in the background.
+- **A call fills the screen**, with your own picture in a video call, a timer, labelled buttons and **Show chat** to step back to the conversation.
+- **A received photo is a tile you tap to see**, then tap again for full screen. Nothing is fetched before the tap.
+- **Updating your Beacon shows one "working" screen** from the press until the Beacon answers, and a Beacon that is still waking up is no longer shown as an error; OM checks again by itself.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-01 PHT — A chat with a bot, and the bot program as a folder (not released)
 
 - **You can chat with a bot one-to-one** from its link: **New chat**, **Chat with a bot**. It is always tagged "Bot", and OM asks first, saying that whoever runs it reads what you write ([ADR-0468](decisions/ADR-0468-a-one-to-one-chat-with-a-bot.md)).

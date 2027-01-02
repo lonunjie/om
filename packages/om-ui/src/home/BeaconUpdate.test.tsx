@@ -8,7 +8,7 @@ import { BeaconUpdate, type BeaconUpdateServices } from "./BeaconUpdate";
 
 afterEach(cleanup);
 const signInCopy = testCopy.relay.cloudflare.signIn;
-const copy = { heading: "New version", body: "Chats stay", done: "Up to date", signIn: { ...signInCopy, start: "Update now" } };
+const copy = { heading: "New version", body: "Chats stay", done: "Up to date", working: "Updating", signIn: { ...signInCopy, start: "Update now" } };
 const services = (over: { available?: boolean; isReturn?: boolean; outcome?: CloudflareSetupOutcome } = {}): BeaconUpdateServices => ({
   available: vi.fn(() => Promise.resolve(over.available ?? true)),
   signIn: { start: vi.fn(() => Promise.resolve(true)), isReturn: () => over.isReturn ?? false, finish: vi.fn(() => Promise.resolve(over.outcome ?? { kind: "connected", revokeFailed: false } as const)), check: vi.fn() },
@@ -57,7 +57,9 @@ describe("Update your Beacon", () => {
   it("offers the button again when the sign-in page is left with Back and the page comes back as it was", async () => {
     const s = services();
     render(<BeaconUpdate services={s} copy={copy} startNow />);
-    await vi.waitFor(() => { expect(screen.getByRole("status").textContent).toBe(signInCopy.opening); });
+    await vi.waitFor(() => { expect(screen.getByRole("status").textContent).toContain(signInCopy.opening); });
+    // It covers the page from the press on, so nothing else is read while the sign-in page is on its way.
+    expect(screen.getByRole("status").textContent).toContain("Updating");
     const event = new Event("pageshow");
     Object.defineProperty(event, "persisted", { value: true });
     act(() => { globalThis.dispatchEvent(event); });
@@ -69,6 +71,18 @@ describe("Update your Beacon", () => {
     render(<BeaconUpdate services={s} copy={copy} asked />);
     expect(screen.getByRole("button", { name: /Update now/ })).toBeTruthy();
     expect(s.signIn.start).not.toHaveBeenCalled();
+  });
+
+  it("asks a silent Beacon again by itself, and says it is up to date when it answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const s = services({ isReturn: true, outcome: { kind: "not_answering", baseUrl: "https://b.example", revokeFailed: false } });
+    const check = vi.fn().mockResolvedValue({ kind: "connected", revokeFailed: false });
+    render(<BeaconUpdate services={{ ...s, signIn: { ...s.signIn, check } }} copy={copy} />);
+    await screen.findByText(signInCopy.notAnswering);
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    expect(check).toHaveBeenCalledWith("https://b.example", expect.any(Function));
+    expect((await screen.findByText("Up to date")).textContent).toBe("Up to date");
+    vi.useRealTimers();
   });
 
   it("keeps the card with the reason when it failed", async () => {

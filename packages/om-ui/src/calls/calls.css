@@ -81,3 +81,29 @@
 .om-group-call--idle { display: flex; align-items: center; gap: var(--om-space-2); padding: var(--om-space-1) var(--om-space-2); }
 .om-group-call--idle > .om-call__controls { flex: none; flex-wrap: nowrap; gap: 0; }
 .om-group-call--idle > .om-group-call__note { flex: 1; padding: 0; text-align: start; font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); }
+
+/* The call takes the screen (LIVE_CALLS_UX): who and what state above, the picture in the middle, the controls in the thumb's reach. */
+.om-call[data-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  overflow: auto;
+  padding: max(var(--om-space-5), env(safe-area-inset-top)) var(--om-space-3) max(var(--om-space-5), env(safe-area-inset-bottom));
+  background: var(--om-color-bg-surface);
+}
+.om-call[data-full] .om-call__title { justify-content: center; font-size: var(--om-text-lg-size); line-height: var(--om-text-lg-line); }
+.om-call__time { font-variant-numeric: tabular-nums; }
+.om-call__stage { position: relative; display: grid; justify-items: center; gap: var(--om-space-2); min-inline-size: 0; }
+.om-call[data-full] .om-call__stage { flex: 1; align-content: center; inline-size: 100%; min-block-size: 0; }
+.om-call[data-full] > .om-call__controls { margin-block-start: auto; justify-content: center; align-items: flex-start; gap: var(--om-space-3); inline-size: 100%; }
+/* Large round-cornered controls: the picture over the words, so the words stay. */
+.om-call[data-full] > .om-call__controls > button { flex-direction: column; justify-content: center; gap: var(--om-space-1); flex: 1 1 0; min-inline-size: 4.25rem; min-block-size: 4.5rem; max-inline-size: 8rem; padding-inline: var(--om-space-1); border-radius: var(--om-radius-md); font-size: var(--om-text-xs-size); line-height: var(--om-text-xs-line); }
+.om-call[data-full] .om-call__media { inline-size: 100%; max-block-size: 60dvh; object-fit: contain; border-radius: var(--om-radius-md); }
+.om-call__self { inline-size: min(30%, 9rem); max-block-size: 12rem; border-radius: var(--om-radius-md); transform: scaleX(-1); }
+.om-call[data-full] .om-call__self { position: absolute; inset-block-end: var(--om-space-2); inset-inline-end: var(--om-space-2); }
+.om-call:not([data-full]) .om-call__self { display: none; }
+.om-call__media[hidden], .om-call__self[hidden] { display: none; }

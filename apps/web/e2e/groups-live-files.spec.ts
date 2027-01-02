@@ -47,9 +47,12 @@ test("a photo in a group: sent with words, fetched only when opened", async ({ b
 
   await openGroup(bob, "Trip");
   await hears(bob, "the harbour this morning");
-  await expect(roomLog(bob).getByText("harbour.png")).toBeVisible();
+  await expect(roomLog(bob).getByRole("button", { name: "View harbour.png" })).toBeVisible(); // a tile, with no file name on it
   await expect(bob.page.locator("img[src^='blob:']")).toHaveCount(0); // nothing was fetched on arrival
-  await roomLog(bob).getByRole("button", { name: "View harbour.png" }).click();
+  const photo = roomLog(bob).getByRole("button", { name: "View harbour.png" });
+  await photo.click(); // the first press fetches it and shows it in the chat
+  await expect(photo.locator("img[src^='blob:']")).toBeVisible({ timeout: 60_000 });
+  await photo.click(); // the next one opens it full screen
   const viewer = bob.page.getByRole("dialog");
   await expect(viewer.locator("img[src^='blob:']")).toBeVisible({ timeout: 60_000 });
   await viewer.getByRole("button", { name: "Close" }).first().click();

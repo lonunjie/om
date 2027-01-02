@@ -189,7 +189,7 @@ export interface CloudflareSignInProps {
    * playful lines) instead of the page, so nothing else stays beside it; `layout` wraps every other state (the card itself when idle,
    * an answer that needs the person when not) in the page. Left out (Settings), the block stays inline with a plain status line.
    */
-  readonly waiting?: { readonly lines: readonly string[]; readonly label: string };
+  readonly waiting?: { readonly lines: readonly string[]; readonly label: string; readonly overlay?: boolean };
   readonly layout?: (kind: "idle" | "attention" | "existing" | "which", body: ReactNode) => ReactNode;
 }
 
@@ -238,6 +238,26 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
     if (startNow === true || services.startPending?.() === true) { ran.current = true; start(); }
   }, [services, startNow]);
 
+  // Set up but silent: OM asks again by itself, quietly, so nobody has to. "Check now" stays for the impatient.
+  const asked = useRef(0);
+  useEffect(() => {
+    if (state.k !== "not_answering") { if (state.k !== "working") asked.current = 0; return; }
+    if (asked.current >= 40) return;
+    const url = state.baseUrl;
+    let live = true;
+    const timer = setTimeout(() => {
+      asked.current += 1;
+      services.check(url, () => undefined).then(
+        (o) => {
+          if (!live || !mounted.current) return;
+          settle(Promise.resolve(o));
+        },
+        () => { if (live && mounted.current) setState({ ...state }); },
+      );
+    }, 5_000);
+    return () => { live = false; clearTimeout(timer); };
+  }, [state, services]);
+
   // Back from the sign-in page can bring this page back as it was left, still "opening": offer the button again.
   useEffect(() => {
     const restored = (e: Event): void => {
@@ -259,7 +279,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
   const h = `${idPrefix}-cf-h`;
   const startButton = (label: string) => <Button variant="primary" onClick={start}>{label}</Button>;
   if (state.k === "working" && waiting !== undefined) {
-    return <Loader label={waiting.label} status={state.step === "opening" ? copy.opening : copy.steps[state.step]} lines={waiting.lines} start={0} />;
+    return <Loader label={waiting.label} status={state.step === "opening" ? copy.opening : copy.steps[state.step]} lines={waiting.lines} start={0} overlay={waiting.overlay} />;
   }
   const body = (
     <section className="om-onb__easy" aria-labelledby={h} data-cloudflare-signin="" data-state={state.k}>
@@ -365,7 +385,7 @@ export function CloudflareSignIn({ services, copy, onConnected, idPrefix, waitin
       ) : null}
       {state.k === "not_answering" ? (
         <>
-          <Text as="p" role="alert">{copy.notAnswering}</Text>
+          <Text as="p" role="status">{copy.notAnswering}</Text>
           <Text as="p" size="sm" tone="secondary" translate="no">{copy.address(state.baseUrl)}</Text>
           {state.revokeFailed ? <Text as="p" role="note">{copy.revokeFailed}</Text> : null}
           <div className="om-onb__actions">

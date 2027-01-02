@@ -18,7 +18,7 @@ const copy: CallCopy = {
     failed: "Failed", hangup: "Ended", canceled: "Canceled" },
   answerAudio: "Answer audio", answerVideo: "Answer video", decline: "Decline", hangUp: "End call",
   mute: "Mute microphone", unmute: "Unmute microphone", cameraOn: "Turn camera on", cameraOff: "Turn camera off",
-  dismiss: "Dismiss", retry: "Try again", cancel: "Cancel", preparing: "Preparing", noDirect: "A private route is unavailable",
+  dismiss: "Dismiss", retry: "Try again", cancel: "Cancel", preparing: "Preparing", noDirect: "A private route is unavailable", showChat: "Show chat", returnToCall: "Return to call",
 };
 const incoming: CoreCallView = {
   callSessionId: "1", conversationId: asConversationId("1"), media: "video", state: "incoming", outgoing: false,
@@ -39,6 +39,30 @@ describe("live calls", () => {
     screen.getByRole("button", { name: "Answer audio" }).focus();
     view.rerender(<CallView {...props()} call={{ ...incoming, state: "active" }} />);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "End call" }));
+  });
+
+  it("takes the screen, can be folded to read the chat, and rings back to full for a new call", () => {
+    const active: CoreCallView = { ...incoming, state: "active", localMediaFlags: 3 };
+    const p = props();
+    const view = render(<><button type="button">a chat</button><CallView {...p} call={active} /></>);
+    const region = view.container.querySelector(".om-call");
+    expect(region?.hasAttribute("data-full")).toBe(true);
+    expect(view.container.querySelector("button")?.hasAttribute("inert")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Show chat" }));
+    expect(region?.hasAttribute("data-full")).toBe(false);
+    expect(view.container.querySelector("button")?.hasAttribute("inert")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Return to call" }));
+    expect(region?.hasAttribute("data-full")).toBe(true);
+  });
+
+  it("lets a ringing call be stepped away from, and takes the screen again once answered", () => {
+    const view = render(<CallView {...props()} />);
+    const region = view.container.querySelector(".om-call");
+    fireEvent.click(screen.getByRole("button", { name: "Show chat" }));
+    expect(region?.hasAttribute("data-full")).toBe(false);
+    expect(screen.getByRole("button", { name: "Answer audio" })).toBeTruthy();
+    view.rerender(<CallView {...props()} call={{ ...incoming, state: "connecting" }} />);
+    expect(region?.hasAttribute("data-full")).toBe(true);
   });
 
   it("announces the caller and profile, and answers audio only when chosen", () => {

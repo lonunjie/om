@@ -510,3 +510,9 @@ ol.om-richtext__list { list-style: decimal; }
 .om-conv-view__name { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
 .om-conv-view__name:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; border-radius: var(--om-radius-sm); }
 @media (hover: hover) { .om-conv-view__name:hover { text-decoration: underline; } }
+
+/* A photo in the chat: a tile until pressed, then the picture. */
+.om-photo__tile { display: grid; justify-items: center; align-content: center; gap: var(--om-space-1); inline-size: min(16rem, 100%); min-block-size: 10rem; padding: 0; overflow: hidden; color: inherit; font: inherit; background: var(--om-color-bg-raised); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-md); cursor: pointer; }
+.om-photo__tile:has(.om-photo__img) { min-block-size: 0; }
+.om-photo__img { display: block; inline-size: 100%; max-block-size: 20rem; object-fit: cover; }
+.om-photo__tap { font-size: var(--om-text-sm-size); color: var(--om-color-text-secondary); }
