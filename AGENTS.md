@@ -88,7 +88,8 @@ cloud; GitHub's runners do in parallel what takes one computer far longer. Local
 (the tests of what you changed, typecheck, lint, the validator). For everything else, commit, push a branch and dispatch:
 `gh workflow run verify.yml --ref <branch>` (full checks and release kit), `make web-e2e` (browser suite),
 `gh workflow run android.yml --ref <branch>` (Android). Do not start a full `pnpm test`, a full wasm build or `make verify`
-locally when GitHub can run it. Release signing stays on the local machine that holds the agents' vault.
+locally when GitHub can run it. For coding agents this is enforced: a wasm compile and a full test run are refused unless `CI` or
+`OM_LOCAL_BUILD=1` is set ([`tools/web/`](tools/web/local-build-guard.mjs)). Release signing stays on the local machine that holds the agents' vault.
 
 ### Design gate (read the design before you build; operator rule, 2026-11-03)
 

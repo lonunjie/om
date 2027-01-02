@@ -1,2 +1,6 @@
 [target.wasm32-unknown-unknown]
 rustflags = ["--cfg", 'getrandom_backend="custom"']
+
+# Operator rule 2026-12-28: OM builds on GitHub. This wrapper refuses a wasm compile from a coding agent's environment (tools/web/rustc-guard.sh).
+[build]
+rustc-wrapper = "tools/web/rustc-guard.sh"
