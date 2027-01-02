@@ -8,5 +8,7 @@ Branch `work/om-delete-contact`, not merged, not released. Decision and limits: 
 - **Kept on the device:** a hidden stub (keys, addresses, account id, their chosen name). Without it their next message could not be read.
 - **Worth knowing:** the old chat stops receiving after some months, because a removed contact gets no key renewals.
 - **Tests:** `crates/om-core/tests/delete_contact.rs`, `DeleteContactRow.test.tsx`, one browser test in `apps/web/e2e/relay.spec.ts`.
-  Their results are those of the GitHub `verify` and `web-e2e` runs on the branch.
+  On `f92ee0c8` the browser suite passed after one rerun: a screenshot error in `services.spec.ts` (phone) and a search check in
+  `attachments.spec.ts` (WebKit) failed once and passed the second time. `verify` passed `core` and `web`; `design` needed the
+  regenerated record count in `verification/results/`.
 - **Not tried:** on a phone, or against a live Beacon. Spanish and Chinese text for the new lines is not written; English shows instead.
