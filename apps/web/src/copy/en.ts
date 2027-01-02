@@ -4,7 +4,7 @@ import { intlLocale, t, timeLocale } from "../i18n/i18n";
 import type { SettingKey, SettingsPageId } from "../core/settingsRegistry.ts";
 import type { AddressErrorCode, ClientOriginChoiceCode, HomeObserverCode, LimitCode, RejectReason, SecurityNoticeCode, UserActionCode, VaultErrorReason, VaultStage, WrappingMethod, WrappingReason } from "@om/platform-api";
 import { createElement, Fragment } from "react";
-import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, IosHomeScreenCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
+import type { BeaconExplainerCopy, PhotoPickerCopy, BeaconListCopy, BeaconUpdateCopy, BridgeCopy, CommunitiesCopy, HomeScreenFirstCopy, IosHomeScreenCopy, ConversationCopy, DevicesCopy, ExpressiveCopy, FreeUseCopy, GroupCallCopy, GroupsCopy, HomeCopy, JoinCopy, OmnibarCopy, OnboardingCopy, OutcomeCopy, PluginsCopy, PortabilityCopy, ProfileSwitcherLabels, ProtectionCopy, AlertsCopy, RecoveryCopy, LostDevicesCopy, ApproveRecoveryCopy, DiscoveryCopy, ServicesCopy, ShellLabels, UnlockCopy } from "@om/ui";
 import { liveEn, statusEn } from "./enLive";
 
 /** Names of the offered disappearing timers (ADR-0318), by seconds. */
@@ -2079,6 +2079,7 @@ export const appStrings: AppStrings = {
     "beacon.repair": t("appStrings.settingsWords.beacon.repair", "repair fix broken beacon down not answering not working reinstall"),
     "beacon.update": t("appStrings.settingsWords.beacon.update", "update upgrade new version beacon outdated old release"),
     "beacon.calls": t("appStrings.settingsWords.beacon.calls", "calls group call video call large more people help forward relay turn not connecting strict network"),
+    "beacon.extras": t("appStrings.settingsWords.beacon.extras", "how many beacons list extra old unused remove delete cloudflare worker"),
     "beacon.files": t("appStrings.settingsWords.beacon.files", "files keep storage bucket r2 beacon space"),
     "beacon.freeUse": t("appStrings.settingsWords.beacon.freeUse", "free use today usage limit quota allowance ring requests storage full paused cloudflare"),
     "help.report": t("appStrings.settingsWords.help.report", "help report problem feedback idea bug version"),
@@ -2139,6 +2140,7 @@ export const appStrings: AppStrings = {
     "beacon.repair": t("appStrings.settingsNames.beacon.repair", "Repair your Beacon"),
     "beacon.update": t("appStrings.settingsNames.beacon.update", "Update your Beacon"),
     "beacon.calls": t("appStrings.settingsNames.beacon.calls", "Help for calls"),
+    "beacon.extras": t("appStrings.settingsNames.beacon.extras", "Beacons in your account"),
     "beacon.files": t("appStrings.settingsNames.beacon.files", "Files on your Beacon"),
     "beacon.freeUse": t("appStrings.settingsNames.beacon.freeUse", "Free use today"),
     "help.report": t("appStrings.settingsNames.help.report", "Report a problem"),
@@ -4876,6 +4878,47 @@ export const beaconStorageCopy: BeaconUpdateCopy = {
       deploy: t("beaconStorageCopy.signIn.failed.deploy", "Didn't finish. Your Beacon works as before; try again soon."),
     },
   },
+};
+
+/** Settings > Your Beacon, on its second screen: the Beacons in the person's Cloudflare account (ADR-0470). */
+export const beaconListCopy: BeaconListCopy = {
+  heading: t("beaconListCopy.heading", "Beacons in your account"),
+  signIn: {
+    ...beaconUpdateCopy.signIn,
+    start: t("beaconListCopy.signIn.start", "Show my Beacons"),
+    line: t("beaconListCopy.signIn.line", "See how many there are and remove extra ones"),
+    intro: t("beaconListCopy.signIn.intro", "OM reads the list of Beacons in your Cloudflare account. It removes one only when you ask and confirm."),
+    permission: t("beaconListCopy.signIn.permission", "While the list is open, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM removes only what you confirm, then gives the permission back when you press Done. Cloudflare talks only to OM's website, so this passes through it; nothing is kept."),
+    steps: { ...beaconUpdateCopy.signIn.steps, checking: t("beaconListCopy.signIn.steps.checking", "Reading your Beacons") },
+    failed: {
+      ...beaconUpdateCopy.signIn.failed,
+      declined: t("beaconListCopy.signIn.failed.declined", "You didn't allow it, so nothing changed"),
+      refused: t("beaconListCopy.signIn.failed.refused", "The sign-in turned OM down. That's on us. Nothing changed."),
+      sign_in: t("beaconListCopy.signIn.failed.sign_in", "Sign-in didn't finish. Nothing changed; try again soon."),
+      blocked: t("beaconListCopy.signIn.failed.blocked", "This browser couldn't finish, so nothing changed"),
+      no_account: t("beaconListCopy.signIn.failed.no_account", "That sign-in has no Cloudflare account"),
+      deploy: t("beaconListCopy.signIn.failed.deploy", "Couldn't read your Beacons, so nothing changed. Try again soon."),
+    },
+  },
+  count: (n: number) => (n === 1 ? t("beaconListCopy.count.one", "This account has 1 Beacon") : t("beaconListCopy.count.other", "This account has {n} Beacons", { n: String(n) })),
+  use: {
+    main: t("beaconListCopy.use.main", "OM uses this one"),
+    backup: t("beaconListCopy.use.backup", "OM also uses this one, as a backup"),
+    unsure: t("beaconListCopy.use.unsure", "OM can't tell if this one is in use"),
+  },
+  mainElsewhere: t("beaconListCopy.mainElsewhere", "The Beacon OM uses isn't in this account"),
+  remove: (name: string) => t("beaconListCopy.remove", "Remove {name}", { name }),
+  confirm: {
+    heading: (name: string) => t("beaconListCopy.confirm.heading", "Remove {name}?", { name }),
+    body: t("beaconListCopy.confirm.body", "This can't be undone. Its undelivered messages, guests' mailboxes, channel pages and recovery record are destroyed. OM can't tell who else uses it: another device, profile or guest may, and it stops working for them."),
+    yes: t("beaconListCopy.confirm.yes", "Delete it"),
+    no: t("beaconListCopy.confirm.no", "Keep it"),
+  },
+  removing: t("beaconListCopy.removing", "Removing it"),
+  removed: (name: string) => t("beaconListCopy.removed", "{name} is removed", { name }),
+  unknown: (name: string) => t("beaconListCopy.unknown", "{name} may or may not be gone. Press Done, then look again.", { name }),
+  notRemoved: (name: string) => t("beaconListCopy.notRemoved", "{name} wasn't removed. Press Done, then try again.", { name }),
+  done: t("beaconListCopy.done", "Done"),
 };
 
 /** When the free daily allowance starts again (midnight UTC), on this device's clock. */

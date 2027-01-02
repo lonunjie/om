@@ -1,3 +1,8 @@
+# 2027-01-02 PHT — See and remove your account's Beacons (not released)
+
+- **Settings > Your Beacon > More shows how many Beacons your Cloudflare account has**, which ones OM uses, and removes the others one at a time, after saying what is destroyed ([ADR-0470](decisions/ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)).
+- Tried in tests, not against a live Cloudflare account. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-01 PHT — A chat with a bot, and the bot program as a folder (not released)
 
 - **You can chat with a bot one-to-one** from its link: **New chat**, **Chat with a bot**. It is always tagged "Bot", and OM asks first, saying that whoever runs it reads what you write ([ADR-0468](decisions/ADR-0468-a-one-to-one-chat-with-a-bot.md)).

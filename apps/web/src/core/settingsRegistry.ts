@@ -131,6 +131,8 @@ export const SETTINGS_REGISTRY = [
   // Tier 1: the ring is how the owner learns the Beacon is near or at its free daily allowance, so its notices must not hide in a fold.
   // A bucket in the person's own Cloudflare account for files they keep (ADR-0425); shown only while the Beacon has none.
   { key: "beacon.files", kind: "action", page: "beacon", section: "delivery", tier: 2, adr: "ADR-0425" },
+  // The Beacons in the person's Cloudflare account (ADR-0470). Tier 2: a thing done rarely, and nothing on the page waits for it.
+  { key: "beacon.extras", kind: "action", page: "beacon", section: "delivery", tier: 2, adr: "ADR-0470" },
   { key: "beacon.freeUse", kind: "action", page: "beacon", section: "delivery", tier: 1, adr: "ADR-0356" },
   { key: "beacon.whatItSees", kind: "action", page: "beacon", section: "beaconSees", tier: 2, adr: "ADR-UIUX-0019" },
 

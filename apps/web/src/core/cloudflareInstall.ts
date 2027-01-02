@@ -116,21 +116,21 @@ export async function beginSignIn(profile: CloudflareInstallProfile, store: Pend
   u.searchParams.set("client_id", profile.clientId);
   u.searchParams.set("redirect_uri", profile.redirectUri);
   // A repair only puts the program back, so it asks for no more than that.
-  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" || origin === "beacon_storage" ? [] : profile.calls?.scopes ?? []), ...(origin === "beacon_repair" || origin === "beacon_calls" || origin === "beacon_remove" ? [] : profile.storage?.scopes ?? [])].join(" "));
+  u.searchParams.set("scope", [...profile.scopes, ...(origin === "beacon_repair" || origin === "beacon_storage" ? [] : profile.calls?.scopes ?? []), ...(origin === "beacon_repair" || origin === "beacon_calls" || origin === "beacon_remove" || origin === "beacon_list" ? [] : profile.storage?.scopes ?? [])].join(" "));
   u.searchParams.set("state", state);
   u.searchParams.set("code_challenge", await pkceChallenge(verifier));
   u.searchParams.set("code_challenge_method", "S256");
   return u.href;
 }
 
-/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), its "Help for calls" card (ADR-0381), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
-export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_storage" | "beacon_remove";
+/** What started the sign-in, so the return reopens it: first run, Settings > Your Beacon (adding a backup), or its "Update your Beacon" and "Repair your Beacon" cards (ADR-0358), its "Help for calls" card (ADR-0381), its list of the account's Beacons (ADR-0470), or "Remove my Beacon too" after a profile was deleted (ADR-0377 decision 3). */
+export type SignInOrigin = "first_run" | "settings" | "beacon_update" | "beacon_repair" | "beacon_calls" | "beacon_storage" | "beacon_remove" | "beacon_list";
 
 /** The screen that started the sign-in waiting in `store`, or `undefined` when none is waiting. Read only: the entry stays for `finishSignIn`. */
 export function pendingOrigin(store: PendingStore): SignInOrigin | undefined {
   const raw = store.getItem(PENDING);
   if (raw === null) return undefined;
-  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_calls" || p.origin === "beacon_storage" || p.origin === "beacon_remove") ? p.origin : "first_run"; } catch { return undefined; }
+  try { const p: unknown = JSON.parse(raw); return isRecord(p) && (p.origin === "settings" || p.origin === "beacon_update" || p.origin === "beacon_repair" || p.origin === "beacon_calls" || p.origin === "beacon_storage" || p.origin === "beacon_remove" || p.origin === "beacon_list") ? p.origin : "first_run"; } catch { return undefined; }
 }
 
 /**
@@ -694,4 +694,56 @@ async function removeWorker(call: ReturnType<typeof caller>, acct: string, scrip
   if (after.there === false) return { kind: "removed" };
   if (after.there === undefined) return said === "yes" ? { kind: "removed" } : { kind: "unknown" };
   return said === "yes" ? { kind: "unknown" } : { kind: "failed", step: "delete", status: gone.status };
+}
+
+// ---- Which Beacons the account has, and removing the extra ones (ADR-0470) ----
+
+export interface AccountBeacon {
+  readonly script: string;
+  /** Where it answers; left out only when the account has no workers.dev name. */
+  readonly address?: string;
+  /** When its program was last changed (ms), where the provider says. */
+  readonly changedAt?: number;
+}
+export type ListResult =
+  | { readonly kind: "listed"; readonly accountId: string; readonly beacons: readonly AccountBeacon[] }
+  | { readonly kind: "choose_account"; readonly accounts: readonly CloudflareAccount[] }
+  | { readonly kind: "no_account" }
+  | { readonly kind: "failed"; readonly step: "accounts" | "subdomain" | "scripts"; readonly status: number };
+
+/** Every Worker of the signed-in account that has a name OM gives a Beacon. Reads only. */
+export async function listRelays(api: ApiAccess, accountId?: string): Promise<ListResult> {
+  const call = caller(api);
+  let id = accountId;
+  if (id === undefined) {
+    const r = await call("GET", "/accounts?per_page=50");
+    const accounts = accountsIn(r);
+    if (accounts === null) return { kind: "failed", step: "accounts", status: r.status };
+    if (accounts.length === 0) return { kind: "no_account" };
+    if (accounts.length > 1) return { kind: "choose_account", accounts };
+    id = (accounts[0] as CloudflareAccount).id;
+  }
+  if (!/^[0-9a-f]{32}$/.test(id)) return { kind: "failed", step: "accounts", status: 0 };
+  const acct = `/accounts/${id}/workers`;
+  const list = await call("GET", `${acct}/scripts`);
+  if (!isOk(list) || !Array.isArray(list.body?.result)) return { kind: "failed", step: "scripts", status: list.status };
+  const found = (list.body.result as unknown[]).flatMap((s) => (isRecord(s) && typeof s.id === "string" && SCRIPT_NAME.test(s.id) ? [{ script: s.id, at: typeof s.modified_on === "string" ? Date.parse(s.modified_on) : Number.NaN }] : []));
+  if (found.length === 0) return { kind: "listed", accountId: id, beacons: [] };
+  // Without the account's name nothing says which one is in use, so nothing is listed.
+  const got = await call("GET", `${acct}/subdomain`);
+  const sub = isOk(got) && isRecord(got.body?.result) ? got.body.result.subdomain : undefined;
+  if (typeof sub !== "string" || !/^[a-z0-9-]{1,63}$/.test(sub)) return { kind: "failed", step: "subdomain", status: got.status };
+  return {
+    kind: "listed", accountId: id,
+    beacons: found.sort((a, b) => a.script.localeCompare(b.script)).map(({ script, at }) => ({ script, address: `${SECURE}://${script}.${sub}.workers.dev`, ...(Number.isFinite(at) ? { changedAt: at } : {}) })),
+  };
+}
+
+/** Deletes one Beacon the account listed, with everything stored on it, and says "removed" only as `removeRelay` does. */
+export async function removeListedRelay(api: ApiAccess, accountId: string, script: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), calls = false): Promise<RemoveResult> {
+  if (!/^[0-9a-f]{32}$/.test(accountId) || !SCRIPT_NAME.test(script)) return { kind: "cannot_remove" };
+  const call = caller(api);
+  const r = await removeWorker(call, `/accounts/${accountId}/workers`, script, wait);
+  if (r.kind === "removed" && calls) await removeCalls(call, accountId, script);
+  return r;
 }

@@ -473,3 +473,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0467 — More than one community admin](ADR-0467-more-than-one-community-admin.md)
 - [ADR-0468 — A one-to-one chat with a bot is a group of one person and the bot (delegated)](ADR-0468-a-one-to-one-chat-with-a-bot.md)
 - [ADR-0469 — The bot program as a folder that runs on its own (delegated; packaging)](ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md)
+- [ADR-0470 — The account's Beacons are counted, and extra ones removed, from Settings (operator request)](ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)
