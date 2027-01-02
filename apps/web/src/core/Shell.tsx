@@ -1313,7 +1313,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                 {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" asked={cardAsked === "repair"} onDone={beaconChanged} /></Tiered>}
                 {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} asked={cardAsked === "update"} startNow={cardAsked === "update-start"} onStarted={updateTaken} onDone={beaconChanged} /></Tiered>}
                 {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
-            </>} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
+            </>} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts key={home.current.baseUrl ?? ""} client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.calls === undefined ? null : <Tiered setting="beacon.calls"><BeaconUpdate services={home.calls} copy={beaconCallsCopy} idPrefix="om-beacon-calls" /></Tiered>}
             {home.storage === undefined ? null : <Tiered setting="beacon.files"><BeaconUpdate services={home.storage} copy={beaconStorageCopy} idPrefix="om-beacon-storage" /></Tiered>}
             {home.beacons === undefined ? null : <Tiered setting="beacon.extras"><BeaconList services={home.beacons} copy={beaconListCopy} /></Tiered>}
