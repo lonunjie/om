@@ -73,8 +73,9 @@ jobs:
       - name: The scheduled jobs, backup and restore
         run: |
           set -eu
-          source_is="$RUNNER_TEMP/releases/0.1.1"
-          sudo sed -i "s|^OM_BEACON_SOURCE=.*|OM_BEACON_SOURCE=$source_is|" /etc/om-beacon/beacon.env
+          # The update service cannot see /home (ProtectHome), where this runner keeps its files.
+          sudo cp -r "$RUNNER_TEMP/releases/0.1.1" /srv/om-release
+          sudo sed -i "s|^OM_BEACON_SOURCE=.*|OM_BEACON_SOURCE=/srv/om-release|" /etc/om-beacon/beacon.env
           sudo systemctl start om-beacon-update.service om-beacon-backup.service
           name=$(sudo ls /var/backups/om-beacon | tail -1)
           sudo om-beacon restore "$name"
