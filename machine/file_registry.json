@@ -172,6 +172,20 @@
       "authority": "legal_reference"
     },
     {
+      "path": "LICENSES/ISC.txt",
+      "class": "license_text",
+      "domain": "constitution_governance",
+      "license": "upstream-license-text",
+      "authority": "legal_reference"
+    },
+    {
+      "path": "LICENSES/MIT.txt",
+      "class": "license_text",
+      "domain": "constitution_governance",
+      "license": "upstream-license-text",
+      "authority": "legal_reference"
+    },
+    {
       "path": "LICENSES/MPL-2.0.txt",
       "class": "license_text",
       "domain": "constitution_governance",
@@ -22058,6 +22072,13 @@
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/onboarding/safariGlyphs.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "ISC AND MIT",
       "authority": "product_implementation"
     },
     {

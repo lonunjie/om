@@ -37,6 +37,8 @@ def license_for(path: str) -> str:
     """LICENSE.md: prose is CC-BY-SA-4.0; spec/machine/verification/tools and schemas are Apache-2.0."""
     if path.startswith("LICENSES/"):
         return "upstream-license-text"
+    if path == "packages/om-ui/src/onboarding/safariGlyphs.tsx":
+        return "ISC AND MIT"  # four glyphs from Lucide, some derived from Feather; the notices are in the file
     if path.startswith(("spec/", "machine/", "tools/", ".github/", "deploy/ledger/", "conformance/")) or path in {"Makefile", "REUSE.toml", ".gitignore"}:
         return AP
     if path.startswith(("infra/cloudflare-home/", "infra/sqlite-home/", "deploy/cloudflare-pages/functions/")):

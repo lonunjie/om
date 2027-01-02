@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // iPhone and iPad in a browser (ADR-UIUX-0029): the one way in is the Home Screen app, so this page walks there. The pictures
-// are OM's own simple drawings of what to look for, not copies of Apple's art.
+// are OM's own simple drawings of what to look for, with openly licensed glyphs (safariGlyphs.tsx), not copies of Apple's art.
 import { useId, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { IconButton } from "../shell/primitives/IconButton";
@@ -8,6 +8,7 @@ import { Icon } from "../shell/primitives/icons";
 import { Text } from "../shell/primitives/Text";
 import type { OnboardingCopy } from "./copy";
 import { OnboardingFrame } from "./OnboardingFrame";
+import { SafariGlyph } from "./safariGlyphs";
 import { StepHeading } from "./StepHeading";
 
 export interface IosHomeScreenCopy {
@@ -42,24 +43,22 @@ export interface IosHomeScreenProps {
 function Picture({ children }: { readonly children: ReactNode }) {
   return <svg className="om-a2hs__picture" viewBox="0 0 64 48" aria-hidden="true" focusable="false">{children}</svg>;
 }
-/** Safari's bottom bar with the share button ringed. */
+/** Safari's bar: the share button ringed, and the three dots that hold it on newer iPhones. */
 const SharePicture = () => (
   <Picture>
-    <rect className="om-a2hs__card" x="2" y="10" width="60" height="28" rx="7" />
-    <path className="om-a2hs__faint" d="M13 19l-5 5 5 5M51 19h6v10h-6z" />
-    <circle className="om-a2hs__ring" cx="32" cy="24" r="12" />
-    <path className="om-a2hs__ink" d="M28 22h-2v10h12V22h-2M32 27V15M28 19l4-4 4 4" />
+    <rect className="om-a2hs__card" x="1" y="7" width="62" height="34" rx="10" />
+    <circle className="om-a2hs__ring" cx="22" cy="24" r="15" />
+    <SafariGlyph name="share" x={12} y={13} size={20} />
+    <SafariGlyph name="ellipsis" x={39} y={14} size={20} />
   </Picture>
 );
-/** The share list with the "Add to Home Screen" row lit: a plus in a rounded square. */
+/** The share list's "Add to Home Screen" row: its plus in a rounded square. */
 const AddPicture = () => (
   <Picture>
-    <rect className="om-a2hs__card" x="4" y="3" width="56" height="42" rx="8" />
-    <path className="om-a2hs__faint" d="M12 12h26M12 37h30" />
-    <rect className="om-a2hs__lit" x="8" y="17" width="48" height="15" rx="4" />
-    <path className="om-a2hs__ink" d="M14 24.5h16" />
-    <rect className="om-a2hs__ink" x="42" y="19.5" width="10" height="10" rx="2.5" />
-    <path className="om-a2hs__ink" d="M47 22v5M44.5 24.5h5" />
+    <rect className="om-a2hs__card" x="1" y="3" width="62" height="42" rx="10" />
+    <rect className="om-a2hs__lit" x="5" y="9" width="54" height="30" rx="8" />
+    <path className="om-a2hs__faint" d="M13 24h20" />
+    <SafariGlyph name="squarePlus" x={36} y={13} size={22} />
   </Picture>
 );
 /** A Home Screen with OM's mark among the other squares. */
@@ -73,17 +72,16 @@ const HomePicture = () => (
 /** The three dots of another app's browser. */
 const MorePicture = () => (
   <Picture>
-    <rect className="om-a2hs__card" x="2" y="10" width="60" height="28" rx="7" />
-    <circle className="om-a2hs__ring" cx="47" cy="24" r="11" />
-    <path className="om-a2hs__dots" d="M41 24h.1M47 24h.1M53 24h.1" />
-    <path className="om-a2hs__faint" d="M10 24h20" />
+    <rect className="om-a2hs__card" x="1" y="7" width="62" height="34" rx="10" />
+    <circle className="om-a2hs__ring" cx="45" cy="24" r="15" />
+    <SafariGlyph name="ellipsis" x={33} y={12} size={24} />
+    <path className="om-a2hs__faint" d="M9 24h15" />
   </Picture>
 );
 /** A compass, for "open in the browser". */
 const CompassPicture = () => (
   <Picture>
-    <circle className="om-a2hs__ring" cx="32" cy="24" r="17" />
-    <path className="om-a2hs__ink" d="M40 16l-5.5 10.5L24 32l5.5-10.5z" />
+    <SafariGlyph name="compass" x={10} y={2} size={44} />
   </Picture>
 );
 

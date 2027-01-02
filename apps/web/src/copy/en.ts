@@ -4991,7 +4991,7 @@ export const iosHomeScreenCopy: IosHomeScreenCopy = {
   heading: t("iosHomeScreenCopy.heading", "Put OM on your Home Screen"),
   invited: (name) => (name === null ? t("iosHomeScreenCopy.invited", "You\u2019re invited") : t("iosHomeScreenCopy.invited.2", "{name} invited you", { name })),
   line: t("iosHomeScreenCopy.line", "Three taps and you\u2019re in"),
-  steps: [t("iosHomeScreenCopy.steps.0", "Tap Share, or \u22ef then Share"), t("iosHomeScreenCopy.steps.1", "Pick Add to Home Screen"), t("iosHomeScreenCopy.steps.2", "Open OM and say hi")],
+  steps: [t("iosHomeScreenCopy.steps.0", "Tap Share, or \u22ef then Share"), t("iosHomeScreenCopy.steps.1", "Scroll down and pick Add to Home Screen"), t("iosHomeScreenCopy.steps.2", "Open OM and say hi")],
   why: [
     t("iosHomeScreenCopy.why.0", "Your iPhone keeps Safari and the app apart. Set up in the app, so your chats stay with it."),
     t("iosHomeScreenCopy.why.1", "It\u2019s also how OM can let you know when someone writes."),
