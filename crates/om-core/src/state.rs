@@ -768,6 +768,10 @@ pub struct Relationship {
     #[serde(default)]
     pub joined_by_invite: bool,
     pub blocked: bool,
+    /// Deleted by the owner (ADR-0476): no chat and nothing is sent (`blocked` is set too), but what the contact writes
+    /// is kept and shown as a message request. Only the keys and routes needed to read it stay.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
     pub integrity_failures: u32,
     pub created_at: u64,
     pub messages: Vec<Msg>,
@@ -875,6 +879,7 @@ impl Relationship {
             disappear: DisappearRec::default(),
             joined_by_invite: false,
             blocked: false,
+            removed: false,
             integrity_failures: 0,
             created_at: now_ms,
             messages: vec![],
@@ -903,6 +908,17 @@ impl Relationship {
             reset: ResetState::default(),
             peer_closed_at: None,
         }
+    }
+
+    /// Has a deleted contact written since (ADR-0476)?
+    pub fn asking(&self) -> bool {
+        self.removed
+            && (self.messages.iter()).any(|m| {
+                !m.deleted
+                    && !m.outgoing
+                    && !m.lane
+                    && crate::flows::live::status_until(m).is_none()
+            })
     }
 
     /// Can this record carry a control message now: a chat in use, or the lane between our own devices?

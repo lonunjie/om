@@ -5501,6 +5501,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
                             .app
                             .relationships
                             .get(conversation_id)
+                            .filter(|r| !r.removed)
                             .ok_or(CoreError::NotFound("conversation"))?;
                         let me_hex = st
                             .device
@@ -5598,38 +5599,53 @@ impl<R: RngCore + CryptoRng> Core<R> {
                     ),
                     Query::GetIntroductions { .. } => {
                         let now_s = self.clock.now_ms() / 1000;
-                        let list: Vec<IntroductionRequest> = st
-                            .app
-                            .intros
-                            .values()
-                            // The bootstrap key is the request's deadline: past it the request can no longer be answered.
-                            .filter(|i| i.reply_key.expires_at > now_s)
-                            .map(|i| IntroductionRequest {
-                                id: i.request_id.clone(),
-                                from: i.person_id.clone(),
-                                display_name: i.display_name.clone(),
-                                // A pending request has no binding by construction (ADR-0181 section 7).
-                                verification: VerificationCode::Unverified,
-                                via_address: st
-                                    .app
-                                    .invites
-                                    .get(&i.invite_operation_id)
-                                    .is_some_and(|r| r.address.is_some()),
-                                via_contact_card: st
-                                    .app
-                                    .invites
-                                    .get(&i.invite_operation_id)
-                                    .is_some_and(|r| r.card),
-                                // Shown only while that contact is still one.
-                                introduced_by: (i.introduced_by.as_deref())
-                                    .and_then(|c| st.app.relationships.get(c))
-                                    .filter(|r| !r.blocked && r.peer_closed_at.is_none())
-                                    .map(|r| {
-                                        r.nickname.clone().unwrap_or_else(|| r.display_name.clone())
-                                    }),
-                                blocked: i.blocked,
-                            })
-                            .collect();
+                        let list: Vec<IntroductionRequest> =
+                            st.app
+                                .intros
+                                .values()
+                                // The bootstrap key is the request's deadline: past it the request can no longer be answered.
+                                .filter(|i| i.reply_key.expires_at > now_s)
+                                .map(|i| IntroductionRequest {
+                                    id: i.request_id.clone(),
+                                    from: i.person_id.clone(),
+                                    display_name: i.display_name.clone(),
+                                    // A pending request has no binding by construction (ADR-0181 section 7).
+                                    verification: VerificationCode::Unverified,
+                                    via_address: st
+                                        .app
+                                        .invites
+                                        .get(&i.invite_operation_id)
+                                        .is_some_and(|r| r.address.is_some()),
+                                    via_contact_card: st
+                                        .app
+                                        .invites
+                                        .get(&i.invite_operation_id)
+                                        .is_some_and(|r| r.card),
+                                    // Shown only while that contact is still one.
+                                    introduced_by: (i.introduced_by.as_deref())
+                                        .and_then(|c| st.app.relationships.get(c))
+                                        .filter(|r| !r.blocked && r.peer_closed_at.is_none())
+                                        .map(|r| {
+                                            r.nickname
+                                                .clone()
+                                                .unwrap_or_else(|| r.display_name.clone())
+                                        }),
+                                    blocked: i.blocked,
+                                })
+                                // A deleted contact who wrote again (ADR-0476) asks like anyone else.
+                                .chain(st.app.relationships.values().filter(|r| r.asking()).map(
+                                    |r| IntroductionRequest {
+                                        id: r.id.clone(),
+                                        from: r.person_id.clone(),
+                                        display_name: r.display_name.clone(),
+                                        verification: VerificationCode::Unverified,
+                                        via_address: false,
+                                        via_contact_card: false,
+                                        introduced_by: None,
+                                        blocked: false,
+                                    },
+                                ))
+                                .collect();
                         Ok(to(&list))
                     }
                     Query::GetConfirmation { operation_id, .. } => {
@@ -6217,7 +6233,7 @@ fn conversation_list(st: &ProfileState, now_s: u64) -> Vec<ConversationSummary> 
         .app
         .relationships
         .values()
-        .filter(|r| r.state != RelState::OwnDevices) // never a chat (ADR-0378)
+        .filter(|r| r.state != RelState::OwnDevices && !r.removed) // never a chat (ADR-0378), or deleted (ADR-0476)
         .map(|r| {
             let view = summary(r, &st.app, now_s);
             (view.last_message_at.or(view.added_at).unwrap_or(0), view)

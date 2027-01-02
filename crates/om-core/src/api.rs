@@ -331,6 +331,11 @@ pub enum IntentBody {
     ClearChat {
         conversation_id: ConversationId,
     },
+    /// Delete a contact (ADR-0476): the person and the chat leave this device and the account's other devices. The
+    /// contact is not told. Not a block: what they write afterwards shows as a message request.
+    DeleteContact {
+        conversation_id: ConversationId,
+    },
     SetReaction {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -805,6 +810,7 @@ impl IntentBody {
             IntentBody::DeleteMessage { .. } => "DeleteMessage",
             IntentBody::DeleteForMe { .. } => "DeleteForMe",
             IntentBody::ClearChat { .. } => "ClearChat",
+            IntentBody::DeleteContact { .. } => "DeleteContact",
             IntentBody::SendExpressive { .. } => "SendExpressive",
             IntentBody::SendAttachments { .. } => "SendAttachments",
             IntentBody::SendViewOnce { .. } => "SendViewOnce",

@@ -1676,6 +1676,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
               )}
               calls={calls === undefined ? undefined : callsInChat(callLog.log, asConversationId(selected)).map((entry) => ({ key: entry.id, at: entry.at, line: <CallTimelineLine entry={entry} copy={callLogCopy} /> }))}
               onChatCleared={() => { callLog.clearChat(asConversationId(selected)); }}
+              onContactDeleted={() => { writeDraft(selected, ""); callLog.clearChat(asConversationId(selected)); requests.restore(selected); toChats(); }}
               onCopyText={copyMessage}
               onReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }} replyingTo={replies.get(selected)?.messageId ?? null} onReplyGone={() => { endReply(selected); }} focusMessageId={hitFocus !== null && hitFocus.chat === selected && hitFocus.ctx === services.ctx ? hitFocus.messageId : undefined} />
           )

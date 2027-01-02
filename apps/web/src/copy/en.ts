@@ -323,6 +323,16 @@ export const conversationCopy: ConversationCopy = {
       changed: (s: number) => (s === 0 ? t("conversationCopy.contact.disappearing.changed", "From here, messages no longer disappear.") : t("conversationCopy.contact.disappearing.changed.2", "From here, messages disappear after {value}.", { value: DISAPPEAR_NAMES[s] ?? t("conversationCopy.contact.disappearing.changed.3", "{value} minutes", { value: String(Math.round(s / 60)) }) })),
       failed: t("conversationCopy.contact.disappearing.failed", "Couldn’t change the timer."),
     },
+    remove: {
+      button: t("conversationCopy.contact.remove.button", "Delete contact"),
+      prompt: t("conversationCopy.contact.remove.prompt", "Delete this contact?"),
+      removes: t("conversationCopy.contact.remove.removes", "They and this chat are removed from your devices, with its messages, files and drafts. Messages still waiting to send are not sent."),
+      theirs: t("conversationCopy.contact.remove.theirs", "They aren’t told, and they keep their copy. Groups you are both in stay. Backup files you saved still hold the chat."),
+      notBlock: t("conversationCopy.contact.remove.notBlock", "This is not a block. If they write again, it arrives as a new message request. After some months this old chat stops receiving."),
+      confirm: t("conversationCopy.contact.remove.confirm", "Delete contact"),
+      cancel: t("conversationCopy.contact.remove.cancel", "Keep contact"),
+      failed: t("conversationCopy.contact.remove.failed", "Couldn't delete the contact"),
+    },
     block: {
       heading: t("conversationCopy.contact.block.heading", "Block"),
       hint: t("conversationCopy.contact.block.hint", "They aren’t told. Their messages are dropped."),

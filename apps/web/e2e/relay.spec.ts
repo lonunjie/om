@@ -113,3 +113,53 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await expect(page.getByRole("alert")).toContainText("Start the address with https://");
   await expect(page.getByRole("button", { name: /Use this Beacon|Use it anyway/ })).toHaveCount(0);
 });
+
+// ADR-0476: the chat goes, the other side is not told, and what they write afterwards asks like a new message request.
+test("a deleted contact is gone, and asks again when they write", async ({ page }) => {
+  await noPasskeys(page);
+  await onboard(page, { stopAt: "invite" });
+  await page.getByRole("switch", { name: "Add them without asking" }).uncheck();
+  const link = await qrInviteLink(page);
+  await addIdentity(page);
+  await walkSetup(page, { stopAt: "invite" });
+  await page.getByText("Have an invite?").click();
+  await page.getByLabel("Invitation link").fill(link);
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+  const me = { who: "bob" as Who };
+  await asIdentity(page, me, "alice");
+  const request = page.getByRole("region", { name: "Message request" });
+  await request.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
+  const say = async (text: string): Promise<void> => {
+    await page.getByRole("textbox", { name: /message/i }).fill(text);
+    await page.getByRole("button", { name: /send/i }).click();
+    await expect(page.getByRole("log").getByText(text)).toBeVisible();
+  };
+  // Both sides have to be connected before anything can be sent.
+  await page.waitForTimeout(3000);
+  await page.getByRole("option").click();
+  await say("hello bob");
+  await asIdentity(page, me, "bob");
+  await page.getByRole("option").click();
+  await expect(page.getByRole("log").getByText("hello bob")).toBeVisible({ timeout: 30_000 });
+
+  await asIdentity(page, me, "alice");
+  await page.getByRole("option").click();
+  await page.getByRole("button", { name: /^About / }).click();
+  await page.getByRole("button", { name: "Delete contact" }).click();
+  await page.getByRole("group", { name: "Delete this contact?" }).getByRole("button", { name: "Delete contact" }).click();
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  await asIdentity(page, me, "bob");
+  await page.getByRole("option").click();
+  await expect(page.getByRole("log").getByText("hello bob")).toBeVisible();
+  await say("still there?");
+
+  await asIdentity(page, me, "alice");
+  await request.getByRole("button", { name: "Accept", exact: true }).click({ timeout: 30_000 });
+  await expect(page.getByRole("option")).toHaveCount(1, { timeout: 30_000 });
+  await page.getByRole("option").click();
+  await expect(page.getByRole("log").getByText("still there?")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("log").getByText("hello bob")).toHaveCount(0);
+});

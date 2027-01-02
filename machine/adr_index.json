@@ -5309,6 +5309,16 @@
       "path": "decisions/ADR-0472-calls-ring-on-android-route-audio-and-gain-video.md",
       "amends": [],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0476",
+      "title": "Delete a contact",
+      "status": "Accepted: the operator approved it on 2027-01-02, asking how to delete a contact who had moved to another account. No security claim.",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0476-delete-a-contact.md",
+      "amends": [],
+      "index_title": "Delete a contact (operator request)",
+      "amended_by": []
     }
   ]
 }

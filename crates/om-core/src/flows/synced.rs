@@ -77,6 +77,8 @@ fn block_key(account: &str) -> String {
 
 const BLOCKED: &str = "1";
 const UNBLOCKED: &str = "0";
+/// The contact was deleted (ADR-0476).
+const REMOVED: &str = "2";
 
 /// What this device's copy of an item says now.
 fn value_of(key: &str, reg: &Register) -> Option<String> {
@@ -130,6 +132,11 @@ fn merged_block(reg: &Register) -> Option<String> {
         .any(|(_, m)| m.value.as_deref() == Some(BLOCKED))
     {
         Some(BLOCKED.to_string())
+    } else if heads
+        .clone()
+        .any(|(_, m)| m.value.as_deref() == Some(REMOVED))
+    {
+        Some(REMOVED.to_string())
     } else {
         heads.next().and_then(|(_, m)| m.value.clone())
     }
@@ -266,11 +273,11 @@ fn part(s: &str, max: usize) -> Option<&str> {
 }
 
 impl crate::state::AppState {
-    /// Did one of the account's devices block this contact (and nobody since unblock them)?
-    pub(super) fn blocked_elsewhere(&self, account: &str) -> bool {
+    /// Did one of the account's devices block or delete this contact (and nobody since bring them back)?
+    pub(super) fn hidden_elsewhere(&self, account: &str) -> bool {
         (self.synced.items.get(&block_key(account)))
             .and_then(|item| merged_block(&item.reg))
-            .is_some_and(|v| v == BLOCKED)
+            .is_some_and(|v| v != UNBLOCKED)
     }
 
     /// Did the person turn off "others may show my name", here or on another of their devices?
@@ -487,6 +494,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     /// The person blocked or unblocked a contact here (ADR-0319): their other devices do the same.
     pub(super) fn record_block(&mut self, account: &str, blocked: bool) -> Option<()> {
+        self.record_hidden(account, if blocked { BLOCKED } else { UNBLOCKED })
+    }
+
+    /// The person deleted a contact here (ADR-0476): their other devices do the same.
+    pub(super) fn record_removal(&mut self, account: &str) -> Option<()> {
+        self.record_hidden(account, REMOVED)
+    }
+
+    fn record_hidden(&mut self, account: &str, value: &str) -> Option<()> {
         if account.is_empty() {
             return None; // not bound yet: the chat has no name the other devices share
         }
@@ -496,7 +512,6 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             return None;
         }
         let key = block_key(account);
-        let value = if blocked { BLOCKED } else { UNBLOCKED };
         let synced = &mut self.st.app.synced;
         if !synced.items.contains_key(&key) && synced.items.len() >= MAX_ITEMS {
             return None;
@@ -512,14 +527,15 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Some(())
     }
 
-    /// Make this device's chats with a contact match what the account's devices last said about blocking them.
+    /// Make this device's chats with a contact match what the account's devices last said about blocking or deleting
+    /// them.
     fn apply_block(&mut self, key: &str) {
         let Some(account) = key.strip_prefix("b\n") else {
             return;
         };
-        let Some(blocked) = (self.st.app.synced.items.get(key))
+        let Some((blocked, removed)) = (self.st.app.synced.items.get(key))
             .and_then(|item| merged_block(&item.reg))
-            .map(|v| v == BLOCKED)
+            .map(|v| (v != UNBLOCKED, v == REMOVED))
         else {
             return;
         };
@@ -527,12 +543,63 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .filter(|r| {
                 r.state != RelState::OwnDevices
                     && r.peer_account_id == account
-                    && r.blocked != blocked
+                    && (r.blocked, r.removed) != (blocked, removed)
             })
             .map(|r| r.id.clone())
             .collect();
         for conv in chats {
+            if removed {
+                self.wipe_contact(&conv);
+                continue;
+            }
+            if let Some(r) = self.st.app.relationships.get_mut(&conv) {
+                r.removed = false;
+            }
             self.set_blocked(&conv, blocked);
+        }
+    }
+
+    /// Drop every setting that follows the person for this chat: mute, archive, pin, draft, stars, topics, folders.
+    pub(super) fn forget_synced_chat(&mut self, conv: &str) {
+        let Some(name) = self.st.app.synced_chat(conv) else {
+            return;
+        };
+        let Some((head, ..)) = self.acs_head() else {
+            return;
+        };
+        let Some(me) = self.st.device.as_ref().map(|d| hex(&d.device_id)) else {
+            return;
+        };
+        if !(self.st.device.as_ref()).is_some_and(|d| eligible(&head, &d.device_id)) {
+            return;
+        }
+        let synced = &mut self.st.app.synced;
+        let keys: Vec<String> = (synced.items.keys())
+            .filter(|k| {
+                let mut parts = k.splitn(3, '\n');
+                match (parts.next(), parts.next(), parts.next()) {
+                    (Some("m" | "a" | "p" | "d" | "s" | "t"), Some(chat), _) => chat == name,
+                    (Some("c"), Some(_), Some(chat)) => chat == name,
+                    _ => false,
+                }
+            })
+            .cloned()
+            .collect();
+        for key in keys {
+            let Some(sequence) = synced.sequence.checked_add(1) else {
+                return;
+            };
+            let Some(item) = synced.items.get_mut(&key) else {
+                continue;
+            };
+            if value_of(&key, &item.reg).is_none() {
+                continue;
+            }
+            if let Some(write) = item.reg.next(head.generation, sequence, None)
+                && item.reg.insert(&me, write)
+            {
+                synced.sequence = sequence;
+            }
         }
     }
 

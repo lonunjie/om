@@ -557,7 +557,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     // The person blocked this contact here: another device does not bring them back.
                     let blocked = (self.st.app.relationships.values())
                         .any(|r| r.blocked && r.peer_account_id == sent.peer_account_id)
-                        || self.st.app.blocked_elsewhere(&sent.peer_account_id);
+                        || self.st.app.hidden_elsewhere(&sent.peer_account_id);
                     if blocked
                         || !can_hand_over(&sent)
                         || (self.take_handover(entry, &dev, RelState::Active)).is_none()
