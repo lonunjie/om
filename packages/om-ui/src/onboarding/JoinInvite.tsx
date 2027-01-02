@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { Icon } from "../shell/primitives/icons";
 import { IconButton } from "../shell/primitives/IconButton";
@@ -44,11 +44,13 @@ export interface JoinInviteProps {
   readonly onNormalSetup: () => void;
   /** "Already use OM on another device?": opens the page that takes that device's link. Omit where devices cannot be linked. */
   readonly onOtherDevice?: () => void;
+  /** Under the card's own actions: a quiet offer from the host (the Google Play badge on Android). */
+  readonly footer?: ReactNode;
 }
 
 const NAME_MAX = 64;
 
-export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOtherDevice }: JoinInviteProps) {
+export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOtherDevice, footer }: JoinInviteProps) {
   const [name, setName] = useState("");
   const [shown, setShown] = useState(false);
   const [phase, setPhase] = useState<"form" | "joining" | "full" | "failed">("form");
@@ -105,6 +107,7 @@ export function JoinInvite({ copy, frame, inviter, onJoin, onNormalSetup, onOthe
         <div className="om-onb__actions">
           <Button variant="quiet" onClick={onNormalSetup}>{copy.normalSetup}</Button>
         </div>
+        {footer}
       </section>
     </OnboardingFrame>
   );

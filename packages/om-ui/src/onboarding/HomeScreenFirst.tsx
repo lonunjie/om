@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "../shell/primitives/Button";
 import { IconButton } from "../shell/primitives/IconButton";
 import { Icon, type IconName } from "../shell/primitives/icons";
@@ -29,6 +29,8 @@ export interface HomeScreenFirstProps {
   readonly onInstall?: (() => void) | undefined;
   /** The browser's own icons differ: Android adds from a menu, iPhone from Share. */
   readonly stepIcons?: readonly [IconName, IconName, IconName];
+  /** Under the actions: a quiet offer from the host. */
+  readonly footer?: ReactNode;
 }
 
 const STEP_ICONS: readonly [IconName, IconName, IconName] = ["share", "plus", "chat"];
@@ -39,7 +41,7 @@ const STEP_ICONS: readonly [IconName, IconName, IconName] = ["share", "plus", "c
  * type, the reason behind the info button, and a quiet way to carry on in the browser. An Android browser tab gets the same
  * page (ADR-UIUX-0022), with one button where the browser can add the app itself.
  */
-export function HomeScreenFirst({ copy, frame, onContinueAnyway, onInstall, stepIcons = STEP_ICONS }: HomeScreenFirstProps) {
+export function HomeScreenFirst({ copy, frame, onContinueAnyway, onInstall, stepIcons = STEP_ICONS, footer }: HomeScreenFirstProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -66,6 +68,7 @@ export function HomeScreenFirst({ copy, frame, onContinueAnyway, onInstall, step
           {onInstall === undefined || copy.install === undefined ? null : <Button variant="primary" onClick={onInstall}><Icon name="plus" size={20} />{copy.install}</Button>}
           <Button variant="quiet" onClick={onContinueAnyway}>{copy.continueAnyway}</Button>
         </div>
+        {footer}
       </section>
     </OnboardingFrame>
   );

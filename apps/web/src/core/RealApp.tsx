@@ -9,6 +9,7 @@ import {
   useActiveProfile, useCaptureContext, useTheme, type ActionRegistry, type HomeSettingsServices, type OnboardingPlatform, type OnboardingResult, type RelaySetupServices, NOTES_DRAFT_ID, celebrate } from "@om/ui";
 import type { AlertsServices, ComposerCapture, DeviceLinkRequest, PluginsService, PortabilityService } from "@om/ui";
 import type { NearbyLinkService, NearbyService } from "../../../../packages/om-ui/src/conversations/nearby";
+import { PlayOffer } from "../install/PlayOffer";
 import { InstallAffordance } from "../install/InstallAffordance";
 import { homeScreenFirstSkipped, isAndroidBrowserTab, isIosBrowserTab, isIosHomeScreenApp, isIosInAppBrowser, isIosTooOld, skipHomeScreenFirst } from "../install/useInstall";
 import { openedLink } from "../install/openedLink";
@@ -669,7 +670,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
     return (
       <JoinInvite
         copy={groupHost === null ? joinInviteCopy : joinGroupCopy} frame={onboardingCopy.frame} inviter={groupHost === null ? getPendingInviteExtras().name : groupHost.name}
-        onNormalSetup={() => { markOwnSetup(pass); setNormalSetup(true); }}
+        onNormalSetup={() => { markOwnSetup(pass); setNormalSetup(true); }} footer={<PlayOffer />}
         // Nothing is made and no guest place is taken: the other device's link names the Beacon. The invitation is kept, and shown once this device is linked.
         {...(relaySetup.existing === undefined ? {} : { onOtherDevice: () => { setUseExisting(true); } })}
         onJoin={async (name) => {
@@ -688,7 +689,7 @@ function Onboard({ rt, vault, platform, pending, first, allowJoin, onJoinRestart
       />
     );
   }
-  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<InstallAffordance />} {...(first && (isIosHomeScreenApp() || hostBridge() !== undefined) ? { underStart: <PasteInvite onOpened={() => { setStarted(true); }} /> } : {})} />;
+  if (!started) return <Landing onGetStarted={() => { setStarted(true); }} installSlot={<><InstallAffordance /><PlayOffer /></>} {...(first && (isIosHomeScreenApp() || hostBridge() !== undefined) ? { underStart: <PasteInvite onOpened={() => { setStarted(true); }} /> } : {})} />;
   // An Android browser tab is offered the Home Screen too, and can carry on (ADR-UIUX-0022).
   if (homeScreenFirst) return <AndroidHomeScreenFirst onDone={() => { skipHomeScreenFirst(); setHomeScreenFirst(false); }} />;
   // ADR-0376: everyone who reaches setup sees the same words; someone who came by a link is also still told who invited them.
