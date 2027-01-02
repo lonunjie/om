@@ -1342,6 +1342,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 until,
             } => return self.send_status(op, conversation_id, text, *until),
             IntentBody::RetryDelivery { message_id } => return self.retry_delivery(op, message_id),
+            IntentBody::DeleteContact { conversation_id } => {
+                return self.delete_contact(op, conversation_id);
+            }
             IntentBody::BlockPerson {
                 person_id, scope, ..
             } => match scope {
@@ -1355,6 +1358,13 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                     .map(|r| (r.id.clone(), r.peer_account_id.clone()))
                 {
                     Some((conv, account)) => {
+                        // Blocking a deleted contact who wrote again drops what they wrote (ADR-0476).
+                        if (self.st.app.relationships.get(&conv)).is_some_and(|r| r.removed) {
+                            self.wipe_contact_messages(&conv);
+                            if let Some(r) = self.st.app.relationships.get_mut(&conv) {
+                                r.removed = false;
+                            }
+                        }
                         self.set_blocked(&conv, true);
                         self.record_block(&account, true);
                         OutcomeClass::Committed
@@ -1971,7 +1981,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
             .app
             .relationships
             .values()
-            .find(|r| r.person_id == person_id && r.blocked)
+            .find(|r| r.person_id == person_id && r.blocked && !r.removed)
         {
             let (conv, account) = (r.id.clone(), r.peer_account_id.clone());
             self.set_blocked(&conv, false);
@@ -2014,6 +2024,20 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
 
     fn accept_introduction(&mut self, op: &OperationId, request_id: &str) -> OutcomeClass {
         let rejected = |reason| OutcomeClass::Rejected { reason };
+        // A deleted contact who wrote again (ADR-0476): the request is their chat, which only has to come back.
+        if let Some(r) = self
+            .st
+            .app
+            .relationships
+            .get_mut(request_id)
+            .filter(|r| r.asking())
+        {
+            r.removed = false;
+            let account = r.peer_account_id.clone();
+            self.set_blocked(request_id, false);
+            self.record_block(&account, false);
+            return OutcomeClass::Committed;
+        }
         let found = self.st.app.intros.get(request_id).filter(|i| !i.blocked);
         let Some(intro) = found.cloned() else {
             return rejected(RejectReason::NotFound);
@@ -2128,6 +2152,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 disappear: Default::default(),
                 joined_by_invite: false,
                 blocked: false,
+                removed: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
                 messages: vec![],
@@ -4671,6 +4696,7 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
                 disappear: Default::default(),
                 joined_by_invite: false,
                 blocked: false,
+                removed: false,
                 integrity_failures: 0,
                 created_at: self.now_ms,
                 messages: vec![],
@@ -6146,7 +6172,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         if r.equivocated.contains(&eid) {
             return false;
         }
-        if r.blocked {
+        // A deleted contact is blocked for sending only: what they write is the request (ADR-0476).
+        if r.blocked && !r.removed {
             return true;
         }
         match ev.kind {

@@ -6115,6 +6115,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "crates/om-core/tests/delete_contact.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "crates/om-core/tests/delivery_offline_week.rs",
       "class": "product_code",
       "domain": "crypto_1to1",
@@ -10420,6 +10427,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0476-delete-a-contact.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -13935,6 +13949,13 @@
     },
     {
       "path": "docs/reports/2026-12-30-free-automated-testing.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2027-01-02-delete-contact.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -20193,6 +20214,20 @@
     },
     {
       "path": "packages/om-ui/src/conversations/ConversationView.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/DeleteContactRow.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/DeleteContactRow.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

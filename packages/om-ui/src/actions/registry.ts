@@ -769,6 +769,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
     if (!exactly(p, ["conversationId"]) || !c) return null;
     return { intent: (ctx, op) => ({ kind: "ClearChat", ctx, operationId: op, conversationId: asConversationId(c) }) };
   } },
+  "delete-contact": { destructive: false, parse: (p) => {
+    const c = id(p["conversationId"]);
+    if (!exactly(p, ["conversationId"]) || !c) return null;
+    return { intent: (ctx, op) => ({ kind: "DeleteContact", ctx, operationId: op, conversationId: asConversationId(c) }) };
+  } },
   // Forward one shown message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"). Core sends a new message
   // of ours with the words and the files sealed again (ADR-0412); nothing naming the source chat, message or author goes with it.
   "forward-message": { destructive: false, parse: (p) => {

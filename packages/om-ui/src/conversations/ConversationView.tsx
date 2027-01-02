@@ -79,6 +79,7 @@ export interface ConversationViewProps {
   readonly calls?: readonly { readonly key: string; readonly at: number; readonly line: ReactNode }[] | undefined;
   /** Told after "Clear chat" went through. */
   readonly onChatCleared?: (() => void) | undefined;
+  readonly onContactDeleted?: (() => void) | undefined;
   /** With it the header shows a Back control (compact screens, where the conversation replaces the list). */
   readonly onBack?: () => void;
   /** A message to bring into view and mark briefly (a search hit). Ignored if the message is not in this conversation. */
@@ -112,7 +113,7 @@ const RUN_GAP_MS = 5 * 60 * 1000;
 /** A short spoken name for a message, so "Reply" says which one. */
 const messageGist = (item: ConversationTimelineItem, copy: ConversationCopy): string => gistOf(item.text, copy.reply.attachment);
 
-export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, calls, onChatCleared, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
+export function ConversationView({ services, conversationId, copy, recoveryCopy, richTextFor, expressive: surface, footer, callActions, calls, onChatCleared, onContactDeleted, onBack, focusMessageId, sameName, sameNameCopy, onReply, replyingTo, onReplyGone, mute, archive, organize, stars, onCopyText, readUpTo }: ConversationViewProps) {
   const photoOf = usePhotoSource();
   const state = useConversationView(services, conversationId);
   const expressive = services.client.expressive?.available() === true ? surface : undefined;
@@ -537,7 +538,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         ...(infoItem.direction === "outgoing" ? { receipts: { state: infoItem.delivery.state, deliveredAt: infoItem.deliveredAt, readAt: infoItem.readAt } } : {}),
       }} />}
       {viewing === null ? null : <PhotoViewer services={services} photos={photosOf(view.timeline, copy.attachments.file)} start={viewing} copy={copy.attachments} onClose={() => { setViewing(null); }} />}
-      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
+      {contactOpen ? <ContactDetail services={services} summary={view.summary} ownAccount={view.ownAccount} copy={copy.contact} cardCopy={copy.contactCard} changeCopy={copy.change} selectLabel={copy.select.open} onSelectMessages={() => { setContactOpen(false); select(); }} onChatCleared={onChatCleared} onContactDeleted={onContactDeleted} onClose={() => { setContactOpen(false); }} mute={mute} archive={archive} organize={organize} onMarkedUnread={onBack} /> : null}
       {expressive !== undefined && receivedPack !== null && view.timeline.some((item) => item.messageId === receivedPack.messageId && item.direction === "incoming")
         ? <ExpressivePickerSheet services={services} surface={expressive} conversationId={conversationId} receivedPack={receivedPack}
             onClose={() => { setReceivedPack(null); }} /> : null}

@@ -42,6 +42,11 @@ export interface DeleteForMe extends IntentBase { readonly kind: "DeleteForMe"; 
 /** Every message of a conversation, from this device only; what is still on its way out stays. */
 export interface ClearChat extends IntentBase { readonly kind: "ClearChat"; readonly conversationId: ConversationId }
 /**
+ * Delete a contact (ADR-0476): the person and the chat leave this device and the account's other devices. The contact is
+ * not told. Not a block: what they write afterwards shows as a message request. A blocked contact is refused (`conflict`).
+ */
+export interface DeleteContact extends IntentBase { readonly kind: "DeleteContact"; readonly conversationId: ConversationId }
+/**
  * Forward one message into another chat (MESSENGER_BASELINE_V1 "Forwarding and provenance"): Core sends a new message of
  * ours there with the source's words and files (no reply link, no mention set, nothing naming the source chat or author).
  * A source with files needs `attachments`: one blob id from `AttachmentApi.prepareForward` per file, in the source's order
@@ -250,7 +255,7 @@ export interface SendStatus extends IntentBase { readonly kind: "SendStatus"; re
 
 export type CoreIntent =
   | ConnectAgent | SetAgentChat | RemoveAgent | SetAgentMark | SetAgentAll | SendAgentMessage | OfferControllerChange | JoinControllerChange | ConfirmControllerChange | CancelControllerChange
-  | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | DeleteForMe | ClearChat | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
+  | SendExpressive | SendMessage | SendMessageMentioning | SendMessageWithLinkPreview | ForwardMessage | DeleteForMe | ClearChat | DeleteContact | SendViewOnce | ConsumeViewOnce | SendAttachments | SendAttachmentsDirect | WithdrawDirectOffer | SendLocation | StartLiveLocation | UpdateLiveLocation | StopLiveLocation | SendStatus | SetReaction | EditMessage | DeleteMessage | RetryDelivery | SwitchIdentityProfile | AcceptIntroduction | BlockPerson | UnblockPerson | ShareContact | SetContactSharing | ConnectContactCard
   | SuspendDevice | ChangePrivacyPolicy | ClearAdaptiveNavigation | OpenOmnibarResult | ShareStaticLocation
   | RevokeInvite | StartCall | AcceptCall | DeclineCall | EndCall | UpdateCallIce | SetCallMedia | SetContactAllowCalls | SetDisappearingTimer | SetReadReceipts | SetPresence | MarkConversationSeen | SetSynced | PinNavigationTarget | RestoreHistory
   | CreateIdentityProfile | ConfirmRecoveryKeyStored | IssueConfirmation | CreateInvite | SetInviteAutoAccept | ReconnectContact | AcceptInvitation
@@ -261,7 +266,7 @@ export type CoreIntentKind = CoreIntent["kind"];
 
 export const INTENT_KINDS: readonly CoreIntentKind[] = [
   "ConnectAgent", "SetAgentChat", "RemoveAgent", "SetAgentMark", "SetAgentAll", "SendAgentMessage", "OfferControllerChange", "JoinControllerChange", "ConfirmControllerChange", "CancelControllerChange",
-  "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "DeleteForMe", "ClearChat", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
+  "SendExpressive", "SendMessage", "SendMessageMentioning", "SendMessageWithLinkPreview", "ForwardMessage", "DeleteForMe", "ClearChat", "DeleteContact", "SendViewOnce", "ConsumeViewOnce", "SendAttachments", "SendAttachmentsDirect", "WithdrawDirectOffer", "SendLocation", "StartLiveLocation", "UpdateLiveLocation", "StopLiveLocation", "SendStatus", "SetReaction", "EditMessage", "DeleteMessage", "RetryDelivery", "SwitchIdentityProfile", "AcceptIntroduction", "BlockPerson", "UnblockPerson", "ShareContact", "SetContactSharing", "ConnectContactCard",
   "SuspendDevice", "ChangePrivacyPolicy", "ClearAdaptiveNavigation", "OpenOmnibarResult", "ShareStaticLocation",
   "RevokeInvite", "StartCall", "AcceptCall", "DeclineCall", "EndCall", "UpdateCallIce", "SetCallMedia", "SetContactAllowCalls", "SetDisappearingTimer", "SetReadReceipts", "SetPresence", "MarkConversationSeen", "SetSynced", "PinNavigationTarget", "RestoreHistory",
   "CreateIdentityProfile", "ConfirmRecoveryKeyStored", "IssueConfirmation", "CreateInvite", "SetInviteAutoAccept", "ReconnectContact", "AcceptInvitation",

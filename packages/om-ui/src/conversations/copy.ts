@@ -456,6 +456,17 @@ export interface ConversationCopy {
       readonly changed: (seconds: number) => string;
       readonly failed: string;
     };
+    /** "Delete contact" (ADR-0476). The three paragraphs say what goes, what they see, and that it is not a block. */
+    readonly remove: {
+      readonly button: string;
+      readonly prompt: string;
+      readonly removes: string;
+      readonly theirs: string;
+      readonly notBlock: string;
+      readonly confirm: string;
+      readonly cancel: string;
+      readonly failed: string;
+    };
     /** Block or unblock this contact (ADR-0319). Blocking asks once; unblocking does not. */
     readonly block: {
       readonly heading: string;

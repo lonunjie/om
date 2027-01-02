@@ -35,6 +35,109 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         Ok(())
     }
 
+    /// "Delete contact" (ADR-0476): the person and the chat leave this device, and the account's other devices.
+    pub(super) fn delete_contact(&mut self, op: &OperationId, conv: &str) -> Result<(), CoreError> {
+        let outcome = match self.remove_contact(conv) {
+            Ok(()) => OutcomeClass::Committed,
+            Err(reason) => OutcomeClass::Rejected { reason },
+        };
+        self.record(op, "DeleteContact", outcome, None);
+        Ok(())
+    }
+
+    fn remove_contact(&mut self, conv: &str) -> Result<(), RejectReason> {
+        let Some(rel) = self.st.app.relationships.get(conv) else {
+            // A chat that only a backup holds has no session: it simply goes.
+            let gone = self.st.app.restored.remove(conv);
+            return gone.map(|_| ()).ok_or(RejectReason::NotFound);
+        };
+        if rel.state == RelState::OwnDevices {
+            return Err(RejectReason::NotFound);
+        }
+        // Deleting would turn the block into something their next message asks its way out of.
+        if rel.blocked && !rel.removed {
+            return Err(RejectReason::Conflict);
+        }
+        let account = rel.peer_account_id.clone();
+        // While the chat still has its names on the other devices.
+        self.forget_synced_chat(conv);
+        self.record_nickname(conv, None);
+        self.wipe_contact(conv);
+        self.record_removal(&account);
+        Ok(())
+    }
+
+    /// Everything this device holds about the contact goes, except what reading their next message needs.
+    pub(super) fn wipe_contact(&mut self, conv: &str) {
+        self.wipe_contact_messages(conv);
+        let app = &mut self.st.app;
+        let Some(rel) = app.relationships.get_mut(conv) else {
+            return;
+        };
+        rel.removed = true;
+        rel.nickname = None;
+        rel.joined_by_invite = false;
+        rel.disappear = DisappearRec::default();
+        rel.reset = ResetState::default();
+        rel.held.clear();
+        let account = rel.peer_account_id.clone();
+        if !account.is_empty() {
+            app.restored.retain(|_, c| c.peer_account_id != account);
+            app.calls_disabled.remove(&account);
+        }
+        app.peer_photos.remove(conv);
+        app.receipts.remove(conv);
+        app.seen.remove(conv);
+        app.call_notices.retain(|n| n.conversation_id != conv);
+        self.set_blocked(conv, true);
+    }
+
+    /// The chat's messages, sent or still waiting, and what was queued to carry them. EventIDs stay as empty
+    /// tombstones, so a copy sent again does not bring the words back.
+    pub(super) fn wipe_contact_messages(&mut self, conv: &str) {
+        let app = &mut self.st.app;
+        if let Some(history) = app.relationship_history.get_mut(conv) {
+            history.iter_mut().for_each(tombstone_expired);
+        }
+        app.outbox.retain(|e| {
+            !matches!(&e.purpose,
+                Purpose::DepositMessage { conversation_id, .. } | Purpose::PutBlob { conversation_id, .. }
+                    if conversation_id == conv)
+        });
+        let mut offers = vec![];
+        let mut unsent = vec![];
+        let mut once = vec![];
+        let Some(rel) = app.relationships.get_mut(conv) else {
+            return;
+        };
+        for m in rel.messages.iter_mut().filter(|m| !m.deleted) {
+            offers.extend(
+                (m.attachments.iter())
+                    .filter(|a| a.direct)
+                    .map(|a| a.blob_id.clone()),
+            );
+            // A stored file the contact has not been given the key to is nobody's but ours.
+            if m.outgoing && m.queued_event.is_some() {
+                unsent.extend(m.attachments.iter().filter(|a| a.stored).cloned());
+            }
+            if m.social.view_once.is_some() {
+                once.push(m.id.clone());
+            }
+            m.fan.clear();
+            m.envelope = None;
+            tombstone_expired(m);
+        }
+        for blob_id in offers {
+            app.direct_offers.remove(&blob_id);
+        }
+        for a in unsent {
+            self.delete_stored_blob(&a);
+        }
+        for id in once {
+            self.forget_view_once(&id);
+        }
+    }
+
     fn drop_messages(&mut self, conv: &str, ids: Option<&[MessageId]>) -> Result<(), RejectReason> {
         if ids.is_some_and(|ids| ids.is_empty() || ids.len() > MAX_DELETE_AT_ONCE) {
             return Err(RejectReason::Invalid);
