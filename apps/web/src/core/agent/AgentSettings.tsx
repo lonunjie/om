@@ -9,7 +9,7 @@ import type { AgentHost, PendingSend } from "./useAgentHost";
 import "./agent.css";
 
 const DAY = 86_400_000;
-const DURATIONS = [1, 7, 30, 90] as const;
+const DURATIONS = [1, 7, 30, 90, 180, 365] as const;
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const moment = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
 const nameOf = (c: ConversationSummary): string => c.nickname ?? c.displayName;

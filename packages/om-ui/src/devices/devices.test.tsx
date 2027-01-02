@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -435,7 +435,7 @@ describe("a device that uses this person's Beacon (ADR-0377)", () => {
 });
 
 describe("the new-device notice (R-166)", () => {
-  it("shows on every other device, on the reserved surface, with no way to dismiss it", async () => {
+  it("shows on every other device, on the reserved surface, until the person says it was them", async () => {
     const { h, services } = setup(TWO, ["op-offer", "op-ic", "op-approve"]);
     // The account has more than one device when a third joins: the notice is what the others see.
     const { container } = render(<><DeviceNotices services={services} copy={testDevicesCopy} /><DevicesScreen services={services} copy={testDevicesCopy} showNotices={false} /></>);
@@ -449,9 +449,16 @@ describe("the new-device notice (R-166)", () => {
     await h.dispatch({ kind: "ApproveDeviceLink", ctx: services.ctx, operationId: asOperationId("op-approve"), requestId: request?.requestId ?? "", confirmation: Object.freeze({ nonce: nonce?.nonce ?? "" }) as never });
     const notice = (await screen.findByText("New device linked: Work laptop")).closest(".om-security-notice");
     expect(notice?.getAttribute("data-reason-code")).toBe("device_linked");
-    expect(within(notice as HTMLElement).queryByRole("button")).toBeNull();
     expect(container.querySelectorAll(".om-security-notice")).toHaveLength(1); // not repeated by the Devices screen
     expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(within(notice as HTMLElement).getByRole("button", { name: testDevicesCopy.noticeSeen }));
+    expect(container.querySelector(".om-security-notice")).toBeNull();
+    // Answered stays answered on this device, also after a fresh start.
+    cleanup();
+    render(<DeviceNotices services={services} copy={testDevicesCopy} />);
+    await act(() => Promise.resolve());
+    expect(screen.queryByText("New device linked: Work laptop")).toBeNull();
+    globalThis.localStorage.clear();
   });
 });
 

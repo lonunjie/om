@@ -32,7 +32,7 @@ describe("reporting picked messages", () => {
     setFileSaver((f) => { saved.push({ name: f.name, text: new TextDecoder().decode(f.bytes as Uint8Array) }); return Promise.resolve("saved" as const); });
     const { services } = setup();
     const { container } = render(<ConversationView services={services} conversationId={MARIA} copy={testCopy} />);
-    await userEvent.click(await screen.findByRole("button", { name: /About|Maria/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^About / }));
     await userEvent.click(await screen.findByRole("button", { name: testCopy.select.open }));
     await userEvent.click(screen.getByRole("checkbox", { name: testCopy.select.message("pay or else") }));
     await userEvent.click(screen.getByRole("button", { name: testCopy.report.action }));

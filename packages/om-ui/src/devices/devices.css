@@ -6,6 +6,13 @@
 .om-settings__rows, .om-settings__list, .om-settings__facts { display: flex; flex-direction: column; gap: var(--om-space-1); margin: 0; padding: 0; list-style: none; }
 .om-settings__list { padding-inline-start: var(--om-space-5, 1.5em); list-style: disc; }
 .om-settings__row { border-radius: var(--om-radius-lg); padding-block: var(--om-space-2); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--om-space-2); inline-size: 100%; min-block-size: var(--om-target-min); text-align: start; }
+/* A protection level reads top to bottom: its name, what it does, then the button or "In use". */
+.om-protection .om-settings__list { padding-inline-start: 0; list-style: none; gap: var(--om-space-3); }
+.om-protection .om-settings__row { box-sizing: border-box; flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; padding: var(--om-space-4); border: 1px solid var(--om-color-border-subtle); }
+.om-protection .om-settings__row[data-current="true"] { border-color: var(--om-color-accent); }
+.om-protection .om-settings__row h2 { margin: 0; }
+.om-protection .om-settings__row p { margin: 0; }
+.om-protection .om-settings__row > div { display: grid; gap: var(--om-space-2); justify-items: start; }
 .om-settings__name { min-inline-size: 0; overflow-wrap: anywhere; }
 .om-settings__meta { font-size: 0.875em; color: var(--om-color-text-secondary); }
 .om-settings__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
@@ -26,6 +33,9 @@
 .om-devices__qr { display: flex; flex-direction: column; gap: var(--om-space-2); align-items: center; margin: 0; padding: var(--om-space-3); inline-size: fit-content; max-inline-size: 100%; border: 3px dashed var(--om-color-accent); border-radius: var(--om-radius-lg); background: var(--om-color-accent-soft); }
 .om-devices__qr-badge { align-self: stretch; text-align: center; font-weight: var(--om-weight-bold); text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.875em; color: var(--om-color-text-primary); }
 .om-devices__notices { margin-block-end: var(--om-space-2); }
+.om-devices__notices .om-security-notice { flex-wrap: wrap; }
+.om-devices__notices .om-security-notice__label { flex: 1 1 14rem; }
+.om-devices__notice-ok { margin-inline-start: auto; }
 [data-danger="true"] { font-weight: var(--om-weight-bold); }
 .om-home__service { display: flex; flex-direction: column; gap: var(--om-space-2); padding-block: var(--om-space-3); border-block-end: 1px solid var(--om-color-border-subtle, currentColor); }
 .om-home__service:last-child { border-block-end: 0; }

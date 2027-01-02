@@ -123,7 +123,7 @@ export function LockScreen({ services }: { readonly services: LockServices }) {
               variant="primary" disabled={busy}
               onClick={() => {
                 abort.current = new AbortController();
-                void run(() => services.useDevicePrompt(abort.current?.signal), (next) => (next.method === "webauthn-prf" ? null : c.device.unavailable));
+                void run(() => services.useDevicePrompt(abort.current?.signal), (next) => (next.method === "webauthn-prf" ? null : next.reason === "prf_not_enabled" || next.reason === "prf_no_output" ? c.device.cannotLock : next.reason === "webauthn_create_failed" || next.reason === "webauthn_get_failed" ? c.device.closed : c.device.unavailable));
               }}
             >{c.device.start}</Button>
             <Button onClick={leave}>{c.device.cancel}</Button>

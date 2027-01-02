@@ -326,6 +326,8 @@ describe("Settings structure (ADR-UIUX-0019)", () => {
   });
 
   it("finds every page by its new name and by the old names", async () => {
+    // A phone: only there does Settings have its own search box (a wide window uses the top bar's).
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
     await mount([], [], undefined, undefined, "/settings", undefined, display, extra);
     const user = userEvent.setup();
     const box = await screen.findByRole("searchbox", { name: "Search settings" });
@@ -428,6 +430,7 @@ describe("tiers on each page (ADR-UIUX-0019, job 2)", () => {
     const display: DisplayServices = { value: { ...DEFAULT_DISPLAY, appearance: "dark" }, set };
     await mount([], [], undefined, undefined, "/settings/advanced", undefined, display, extra);
     await screen.findAllByRole("region", { name: "Edit all settings" });
+    await userEvent.click(screen.getByRole("button", { name: "I understand, show them" }));
     const editor = document.querySelector<HTMLElement>(".om-raw") ?? document.body;
     expect(within(editor).getByRole("note").textContent).toMatch(/only if you know what it does/);
     const keys = [...editor.querySelectorAll("[data-raw-key]")].map((e) => e.getAttribute("data-raw-key"));

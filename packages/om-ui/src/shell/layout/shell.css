@@ -230,8 +230,15 @@
     flex-direction: column;
   }
 
-  .om-shell__rail-footer .om-button {
+  .om-shell__rail-footer .om-button:not(.om-me) {
     inline-size: 100%;
+  }
+
+  /* The photo is a circle: it keeps its own size and never stretches across the rail (an oblong when selected). */
+  .om-shell__rail-footer .om-me {
+    align-self: center;
+    inline-size: var(--om-target-min);
+    block-size: var(--om-target-min);
   }
 }
 

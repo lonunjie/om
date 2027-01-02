@@ -155,6 +155,8 @@ export interface DevicesCopy {
   readonly agentNotice: (deviceLabel: string) => string;
   /** Accessible name of the strip that carries the enrollment notices. */
   readonly noticesLabel: string;
+  /** The person's answer on an enrollment notice; it stops showing on this device. */
+  readonly noticeSeen: string;
   readonly linkRequestsHeading: string;
   readonly linkRequestRow: (deviceLabel: string) => string;
   readonly currentHeading: string;

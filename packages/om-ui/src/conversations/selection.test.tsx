@@ -33,7 +33,7 @@ function setup() {
 
 /** Opens chat info, starts picking, and ticks the named messages. */
 async function pick(...names: string[]): Promise<void> {
-  await userEvent.click(await screen.findByRole("button", { name: /About|Maria/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /^About / }));
   await userEvent.click(await screen.findByRole("button", { name: testCopy.select.open }));
   for (const name of names) await userEvent.click(screen.getByRole("checkbox", { name: testCopy.select.message(name) }));
 }

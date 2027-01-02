@@ -8,6 +8,8 @@ export interface OmnibarCopy {
   readonly openAction: string;
   readonly placeholder: string;
   readonly close: string;
+  /** The same X while something is typed: it empties the field. */
+  readonly clear: string;
   /** The list of results, for assistive technology. */
   readonly results: string;
   /** Heading shown while nothing is typed. */
