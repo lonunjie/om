@@ -2,7 +2,7 @@
 // "My stickers" so the other person installs it. The starter pack must need no network beyond the chat itself.
 import { expect, test } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
-import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink, toList } from "./helpers.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink, toList, openSettings, closeSettings } from "./helpers.ts";
 
 const APP = "http://localhost:4179";
 test.use({ baseURL: APP });
@@ -153,4 +153,22 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await expect(picker.getByRole("button", { name: "Turn on Wikimedia Commons" })).toBeVisible();
   await expect(picker.getByRole("button", { name: "Send Waving cat", exact: true })).toBeVisible();
   expect(asked).toEqual(["commons.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org"]);
+  // At Maximum privacy no outside service can be turned on or contacted; one's own saved GIFs still work (ADR-0475).
+  await picker.getByRole("button", { name: "Turn on Wikimedia Commons" }).click();
+  await close();
+  await toList(page);
+  await openSettings(page);
+  await page.getByRole("button", { name: /^Privacy and safety/ }).click();
+  await page.getByRole("button", { name: "Use Maximum Privacy" }).click();
+  await expect(page.getByRole("button", { name: "Use Maximum Privacy" })).toHaveCount(0);
+  await closeSettings(page);
+  await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
+  await expect(log.getByRole("button", { name: "GIFs from Wikimedia Commons" })).toHaveCount(0);
+  await openStickers();
+  await picker.getByRole("button", { name: "GIFs", exact: true }).click();
+  await expect(picker.getByText(/Blocked because you’re on Maximum privacy/)).toBeVisible();
+  await expect(picker.getByRole("button", { name: /Wikimedia/ })).toHaveCount(0);
+  await expect(picker.getByRole("searchbox")).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "Send Waving cat", exact: true })).toBeVisible();
+  expect(asked).toHaveLength(4);
 });

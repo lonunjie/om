@@ -3585,6 +3585,8 @@
   "expressiveCopy.gifs": "GIF",
   "expressiveCopy.gifNotice": "在维基共享资源中搜索 GIF。维基媒体会看到你的搜索词、你的网络地址以及本设备加载了哪些图片。搜索直接从本设备发出，开启之前不会向它发送任何内容。收到 GIF 的人不会连接维基媒体。",
   "expressiveCopy.gifTurnOn": "开启维基共享资源",
+  "expressiveCopy.gifNoticeHardened": "你正在使用强化隐私保护。开启后，外部机构会知道你的搜索内容和可能指向你的网络地址。如非必要请保持关闭。",
+  "expressiveCopy.gifBlocked": "因你使用最高隐私保护而被阻止。不会连接任何外部 GIF 服务。已保存的 GIF 仍可使用。",
   "expressiveCopy.gifTurnOff": "关闭维基共享资源",
   "expressiveCopy.gifQuery": "搜索 GIF",
   "expressiveCopy.gifSearch": "搜索",

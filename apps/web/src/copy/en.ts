@@ -3802,6 +3802,8 @@ export const expressiveCopy: ExpressiveCopy = {
   gifs: t("expressiveCopy.gifs", "GIFs"),
   gifNotice: t("expressiveCopy.gifNotice", "Search Wikimedia Commons for GIFs. Wikimedia sees the words you search for, your network address and which pictures this device loads. Searches go straight from this device, and nothing is sent to it until you turn this on. The people you send a GIF to don’t contact it."),
   gifTurnOn: t("expressiveCopy.gifTurnOn", "Turn on Wikimedia Commons"),
+  gifNoticeHardened: t("expressiveCopy.gifNoticeHardened", "You’re on Hardened privacy. Turning this on tells an outside company what you search for and your network address, which can point to you. Leave it off unless you need it."),
+  gifBlocked: t("expressiveCopy.gifBlocked", "Blocked because you’re on Maximum privacy. No outside GIF service is contacted. Your saved GIFs still work."),
   gifTurnOff: t("expressiveCopy.gifTurnOff", "Turn off Wikimedia Commons"),
   gifQuery: t("expressiveCopy.gifQuery", "Search GIFs"),
   gifSearch: t("expressiveCopy.gifSearch", "Search"),

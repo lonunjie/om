@@ -9,6 +9,7 @@ import { Canvas } from "./Asset";
 import { MakeSticker } from "./MakeSticker";
 import { GifPanel, type KeptGif } from "./GifPanel";
 import { gifCredit, type GifResult } from "./gif";
+import { useGifLevel } from "./gifLevel";
 import type { ExpressiveCopy } from "./copy";
 import type { ExpressiveSurface } from "./host";
 import "./expressive.css";
@@ -282,6 +283,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
 
   const canMake = reactionTo === undefined && surface.files !== undefined && services.client.expressive !== undefined;
   // Kept GIFs and their first frames (ADR-0476).
+  const level = useGifLevel(services, surface.gifs);
   const [kept, setKept] = useState<readonly KeptGif[] | null>(null);
   const readKept = async (signal: AbortSignal) => {
     if (api.savedGifs === undefined || api.openSavedGif === undefined) return;
@@ -300,7 +302,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   const keepGif = (gif: GifResult) => {
     run(copy.gifKeeping, copy.gifKeepFailed, async (signal) => {
       if (surface.gifs === undefined) return;
-      const bytes = await surface.gifs.file(gif, signal);
+      const bytes = await surface.gifs.file(ctx.profileId, gif, signal);
       if (!await mutate("save-gif", { title: gif.title, credit: gifCredit(gif), gif: bytes })) throw new Error("not kept");
       await readKept(signal);
       if (!cancelled(signal)) setStatus(copy.gifKept);
@@ -520,8 +522,8 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       {panel?.kind === "gifs" ? <>
         <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
         <h3 data-expressive-heading tabIndex={-1}>{copy.gifs}</h3>
-        <GifPanel copy={copy} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} saved={kept} onStatus={setStatus}
-          onPick={(gif) => { sendGif(async (signal) => await surface.gifs?.file(gif, signal) ?? null, gifCredit(gif)); }} onKeep={keepGif}
+        <GifPanel copy={copy} level={level} profile={ctx.profileId} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} saved={kept} onStatus={setStatus}
+          onPick={(gif) => { sendGif(async (signal) => await surface.gifs?.file(ctx.profileId, gif, signal) ?? null, gifCredit(gif)); }} onKeep={keepGif}
           onSendSaved={(gif) => { sendGif(async () => await api.openSavedGif?.(ctx, gif.id) ?? null, gif.credit); }} onRemove={removeGif} />
       </> : null}
       {panel?.kind === "make" ? <>

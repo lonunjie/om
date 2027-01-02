@@ -39,6 +39,21 @@ key whose supply does not tie every OM user to SeedLife's account, and the terms
 
 Animated previews in the results. Saved GIFs and what a receiver can keep are [ADR-0476](ADR-0476-saved-gifs-and-keeping-what-arrives.md).
 
+## Privacy levels (operator ruling, 2027-01-02)
+
+The identity's privacy level applies to every outside GIF or sticker service.
+
+| Level | Turning a service on | A received GIF hosted by the provider |
+|---|---|---|
+| Recommended | Off until turned on | **Show once** or **Always show** |
+| Hardened | Off until turned on, with a stronger warning | **Show once** only |
+| Maximum | No outside service can be turned on or contacted; only saved GIFs, stickers and copies received directly | "<name> sent a GIPHY GIF. Blocked because you're on Maximum privacy.", with **Why?**, and no one-press way to lower the level |
+
+Raising the level clears every **Always show** and turns off each service the new level forbids. A mix of settings counts
+as Hardened, and a level that cannot be read as Maximum. The switch belongs to the identity, not the device (this
+replaces "per device" in point 1). Commons sends copies, so only the first two columns apply to it today; the third binds
+the GIPHY work when there is any.
+
 ## Where did authority go?
 
 Nowhere. Wikimedia learns what a person searches for and from which address, and only after they turned it on.

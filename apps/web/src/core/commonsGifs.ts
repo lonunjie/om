@@ -1,5 +1,5 @@
 // Wikimedia Commons as a GIF source (ADR-0475): anonymous, straight from this device, only after the person turned it on.
-// The switch is per device, like link previews: off unless the stored value is exactly "on".
+// The switch is per identity: off unless the stored value is exactly "on".
 import type { GifResult, GifSource } from "../../../../packages/om-ui/src/expressive/gif";
 
 const KEY = "om.gif.commons";
@@ -48,40 +48,41 @@ function result(page: unknown, maxBytes: number): (GifResult & { readonly order:
 }
 
 export function commonsGifs(fetcher: typeof fetch = (input, init) => fetch(input, init)): GifSource {
-  let visit = false;
-  const enabled = (): boolean => { try { return storage()?.getItem(KEY) === "on" || visit; } catch { return visit; } };
-  const get = async (url: string, signal: AbortSignal, headers?: Record<string, string>): Promise<Response> => {
-    if (!enabled()) throw new Error("GIF search is off");
+  const visit = new Set<string>();
+  const key = (profile: string): string => `${KEY}.${profile}`;
+  const enabled = (profile: string): boolean => { try { return storage()?.getItem(key(profile)) === "on" || visit.has(profile); } catch { return visit.has(profile); } };
+  const get = async (profile: string, url: string, signal: AbortSignal, headers?: Record<string, string>): Promise<Response> => {
+    if (!enabled(profile)) throw new Error("GIF search is off");
     const response = await fetcher(url, { signal, credentials: "omit", referrerPolicy: "no-referrer", ...(headers === undefined ? {} : { headers }) });
     if (!response.ok) throw new Error(`GIF request failed (${String(response.status)})`);
     return response;
   };
-  const bytes = async (url: string, signal: AbortSignal, max: number): Promise<Uint8Array> => {
+  const bytes = async (profile: string, url: string, signal: AbortSignal, max: number): Promise<Uint8Array> => {
     if (on(url, MEDIA_HOST) === "") throw new Error("not a Commons file");
-    const body = new Uint8Array(await (await get(url, signal)).arrayBuffer());
+    const body = new Uint8Array(await (await get(profile, url, signal)).arrayBuffer());
     if (body.length > max) throw new Error("GIF too large");
     return body;
   };
   return {
     enabled,
-    setEnabled: (value) => {
-      visit = value;
-      try { if (value) storage()?.setItem(KEY, "on"); else storage()?.removeItem(KEY); }
+    setEnabled: (profile, value) => {
+      if (value) visit.add(profile); else visit.delete(profile);
+      try { if (value) storage()?.setItem(key(profile), "on"); else storage()?.removeItem(key(profile)); }
       catch { /* a browser that refuses storage keeps the choice for this visit only */ }
     },
-    async search(query, maxBytes, signal) {
+    async search(profile, query, maxBytes, signal) {
       const params = new URLSearchParams({
         action: "query", format: "json", formatversion: "2", origin: "*", generator: "search",
         gsrsearch: `filemime:image/gif ${query}`, gsrnamespace: "6", gsrlimit: "24", prop: "imageinfo",
         iiprop: "url|size|mime|extmetadata", iiurlwidth: "200", iiextmetadatafilter: "Artist|LicenseShortName|LicenseUrl",
       });
-      const body = rec(await (await get(`${API}?${params.toString()}`, signal, { "Api-User-Agent": AGENT })).json());
+      const body = rec(await (await get(profile, `${API}?${params.toString()}`, signal, { "Api-User-Agent": AGENT })).json());
       // Wikimedia reports "too busy" and the like in an ordinary reply.
       if (body["error"] !== undefined) throw new Error("GIF search refused");
       const pages = rec(body["query"])["pages"];
       return (Array.isArray(pages) ? pages : []).flatMap((page) => result(page, maxBytes) ?? []).sort((a, b) => a.order - b.order);
     },
-    preview: (r, signal) => bytes(r.previewUrl, signal, r.size),
-    file: (r, signal) => bytes(r.url, signal, r.size),
+    preview: (profile, r, signal) => bytes(profile, r.previewUrl, signal, r.size),
+    file: (profile, r, signal) => bytes(profile, r.url, signal, r.size),
   };
 }

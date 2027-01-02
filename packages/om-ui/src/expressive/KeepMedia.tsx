@@ -6,6 +6,7 @@ import type { AttachmentView, ConversationId, MessageId } from "@om/platform-api
 import type { ConversationServices } from "../conversations/services";
 import { Button } from "../shell/primitives/Button";
 import { creditTitle, fromCommons } from "./gif";
+import { useGifLevel } from "./gifLevel";
 import type { ExpressiveSurface } from "./host";
 import { ExpressivePickerSheet } from "./Picker";
 
@@ -21,6 +22,7 @@ export function KeepMedia({ services, surface, conversationId, messageId, text, 
 }) {
   const { ctx, client, registry } = services;
   const { copy, describe, gifs } = surface;
+  const level = useGifLevel(services, gifs);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -54,7 +56,7 @@ export function KeepMedia({ services, surface, conversationId, messageId, text, 
       return r.status === "expressive" && "accepted" in await expressive.do(ctx, r.intent);
     })().then((ok) => { setStatus(ok ? done : failed); }, () => { setStatus(failed); }).finally(() => { setBusy(false); });
   };
-  const service = gifs !== undefined && !gifs.enabled() && fromCommons(text);
+  const service = gifs !== undefined && level !== null && level !== "maximum" && !gifs.enabled(ctx.profileId) && fromCommons(text);
   if (sticker === null && gif === undefined && !service) return null;
   return <div className="om-keep-media">
     {sticker === null ? null : <Button variant="quiet" disabled={busy} onClick={() => {

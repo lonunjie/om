@@ -5,6 +5,7 @@ import { Button } from "../shell/primitives/Button";
 import type { ExpressiveCopy } from "./copy";
 import type { SavedGif } from "@om/platform-api";
 import type { GifResult, GifSource } from "./gif";
+import type { GifLevel } from "./gifLevel";
 
 // Read again after an await: the search may have been replaced meanwhile.
 const stopped = (signal: AbortSignal): boolean => signal.aborted;
@@ -32,8 +33,10 @@ function Still({ bytes }: { readonly bytes: Uint8Array }) {
   return <canvas ref={canvas} aria-hidden="true" />;
 }
 
-export function GifPanel({ copy, source, maxBytes, disabled, saved, onPick, onKeep, onSendSaved, onRemove, onStatus }: {
+export function GifPanel({ copy, level, profile, source, maxBytes, disabled, saved, onPick, onKeep, onSendSaved, onRemove, onStatus }: {
   readonly copy: ExpressiveCopy;
+  readonly level: GifLevel | null;
+  readonly profile: string;
   readonly source: GifSource | undefined;
   readonly maxBytes: number;
   readonly disabled: boolean;
@@ -59,12 +62,14 @@ export function GifPanel({ copy, source, maxBytes, disabled, saved, onPick, onKe
         </li>)}
       </ul>
     </section>}
-    {source === undefined ? null : <Search copy={copy} source={source} maxBytes={maxBytes} disabled={disabled} canKeep={saved !== null} onPick={onPick} onKeep={onKeep} onStatus={onStatus} />}
+    {source === undefined || level === null ? null : level === "maximum" ? <p>{copy.gifBlocked}</p> : <Search copy={copy} level={level} profile={profile} source={source} maxBytes={maxBytes} disabled={disabled} canKeep={saved !== null} onPick={onPick} onKeep={onKeep} onStatus={onStatus} />}
   </>;
 }
 
-function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onStatus }: {
+function Search({ copy, level, profile, source, maxBytes, disabled, canKeep, onPick, onKeep, onStatus }: {
   readonly copy: ExpressiveCopy;
+  readonly level: GifLevel;
+  readonly profile: string;
   readonly source: GifSource;
   readonly maxBytes: number;
   readonly disabled: boolean;
@@ -73,7 +78,7 @@ function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onS
   readonly onKeep: (result: GifResult) => void;
   readonly onStatus: (status: string) => void;
 }) {
-  const [on, setOn] = useState(() => source.enabled());
+  const [on, setOn] = useState(() => source.enabled(profile));
   const [query, setQuery] = useState("");
   const queryId = useId();
   const [shown, setShown] = useState<readonly Shown[]>([]);
@@ -88,7 +93,7 @@ function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onS
     setShown([]);
     onStatus(copy.gifSearching);
     try {
-      const results = await source.search(query.trim(), maxBytes, signal);
+      const results = await source.search(profile, query.trim(), maxBytes, signal);
       if (stopped(signal)) return;
       let list: Shown[] = results.map((result) => ({ result, bytes: null }));
       setShown(list);
@@ -100,7 +105,7 @@ function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onS
           const at = next++;
           const result = results[at];
           if (result === undefined) continue;
-          const bytes = await source.preview(result, signal).catch(() => null);
+          const bytes = await source.preview(profile, result, signal).catch(() => null);
           if (stopped(signal)) return;
           list = list.map((item, i) => i === at ? { result, bytes } : item);
           setShown(list);
@@ -114,8 +119,9 @@ function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onS
 
   if (!on) {
     return <>
+      {level === "hardened" ? <p><strong>{copy.gifNoticeHardened}</strong></p> : null}
       <p>{copy.gifNotice}</p>
-      <Button onClick={() => { source.setEnabled(true); setOn(true); onStatus(""); }}>{copy.gifTurnOn}</Button>
+      <Button onClick={() => { source.setEnabled(profile, true); setOn(true); onStatus(""); }}>{copy.gifTurnOn}</Button>
     </>;
   }
   return <>
@@ -133,6 +139,6 @@ function Search({ copy, source, maxBytes, disabled, canKeep, onPick, onKeep, onS
         {canKeep ? <Button variant="quiet" disabled={disabled} aria-label={copy.gifKeepNamed(result.title)} onClick={() => { onKeep(result); }}>{copy.gifKeep}</Button> : null}
       </li>)}
     </ul>
-    <Button variant="quiet" onClick={() => { running.current?.abort(); source.setEnabled(false); setOn(false); setShown([]); onStatus(""); }}>{copy.gifTurnOff}</Button>
+    <Button variant="quiet" onClick={() => { running.current?.abort(); source.setEnabled(profile, false); setOn(false); setShown([]); onStatus(""); }}>{copy.gifTurnOff}</Button>
   </>;
 }

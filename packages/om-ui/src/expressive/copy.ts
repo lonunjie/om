@@ -41,6 +41,8 @@ export interface ExpressiveCopy {
   readonly gifs: string;
   readonly gifNotice: string;
   readonly gifTurnOn: string;
+  readonly gifNoticeHardened: string;
+  readonly gifBlocked: string;
   readonly gifTurnOff: string;
   readonly gifQuery: string;
   readonly gifSearch: string;

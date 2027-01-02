@@ -3585,6 +3585,8 @@
   "expressiveCopy.gifs": "GIFs",
   "expressiveCopy.gifNotice": "Search Wikimedia Commons for GIFs. Wikimedia sees the words you search for, your network address and which pictures this device loads. Searches go straight from this device, and nothing is sent to it until you turn this on. The people you send a GIF to don’t contact it.",
   "expressiveCopy.gifTurnOn": "Turn on Wikimedia Commons",
+  "expressiveCopy.gifNoticeHardened": "You’re on Hardened privacy. Turning this on tells an outside company what you search for and your network address, which can point to you. Leave it off unless you need it.",
+  "expressiveCopy.gifBlocked": "Blocked because you’re on Maximum privacy. No outside GIF service is contacted. Your saved GIFs still work.",
   "expressiveCopy.gifTurnOff": "Turn off Wikimedia Commons",
   "expressiveCopy.gifQuery": "Search GIFs",
   "expressiveCopy.gifSearch": "Search",

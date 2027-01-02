@@ -3585,6 +3585,8 @@
   "expressiveCopy.gifs": "GIF",
   "expressiveCopy.gifNotice": "Busca GIF en Wikimedia Commons. Wikimedia ve las palabras que buscas, tu dirección de red y qué imágenes carga este dispositivo. Las búsquedas salen directamente de este dispositivo y no se le envía nada hasta que lo actives. Quienes reciben tu GIF no se conectan con Wikimedia.",
   "expressiveCopy.gifTurnOn": "Activar Wikimedia Commons",
+  "expressiveCopy.gifNoticeHardened": "Tienes la privacidad reforzada. Al activar esto, una organización externa sabrá qué buscas y tu dirección de red, que puede identificarte. Déjalo desactivado si no lo necesitas.",
+  "expressiveCopy.gifBlocked": "Bloqueado porque tienes la privacidad máxima. No se contacta con ningún servicio externo de GIF. Tus GIF guardados siguen funcionando.",
   "expressiveCopy.gifTurnOff": "Desactivar Wikimedia Commons",
   "expressiveCopy.gifQuery": "Buscar GIF",
   "expressiveCopy.gifSearch": "Buscar",

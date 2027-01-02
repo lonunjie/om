@@ -472,6 +472,15 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
   const activeId = active?.id ?? null;
   // One frozen context per selection: a new object each render would re-run every query effect.
   const ctx = useMemo<ProfileExecutionContext | null>(() => (activeId === null ? null : capture()), [activeId, capture]);
+  // Raising this identity to Maximum switches outside GIF services off at once (ADR-0475), whether or not a picker is open.
+  useEffect(() => {
+    const off = (level: string): void => { if (level === "maximum" && ctx !== null) expressiveHost?.gifs.setEnabled(ctx.profileId, false); };
+    if (ctx === null) return;
+    const query = { kind: "GetPrivacyLevel", ctx } as const;
+    const stop = rt.subscribe(query, off);
+    void rt.query(query).then(off, () => undefined);
+    return stop;
+  }, [rt, ctx, expressiveHost]);
   const [resolved, setResolved] = useState(0);
   const token = usePendingInvite();
   const newChatAfter = useExpectedNewChat();

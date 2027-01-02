@@ -16,11 +16,12 @@ export interface GifResult {
 }
 
 export interface GifSource {
-  enabled(): boolean;
-  setEnabled(on: boolean): void;
-  search(query: string, maxBytes: number, signal: AbortSignal): Promise<readonly GifResult[]>;
-  preview(result: GifResult, signal: AbortSignal): Promise<Uint8Array>;
-  file(result: GifResult, signal: AbortSignal): Promise<Uint8Array>;
+  /** The switch belongs to one identity, like its privacy level. */
+  enabled(profile: string): boolean;
+  setEnabled(profile: string, on: boolean): void;
+  search(profile: string, query: string, maxBytes: number, signal: AbortSignal): Promise<readonly GifResult[]>;
+  preview(profile: string, result: GifResult, signal: AbortSignal): Promise<Uint8Array>;
+  file(profile: string, result: GifResult, signal: AbortSignal): Promise<Uint8Array>;
 }
 
 /** Whether a message's text is the credit of a Commons GIF, so the receiver can be offered the same service. */

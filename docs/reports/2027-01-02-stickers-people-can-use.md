@@ -69,6 +69,13 @@ the app (Chromium): results, thumbnails and sending worked.
 the Beacon's interface (a wire change), every Beacon updated, and gate PR-007 for a fetching Beacon; Wikimedia does not
 say a proxy is allowed. It would hide the person's address from Wikimedia but not what they search for. Animated previews.
 
+**Privacy levels** (operator ruling, in ADR-0475) now bind Commons: stronger warning at Hardened, nothing outside at
+Maximum. A browser test counts requests at Maximum. "Show once / Always show" applies to provider-hosted GIFs, so it
+arrives with GIPHY.
+
+**Sticker art and names** were checked for international use: 20 plain English names, no culture-specific words. The
+drawings use a thumbs-up and a four-leaf clover, which read differently in a few places.
+
 **For the operator**
 
 1. GIPHY: a GIF could only travel as a reference that the receiver loads from GIPHY. It needs a new message field, an API
