@@ -18134,6 +18134,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/sqlite-home/AGENT_SETUP.md",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/sqlite-home/CLOUD.md",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -18170,6 +18177,13 @@
     },
     {
       "path": "infra/sqlite-home/deploy/om-home.service",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/sqlite-home/gcp.sh",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",
@@ -18275,6 +18289,13 @@
     },
     {
       "path": "infra/sqlite-home/test/ci-keys.mjs",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/sqlite-home/test/gcp.test.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

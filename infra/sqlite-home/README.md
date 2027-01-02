@@ -2,6 +2,19 @@
 
 This Home serves OM mailboxes, discovery and first contact, key material, wake sockets, temporary encrypted blobs and the recovery store. It runs on a machine you control and uses local SQLite storage. The app's connected wake channel works over HTTPS. Browser push registration is disabled.
 
+## Let an AI agent set it up
+
+Paste this to an AI agent that can run commands on your server (or guide you while you run them):
+
+```text
+Help me set up my own OM Beacon. Read and follow
+https://github.com/lonunjie/om/blob/main/infra/sqlite-home/AGENT_SETUP.md
+Ask me before anything that costs money. I will type all passwords and payment details myself.
+Finish only when `sudo om-beacon check` passes.
+```
+
+The link points at `main`, which only reviewed changes reach, so the instructions stay current; whatever they say, the installer accepts only signed releases. (There is no Beacon release tag yet. Once there is, a prompt may pin one to freeze the instructions too.)
+
 ## Install on a Debian or Ubuntu server (recommended)
 
 You need a server you control (x86-64 or ARM64, Debian 12+ or Ubuntu 22.04+), with ports 80 and 443 reachable from the internet, and a **domain name that points to its IP address**: your own (`beacon.example.org`), or a free name from a dynamic-DNS service such as [DuckDNS](https://www.duckdns.org). Copy the setup value OM shows when you add your own Beacon.
@@ -19,6 +32,7 @@ After that there is nothing to do. Security updates of the operating system inst
 
 | Command | What it does |
 |---|---|
+| `sudo om-beacon check` | tests everything and says what to fix |
 | `sudo om-beacon status` | version, whether it answers, automatic updates, backups |
 | `sudo om-beacon update` | install the newest signed release now |
 | `sudo om-beacon auto on\|off` | automatic updates |

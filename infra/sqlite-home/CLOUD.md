@@ -13,30 +13,18 @@ Checked on 2027-01-02 against Google's [free tier](https://docs.cloud.google.com
 
 Set a [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets) before anything else. It warns you; it does not stop the spending.
 
-These commands have **not been tried on a real Google Cloud project**.
+**Not tried on a real Google Cloud project** (its logic is tested against a stand-in for `gcloud`).
 
-1. Open [Cloud Shell](https://shell.cloud.google.com), pick your project, and create the VM with a fixed address and the web ports open.
+1. Open [Cloud Shell](https://shell.cloud.google.com) and pick your project. Have your domain name and the setup value OM shows.
+2. Run the guided setup. It shows the cost, asks before creating anything, waits while you point your name at the new address, installs the Beacon and checks it. If it stops, run the same command again.
 
 ```sh
-gcloud services enable compute.googleapis.com
-gcloud compute addresses create om-beacon --region=us-central1
-gcloud compute instances create om-beacon --zone=us-central1-a --machine-type=e2-micro \
-  --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=30GB --boot-disk-type=pd-standard \
-  --address=om-beacon --tags=om-beacon
-gcloud compute firewall-rules create om-beacon-web --allow=tcp:80,tcp:443 --target-tags=om-beacon
-gcloud compute addresses describe om-beacon --region=us-central1 --format='value(address)'
+curl -fsSLO https://raw.githubusercontent.com/lonunjie/om/main/infra/sqlite-home/gcp.sh
+bash gcp.sh --domain beacon.example.org --setup-value <value OM shows>
 ```
 
-2. Point your domain name at the address the last command printed.
-3. Sign in to the VM and install, as in [the README](README.md#install-on-a-debian-or-ubuntu-server-recommended).
+To stop paying, remove the VM, the address and the firewall rule (an address left unused costs more than one in use).
 
 ```sh
-gcloud compute ssh om-beacon --zone=us-central1-a
-```
-
-To stop paying, delete both the VM and the address (an address left unused costs more than one in use).
-
-```sh
-gcloud compute instances delete om-beacon --zone=us-central1-a
-gcloud compute addresses delete om-beacon --region=us-central1
+bash gcp.sh --delete
 ```
