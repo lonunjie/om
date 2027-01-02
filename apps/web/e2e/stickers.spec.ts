@@ -7,8 +7,23 @@ import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrI
 const APP = "http://localhost:4179";
 test.use({ baseURL: APP });
 
+// A one-pixel GIF stands in for Wikimedia Commons (ADR-0475); every request to it is counted.
+const GIF = Buffer.from("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64");
+const FOUND = { query: { pages: [{ index: 1, title: "File:Waving cat.gif", imageinfo: [{
+  mime: "image/gif", size: GIF.length, url: "https://upload.wikimedia.org/e2e/cat.gif", thumburl: "https://upload.wikimedia.org/e2e/cat-200.gif",
+  descriptionurl: "https://commons.wikimedia.org/wiki/File:Waving_cat.gif",
+  extmetadata: { Artist: { value: "Ann" }, LicenseShortName: { value: "CC BY 4.0" } },
+}] }] } };
+
 test("Alice adds the starter stickers, makes her own and shares them with Bob", async ({ page, browserName }) => {
   test.setTimeout(150_000);
+  const asked: string[] = [];
+  const cors = { "access-control-allow-origin": "*" };
+  await page.context().route(/^https:\/\/(commons|upload)\.wikimedia\.org\//, async (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url.hostname);
+    await (url.hostname.startsWith("commons") ? route.fulfill({ json: FOUND, headers: cors }) : route.fulfill({ body: GIF, contentType: "image/gif", headers: cors }));
+  });
   await noPasskeys(page);
   await page.addInitScript(() => { Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }); });
   await page.goto("/");
@@ -49,6 +64,19 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   const close = () => picker.getByRole("button", { name: "Close", exact: true }).click();
 
   await openStickers();
+  await picker.getByRole("button", { name: "GIFs", exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Turn on Wikimedia Commons" })).toBeVisible();
+  expect(asked).toEqual([]);
+  await picker.getByRole("button", { name: "Turn on Wikimedia Commons" }).click();
+  await picker.getByRole("searchbox", { name: "Search GIFs" }).fill("cat");
+  expect(asked).toEqual([]); // nothing while typing
+  await picker.getByRole("button", { name: "Search", exact: true }).click();
+  const gif = picker.getByRole("button", { name: "Send Waving cat, by Ann, CC BY 4.0" });
+  await expect(gif.locator("canvas")).toBeVisible();
+  await gif.click();
+  await expect(picker.getByText("GIF sent.")).toBeVisible();
+  await picker.getByRole("button", { name: "Turn off Wikimedia Commons" }).click();
+  await picker.getByRole("button", { name: "Back" }).click();
   await picker.getByRole("button", { name: "Add OM’s starter stickers" }).click();
   await picker.getByRole("button", { name: "Install OM starter stickers" }).click();
   await picker.getByRole("button", { name: "OM starter stickers" }).click();
@@ -97,4 +125,8 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   const review = page.getByRole("dialog", { name: "Review pack" });
   await review.getByRole("button", { name: "Install My stickers" }).click();
   await expect(review.getByText("Pack saved on this device.")).toBeVisible();
+  // Bob got the GIF from Alice, with its credit, and this page asked Wikimedia only for what Alice did.
+  await review.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("log", { name: "Messages" }).getByText(/Waving cat.*Ann.*CC BY 4\.0/)).toBeVisible();
+  expect(asked).toEqual(["commons.wikimedia.org", "upload.wikimedia.org", "upload.wikimedia.org"]);
 });

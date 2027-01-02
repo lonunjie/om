@@ -7,16 +7,22 @@ import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
 import { Canvas } from "./Asset";
 import { MakeSticker } from "./MakeSticker";
+import { GifPanel } from "./GifPanel";
+import { gifCredit, type GifResult } from "./gif";
 import type { ExpressiveCopy } from "./copy";
 import type { ExpressiveSurface } from "./host";
 import "./expressive.css";
 
 type PickerItem = ExpressivePicker["items"][number];
 type Packs = ExpressiveQueryResult["packs"];
+/** Larger results are not offered: a picker is not a download manager. */
+const GIF_MAX_BYTES = 8 * 1024 * 1024;
+
 type Panel =
   | { kind: "packs"; packs: Packs }
   | { kind: "items" | "details" | "remove"; picker: ExpressivePicker }
   | { kind: "make" }
+  | { kind: "gifs" }
   | { kind: "review"; preview: ExpressivePackPreview; updating: boolean; file?: { ticket: number; sender?: string } };
 
 interface ControlProps {
@@ -272,6 +278,30 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   };
 
   const canMake = reactionTo === undefined && surface.files !== undefined && services.client.expressive !== undefined;
+  // The picked GIF is sealed and sent like any file, with its credit as the text (ADR-0475).
+  const sendGif = (gif: GifResult) => {
+    run(copy.gifSending, copy.gifSendFailed, async (signal) => {
+      const attachments = services.client.attachments;
+      if (conversationId === undefined || attachments === undefined || surface.gifs === undefined) return;
+      const bytes = await surface.gifs.file(gif, signal);
+      const prepared = await attachments.prepare(ctx, bytes, { mediaType: "image/gif", filename: "animation.gif" });
+      if (!prepared.ok || cancelled(signal)) { if (!cancelled(signal)) setStatus(copy.gifSendFailed); return; }
+      const r = resolveIntent(services, "send-attachments", {
+        conversationId, text: gifCredit(gif), attachments: [{ blobId: prepared.blobId }],
+        ...(threadRootId === undefined ? {} : { threadRootId }),
+      });
+      if (r.status !== "intent") throw new Error("send refused");
+      const handle = await services.client.dispatch(r.intent);
+      const outcome = await settledOutcome(services, handle.operationId);
+      if (cancelled(signal)) return;
+      setStatus(outcome.kind === "Rejected" ? copy.gifSendFailed : copy.gifSent);
+      if (outcome.kind === "Committed") onSent?.();
+    });
+  };
+  const gifBytes = (services.client.attachments?.limits()?.maxBlobBytes ?? 0) - 16;
+  const gifButton = surface.gifs === undefined || reactionTo !== undefined || conversationId === undefined || gifBytes <= 0 ? null
+    : <Button disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "gifs" }); }}>{copy.gifs}</Button>;
+
   const makeButton = !canMake ? null
     : <Button disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "make" }); }}>{copy.makeSticker}</Button>;
 
@@ -421,6 +451,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       {panel?.kind === "packs" ? <>
         <h3 data-expressive-heading tabIndex={-1}>{copy.packs}</h3>
         {makeButton}
+        {gifButton}
         {starter === undefined || panel.packs.some(([, pack]) => pack.title === copy.starterTitle) ? null : <Button disabled={busy}
           variant={panel.packs.length === 0 ? "primary" : "quiet"} onClick={() => {
             run(copy.loading, copy.reviewFailed, async (signal) => {
@@ -450,6 +481,11 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
         }}>{copy.review}</Button>}
       </> : null}
       {panel?.kind === "items" && conversationId !== undefined ? showItems(panel.picker) : null}
+      {panel?.kind === "gifs" && surface.gifs !== undefined ? <>
+        <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
+        <h3 data-expressive-heading tabIndex={-1}>{copy.gifs}</h3>
+        <GifPanel copy={copy} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} onPick={sendGif} onStatus={setStatus} />
+      </> : null}
       {panel?.kind === "make" ? <>
         <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
         <h3 data-expressive-heading tabIndex={-1}>{copy.makeSticker}</h3>

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MPL-2.0
+// GIF search inside the sticker picker (ADR-0475): the provider's own notice first, then a search that runs only on a press.
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "../shell/primitives/Button";
+import type { ExpressiveCopy } from "./copy";
+import type { GifResult, GifSource } from "./gif";
+
+// Read again after an await: the search may have been replaced meanwhile.
+const stopped = (signal: AbortSignal): boolean => signal.aborted;
+
+interface Shown { readonly result: GifResult; readonly bytes: Uint8Array | null }
+
+/** The first frame only: the results never move on their own. */
+function Still({ bytes }: { readonly bytes: Uint8Array }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let gone = false;
+    void createImageBitmap(new Blob([bytes.slice()], { type: "image/gif" })).then((bitmap) => {
+      const node = canvas.current;
+      if (!gone && node !== null) {
+        node.width = bitmap.width;
+        node.height = bitmap.height;
+        node.getContext("2d")?.drawImage(bitmap, 0, 0);
+      }
+      bitmap.close();
+    }).catch(() => undefined);
+    return () => { gone = true; };
+  }, [bytes]);
+  return <canvas ref={canvas} aria-hidden="true" />;
+}
+
+export function GifPanel({ copy, source, maxBytes, disabled, onPick, onStatus }: {
+  readonly copy: ExpressiveCopy;
+  readonly source: GifSource;
+  readonly maxBytes: number;
+  readonly disabled: boolean;
+  readonly onPick: (result: GifResult) => void;
+  readonly onStatus: (status: string) => void;
+}) {
+  const [on, setOn] = useState(() => source.enabled());
+  const [query, setQuery] = useState("");
+  const queryId = useId();
+  const [shown, setShown] = useState<readonly Shown[]>([]);
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => { running.current?.abort(); }, []);
+
+  const search = async () => {
+    running.current?.abort();
+    const controller = new AbortController();
+    running.current = controller;
+    const { signal } = controller;
+    setShown([]);
+    onStatus(copy.gifSearching);
+    try {
+      const results = await source.search(query.trim(), maxBytes, signal);
+      if (stopped(signal)) return;
+      let list: Shown[] = results.map((result) => ({ result, bytes: null }));
+      setShown(list);
+      onStatus(results.length === 0 ? copy.gifNone : "");
+      // Three at a time, as Wikimedia asks of a client without an account.
+      let next = 0;
+      const worker = async () => {
+        while (next < results.length && !stopped(signal)) {
+          const at = next++;
+          const result = results[at];
+          if (result === undefined) continue;
+          const bytes = await source.preview(result, signal).catch(() => null);
+          if (stopped(signal)) return;
+          list = list.map((item, i) => i === at ? { result, bytes } : item);
+          setShown(list);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    } catch {
+      if (!stopped(signal)) onStatus(copy.gifFailed);
+    }
+  };
+
+  if (!on) {
+    return <>
+      <p>{copy.gifNotice}</p>
+      <Button onClick={() => { source.setEnabled(true); setOn(true); onStatus(""); }}>{copy.gifTurnOn}</Button>
+    </>;
+  }
+  return <>
+    <form onSubmit={(event) => { event.preventDefault(); if (query.trim() !== "") void search(); }}>
+      <label htmlFor={queryId}>{copy.gifQuery}</label>
+      <input id={queryId} type="search" maxLength={100} value={query} onChange={(event) => { setQuery(event.currentTarget.value); }} />
+      <Button type="submit" disabled={disabled || query.trim() === ""}>{copy.gifSearch}</Button>
+    </form>
+    <ul className="om-expressive-picker__grid">
+      {shown.map(({ result, bytes }) => <li key={result.id}>
+        <button type="button" className="om-expressive-picker__tile" disabled={disabled} aria-label={copy.gifSend(result.title, result.author, result.license)}
+          onClick={() => { running.current?.abort(); onPick(result); }}>
+          {bytes === null ? <span>{result.title}</span> : <Still bytes={bytes} />}
+        </button>
+      </li>)}
+    </ul>
+    <Button variant="quiet" onClick={() => { running.current?.abort(); source.setEnabled(false); setOn(false); setShown([]); onStatus(""); }}>{copy.gifTurnOff}</Button>
+  </>;
+}

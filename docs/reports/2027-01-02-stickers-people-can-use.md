@@ -46,3 +46,29 @@ ADR-0254 ships no catalog or link resolver, and ADR-0250 point 5 says the projec
 
 **Recommendation:** stay with A. If you want browsing later, C: it reuses channels and adds no new party. Neither B nor C
 lets anyone vouch that a pack is safe to use under its licence.
+
+## GIF search (added the same day, [ADR-0475](../../decisions/ADR-0475-gif-search-off-until-turned-on-starting-with-wikimedia-commons.md))
+
+Built: **GIFs** in the sticker picker, from Wikimedia Commons. Off until turned on from the picker, on a screen saying what
+Wikimedia sees; a search only on **Search**; the chosen GIF is sent as a sealed attachment with title, author, licence and
+source as its text, so the receiver contacts nobody. No key, no policy (CSP) change.
+
+What the providers allow (read 2027-01-02; the table is in ADR-0475):
+
+- **GIPHY:** no proxy, no caching, no copies. Its terms and privacy pages refused to load, so only the developer docs were
+  read. Not built.
+- **Klipy:** no proxy and no copies without its written approval. Not built.
+- **Tenor:** takes no new API clients.
+- **Commons:** reuse under each file's licence. A proxy is not addressed, so there is no Beacon route.
+
+**Not built, from what was asked:** saved GIFs of one's own; on a received GIF, save and "turn on the same service" (Forward
+already sends it on); GIPHY's "Show once / Always show"; a route through the person's Beacon. Results show a still first
+frame. Not tried against live Commons search from the app, only a stand-in (Commons answered "too busy" when checked).
+
+**For the operator**
+
+1. GIPHY: a GIF could only travel as a reference that the receiver loads from GIPHY. It needs a new message field, an API
+   key and GIPHY's terms read by someone whose browser can open them.
+2. Keys: a key typed in by each person ties nobody to SeedLife but is not "easy for grandma". A SeedLife key in the app is
+   easy and makes SeedLife's account something the product depends on. Recommended: do neither until GIPHY's terms are read.
+3. Klipy: worth asking for written approval to send copies, if a second provider is wanted.

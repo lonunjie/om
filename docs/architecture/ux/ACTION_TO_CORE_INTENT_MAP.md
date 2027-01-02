@@ -51,6 +51,7 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `add-sticker` | `AddSticker(label, image)` (ADR-0474) | a picture made into a sticker on this device; Core strips metadata and checks the limits; nothing is sent |
 | `remove-sticker` | `RemoveSticker(item_id)` (ADR-0474) | deletes one of the person's own stickers on this device; copies already sent stay |
 | send a pack in a chat | `ExportPackFile(pack_id)` → `SendAttachments` (ADR-0254, ADR-0474) | an ordinary attachment; the receiver reviews it before installing |
+| search GIFs and send one | host request to the provider the person turned on, then `SendAttachments` (ADR-0475) | nothing is asked of a provider before it is turned on; the receiver contacts nobody |
 
 ## People, discovery and onboarding
 

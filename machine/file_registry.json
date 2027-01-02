@@ -2615,6 +2615,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/commonsGifs.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/commonsGifs.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/diagLog.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -10456,6 +10470,13 @@
     },
     {
       "path": "decisions/ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
+      "path": "decisions/ADR-0475-gif-search-off-until-turned-on-starting-with-wikimedia-commons.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -21207,6 +21228,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/expressive/GifPanel.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/expressive/MakeSticker.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -21229,6 +21257,13 @@
     },
     {
       "path": "packages/om-ui/src/expressive/expressive.css",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/expressive/gif.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

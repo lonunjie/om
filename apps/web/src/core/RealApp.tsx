@@ -1,6 +1,7 @@
 // The application composed over the REAL Core (om_wasm.wasm): profile vaults and their encrypted stores, onboarding,
 // unlock, the connected shell and an identity switcher. The provider is injected: production passes none and the
 // shell says so; the e2e build passes a clearly-named loopback. Nothing here knows what the provider is.
+import { commonsGifs } from "./commonsGifs";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { asOperationId, asProfileId, webInviteLink, type ConversationId, type CoreClient, type DeviceVault, type EncryptedKv, type ProfileExecutionContext, type ProfileId, type PlatformAdapter } from "@om/platform-api";
 import { browserVaultEnv, createEncryptedKv, createWebDeviceVault, createWebPlatform } from "@om/web-platform";
@@ -455,7 +456,7 @@ function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv
     if (rt.describeExpressive === undefined) return undefined;
     const capability = platform.expressiveMedia();
     const files = platform.files();
-    return { describe: rt.describeExpressive, starter: starterPack, ...(files.state === "unavailable" ? {} : { files: files.api }), readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
+    return { describe: rt.describeExpressive, starter: starterPack, gifs: commonsGifs(), ...(files.state === "unavailable" ? {} : { files: files.api }), readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
   }, [rt, platform]);
   // Without the groups module on this device, the first use fetches and verifies it and restarts the app onto it (ADR-0187).
   // The engineering module carries the group engine; never offer a switch to another module from that build.
