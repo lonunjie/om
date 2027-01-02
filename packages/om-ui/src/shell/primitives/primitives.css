@@ -167,12 +167,12 @@ input[type="checkbox"], input[type="radio"] {
 :where(input, textarea)::placeholder { color: var(--om-color-text-muted); }
 :where(input, textarea, select)[aria-invalid="true"] { border-color: var(--om-color-danger-fg); }
 
-/* A problem looks like one and arrives where it can be seen: the danger tint, a bar, and one short rise (none with reduced
+/* A problem looks like one and arrives where it can be seen: the danger tint, a thin edge, and one short rise (none with reduced
    motion, where the tokens are zero). role="alert" also reads it aloud. Zero specificity: a screen's own style wins. */
 :where(p, span)[role="alert"] {
   display: block;
   padding: var(--om-space-3) var(--om-space-4);
-  border-inline-start: 3px solid var(--om-color-danger-fg);
+  border: 1px solid color-mix(in srgb, var(--om-color-danger-fg) 35%, transparent);
   border-radius: var(--om-radius-md);
   background: var(--om-color-danger-bg);
   color: var(--om-color-danger-fg);

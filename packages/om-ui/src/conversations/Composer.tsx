@@ -343,16 +343,18 @@ export function Composer({ services, conversationId, copy, peerName, peerAccount
       )}
       <LinkDraft link={link} copy={att.linkPreview} busy={busy} offer={items.length === 0} spellCheck={inputPrivacy.spellcheck} />
       {mentions.picker}
-      <ComposerMore label={copy.composer.more} closeLabel={copy.composer.moreClose} items={more} />
-      <textarea
-        ref={input} className="om-composer__input" aria-label={copy.composer.label} placeholder={copy.composer.placeholder} rows={1}
-        value={draft} spellCheck={inputPrivacy.spellcheck} autoComplete={inputPrivacy.autocomplete} autoCorrect={inputPrivacy.autocomplete}
-        onChange={mentions.onChange} onKeyDown={onKeyDown} onPaste={onPaste} onSelect={mentions.onSelect} {...mentions.inputProps}
-      />
-      {trailing}
-      {voiceTrails
-        ? <IconButton className="om-composer__send" label={att.recordVoice} icon={<Icon name="mic" />} disabled={busy} onClick={() => { void startVoice(); }} />
-        : <IconButton type="submit" className="om-composer__send" data-variant="primary" label={copy.composer.send} icon={<Icon name="send" />} disabled={busy || recording !== null || !sendable} />}
+      <div className="om-composer__pill">
+        <ComposerMore label={copy.composer.more} closeLabel={copy.composer.moreClose} items={more} />
+        <textarea
+          ref={input} className="om-composer__input" aria-label={copy.composer.label} placeholder={copy.composer.placeholder} rows={1}
+          value={draft} spellCheck={inputPrivacy.spellcheck} autoComplete={inputPrivacy.autocomplete} autoCorrect={inputPrivacy.autocomplete}
+          onChange={mentions.onChange} onKeyDown={onKeyDown} onPaste={onPaste} onSelect={mentions.onSelect} {...mentions.inputProps}
+        />
+        {trailing}
+        {voiceTrails
+          ? <IconButton className="om-composer__send" label={att.recordVoice} icon={<Icon name="mic" />} disabled={busy} onClick={() => { void startVoice(); }} />
+          : <IconButton type="submit" className="om-composer__send" data-variant="primary" label={copy.composer.send} icon={<Icon name="send" />} disabled={busy || recording !== null || !sendable} />}
+      </div>
       {notice === null ? null : <p className="om-composer__notice" role="alert">{notice}</p>}
     </form>
     {stickers !== undefined && stickersOpen ? <ExpressivePickerSheet services={services} surface={stickers} conversationId={conversationId} onClose={() => { setStickersOpen(false); }} /> : null}

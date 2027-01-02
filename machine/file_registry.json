@@ -16370,6 +16370,13 @@
       "authority": "design_reference"
     },
     {
+      "path": "docs/ux-design/design-decisions/ADR-UIUX-0030-desktop-feedback-one-search-one-composer-pill.md",
+      "class": "design_artifact",
+      "domain": "ux_accessibility_personalization",
+      "license": "CC-BY-SA-4.0",
+      "authority": "design_reference"
+    },
+    {
       "path": "docs/ux-design/metadata-exposure.logical.schema.json",
       "class": "design_artifact",
       "domain": "metadata_privacy",

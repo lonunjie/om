@@ -1409,7 +1409,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           conversationOpen={settings !== "menu"}
           onBack={back2}
           list={(
-            <SettingsMenu
+            <SettingsMenu searchField={mode === "compact"}
               page={settings} onOpen={(page) => { openSettings(page); }} pages={ALL_PAGES.filter(pageOn)} sectionOn={sectionOn}
               name={name} address={myAddress} photo={mine.photo}
               onSafetyCode={safetyCode === undefined ? undefined : () => { go({ kind: "safety-code" }); }}
@@ -1431,7 +1431,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
                       {settings === "profile" ? (
                         <div className="om-settings-profile">
                           <span className="om-settings-profile__avatar" data-setting="profile.photo">
-                            <PhotoPicker name={name} photo={mine.photo} copy={t.photo.picker} size="md" onPick={changePhoto} onRemove={() => { changePhoto(null); }} />
+                            <PhotoPicker name={name} photo={mine.photo} copy={t.photo.picker} size="lg" onPick={changePhoto} onRemove={() => { changePhoto(null); }} />
                             {photoProblem ? <span role="alert" className="om-photo-picker__problem">{t.photo.failed}</span> : null}
                           </span>
                           <span className="om-menu__text"><span className="om-menu__title">{name}</span><span className="om-menu__hint">{myAddress ?? t.settingsProfile.noAddress}</span></span>
@@ -1679,7 +1679,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             onDraftChange={(next, sent) => { writeDraft(selected, next, sent); }}
             onSent={() => { setGroupTick((n) => n + 1); groups.refresh(); }}
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }} onRestoreReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }}
-            trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
+            {...(mode === "compact" ? { trailing: <OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} /> } : {})}
             {...(shared.has(selected) ? { incoming: shared.get(selected) as readonly PickedFile[], onIncomingTaken: () => { setShared((m) => { const n = new Map(m); n.delete(selected); return n; }); } } : {})}
           />
         ) : guest?.stage === "send_waits" && selected !== null ? (
@@ -1704,7 +1704,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             replyTo={replies.get(selected) ?? null} onCancelReply={() => { endReply(selected); }} onRestoreReply={(target) => { setReplies((m) => new Map(m).set(selected, target)); }}
             linkPreviews={linkPreviews && !disappearing}
             {...(expressive !== undefined && list.status === "ready" && list.value.some((c) => c.id === selected && c.relationship === "active") ? { expressive } : {})}
-            trailing={<OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} />}
+            {...(mode === "compact" ? { trailing: <OmnibarTrigger variant="icon" copy={omnibarCopy} onOpen={openOmni} /> } : {})}
           />
         )}
       />
@@ -1830,8 +1830,10 @@ export const PAGE_TINT: Readonly<Partial<Record<SettingsPageId, (typeof TINTS)[n
  * Settings (ADR-UIUX-0019): the profile card, the seven main-list rows and a small Advanced row. Reached from the profile area,
  * not a tab: Chats stays the compact root. Typing anywhere searches it, by the new names and the old ones.
  */
-function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, onSafetyCode, onBack }: {
+function SettingsMenu({ searchField, page, onOpen, pages, sectionOn, name, address, photo, onSafetyCode, onBack }: {
   readonly photo?: string | undefined;
+  /** A phone searches settings here; a wide window has the top bar's search, which finds them too. */
+  readonly searchField: boolean;
   /** On a phone, the way back to Chats is a button at the top (nothing sits at the bottom but search). */
   readonly onBack?: (() => void) | undefined;
   readonly page: SettingsPage; readonly onOpen: (p: SettingsPageId) => void; readonly pages: readonly SettingsPageId[];
@@ -1881,7 +1883,7 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, on
         {onBack === undefined ? null : <IconButton label={t.backToChats} icon={<Icon name="back" />} onClick={onBack} />}
         <Text as="h1" size="xl" weight="bold">{t.settingsHeading}</Text>
       </header>
-      <div className="om-page om-menu__search">
+      {!searchField ? null : <div className="om-page om-menu__search">
         <label className="om-search">
           <span className="om-search__icon" aria-hidden="true"><Icon name="search" size={20} /></span>
           <span className="om-visually-hidden">{t.settingsSearch.label}</span>
@@ -1891,7 +1893,7 @@ function SettingsMenu({ page, onOpen, pages, sectionOn, name, address, photo, on
             onChange={(e) => { setQuery(e.target.value); }} onKeyDown={onSearchKey}
           />
         </label>
-      </div>
+      </div>}
       {!searching ? (
         <button type="button" className="om-menu__row om-settings-card" aria-current={page === "profile" ? "page" : undefined} aria-label={t.settingsProfile.open(name, address ?? t.settingsProfile.noAddress)} onClick={() => { onOpen("profile"); }}>
           <span className="om-settings-card__avatar" aria-hidden="true"><Avatar name={name} photo={photo} /></span>

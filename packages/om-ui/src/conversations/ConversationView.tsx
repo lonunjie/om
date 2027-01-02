@@ -365,7 +365,7 @@ export function ConversationView({ services, conversationId, copy, recoveryCopy,
         {onBack ? <IconButton className="om-conv-view__back" label={copy.view.back} icon={<Icon name="back" />} onClick={onBack} /> : null}
         {cue === null ? <Avatar name={shownName(view.summary)} photo={photoOf(conversationId, view.summary.photoTag)} /> : <PatternAvatar seed={conversationId} />}
         <div className="om-conv-view__who">
-          <Text as="h2" size="lg" weight="bold">{cue === null || sameNameCopy === undefined ? shownName(view.summary) : <bdi>{sameNameCopy.of(shownName(view.summary), cue.index, cue.of)}</bdi>}</Text>
+          <Text as="h2" size="lg" weight="bold"><button type="button" className="om-conv-view__name" title={copy.contact.open(shownName(view.summary))} onClick={() => { setContactOpen(true); }}>{cue === null || sameNameCopy === undefined ? shownName(view.summary) : <bdi>{sameNameCopy.of(shownName(view.summary), cue.index, cue.of)}</bdi>}</button></Text>
           {cue === null || sameNameCopy === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-conv-view__samename" data-samename={cue.kind}><bdi>{contactsLine(sameNameCopy, cue)}</bdi></Text>}
           {view.summary.nickname === undefined ? null : <Text as="p" size="sm" tone="secondary" className="om-conv-view__original"><bdi>{view.summary.displayName}</bdi></Text>}
           {services.presence === undefined ? null : <PresenceStatus service={services.presence} conversationId={conversationId} copy={copy.presence} />}

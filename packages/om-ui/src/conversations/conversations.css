@@ -223,6 +223,12 @@ ol.om-richtext__list { list-style: decimal; }
 .om-composer__input { flex: 1 1 auto; min-inline-size: 0; box-sizing: border-box; min-block-size: var(--om-target-min); max-block-size: 10rem; padding: calc((var(--om-target-min) - var(--om-text-md-line)) / 2 - 1px) var(--om-space-4); border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-canvas); color: var(--om-color-text-primary); font: inherit; line-height: var(--om-text-md-line); resize: none; transition: border-color var(--om-motion-quick) var(--om-ease-enter); }
 .om-composer__input::placeholder { color: var(--om-color-text-muted); }
 .om-composer__more { flex: none; }
+/* One pill: "+" at the start, the words, then voice or Send. The box inside has no edge of its own; the pill shows focus. */
+.om-composer__pill { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: flex-end; min-inline-size: 0; box-sizing: border-box; padding: 2px; border: 1px solid var(--om-color-border); border-radius: var(--om-radius-lg); background: var(--om-color-bg-canvas); transition: border-color var(--om-motion-quick) var(--om-ease-enter); }
+.om-composer__pill:has(> .om-composer__input:focus-visible) { border-color: var(--om-color-accent); box-shadow: 0 0 0 2px var(--om-color-focus-ring); }
+.om-composer__pill > .om-composer__input { border: 0; background: transparent; box-shadow: none; padding-inline: var(--om-space-2); }
+.om-composer__pill > .om-composer__input:focus-visible { outline: none; box-shadow: none; }
+@media (forced-colors: active) { .om-composer__pill:has(> .om-composer__input:focus-visible) { outline: 3px solid Highlight; } }
 .om-composer__send { flex: none; inline-size: var(--om-target-min); block-size: var(--om-target-min); }
 .om-composer__notice { flex-basis: 100%; margin: 0; color: var(--om-color-danger-fg); font-size: var(--om-text-sm-size); }
 .om-composer { flex-wrap: wrap; }
@@ -230,10 +236,9 @@ ol.om-richtext__list { list-style: decimal; }
 /* Large text on a small screen: the box takes its own line, so its words are not stacked one letter at a time beside the buttons. */
 .om-composer { container-type: inline-size; }
 @container (max-width: 15.9em) {
-  .om-composer > .om-composer__input { flex-basis: 100%; order: 1; }
-  .om-composer > .om-composer__more, .om-composer > .om-composer__input ~ * { order: 2; }
-  .om-composer > .om-composer__more { margin-inline-end: auto; }
-  .om-composer > .om-composer__notice { order: 3; }
+  .om-composer__pill > .om-composer__input { flex-basis: 100%; order: 1; }
+  .om-composer__pill > .om-composer__more, .om-composer__pill > .om-composer__input ~ * { order: 2; }
+  .om-composer__pill > .om-composer__more { margin-inline-end: auto; }
 }
 
 /* ---- requests and notices ---- */
@@ -500,3 +505,8 @@ ol.om-richtext__list { list-style: decimal; }
 .om-conv-list__cue[data-way="pin"] { inset-inline-end: calc(100% + var(--om-space-3)); }
 .om-conv-list__cue[data-way="archive"] { inset-inline-start: calc(100% + var(--om-space-3)); }
 .om-conv-list__row[data-armed] .om-conv-list__cue { opacity: 1; color: var(--om-color-accent); }
+
+/* The name in a chat's header opens the contact (their nickname, mute, block). It looks like the name, not a button. */
+.om-conv-view__name { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.om-conv-view__name:focus-visible { outline: 3px solid var(--om-color-focus-ring); outline-offset: 2px; border-radius: var(--om-radius-sm); }
+@media (hover: hover) { .om-conv-view__name:hover { text-decoration: underline; } }

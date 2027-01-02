@@ -7,6 +7,8 @@
 
 .om-page { padding: var(--om-space-4) max(var(--om-space-4), env(safe-area-inset-right)) var(--om-space-4) max(var(--om-space-4), env(safe-area-inset-left)); }
 .om-page:empty { display: none; }
+/* A wide window gives a page a readable column: rows, notes and buttons do not stretch across the whole screen. */
+.om-shell__detail .om-page:not(.om-page--empty) { box-sizing: border-box; inline-size: 100%; max-inline-size: 44rem; }
 /* The wide layout's unselected detail pane: a quiet centred prompt, not a stray line in the corner. */
 .om-page--empty { block-size: 100%; box-sizing: border-box; display: grid; place-items: center; text-align: center; }
 .om-stack { display: grid; gap: var(--om-space-3); }
@@ -202,6 +204,8 @@ a.om-menu__row { text-decoration: none; }
 .om-support__place[aria-disabled="true"] { opacity: .5; pointer-events: none; }
 .om-support__ways { margin: 0; padding-inline-start: var(--om-space-5); display: grid; gap: var(--om-space-2); }
 .om-diag { margin: 0; padding: var(--om-space-3); border: 1px solid var(--om-color-border-subtle); border-radius: var(--om-radius-md); background: var(--om-color-bg-sunken); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--om-text-sm-size); }
+.om-raw__warning { display: flex; gap: var(--om-space-3); padding: var(--om-space-4); border-radius: var(--om-radius-lg); background: var(--om-color-warning-bg); color: var(--om-color-warning-fg); }
+.om-raw__warning .om-text { color: inherit; }
 .om-raw__list { margin: 0; padding: 0; list-style: none; }
 .om-raw__row { display: grid; gap: var(--om-space-2); padding-block: var(--om-space-3); border-block-end: 1px solid var(--om-hairline); }
 .om-raw__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--om-space-1) var(--om-space-3); }

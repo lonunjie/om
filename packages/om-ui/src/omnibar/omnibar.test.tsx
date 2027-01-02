@@ -12,7 +12,7 @@ import { rankEntries, scoreEntry, type OmniEntry } from "./match";
 afterEach(cleanup);
 
 const copy: OmnibarCopy = {
-  name: "Omnibar", triggerText: "Find or do…", openAction: "Open Omnibar", placeholder: "Find or do…", close: "Close Omnibar", results: "Results", suggested: "Suggested",
+  name: "Omnibar", triggerText: "Find or do…", openAction: "Open Omnibar", placeholder: "Find or do…", close: "Close Omnibar", clear: "Clear", results: "Results", suggested: "Suggested",
   kinds: { conversation: "Chat", action: "Action", setting: "Setting", message: "Message", file: "File" }, none: (q) => `Nothing matches ${q}`, count: (n) => `${String(n)} results`,
 };
 const entry = (id: string, kind: OmniEntry["kind"], label: string, run: () => void = () => undefined, extra: Partial<OmniEntry> = {}): OmniEntry => ({ id, kind, label, run, ...extra });

@@ -114,13 +114,16 @@ export function Omnibar({ entries, dynamic, found, copy, onClose }: OmnibarProps
           <VisuallyHidden><span role="status">{copy.count(results.length)}</span></VisuallyHidden>
         </div>
         <div className="om-omni__bar">
-          <IconButton className="om-omni__close" label={copy.close} icon={<Icon name="close" />} onClick={dismiss} />
           <input
             ref={input} type="text" role="combobox" className="om-omni__input" aria-label={copy.name} placeholder={copy.placeholder}
             aria-expanded={results.length > 0} aria-controls={results.length > 0 ? listId : undefined} aria-autocomplete="list"
             aria-activedescendant={armed === undefined ? undefined : optionId(armed.id)} enterKeyHint="go"
             autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
             value={query} onChange={(e) => { setQuery(e.target.value); setArmedId(null); }}
+          />
+          <IconButton
+            className="om-omni__close" label={query === "" ? copy.close : copy.clear} icon={<Icon name="close" />}
+            onClick={() => { if (query === "") { dismiss(); return; } setQuery(""); setArmedId(null); input.current?.focus(); }}
           />
         </div>
       </div>

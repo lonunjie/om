@@ -983,15 +983,17 @@ export function GroupComposer({ services, copy, groupId, draft, onDraftChange, t
       <RecordingBar recording={recording} elapsed={elapsed} att={attachmentCopy} onStop={() => { void stopVoice(); }} onDiscard={discardVoice} />
       <LinkDraft link={link} copy={attachmentCopy.linkPreview} busy={busy} offer={items.length === 0} />
       {mentions.picker}
-      <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
-      <textarea
-        ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={thread !== null ? c.thread.placeholder : topic === null ? c.placeholder : copy.topics.placeholder(topic.title)} rows={1} value={draft}
-        spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={(e) => { if (!pasteFiles(e)) link.onPaste(e); }} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
-      />
-      {trailing}
-      {voiceTrails
-        ? <IconButton className="om-composer__send" label={attachmentCopy.recordVoice} icon={<Icon name="mic" />} disabled={locked || wait > 0} onClick={() => { void startVoice(); }} />
-        : <IconButton type="submit" className="om-composer__send" data-variant="primary" label={c.send} icon={<Icon name="send" />} disabled={locked || recording !== null || wait > 0 || !sendable} />}
+      <div className="om-composer__pill">
+        <ComposerMore label={c.more} closeLabel={c.moreClose} items={more} />
+        <textarea
+          ref={input} className="om-composer__input" aria-label={c.composerLabel} placeholder={thread !== null ? c.thread.placeholder : topic === null ? c.placeholder : copy.topics.placeholder(topic.title)} rows={1} value={draft}
+          spellCheck={false} autoComplete="off" autoCorrect="off" readOnly={waiting} onChange={mentions.onChange} onPaste={(e) => { if (!pasteFiles(e)) link.onPaste(e); }} onSelect={mentions.onSelect} onKeyDown={onKeyDown} {...mentions.inputProps}
+        />
+        {trailing}
+        {voiceTrails
+          ? <IconButton className="om-composer__send" label={attachmentCopy.recordVoice} icon={<Icon name="mic" />} disabled={locked || wait > 0} onClick={() => { void startVoice(); }} />
+          : <IconButton type="submit" className="om-composer__send" data-variant="primary" label={c.send} icon={<Icon name="send" />} disabled={locked || recording !== null || wait > 0 || !sendable} />}
+      </div>
       {slow === null || next == null ? null : <p className="om-composer__notice">{wait > 0 ? `${copy.moderation.slowOn(slow)} · ${copy.moderation.slowLeft(wait)}` : copy.moderation.slowOn(slow)}</p>}
       {notice === null ? null : <p className="om-composer__notice" role="status">{notice}</p>}
     </form>

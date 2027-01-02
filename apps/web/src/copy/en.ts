@@ -1157,7 +1157,7 @@ export interface AppStrings {
   readonly storageUsed: { readonly heading: string; readonly used: (amount: string) => string; readonly unknown: string; readonly kept: string; readonly mayClear: string; readonly where: string };
   readonly settingsAdvanced: {
     readonly diagnostics: { readonly heading: string; readonly intro: string; readonly copy: string; readonly copied: string; readonly copyFailed: string; readonly lines: { readonly version: string; readonly build: string; readonly platform: string; readonly installed: string; readonly online: string; readonly offlineReady: string; readonly storage: string; readonly theme: string }; readonly yes: string; readonly no: string; readonly unknown: string };
-    readonly editAll: { readonly heading: string; readonly warning: string; readonly search: string; readonly none: (query: string) => string; readonly current: string; readonly default: string; readonly noValue: string; readonly actionKind: string; readonly reset: string; readonly isDefault: string; readonly open: string; readonly tier: (n: number) => string; readonly onPage: (page: string) => string };
+    readonly editAll: { readonly heading: string; readonly warning: string; readonly accept: string; readonly search: string; readonly none: (query: string) => string; readonly current: string; readonly default: string; readonly noValue: string; readonly actionKind: string; readonly reset: string; readonly isDefault: string; readonly open: string; readonly tier: (n: number) => string; readonly onPage: (page: string) => string };
   };
   readonly settingsProfile: { readonly open: (name: string, detail: string) => string; readonly noAddress: string; readonly addAnother: string; readonly addAnotherHint: string; readonly danger: string };
   readonly settingsLock: string;
@@ -2230,6 +2230,7 @@ export const appStrings: AppStrings = {
     editAll: {
       heading: t("appStrings.settingsAdvanced.editAll.heading", "Edit all settings"),
       warning: t("appStrings.settingsAdvanced.editAll.warning", "Change one only if you know what it does"),
+      accept: t("appStrings.settingsAdvanced.editAll.accept", "I understand, show them"),
       search: t("appStrings.settingsAdvanced.editAll.search", "Search all settings"),
       none: (query) => t("appStrings.settingsAdvanced.editAll.none", "No setting matches \"{query}\"", { query }),
       current: t("appStrings.settingsAdvanced.editAll.current", "Now"),
@@ -2305,6 +2306,7 @@ export const omnibarCopy: OmnibarCopy = {
   openAction: t("omnibarCopy.openAction", "Open Omnibar"),
   placeholder: t("omnibarCopy.placeholder", "Search"),
   close: t("omnibarCopy.close", "Close Omnibar"),
+  clear: t("omnibarCopy.clear", "Clear"),
   results: t("omnibarCopy.results", "Results"),
   suggested: t("omnibarCopy.suggested", "Suggested"),
   kinds: { conversation: t("omnibarCopy.kinds.conversation", "Chat"), action: t("omnibarCopy.kinds.action", "Action"), setting: t("omnibarCopy.kinds.setting", "Setting"), message: t("omnibarCopy.kinds.message", "Message"), file: t("omnibarCopy.kinds.file", "File") },
@@ -2360,7 +2362,7 @@ export const agentCopy = {
   name: t("agentCopy.name", "Name"),
   defaultName: t("agentCopy.defaultName", "My agent"),
   duration: t("agentCopy.duration", "Stays connected for"),
-  days: (n: number): string => (n === 1 ? t("agentCopy.days", "1 day") : t("agentCopy.days.2", "{n} days", { n: String(n) })),
+  days: (n: number): string => (n === 365 ? t("agentCopy.year", "1 year") : n === 180 ? t("agentCopy.halfYear", "6 months") : n === 1 ? t("agentCopy.days", "1 day") : t("agentCopy.days.2", "{n} days", { n: String(n) })),
   connect: t("agentCopy.connect", "Connect"),
   useCode: t("agentCopy.useCode", "Use this code"),
   connected: (name: string, until: string): string => t("agentCopy.connected", "{name}, until {until}", { name, until }),
@@ -2445,6 +2447,7 @@ export const devicesCopy: DevicesCopy = {
     fork_detected: t("devicesCopy.controlState.fork_detected", "Account history split. Changes wait until your devices agree."),
   },
   noticesLabel: t("devicesCopy.noticesLabel", "New devices on your account"),
+  noticeSeen: t("devicesCopy.noticeSeen", "It was me"),
   deviceLinkedNotice: (label, ms) => t("devicesCopy.deviceLinkedNotice", "New device: {label}, {ms}. Not you? Open it and remove it.", { label, ms: timeFormat.format(ms) }),
   agentNotice: (label) => t("devicesCopy.agentNotice", "An AI agent is connected on {value}. Not you? Remove it in Settings, under Devices.", { value: label === "" ? t("devicesCopy.agentNotice.2", "another device") : label }),
   linkRequestsHeading: t("devicesCopy.linkRequestsHeading", "Devices asking to join"),
@@ -3572,6 +3575,8 @@ export const lockCopy = {
     waiting: t("lockCopy.device.waiting", "Confirm on this device."),
     cancel: t("lockCopy.device.cancel", "Cancel"),
     unavailable: t("lockCopy.device.unavailable", "This browser could not use a device prompt, so nothing changed."),
+    cannotLock: t("lockCopy.device.cannotLock", "The passkey you chose can’t lock OM, so nothing changed. Try again and choose this device or a security key, not a password manager."),
+    closed: t("lockCopy.device.closed", "The prompt was closed or didn’t finish, so nothing changed. You can try again."),
   },
   stop: {
     heading: t("lockCopy.stop.heading", "Stop locking on this device?"),

@@ -4,7 +4,7 @@
 // where the host can read it and opens its own page, so a lock, a protection level or a delivery change keeps its own explanation
 // and confirmation and is never changed silently from a raw list.
 import { useEffect, useState } from "react";
-import { Button, Text } from "@om/ui";
+import { Icon, Button, Text } from "@om/ui";
 import { appStrings as t } from "../copy/en";
 import { SETTINGS_REGISTRY, settingEntry, type SettingKey } from "./settingsRegistry";
 import { appBuild, appVersion, platformLabel } from "./HelpScreen";
@@ -32,11 +32,27 @@ export function EditAllSettings({ isOn, values, onOpen }: {
   readonly onOpen: (key: SettingKey) => void;
 }) {
   const [query, setQuery] = useState("");
+  // Asked each time the list is opened: one wrong value here can change how OM protects or notifies.
+  const [accepted, setAccepted] = useState(false);
   const terms = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   const rows = SETTINGS_REGISTRY.filter((e) => isOn(e.key)).filter((e) => {
     const text = `${e.key} ${t.settingsNames[e.key]} ${t.settingsWords[e.key]} ${t.settingsPages[e.page].title}`.toLowerCase();
     return terms.every((w) => text.includes(w));
   });
+  if (!accepted) {
+    return (
+      <section className="om-lock om-raw" aria-labelledby="om-raw-h">
+        <div className="om-raw__warning">
+          <span className="om-lock__icon" aria-hidden="true"><Icon name="info" size={22} /></span>
+          <div className="om-lock__text">
+            <Text as="h2" size="lg" weight="bold" id="om-raw-h">{a.editAll.heading}</Text>
+            <Text as="p" size="sm">{a.editAll.warning}</Text>
+          </div>
+        </div>
+        <div className="om-onb__actions"><Button onClick={() => { setAccepted(true); }}>{a.editAll.accept}</Button></div>
+      </section>
+    );
+  }
   return (
     <section className="om-lock om-raw" aria-labelledby="om-raw-h">
       <Text as="h2" size="lg" weight="bold" id="om-raw-h">{a.editAll.heading}</Text>
