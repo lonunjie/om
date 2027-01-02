@@ -2987,6 +2987,8 @@
   "homeCopy.source.chosen": "You picked this one",
   "homeCopy.source.default": "This one came with OM",
   "homeCopy.checkingCurrent": "Checking that it works",
+  "homeCopy.working": "Your Beacon is working",
+  "homeCopy.unreachableNow": "Can't reach your Beacon. Messages wait until it answers.",
   "homeCopy.selfReported": "That is its own word. OM can't check who runs it.",
   "homeCopy.changeHeading": "Use a different Beacon",
   "homeCopy.changeBody": "Paste its address. OM checks it first, and nothing changes until you say so.",
