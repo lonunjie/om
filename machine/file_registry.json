@@ -13962,6 +13962,13 @@
       "authority": "working_record_non_normative"
     },
     {
+      "path": "docs/reports/2027-01-02-self-hosted-beacon-server.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/reports/README.md",
       "class": "report",
       "domain": "architecture_process",
@@ -18121,6 +18128,13 @@
     },
     {
       "path": "infra/cloudflare-home/wrangler.jsonc",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "infra/sqlite-home/CLOUD.md",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
       "license": "AGPL-3.0-or-later",

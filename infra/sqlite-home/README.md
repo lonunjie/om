@@ -11,6 +11,8 @@ curl -fsSLO https://github.com/lonunjie/om/releases/download/beacon-stable/insta
 sudo sh install.sh --domain beacon.example.org --setup-value <value OM shows>
 ```
 
+No server yet? [A Google Cloud VM](CLOUD.md) works, at about US$3.60 a month.
+
 It ends with your Beacon's address, as text and as a QR code, to paste into OM. **No signed Beacon release has been published yet**, so this command does not work until one is.
 
 After that there is nothing to do. Security updates of the operating system install by themselves (restarting at 04:00 when needed; `--no-reboot` turns that off). New Beacon versions, including their Node.js runtime, install seven days after publication if they are signed by OM's release keys, and the previous version comes back if the new one does not answer. Nobody independent checks releases yet (ADR-0477); `sudo om-beacon auto off` makes every update your own command.
