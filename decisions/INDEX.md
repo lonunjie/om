@@ -475,5 +475,6 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0469 — The bot program as a folder that runs on its own (delegated; packaging)](ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md)
 - [ADR-0470 — The account's Beacons are counted, and extra ones removed, from Settings (operator request)](ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)
 - [ADR-0471 — Agent access may have no end date](ADR-0471-agent-access-may-have-no-end-date.md)
-- [ADR-0472 — Calls ring on Android, choose earpiece or speaker, and gain video without renegotiating](ADR-0472-calls-ring-on-android-route-audio-and-gain-video.md)
-- [ADR-0476 — Delete a contact (operator request)](ADR-0476-delete-a-contact.md)
+- [ADR-0474 — OM ships starter stickers, and a person makes stickers from their own pictures](ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md)
+- [ADR-0475 — GIF search, off until turned on, starting with Wikimedia Commons](ADR-0475-gif-search-off-until-turned-on-starting-with-wikimedia-commons.md)
+- [ADR-0478 — Saved GIFs, and keeping what arrives](ADR-0478-saved-gifs-and-keeping-what-arrives.md)

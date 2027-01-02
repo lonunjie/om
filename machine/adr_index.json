@@ -3003,7 +3003,10 @@
       "path": "decisions/ADR-0253-expressive-media-delegated-product-boundaries.md",
       "amends": [],
       "index_title": "Expressive-media product boundaries delegated to engineering (accepted by delegation 2026-11-20, additive)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0474",
+        "ADR-0475"
+      ]
     },
     {
       "id": "ADR-0254",
@@ -4556,7 +4559,9 @@
       "date": "2026-12-26",
       "path": "decisions/ADR-0399-sending-gifs.md",
       "amends": [],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0475"
+      ]
     },
     {
       "id": "ADR-0400",
@@ -5311,13 +5316,48 @@
       "amended_by": []
     },
     {
+      "id": "ADR-0474",
+      "title": "OM ships starter stickers, and a person makes stickers from their own pictures",
+      "status": "Accepted. The operator asked for both (2027-01-02: starter stickers to be built, stickers from a person's",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md",
+      "amends": [
+        "ADR-0253"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0475",
+      "title": "GIF search, off until turned on, starting with Wikimedia Commons",
+      "status": "Accepted by operator delegation (Majal, 2027-01-02: one picker with every provider the person turns on,",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0475-gif-search-off-until-turned-on-starting-with-wikimedia-commons.md",
+      "amends": [
+        "ADR-0253",
+        "ADR-0399"
+      ],
+      "amended_by": [
+        "ADR-0478"
+      ]
+    },
+    {
       "id": "ADR-0476",
       "title": "Delete a contact",
       "status": "Accepted: the operator approved it on 2027-01-02, asking how to delete a contact who had moved to another account. No security claim.",
       "date": "2027-01-02",
       "path": "decisions/ADR-0476-delete-a-contact.md",
       "amends": [],
-      "index_title": "Delete a contact (operator request)",
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0478",
+      "title": "Saved GIFs, and keeping what arrives",
+      "status": "Accepted by operator delegation (Majal, 2027-01-02: one picker with one's own GIFs; a received GIF or sticker",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0478-saved-gifs-and-keeping-what-arrives.md",
+      "amends": [
+        "ADR-0475"
+      ],
       "amended_by": []
     }
   ]

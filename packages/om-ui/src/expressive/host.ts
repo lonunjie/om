@@ -3,6 +3,7 @@ import type {
   FilesApi, ExpressiveMediaApi, ExpressivePackInput, ExpressiveSource, MessageId, ProfileExecutionContext,
 } from "@om/platform-api";
 import type { ExpressiveCopy } from "./copy";
+import type { GifSource } from "./gif";
 
 export interface ExpressiveDescription {
   readonly altText: string;
@@ -23,6 +24,10 @@ export interface ExpressiveHost {
   readonly describe: (ctx: ProfileExecutionContext, messageId: MessageId, source: ExpressiveSource) => Promise<ExpressiveDescription | null>;
   readonly readCached?: (ctx: ProfileExecutionContext, blobId: string) => Promise<Uint8Array | null>;
   readonly review?: ExpressiveReview;
+  /** OM's own starter pack file, shipped inside the app (ADR-0474). */
+  readonly starter?: () => Promise<Uint8Array>;
+  /** GIF search, off until the person turns it on (ADR-0475). */
+  readonly gifs?: GifSource;
 }
 
 export interface ExpressiveSurface extends ExpressiveHost {

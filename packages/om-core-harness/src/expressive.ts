@@ -165,6 +165,11 @@ export function createExpressiveSim(options: {
           held.packs.set(fixture.preview.packId, { fixture, policy: intent.policy, cached, favourites, recents });
           break;
         }
+        case "add_sticker":
+        case "remove_sticker":
+        case "save_gif":
+        case "remove_gif":
+          return { refused: "unsupported" };
         case "remove_pack":
           if (!held.packs.delete(intent.packId)) return { refused: "pack_missing" };
           break;

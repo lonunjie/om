@@ -32,6 +32,10 @@ export interface ExpressivePackView {
   readonly cachePolicy: ExpressiveCachePolicy;
   readonly favourites: readonly string[];
   readonly cachedBlobs: number;
+  /** "My stickers", which this device writes (ADR-0474). */
+  readonly mine?: boolean;
+  /** It can be written out as a pack file and sent. */
+  readonly shareable?: boolean;
 }
 
 export interface ExpressivePicker {
@@ -94,6 +98,12 @@ export type ExpressivePackIntent =
       /** Ciphertext already present in this profile’s durable cache. */
       readonly cached: readonly { readonly blobId: string; readonly ciphertext: Uint8Array }[] }
   | { readonly kind: "remove_pack"; readonly packId: string }
+  /** ADR-0474: a square static WebP the person made; `remove_sticker` takes one of theirs away. */
+  | { readonly kind: "add_sticker"; readonly label: string; readonly webp: Uint8Array }
+  | { readonly kind: "remove_sticker"; readonly itemId: string }
+  /** ADR-0478: a GIF kept on this device, with the credit it travels with. */
+  | { readonly kind: "save_gif"; readonly title: string; readonly credit: string; readonly gif: Uint8Array }
+  | { readonly kind: "remove_gif"; readonly id: string }
   | (ExpressivePackItem & { readonly kind: "update_picker"; readonly change: { readonly kind: "favourite"; readonly present: boolean } | { readonly kind: "recent" } });
 
 export type ExpressivePackQuery =
@@ -124,6 +134,13 @@ export interface ExpressiveBlobExposure {
   readonly line: string;
 }
 
+export interface SavedGif {
+  readonly id: string;
+  readonly title: string;
+  readonly credit: string;
+  readonly size: number;
+}
+
 export interface ExpressiveApi {
   available(): boolean;
   reviewPackFile(ctx: ProfileExecutionContext, bytes: Uint8Array): Promise<ExpressivePackFileReview>;
@@ -133,6 +150,11 @@ export interface ExpressiveApi {
     options: { readonly reducedMotion: boolean }): Promise<DecodedExpressive | null>;
   do(ctx: ProfileExecutionContext, intent: ExpressivePackIntent): Promise<{ readonly accepted: true } | { readonly refused: string }>;
   query<Q extends ExpressivePackQuery>(ctx: ProfileExecutionContext, query: Q): Promise<ExpressiveQueryResult[Q["kind"]]>;
+  /** ADR-0478: newest first. */
+  savedGifs?(ctx: ProfileExecutionContext): Promise<readonly SavedGif[]>;
+  openSavedGif?(ctx: ProfileExecutionContext, id: string): Promise<Uint8Array | null>;
+  /** The pack file of a shareable pack, from this device's cache, or `null` (ADR-0474). */
+  exportPackFile?(ctx: ProfileExecutionContext, packId: string): Promise<Uint8Array | null>;
   blobExposure?(policy: ExpressiveBlobPolicy): ExpressiveBlobExposure | null;
   prepare(ctx: ProfileExecutionContext, selection: ExpressivePackItem, ciphertext: Uint8Array, policy?: ExpressiveBlobPolicy): Promise<AttachmentPrepareResult>;
   /** Feeds Core's validated bytes to the platform and returns frames only after Core accepts the observations. */

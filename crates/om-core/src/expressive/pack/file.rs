@@ -6,7 +6,7 @@ use om_codec::{Limits, Value};
 
 pub const PACK_FILE_MAX: usize = 32 * 1024 * 1024;
 const OVERHEAD: u128 = 64 * 1024;
-const FORMAT: &str = "om.content-pack-file.v1";
+pub(super) const FORMAT: &str = "om.content-pack-file.v1";
 
 struct File {
     release: Vec<u8>,
@@ -186,7 +186,7 @@ impl Packs {
     pub(crate) fn review_file(&self, input: &[u8]) -> Result<ReviewedPack, Error> {
         let (file, target) = File::decode(input)?;
         let key = hex(&target.pack_id);
-        let held = self.0.get(&key);
+        let held = self.by_id.get(&key);
         let mut next = self.clone();
 
         let mut manifests = Vec::new();
@@ -210,7 +210,7 @@ impl Packs {
             if first.sequence == 1 {
                 self.check_fork(first, first.forked_from)?;
                 replay_from_genesis = true;
-                next.0.remove(&key);
+                next.by_id.remove(&key);
             } else if !held.is_some_and(|p| {
                 first.id == p.release_id || first.follows(p.release_id, p.sequence).is_ok()
             }) {
@@ -252,7 +252,7 @@ impl Packs {
                 cached: &[],
             })?;
             matched = true;
-            let pin = &next.0[&key];
+            let pin = &next.by_id[&key];
             anchored |=
                 held.is_some_and(|p| p.release_id == pin.release_id && p.control == pin.control);
         }
@@ -275,7 +275,7 @@ impl Packs {
             })?;
         }
         let preview = next.preview(bytes, None)?;
-        let installed = next.0.get_mut(&key).ok_or("pack_predecessors")?;
+        let installed = next.by_id.get_mut(&key).ok_or("pack_predecessors")?;
         installed.cached = release
             .items
             .values()

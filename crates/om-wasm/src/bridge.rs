@@ -512,6 +512,45 @@ enum Command {
         observed: Option<media::DecodeFacts>,
     },
     #[cfg(feature = "expressive-media")]
+    StickerAdd {
+        ctx: ProfileExecutionContext,
+        label: String,
+        webp: String,
+    },
+    #[cfg(feature = "expressive-media")]
+    StickerRemove {
+        ctx: ProfileExecutionContext,
+        item_id: String,
+    },
+    #[cfg(feature = "expressive-media")]
+    GifSave {
+        ctx: ProfileExecutionContext,
+        title: String,
+        credit: String,
+        gif: String,
+    },
+    #[cfg(feature = "expressive-media")]
+    GifRemove {
+        ctx: ProfileExecutionContext,
+        id: String,
+    },
+    #[cfg(feature = "expressive-media")]
+    GifList {
+        ctx: ProfileExecutionContext,
+    },
+    #[cfg(feature = "expressive-media")]
+    GifOpen {
+        ctx: ProfileExecutionContext,
+        id: String,
+        ciphertext: String,
+    },
+    #[cfg(feature = "expressive-media")]
+    PackExport {
+        ctx: ProfileExecutionContext,
+        pack_id: String,
+        blobs: Vec<String>,
+    },
+    #[cfg(feature = "expressive-media")]
     PackFileAppend {
         ctx: ProfileExecutionContext,
         offset: usize,
@@ -3152,6 +3191,89 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                 &expressive_ciphertext(&ciphertext)?,
                 observed.as_ref()
             ))),
+            #[cfg(feature = "expressive-media")]
+            Command::StickerAdd { ctx, label, webp } => {
+                let webp = bounded_hex(&webp, media::MY_STICKER_BYTES_MAX)?;
+                let (out, commit) = self.core()?.add_sticker(&ctx, &label, &webp)?;
+                Ok(match out {
+                    Ok(new) => json!({
+                        "digest": om_core::crypto::hex(&new.digest),
+                        "ciphertext": om_core::crypto::hex(&new.ciphertext), "commit": commit
+                    }),
+                    Err(reason) => json!({ "refused": reason }),
+                })
+            }
+            #[cfg(feature = "expressive-media")]
+            Command::StickerRemove { ctx, item_id } => {
+                let (out, commit) = self.core()?.remove_sticker(&ctx, &item_id)?;
+                Ok(match out {
+                    Ok(()) => json!({ "accepted": true, "commit": commit }),
+                    Err(reason) => json!({ "refused": reason }),
+                })
+            }
+            #[cfg(feature = "expressive-media")]
+            Command::GifSave {
+                ctx,
+                title,
+                credit,
+                gif,
+            } => {
+                let gif = bounded_hex(&gif, media::SAVED_GIF_BYTES_MAX)?;
+                let (out, commit) = self.core()?.save_gif(&ctx, &title, &credit, &gif)?;
+                Ok(match out {
+                    Ok(new) => json!({
+                        "digest": om_core::crypto::hex(&new.digest),
+                        "ciphertext": om_core::crypto::hex(&new.ciphertext),
+                        "commit": commit,
+                    }),
+                    Err(reason) => json!({ "refused": reason }),
+                })
+            }
+            #[cfg(feature = "expressive-media")]
+            Command::GifRemove { ctx, id } => {
+                let (out, commit) = self.core()?.remove_gif(&ctx, &id)?;
+                Ok(match out {
+                    Ok(()) => json!({ "accepted": true, "commit": commit }),
+                    Err(reason) => json!({ "refused": reason }),
+                })
+            }
+            #[cfg(feature = "expressive-media")]
+            Command::GifList { ctx } => Ok(json!({ "gifs": self.core()?.saved_gifs(&ctx)? })),
+            #[cfg(feature = "expressive-media")]
+            Command::GifOpen {
+                ctx,
+                id,
+                ciphertext,
+            } => {
+                let ciphertext = expressive_ciphertext(&ciphertext)?;
+                Ok(match self.core()?.open_saved_gif(&ctx, &id, &ciphertext)? {
+                    Ok(bytes) => json!({ "gif": om_core::crypto::hex(&bytes) }),
+                    Err(reason) => json!({ "refused": reason }),
+                })
+            }
+            #[cfg(feature = "expressive-media")]
+            Command::PackExport {
+                ctx,
+                pack_id,
+                blobs,
+            } => {
+                if blobs.len() > media::MY_STICKERS_MAX {
+                    return Ok(json!({ "refused": "size_limit" }));
+                }
+                let blobs = blobs
+                    .iter()
+                    .map(|b| expressive_ciphertext(b))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(
+                    match self
+                        .core()?
+                        .export_pack_file(&ctx, id32(&pack_id)?, &blobs)?
+                    {
+                        Ok(file) => json!({ "file": om_core::crypto::hex(&file) }),
+                        Err(reason) => json!({ "refused": reason }),
+                    },
+                )
+            }
             #[cfg(feature = "expressive-media")]
             Command::PackFileAppend { ctx, offset, bytes } => {
                 let bytes = bounded_hex(&bytes, 4 << 20)?;

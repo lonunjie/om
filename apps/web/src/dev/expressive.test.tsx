@@ -144,6 +144,7 @@ describe("expressive media", () => {
       releaseId: expressiveFixture.preview.releaseId, controlDigest: expressiveFixture.preview.controlDigest,
     } }));
     await user.click(await screen.findByRole("button", { name: "Little faces" }));
+    await user.click(await screen.findByRole("button", { name: expressiveCopy.edit }));
     await user.click(await screen.findByRole("button", { name: "Add Hello smile to favourites" }));
     const favourites = await screen.findByRole("region", { name: "Favourites" });
     await a11y(dialog());
@@ -228,6 +229,7 @@ describe("expressive media", () => {
     await user.click(button("Install Little faces"));
     await user.click(await screen.findByRole("button", { name: "Little faces" }));
     mutate.mockResolvedValueOnce({ refused: "pack_missing" });
+    await user.click(await screen.findByRole("button", { name: expressiveCopy.edit }));
     await user.click(await screen.findByRole("button", { name: "Add Hello smile to favourites" }));
     await screen.findByText(expressiveCopy.favouriteFailed);
     await a11y(dialog());
@@ -399,6 +401,7 @@ describe("pack files", () => {
     expect(read).toHaveBeenCalledTimes(source === "message" ? 1 : 0);
     expect(fetch).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Little faces" }));
+    await user.click(await screen.findByRole("button", { name: expressiveCopy.edit }));
     await user.click(button("Preview Hello smile"));
     expect(await within(dialog()).findByRole("img", { name: "A smiling sticker" })).toBeTruthy();
     await a11y(dialog());

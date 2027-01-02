@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: MPL-2.0
 import { useEffect, useId, useRef, useState } from "react";
 import { PACK_FILE_MAX_BYTES, PACK_FILE_MEDIA_TYPE } from "@om/platform-api";
-import type { ConversationId, DecodedExpressive, ExpressiveApi, ExpressivePackFileReview, ExpressivePackItem, ExpressivePackPreview, ExpressivePicker, ExpressiveQueryResult, MessageId, PickedFile } from "@om/platform-api";
+import type { ConversationId, DecodedExpressive, ExpressiveApi, ExpressivePackFileReview, SavedGif, ExpressivePackItem, ExpressivePackPreview, ExpressivePicker, ExpressiveQueryResult, MessageId, PickedFile } from "@om/platform-api";
 import { resolveIntent, settledOutcome, type ConversationServices } from "../conversations/services";
 import { Sheet } from "../shell/layout/Sheet";
 import { Button } from "../shell/primitives/Button";
 import { Canvas } from "./Asset";
+import { MakeSticker } from "./MakeSticker";
+import { GifPanel, type KeptGif } from "./GifPanel";
+import { gifCredit, type GifResult } from "./gif";
+import { useGifLevel } from "./gifLevel";
 import type { ExpressiveCopy } from "./copy";
 import type { ExpressiveSurface } from "./host";
 import "./expressive.css";
 
 type PickerItem = ExpressivePicker["items"][number];
 type Packs = ExpressiveQueryResult["packs"];
+/** Larger results are not offered: a picker is not a download manager. */
+const GIF_MAX_BYTES = 8 * 1024 * 1024;
+
 type Panel =
   | { kind: "packs"; packs: Packs }
   | { kind: "items" | "details" | "remove"; picker: ExpressivePicker }
+  | { kind: "make" }
+  | { kind: "gifs" }
   | { kind: "review"; preview: ExpressivePackPreview; updating: boolean; file?: { ticket: number; sender?: string } };
 
 interface ControlProps {
@@ -27,6 +36,8 @@ interface ControlProps {
   readonly receivedPack?: { readonly messageId: MessageId; readonly index: number; readonly sender: string };
   readonly localPack?: PickedFile;
   readonly onSent?: () => void;
+  /** Open on the GIFs, for someone who received one (ADR-0478). */
+  readonly startAt?: "gifs";
 }
 
 export function ExpressivePickerControl(props: ControlProps) {
@@ -118,7 +129,7 @@ function PackReview({ preview, copy, sender }: { readonly preview: ExpressivePac
 // A profile switch or dismissal can abort while a Core promise is pending.
 const cancelled = (signal: AbortSignal): boolean => signal.aborted;
 
-function Picker({ services, surface, conversationId, reactionTo, threadRootId, receivedPack, localPack, onSent, api }: ControlProps & { readonly api: ExpressiveApi }) {
+function Picker({ services, surface, conversationId, reactionTo, threadRootId, receivedPack, localPack, onSent, startAt, api }: ControlProps & { readonly api: ExpressiveApi }) {
   const { copy } = surface;
   const { ctx } = services;
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -128,6 +139,14 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   const [allowUploadReuse, setAllowUploadReuse] = useState(false);
   const exposureId = useId();
   const [reviewAttempt, setReviewAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
+  // Thumbnails decode one at a time.
+  const decoding = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
+    const next = decoding.current.then(work, work);
+    decoding.current = next.catch(() => undefined);
+    return next;
+  };
   const [previewItem, setPreviewItem] = useState<{ selection: ExpressivePackItem; item: PickerItem } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const life = useRef<AbortController | null>(null);
@@ -142,6 +161,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       try {
         const packs = await api.query(ctx, { kind: "packs" });
         if (cancelled(job.signal)) return;
+        if (startAt === "gifs") { setPanel({ kind: "gifs" }); await readKept(job.signal); return; }
         if (localPack !== undefined) { await reviewLocal(localPack, packs, job.signal); return; }
         if (receivedPack === undefined) { setPanel({ kind: "packs", packs }); return; }
         const opened = await services.client.attachments?.open(ctx, receivedPack.messageId, receivedPack.index);
@@ -157,7 +177,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       } catch { if (!cancelled(job.signal)) setStatus(receivedPack === undefined && localPack === undefined ? copy.loadFailed : copy.reviewFailed); }
     })();
     return () => { job.abort(); };
-  }, [api, ctx, copy, receivedPack, localPack, reviewAttempt, services.client.attachments]);
+  }, [api, ctx, copy, receivedPack, localPack, reviewAttempt, startAt, services.client.attachments]);
 
   const ticket = panel?.kind === "review" ? panel.file?.ticket : undefined;
   useEffect(() => () => {
@@ -188,6 +208,8 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       if (cancelled(signal)) return;
       if (picker === null) { setStatus(copy.loadFailed); return; }
       setAllowUploadReuse(false);
+      setEditing(false);
+      setPreviewItem(null);
       setPanel({ kind: "items", picker });
       setStatus("");
     });
@@ -259,6 +281,109 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
     });
   };
 
+  const canMake = reactionTo === undefined && surface.files !== undefined && services.client.expressive !== undefined;
+  // Kept GIFs and their first frames (ADR-0478).
+  const level = useGifLevel(services, surface.gifs);
+  const [kept, setKept] = useState<readonly KeptGif[] | null>(null);
+  const readKept = async (signal: AbortSignal) => {
+    if (api.savedGifs === undefined || api.openSavedGif === undefined) return;
+    const list: KeptGif[] = [];
+    for (const gif of await api.savedGifs(ctx)) {
+      list.push({ gif, bytes: await api.openSavedGif(ctx, gif.id) });
+      if (cancelled(signal)) return;
+    }
+    setKept(list);
+  };
+  const showGifs = () => {
+    setStatus("");
+    setPanel({ kind: "gifs" });
+    run("", copy.loadFailed, async (signal) => { await readKept(signal); if (!cancelled(signal)) setStatus(""); });
+  };
+  const keepGif = (gif: GifResult) => {
+    run(copy.gifKeeping, copy.gifKeepFailed, async (signal) => {
+      if (surface.gifs === undefined) return;
+      const bytes = await surface.gifs.file(ctx.profileId, gif, signal);
+      if (!await mutate("save-gif", { title: gif.title, credit: gifCredit(gif), gif: bytes })) throw new Error("not kept");
+      await readKept(signal);
+      if (!cancelled(signal)) setStatus(copy.gifKept);
+    });
+  };
+  const removeGif = (gif: SavedGif) => {
+    run(copy.removing, copy.removeFailed, async (signal) => {
+      if (!await mutate("remove-gif", { id: gif.id })) throw new Error("removal refused");
+      await readKept(signal);
+      if (!cancelled(signal)) setStatus("");
+    });
+  };
+  // The picked GIF is sealed and sent like any file, with its credit as the text (ADR-0475).
+  const sendGif = (load: (signal: AbortSignal) => Promise<Uint8Array | null>, credit: string) => {
+    run(copy.gifSending, copy.gifSendFailed, async (signal) => {
+      const attachments = services.client.attachments;
+      if (conversationId === undefined || attachments === undefined) return;
+      const bytes = await load(signal);
+      if (bytes === null) throw new Error("no such GIF");
+      const prepared = await attachments.prepare(ctx, bytes, { mediaType: "image/gif", filename: "animation.gif" });
+      if (!prepared.ok || cancelled(signal)) { if (!cancelled(signal)) setStatus(copy.gifSendFailed); return; }
+      const r = resolveIntent(services, "send-attachments", {
+        conversationId, text: credit, attachments: [{ blobId: prepared.blobId }],
+        ...(threadRootId === undefined ? {} : { threadRootId }),
+      });
+      if (r.status !== "intent") throw new Error("send refused");
+      const handle = await services.client.dispatch(r.intent);
+      const outcome = await settledOutcome(services, handle.operationId);
+      if (cancelled(signal)) return;
+      setStatus(outcome.kind === "Rejected" ? copy.gifSendFailed : copy.gifSent);
+      if (outcome.kind === "Committed") onSent?.();
+    });
+  };
+  const gifBytes = (services.client.attachments?.limits()?.maxBlobBytes ?? 0) - 16;
+  const gifButton = (surface.gifs === undefined && api.savedGifs === undefined) || reactionTo !== undefined || conversationId === undefined || gifBytes <= 0 ? null
+    : <Button disabled={busy} onClick={showGifs}>{copy.gifs}</Button>;
+
+  const makeButton = !canMake ? null
+    : <Button disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "make" }); }}>{copy.makeSticker}</Button>;
+
+  const saveSticker = (label: string, webp: Uint8Array) => {
+    run(copy.savingSticker, copy.saveStickerFailed, async (signal) => {
+      const resolved = services.registry.resolve({ actionId: "add-sticker", params: { label, webp }, ctx, origin: "direct" });
+      if (resolved.status !== "expressive") throw new Error("sticker refused");
+      const result = await api.do(ctx, resolved.intent);
+      if ("refused" in result) {
+        if (!cancelled(signal)) setStatus(result.refused === "pack_full" ? copy.stickerPackFull : copy.saveStickerFailed);
+        return;
+      }
+      const packs = await readPacks();
+      const mine = packs.find(([, pack]) => pack.mine === true)?.[0];
+      const picker = mine === undefined || conversationId === undefined ? null : await api.query(ctx, { kind: "picker", packId: mine });
+      if (cancelled(signal)) return;
+      setEditing(false);
+      setPanel(picker === null ? { kind: "packs", packs } : { kind: "items", picker });
+      setStatus("");
+    });
+  };
+
+  // Shared as an ordinary attachment (ADR-0254 ruling 3); the receiver reviews it before installing.
+  const sendPack = (picker: ExpressivePicker) => {
+    run(copy.sendingPack, copy.sendPackFailed, async (signal) => {
+      const attachments = services.client.attachments;
+      if (conversationId === undefined || attachments === undefined) return;
+      const bytes = await api.exportPackFile?.(ctx, picker.packId);
+      if (bytes == null) throw new Error("export refused");
+      const prepared = await attachments.prepare(ctx, bytes, { mediaType: PACK_FILE_MEDIA_TYPE, filename: "stickers.ompack" });
+      if (!prepared.ok || cancelled(signal)) { if (!cancelled(signal)) setStatus(copy.sendPackFailed); return; }
+      const r = resolveIntent(services, "send-attachments", {
+        conversationId, text: "", attachments: [{ blobId: prepared.blobId }],
+        ...(threadRootId === undefined ? {} : { threadRootId }),
+      });
+      if (r.status !== "intent") throw new Error("send refused");
+      const handle = await services.client.dispatch(r.intent);
+      const outcome = await settledOutcome(services, handle.operationId);
+      if (cancelled(signal)) return;
+      setStatus(outcome.kind === "Rejected" ? copy.sendPackFailed : copy.sentPack);
+      if (outcome.kind === "Committed") onSent?.();
+    });
+  };
+
   const showItems = (picker: ExpressivePicker) => {
     const eligible = picker.items.filter((item) => reactionTo === undefined
       ? item.kind === "sticker" || item.kind === "loop_animation"
@@ -275,6 +400,10 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
     return <>
       <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
       <h3 tabIndex={-1} data-expressive-heading><bdi>{picker.pack.title}</bdi></h3>
+      <Button variant="quiet" aria-pressed={editing} onClick={() => { setEditing(!editing); setPreviewItem(null); }}>{editing ? copy.doneEditing : copy.edit}</Button>
+      {picker.pack.mine === true && reactionTo === undefined ? makeButton : null}
+      {picker.pack.shareable !== true || reactionTo !== undefined || api.exportPackFile === undefined || services.client.attachments === undefined ? null
+        : <Button variant="quiet" disabled={busy || pending} onClick={() => { sendPack(picker); }}>{copy.sendPack}</Button>}
       <Button variant="quiet" disabled={busy} onClick={() => { setStatus(""); setPanel({ kind: "details", picker }); }}>{copy.details(picker.pack.title)}</Button>
       {eligible.length === 0 ? <p>{copy.emptyItems}</p> : null}
       {exposure == null ? null : <div>
@@ -288,29 +417,44 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
       {groups.filter((group) => group.items.length !== 0).map(({ heading, items }) => (
         <section key={heading} aria-label={heading}>
           <h4>{heading}</h4>
-          <ul className="om-expressive-picker__items">{items.map((item) => {
+          <ul className="om-expressive-picker__grid">{items.map((item) => {
             const available = item.cached && surface.readCached !== undefined;
             return <li key={item.itemId}>
-              <Button disabled={!available || busy || pending} onClick={() => { useItem(picker, item); }}
+              <Button className="om-expressive-picker__tile" disabled={!available || busy || pending} onClick={() => { useItem(picker, item); }}
                 aria-label={(reactionTo === undefined ? copy.send : copy.react)(item.label)}
                 title={item.altText}>
-                <bdi>{(reactionTo === undefined ? copy.send : copy.react)(item.label)}</bdi>
+                {available && surface.decoder !== undefined
+                  ? <Thumbnail {...{ services, surface, api, item, inTurn }} selection={{ packId: picker.packId, releaseId: picker.pack.releaseId, itemId: item.itemId }} />
+                  : <bdi>{item.label}</bdi>}
               </Button>
-              {!available || surface.decoder === undefined ? null : <Button variant="quiet" onClick={() => {
-                setPreviewItem({ selection: selection(picker, item), item });
-              }}><bdi>{copy.previewItem(item.label)}</bdi></Button>}
-              <Button variant="quiet" disabled={busy} onClick={() => {
-                run(copy.loading, copy.favouriteFailed, async (signal) => {
-                  if (!await mutate("set-expressive-favourite", { ...selection(picker, item), present: !item.favourite })) throw new Error("favourite refused");
-                  if (cancelled(signal)) return;
-                  const next = await api.query(ctx, { kind: "picker", packId: picker.packId });
-                  if (cancelled(signal)) return;
-                  if (next === null) throw new Error("pack missing");
-                  setPanel({ kind: "items", picker: next });
-                  setStatus("");
-                });
-              }}><bdi>{(item.favourite ? copy.removeFavourite : copy.addFavourite)(item.label)}</bdi></Button>
               {available ? null : <span>{copy.missingItem}</span>}
+              {!editing ? null : <>
+                {!available || surface.decoder === undefined ? null : <Button variant="quiet" onClick={() => {
+                  setPreviewItem({ selection: selection(picker, item), item });
+                }}><bdi>{copy.previewItem(item.label)}</bdi></Button>}
+                <Button variant="quiet" disabled={busy} onClick={() => {
+                  run(copy.loading, copy.favouriteFailed, async (signal) => {
+                    if (!await mutate("set-expressive-favourite", { ...selection(picker, item), present: !item.favourite })) throw new Error("favourite refused");
+                    if (cancelled(signal)) return;
+                    const next = await api.query(ctx, { kind: "picker", packId: picker.packId });
+                    if (cancelled(signal)) return;
+                    if (next === null) throw new Error("pack missing");
+                    setPanel({ kind: "items", picker: next });
+                    setStatus("");
+                  });
+                }}><bdi>{(item.favourite ? copy.removeFavourite : copy.addFavourite)(item.label)}</bdi></Button>
+                {picker.pack.mine !== true ? null : <Button variant="quiet" disabled={busy} onClick={() => {
+                  run(copy.removing, copy.removeFailed, async (signal) => {
+                    if (!await mutate("remove-sticker", { itemId: item.itemId })) throw new Error("removal refused");
+                    const next = await api.query(ctx, { kind: "picker", packId: picker.packId });
+                    const packs = next === null ? await readPacks() : null;
+                    if (cancelled(signal)) return;
+                    setPreviewItem(null);
+                    setPanel(next === null ? { kind: "packs", packs: packs ?? [] } : { kind: "items", picker: next });
+                    setStatus(copy.removed);
+                  });
+                }}><bdi>{copy.removeSticker(item.label)}</bdi></Button>}
+              </>}
             </li>;
           })}</ul>
         </section>
@@ -338,11 +482,26 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   }
 
   const review = surface.review;
+  const starter = surface.starter;
   return (
     <div ref={root} className="om-expressive-picker">
       <p role="status">{panel === null && status === "" ? copy.loading : status}</p>
       {panel?.kind === "packs" ? <>
         <h3 data-expressive-heading tabIndex={-1}>{copy.packs}</h3>
+        {makeButton}
+        {gifButton}
+        {starter === undefined || panel.packs.some(([, pack]) => pack.title === copy.starterTitle) ? null : <Button disabled={busy}
+          variant={panel.packs.length === 0 ? "primary" : "quiet"} onClick={() => {
+            run(copy.loading, copy.reviewFailed, async (signal) => {
+              const bytes = await starter();
+              if (cancelled(signal)) return;
+              const result = await api.reviewPackFile(ctx, bytes);
+              if (cancelled(signal)) return;
+              if ("refused" in result) { setStatus(copy.reviewFailed); return; }
+              setPanel(filePanel(result, panel.packs));
+              setStatus("");
+            });
+          }}>{copy.addStarter}</Button>}
         {panel.packs.length === 0 ? <p>{copy.empty}</p> : <ul className="om-expressive-picker__items">{panel.packs.map(([id, pack]) => (
           <li key={id}><Button disabled={busy} onClick={() => { openPack(id); }}><bdi>{pack.title}</bdi></Button></li>
         ))}</ul>}
@@ -360,6 +519,18 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
         }}>{copy.review}</Button>}
       </> : null}
       {panel?.kind === "items" && conversationId !== undefined ? showItems(panel.picker) : null}
+      {panel?.kind === "gifs" ? <>
+        <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
+        <h3 data-expressive-heading tabIndex={-1}>{copy.gifs}</h3>
+        <GifPanel copy={copy} level={level} profile={ctx.profileId} source={surface.gifs} maxBytes={Math.min(gifBytes, GIF_MAX_BYTES)} disabled={busy || pending} saved={kept} onStatus={setStatus}
+          onPick={(gif) => { sendGif(async (signal) => await surface.gifs?.file(ctx.profileId, gif, signal) ?? null, gifCredit(gif)); }} onKeep={keepGif}
+          onSendSaved={(gif) => { sendGif(async () => await api.openSavedGif?.(ctx, gif.id) ?? null, gif.credit); }} onRemove={removeGif} />
+      </> : null}
+      {panel?.kind === "make" ? <>
+        <Button variant="quiet" disabled={busy} onClick={back}>{copy.back}</Button>
+        <h3 data-expressive-heading tabIndex={-1}>{copy.makeSticker}</h3>
+        <MakeSticker surface={surface} disabled={busy} onError={setStatus} onSave={saveSticker} />
+      </> : null}
       {panel?.kind === "details" || panel?.kind === "remove" ? <>
         <Button variant="quiet" disabled={busy} onClick={() => { setPanel({ kind: "items", picker: panel.picker }); setStatus(""); }}>{copy.back}</Button>
         <h3 data-expressive-heading tabIndex={-1}><bdi>{panel.kind === "remove" ? copy.removeQuestion(panel.picker.pack.title) : panel.picker.pack.title}</bdi></h3>
@@ -369,7 +540,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
           <p>{copy.perDevice}</p>
           <Button variant="quiet" onClick={() => { setPanel({ kind: "remove", picker: panel.picker }); }}>{copy.remove(panel.picker.pack.title)}</Button>
         </> : <>
-          <p>{copy.removeEffect}</p>
+          <p>{panel.picker.pack.mine === true ? copy.removeMineEffect : copy.removeEffect}</p>
           <Button variant="danger" disabled={busy} onClick={() => {
             run(copy.removing, copy.removeFailed, async (signal) => {
               if (!await mutate("remove-expressive-pack", { packId: panel.picker.packId })) throw new Error("removal refused");
@@ -467,4 +638,36 @@ function CachedPreview({ services, surface, api, selection, item }: {
     <Canvas decoded={result} manual controls={false} copy={copy} onFailure={() => { setResult(null); }} />
   </span>;
   return <p role="status">{result === undefined ? copy.loading : copy.unavailable} <bdi>{item.altText}</bdi></p>;
+}
+
+/** The sticker itself on its button. The button keeps the accessible name. */
+function Thumbnail({ services, surface, api, selection, item, inTurn }: {
+  readonly services: ConversationServices; readonly surface: ExpressiveSurface;
+  readonly api: ExpressiveApi; readonly selection: ExpressivePackItem; readonly item: PickerItem;
+  readonly inTurn: <T>(work: () => Promise<T>) => Promise<T>;
+}) {
+  const { ctx } = services;
+  const { copy, readCached, decoder } = surface;
+  const [result, setResult] = useState<DecodedExpressive | null>(null);
+  const digest = item.ciphertextDigest ?? item.blobId;
+  const { packId, releaseId, itemId } = selection;
+  useEffect(() => {
+    const job = new AbortController();
+    void inTurn(async () => {
+      if (cancelled(job.signal) || decoder === undefined) return;
+      const bytes = await readCached?.(ctx, digest);
+      if (bytes == null || cancelled(job.signal)) return;
+      const decoded = await api.decodeCached(ctx, { packId, releaseId, itemId }, bytes, decoder, { reducedMotion: true });
+      if (decoded?.state !== "decoded") return;
+      // A thumbnail is the first frame only.
+      const { playback, ...still } = decoded;
+      playback?.close();
+      if (!cancelled(job.signal)) setResult(still);
+    }).catch(() => undefined);
+    return () => { job.abort(); };
+    // `inTurn` is a new function on every render and only orders the work.
+  }, [api, ctx, decoder, readCached, digest, packId, releaseId, itemId]);
+  return result?.state === "decoded"
+    ? <span className="om-expressive-asset" aria-hidden="true"><Canvas decoded={result} manual controls={false} copy={copy} onFailure={() => { setResult(null); }} /></span>
+    : <bdi>{item.label}</bdi>;
 }
