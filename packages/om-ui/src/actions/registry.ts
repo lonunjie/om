@@ -268,6 +268,17 @@ const SPECS: Readonly<Record<string, Spec>> = {
     const { packId } = p;
     return packDigest(packId) && exactly(p, ["packId"]) ? { expressive: { kind: "remove_pack", packId } } : null;
   } },
+  "add-sticker": { destructive: false, parse: (p) => {
+    const { label, webp } = p;
+    if (typeof label !== "string" || label.trim() === "" || Array.from(label).length > 64 || !(webp instanceof Uint8Array) ||
+        webp.length === 0 || webp.length > 150 * 1024 || !exactly(p, ["label", "webp"])) return null;
+    return { expressive: { kind: "add_sticker", label, webp } };
+  } },
+  "remove-sticker": { destructive: false, parse: (p) => {
+    const { itemId } = p;
+    return typeof itemId === "string" && itemId.length > 0 && itemId.length <= 128 && exactly(p, ["itemId"])
+      ? { expressive: { kind: "remove_sticker", itemId } } : null;
+  } },
   "install-expressive-pack": { destructive: false, parse: (p) => {
     const { input, releaseId, controlDigest, cached, ticket } = p;
     if (!packDigest(releaseId) || !(controlDigest === null || packDigest(controlDigest))) return null;

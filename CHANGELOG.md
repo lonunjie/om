@@ -1,3 +1,11 @@
+# 2027-01-02 PHT — Starter stickers, and stickers from your own pictures (not released)
+
+- **The sticker picker is no longer empty.** **Add OM’s starter stickers** brings 20 original ones that travel inside the app.
+- **Make a sticker** from a photo, a drawing or any picture file: place it in a square, remove a plain background, name it. It stays on the device until you send it.
+- **Send a pack in a chat**, and the other person reviews and installs it. Stickers now show as pictures in the picker; favourites and previews are under **Edit**.
+- Safari and iPhone cannot make stickers yet ([ADR-0474](decisions/ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md)).
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-02 PHT — Web app 0.5.1
 
 - **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).

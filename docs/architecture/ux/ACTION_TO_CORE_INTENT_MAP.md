@@ -48,6 +48,9 @@ The names below are conceptual typed intents. Implementation APIs may use differ
 | `set-disappearing-policy` | `ChangeConversationRetentionPolicy(...)` | bounded by architecture policy |
 | `view-once-open` | typed content-lifecycle intent/query | UI cannot promise remote erasure |
 | `create-link-preview` | privacy-policy-gated preview request | failure-neutral; Maximum Privacy may disable |
+| `add-sticker` | `AddSticker(label, image)` (ADR-0474) | a picture made into a sticker on this device; Core strips metadata and checks the limits; nothing is sent |
+| `remove-sticker` | `RemoveSticker(item_id)` (ADR-0474) | deletes one of the person's own stickers on this device; copies already sent stay |
+| send a pack in a chat | `ExportPackFile(pack_id)` → `SendAttachments` (ADR-0254, ADR-0474) | an ordinary attachment; the receiver reviews it before installing |
 
 ## People, discovery and onboarding
 

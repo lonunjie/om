@@ -3003,7 +3003,9 @@
       "path": "decisions/ADR-0253-expressive-media-delegated-product-boundaries.md",
       "amends": [],
       "index_title": "Expressive-media product boundaries delegated to engineering (accepted by delegation 2026-11-20, additive)",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0474"
+      ]
     },
     {
       "id": "ADR-0254",
@@ -5298,6 +5300,17 @@
       "path": "decisions/ADR-0471-agent-access-may-have-no-end-date.md",
       "amends": [
         "ADR-0427"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0474",
+      "title": "OM ships starter stickers, and a person makes stickers from their own pictures",
+      "status": "Accepted. The operator asked for both (2027-01-02: starter stickers to be built, stickers from a person's",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md",
+      "amends": [
+        "ADR-0253"
       ],
       "amended_by": []
     }

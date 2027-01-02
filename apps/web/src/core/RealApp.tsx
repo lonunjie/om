@@ -161,7 +161,7 @@ interface Ready {
   readonly drafts: DraftStore;
   /** The identity's encrypted store under the search-index subkey (ADR-0208). */
   readonly searchKv: (profileId: ProfileId) => EncryptedKv;
-  readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">;
+  readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "files" | "notificationRemoval">;
   readonly capture: ComposerCapture;
   readonly known: readonly ProfileId[];
   readonly scopeFor?: ScopeFor;
@@ -265,7 +265,7 @@ function Notice({ heading, body }: { readonly heading: string; readonly body: st
   return <main className="om-dev-fail"><Text as="h1">{heading}</Text><Text as="p">{body}</Text></main>;
 }
 
-interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly beacon: PresenceHost | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
+interface ProfilesProps { readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly registry: ProfileRegistry; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "files" | "notificationRemoval">; readonly capture: ComposerCapture; readonly known: readonly ProfileId[]; readonly connected: boolean; readonly callMedia: CallMediaProvider | undefined; readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined; readonly beacon: PresenceHost | undefined; readonly home?: HomeHost; readonly alerts?: (profileCount: () => number) => AlertsServices | undefined; readonly relaySetup?: RelaySetupServices; readonly scopeFor?: ScopeFor; readonly providerEnv: ProviderEnv | undefined; readonly leaving?: Leaving }
 
 /** Which identities exist, which are unlocked, and which one is being created. */
 function Profiles({ rt, vault, registry, drafts, searchKv, platform, capture, known: initial, connected, callMedia, quietAlerts, beacon, home, alerts, relaySetup, scopeFor, providerEnv, leaving }: ProfilesProps) {
@@ -428,7 +428,7 @@ interface ConnectedProps {
   readonly quietAlerts: ((mailboxes: ReadonlySet<string>) => void) | undefined;
   readonly beacon: PresenceHost | undefined;
   readonly alerts?: AlertsServices;
-  readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "notificationRemoval">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
+  readonly rt: WebCoreClient; readonly vault: DeviceVault; readonly drafts: DraftStore; readonly searchKv: (profileId: ProfileId) => EncryptedKv; readonly platform: OnboardingPlatform & Pick<PlatformAdapter, "expressiveMedia" | "files" | "notificationRemoval">; readonly capture: ComposerCapture; readonly onAddProfile: () => void; readonly home?: HomeSettingsServices;
   readonly forgetIdentity: (id: ProfileId, left: Unfinished) => Promise<void>;
   readonly othersHere: number;
   readonly leaving?: Leaving;
@@ -443,12 +443,19 @@ function quietMuted(rt: WebCoreClient, ctx: ProfileExecutionContext, muted: Read
   rt.query({ kind: "GetConversationMailboxes", ctx, conversationIds: [...muted] }).then((boxes) => { quiet(new Set(boxes)); }, () => undefined);
 }
 
+/** OM's own starter stickers travel inside the app's code, so adding them needs no network (ADR-0474). */
+async function starterPack(): Promise<Uint8Array> {
+  const { default: url } = await import("../assets/om-starter.ompack?inline");
+  return Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+}
+
 function Connected({ rt, callMedia, quietAlerts, beacon, vault, drafts, searchKv, platform, capture: composerTools, onAddProfile, forgetIdentity, home, alerts, lockOpen, idle, setIdle, scopeFor, providerEnv, othersHere, leaving }: ConnectedProps) {
   const registry = useMemo(() => createActionRegistry(), []);
   const expressiveHost = useMemo(() => {
     if (rt.describeExpressive === undefined) return undefined;
     const capability = platform.expressiveMedia();
-    return { describe: rt.describeExpressive, readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
+    const files = platform.files();
+    return { describe: rt.describeExpressive, starter: starterPack, ...(files.state === "unavailable" ? {} : { files: files.api }), readCached: rt.expressive.readCached.bind(rt.expressive), ...(capability.state === "unavailable" ? {} : { decoder: capability.api }) };
   }, [rt, platform]);
   // Without the groups module on this device, the first use fetches and verifies it and restarts the app onto it (ADR-0187).
   // The engineering module carries the group engine; never offer a switch to another module from that build.

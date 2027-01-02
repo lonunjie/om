@@ -68,6 +68,7 @@ function localRelayCsp(): Record<string, string> {
 }
 
 const config = (): UserConfig => ({
+  assetsInclude: ["**/*.ompack"],
   plugins: [
     react(), landingPlugin(), privacyPlugin(), emitHeaders(), serviceWorker(version),
     // licenses.txt for Settings > Help and about, from what is really in this build (a signed release must list the Core's crates too).

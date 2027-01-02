@@ -4184,6 +4184,67 @@ impl<R: RngCore + CryptoRng> Core<R> {
         )
     }
 
+    /// ADR-0474: adds a picture to "My stickers". The host stores the sealed bytes before it commits.
+    pub fn add_sticker(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        label: &str,
+        webp: &[u8],
+    ) -> Result<
+        (
+            Result<crate::expressive::NewSticker, crate::expressive::Error>,
+            Option<Commit>,
+        ),
+        CoreError,
+    > {
+        self.slot(ctx)?;
+        self.txn_inner(
+            &ctx.profile_id,
+            |tx| {
+                Ok(if tx.expressive_enabled {
+                    tx.st.expressive_packs.add_sticker(tx.rng, label, webp)
+                } else {
+                    Err("expressive_disabled")
+                })
+            },
+            true,
+        )
+    }
+
+    pub fn remove_sticker(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        item_id: &str,
+    ) -> Result<(Result<(), crate::expressive::Error>, Option<Commit>), CoreError> {
+        self.slot(ctx)?;
+        self.txn_inner(
+            &ctx.profile_id,
+            |tx| {
+                Ok(if tx.expressive_enabled {
+                    tx.st.expressive_packs.remove_sticker(item_id)
+                } else {
+                    Err("expressive_disabled")
+                })
+            },
+            true,
+        )
+    }
+
+    /// ADR-0474: the pack file of an unsigned pack, from the sealed bytes the host holds.
+    pub fn export_pack_file(
+        &self,
+        ctx: &ProfileExecutionContext,
+        pack: [u8; 32],
+        cached: &[Vec<u8>],
+    ) -> Result<Result<Vec<u8>, crate::expressive::Error>, CoreError> {
+        let slot = self.slot(ctx)?;
+        Ok(if self.expressive_enabled {
+            slot.state.expressive_packs.export_file(pack, cached)
+        } else {
+            Err("expressive_disabled")
+        })
+    }
+
     /// Transport chunks only. Completing the upload validates the entire file without a store write.
     pub fn append_pack_file(
         &mut self,

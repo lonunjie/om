@@ -998,6 +998,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/build/starter-stickers.mjs",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/build/testkit.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1747,6 +1754,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/e2e/stickers.spec.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/e2e/tabs.spec.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -1909,6 +1923,13 @@
     },
     {
       "path": "apps/web/src/CopyNotice.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/assets/om-starter.ompack",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -5012,6 +5033,20 @@
       "path": "crates/om-core/src/expressive/pack.rs",
       "class": "product_code",
       "domain": "expressive_media_content_packs",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/expressive/pack/author.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "crates/om-core/src/expressive/pack/author/tests.rs",
+      "class": "product_code",
+      "domain": "crypto_1to1",
       "license": "MPL-2.0",
       "authority": "product_implementation"
     },
@@ -10420,6 +10455,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0474-starter-stickers-and-stickers-from-your-own-pictures.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -13942,6 +13984,13 @@
     },
     {
       "path": "docs/reports/2027-01-02-first-use-feedback.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2027-01-02-stickers-people-can-use.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -21158,6 +21207,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/expressive/MakeSticker.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/expressive/Picker.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -21187,6 +21243,20 @@
     },
     {
       "path": "packages/om-ui/src/expressive/index.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/expressive/stickerImage.test.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/expressive/stickerImage.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

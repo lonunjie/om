@@ -6,7 +6,7 @@ use om_codec::{Limits, Value};
 
 pub const PACK_FILE_MAX: usize = 32 * 1024 * 1024;
 const OVERHEAD: u128 = 64 * 1024;
-const FORMAT: &str = "om.content-pack-file.v1";
+pub(super) const FORMAT: &str = "om.content-pack-file.v1";
 
 struct File {
     release: Vec<u8>,

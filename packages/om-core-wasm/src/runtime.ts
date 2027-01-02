@@ -1037,6 +1037,17 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     });
   }
 
+  /** ADR-0474. The sealed sticker is stored before the inventory that names it. */
+  async function addSticker(ctx: ProfileExecutionContext, label: string, webp: Uint8Array): ReturnType<ExpressiveApi["do"]> {
+    if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
+    const r = core.call({ cmd: "sticker_add", ctx, label, webp: toHex(webp) }) as
+      { digest: string; ciphertext: string; commit: Commit | null; refused?: undefined } | { refused: string };
+    if (r.refused !== undefined) return r;
+    const stored = await opts.storage(ctx.profileId).put(PACK_CACHE_PREFIX + r.digest, fromHex(r.ciphertext));
+    await commit(r.commit, ctx);
+    return stored.ok ? { accepted: true } : { refused: "pack_storage" };
+  }
+
   const expressive: ExpressiveApi = {
     available: () => expressiveEnabled,
     reviewPackFile(inputCtx, bytes) {
@@ -1088,6 +1099,15 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       if (intent.kind === "install_pack_file") return installReviewedPack(ctx, intent);
       return packExclusive(ctx, async () => {
         if (!expressiveEnabled) return { refused: "expressive_disabled" };
+        if (intent.kind === "add_sticker") return addSticker(ctx, intent.label, intent.webp);
+        if (intent.kind === "remove_sticker") {
+          if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
+          const r = core.call({ cmd: "sticker_remove", ctx, itemId: intent.itemId }) as { commit?: Commit | null; refused?: string };
+          if (r.refused !== undefined) return { refused: r.refused };
+          await commit(r.commit ?? null, ctx);
+          await prunePackCache(ctx);
+          return { accepted: true };
+        }
         if (intent.kind === "install_pack") {
           const { input, cached } = intent;
           const total = cached.reduce((size, blob) => size + blob.ciphertext.length, input.release.length + (input.control?.length ?? 0));
@@ -1122,6 +1142,25 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
       }
       const query = q.kind === "preview_pack" ? { kind: q.kind, input: packInput(q.input) } : q;
       return core.call({ cmd: "expressive_query", ctx, query }) as ExpressiveQueryResult[Q["kind"]];
+    },
+    exportPackFile(inputCtx, packId) {
+      const ctx = ctxOf(inputCtx);
+      return packExclusive(ctx, async () => {
+        if (!expressiveEnabled || await activePackDigests(ctx) === null) return null;
+        const picker = core.call({ cmd: "expressive_query", ctx, query: { kind: "picker", packId } }) as ExpressiveQueryResult["picker"];
+        if (picker === null) return null;
+        const kv = opts.storage(ctx.profileId);
+        const blobs: string[] = [];
+        for (const digest of new Set(picker.items.map((item) => item.ciphertextDigest ?? item.blobId))) {
+          const held = await kv.get(PACK_CACHE_PREFIX + digest);
+          if (!held.ok || held.value === undefined) return null;
+          blobs.push(toHex(new Uint8Array(held.value)));
+        }
+        // The command is bounded; a larger pack cannot be sent.
+        if (blobs.reduce((size, blob) => size + blob.length, 0) >= PACK_COMMAND_BYTES) return null;
+        const r = core.call({ cmd: "pack_export", ctx, packId, blobs }) as { file?: string };
+        return r.file === undefined ? null : fromHex(r.file);
+      });
     },
     blobExposure(policy) {
       if (!expressiveEnabled) return null;

@@ -1,0 +1,100 @@
+// ADR-0474 on the real Core and the loopback Home: the bundled starter pack, a sticker made from a picture, and sharing
+// "My stickers" so the other person installs it. The starter pack must need no network beyond the chat itself.
+import { expect, test } from "@playwright/test";
+import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
+import { addIdentity, chooseOwnRelay, noPasskeys, walkSetup, switchIdentity, qrInviteLink } from "./helpers.ts";
+
+const APP = "http://localhost:4179";
+test.use({ baseURL: APP });
+
+test("Alice adds the starter stickers, makes her own and shares them with Bob", async ({ page, browserName }) => {
+  test.setTimeout(150_000);
+  await noPasskeys(page);
+  await page.addInitScript(() => { Object.defineProperty(window, "showOpenFilePicker", { value: undefined, configurable: true }); });
+  await page.goto("/");
+  await page.evaluate((hex) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("om-provider-secrets", 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore("secrets"); };
+    open.onerror = () => { reject(new Error("seed failed")); };
+    open.onsuccess = () => {
+      const tx = open.result.transaction("secrets", "readwrite");
+      tx.objectStore("secrets").put(Uint8Array.from(hex.match(/../g) ?? [], (b) => parseInt(b, 16)), "admission-pending-v1");
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => { open.result.close(); reject(new Error("seed failed")); };
+    };
+  }), E2E_ADMISSION_SECRET.toString("hex"));
+
+  await page.getByRole("button", { name: "Say hi" }).click();
+  await chooseOwnRelay(page);
+  await page.getByLabel("Address of your Beacon").fill(LOCKED_RELAY);
+  await page.getByRole("button", { name: "Check and continue" }).click();
+  await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
+  await walkSetup(page, { stopAt: "invite", name: "Alice" });
+  const link = await qrInviteLink(page);
+  await addIdentity(page);
+  await walkSetup(page, { stopAt: "invite", name: "Bob" });
+  await page.getByText("Have an invite?").click();
+  await page.getByLabel("Invitation link").fill(link);
+  await page.getByRole("button", { name: "Accept invitation" }).click();
+  // The invite adds Bob without asking (ADR-0361).
+  await expect(page.getByRole("listbox", { name: "Conversations" }).getByRole("option")).toBeVisible();
+  await switchIdentity(page, "Alice", true);
+  await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
+
+  const picker = page.getByRole("dialog", { name: "Stickers" });
+  const openStickers = async (): Promise<void> => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "Stickers", exact: true }).click();
+  };
+  const close = () => picker.getByRole("button", { name: "Close", exact: true }).click();
+
+  await openStickers();
+  await picker.getByRole("button", { name: "Add OM’s starter stickers" }).click();
+  await picker.getByRole("button", { name: "Install OM starter stickers" }).click();
+  await picker.getByRole("button", { name: "OM starter stickers" }).click();
+  const hello = picker.getByRole("button", { name: "Send Hello", exact: true });
+  await expect(hello.locator("canvas")).toBeVisible();
+  await expect(picker.getByRole("button", { name: /^Send / })).toHaveCount(21); // 20 stickers and "Send this pack…"
+  await hello.click();
+  await expect(picker.getByText("Sticker sent.")).toBeVisible();
+  await picker.getByRole("button", { name: "Back" }).click();
+
+  // A red disc on white: the plain background can be removed.
+  const png = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 200 });
+    const context = canvas.getContext("2d");
+    if (context === null) throw new Error("no canvas");
+    context.fillStyle = "#fff"; context.fillRect(0, 0, 300, 200);
+    context.fillStyle = "#c00"; context.beginPath(); context.arc(150, 100, 70, 0, 7); context.fill();
+    return canvas.toDataURL("image/png").split(",")[1] ?? "";
+  });
+  await picker.getByRole("button", { name: "Make a sticker" }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), picker.getByRole("button", { name: "Choose a picture" }).click()]);
+  await chooser.setFiles({ name: "disc.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await picker.getByLabel("Remove a plain background").check();
+  await picker.getByLabel(/^Name/).fill("Red disc");
+  await picker.getByRole("button", { name: "Save to my stickers" }).click();
+  // Safari's engine cannot write WebP; it says so and saves nothing.
+  if (browserName === "webkit") {
+    await expect(picker.getByText(/can’t make stickers yet/)).toBeVisible();
+    return;
+  }
+  const mine = picker.getByRole("button", { name: "Send Red disc" });
+  await expect(mine.locator("canvas")).toBeVisible();
+  await mine.click();
+  await expect(picker.getByText("Sticker sent.")).toBeVisible();
+  await picker.getByRole("button", { name: "Send this pack in the chat" }).click();
+  await expect(picker.getByText("Pack sent.")).toBeVisible();
+  await picker.getByRole("button", { name: "Edit" }).click();
+  await picker.getByRole("button", { name: "Delete Red disc" }).first().click(); // also listed under Recent
+  await expect(picker.getByRole("button", { name: "OM starter stickers" })).toBeVisible();
+  await expect(picker.getByRole("button", { name: "My stickers" })).toHaveCount(0);
+  await close();
+
+  await switchIdentity(page, "Bob", true);
+  await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
+  await page.getByRole("log", { name: "Messages" }).getByRole("button", { name: "Review pack" }).click();
+  const review = page.getByRole("dialog", { name: "Review pack" });
+  await review.getByRole("button", { name: "Install My stickers" }).click();
+  await expect(review.getByText("Pack saved on this device.")).toBeVisible();
+});

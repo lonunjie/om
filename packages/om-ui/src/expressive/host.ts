@@ -23,6 +23,8 @@ export interface ExpressiveHost {
   readonly describe: (ctx: ProfileExecutionContext, messageId: MessageId, source: ExpressiveSource) => Promise<ExpressiveDescription | null>;
   readonly readCached?: (ctx: ProfileExecutionContext, blobId: string) => Promise<Uint8Array | null>;
   readonly review?: ExpressiveReview;
+  /** OM's own starter pack file, shipped inside the app (ADR-0474). */
+  readonly starter?: () => Promise<Uint8Array>;
 }
 
 export interface ExpressiveSurface extends ExpressiveHost {

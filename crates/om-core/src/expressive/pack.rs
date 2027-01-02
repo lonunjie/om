@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+mod author;
 mod file;
 
+pub use author::{MY_STICKER_BYTES_MAX, MY_STICKERS_MAX, NewSticker, build_sticker_pack};
 pub use file::PACK_FILE_MAX;
 pub(crate) use file::ReviewedPack;
 
@@ -314,6 +316,9 @@ struct Stored {
     cached: BTreeSet<[u8; 32]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     recents: BTreeMap<String, u64>,
+    /// ADR-0474: "My stickers", which this device writes itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    mine: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +336,9 @@ pub struct PackView {
     pub cache_policy: CachePolicy,
     pub favourites: BTreeSet<String>,
     pub cached_blobs: usize,
+    pub mine: bool,
+    /// It can be written out as a pack file (unsigned first release).
+    pub shareable: bool,
 }
 
 fn serialize_release_id<S: serde::Serializer>(
@@ -467,6 +475,7 @@ impl Packs {
                     .filter(|p| p.release_id == release.id)
                     .map(|p| p.recents.clone())
                     .unwrap_or_default(),
+                mine: false,
             },
         );
         Ok(())
@@ -585,6 +594,11 @@ impl Packs {
     }
 
     pub(crate) fn remove(&mut self, id: [u8; 32]) -> Result<(), Error> {
+        // Our own pack needs no lineage pin: nobody else can write under its ID.
+        if self.0.get(&hex(&id)).is_some_and(|p| p.mine) {
+            self.0.remove(&hex(&id));
+            return Ok(());
+        }
         let p = self
             .0
             .get_mut(&hex(&id))
@@ -729,6 +743,8 @@ impl Packs {
             cache_policy: p.policy,
             favourites: p.favourites.clone(),
             cached_blobs: p.cached.len(),
+            mine: p.mine,
+            shareable: p.control.is_none() && p.sequence == 1 && p.forked_from.is_none(),
         })
     }
 }
@@ -813,6 +829,7 @@ mod tests {
             favourites: BTreeSet::new(),
             cached: BTreeSet::new(),
             recents: BTreeMap::new(),
+            mine: false,
         };
         let mut packs = Packs(BTreeMap::from([("source".into(), anchor)]));
         assert_eq!(packs.check_fork(&release, release.forked_from), Ok(()));

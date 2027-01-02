@@ -1,6 +1,5 @@
 // ADR-0254 on the real expressive Core and the locked loopback Home.
-// Build the expressive Wasm artifact, then build:setup-e2e with VITE_OM_EXPRESSIVE_MEDIA=1.
-// OM_EXPRESSIVE_E2E=1 runs this spec against that opt-in setup bundle.
+// Runs against the setup bundle, which turns expressive media on as release builds do (ADR-0341).
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ADMISSION_SECRET, LOCKED_RELAY } from "./admission-fixture.ts";
@@ -15,7 +14,6 @@ const successor = vectors.vectors.find(({ id }) => id === "portable-update");
 if (first === undefined || successor === undefined) throw new Error("pack vectors missing");
 
 test.use({ baseURL: APP });
-test.skip(process.env["OM_EXPRESSIVE_E2E"] !== "1", "Uses the explicit expressive setup bundle");
 
 async function pick(page: Page, button: Locator, name: string, hex: string): Promise<void> {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.click()]);
@@ -47,17 +45,19 @@ test("Bob reviews Alice's attached pack, installs it and sends a sticker", async
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.getByRole("button", { name: "Start new" })).toBeVisible();
   await walkSetup(page, { stopAt: "invite", name: "Alice" });
-  await page.getByRole("switch", { name: "Add them without asking" }).uncheck(); // this test accepts by hand (ADR-0361)
   const link = await qrInviteLink(page);
-  expect(link).toMatch(/#invite\/[A-Za-z0-9_-]+$/);
+  expect(link).toMatch(/#invite\/[A-Za-z0-9_~-]+$/);
   await addIdentity(page);
   await walkSetup(page, { stopAt: "invite", name: "Bob" });
   await page.getByText("Have an invite?").click();
   await page.getByLabel("Invitation link").fill(link);
   await page.getByRole("button", { name: "Accept invitation" }).click();
-  await page.getByRole("region", { name: "Message request" }).getByRole("button", { name: "Accept", exact: true }).click();
+  // The invite adds Bob without asking (ADR-0361).
+  await expect(page.getByRole("listbox", { name: "Conversations" }).getByRole("option")).toBeVisible();
   await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
 
+  await switchIdentity(page, "Alice", true);
+  await page.getByRole("listbox", { name: "Conversations" }).getByRole("option").click();
   const log = page.getByRole("log", { name: "Messages" });
   await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, page.getByRole("button", { name: "Attach a file" }), "faces.ompack", first.hex);
