@@ -54,7 +54,11 @@ test("a person connects an agent: it reads one chat, asks before it sends, and t
   await alice.getByRole("button", { name: "Agent access" }).click();
   await expect(alice.getByText(/Anyone you send a message to can keep it/)).toBeVisible();
   await alice.getByLabel("Connect code").fill(code);
+  // No end date is allowed, and asks twice (ADR-0471).
+  await alice.getByLabel("Stays connected for").selectOption({ label: "No end date (dangerous)" });
   await alice.getByRole("button", { name: "Connect", exact: true }).click();
+  await alice.getByRole("dialog", { name: "Connect with no end date?" }).getByRole("button", { name: "Connect with no end date" }).click();
+  await expect(alice.getByText(/, until you disconnect it$/)).toBeVisible({ timeout: 30_000 });
   await expect(alice.getByText("Connected. It works while OM is open.")).toBeVisible({ timeout: 30_000 });
 
   // No chat until one is chosen.

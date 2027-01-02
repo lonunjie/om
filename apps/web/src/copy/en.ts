@@ -2366,8 +2366,21 @@ export const agentCopy = {
   duration: t("agentCopy.duration", "Stays connected for"),
   days: (n: number): string => (n === 365 ? t("agentCopy.year", "1 year") : n === 180 ? t("agentCopy.halfYear", "6 months") : n === 1 ? t("agentCopy.days", "1 day") : t("agentCopy.days.2", "{n} days", { n: String(n) })),
   connect: t("agentCopy.connect", "Connect"),
+  noEnd: {
+    option: t("agentCopy.noEnd.option", "No end date (dangerous)"),
+    short: t("agentCopy.noEnd.short", "No end date: it keeps its access until you disconnect it."),
+    title: t("agentCopy.noEnd.title", "Connect with no end date?"),
+    warning: [
+      t("agentCopy.noEnd.warning.0", "The agent keeps reading, and sending where you let it, until you disconnect it yourself."),
+      t("agentCopy.noEnd.warning.1", "If you forget about it, or someone else gets into that computer, nothing ever shuts it off."),
+      t("agentCopy.noEnd.warning.2", "An end date is safer. You can always connect again."),
+    ],
+    yes: t("agentCopy.noEnd.yes", "Connect with no end date"),
+    no: t("agentCopy.noEnd.no", "Cancel"),
+  },
   useCode: t("agentCopy.useCode", "Use this code"),
   connected: (name: string, until: string): string => t("agentCopy.connected", "{name}, until {until}", { name, until }),
+  connectedNoEnd: (name: string): string => t("agentCopy.connectedNoEnd", "{name}, until you disconnect it", { name }),
   link: {
     none: t("agentCopy.link.none", "Paste the connect code to use it on this computer."),
     connecting: t("agentCopy.link.connecting", "Connecting to the program…"),
@@ -2410,6 +2423,7 @@ export const agentCopy = {
   },
   elsewhere: t("agentCopy.elsewhere", "On your other devices"),
   other: (name: string, device: string, since: string, until: string): string => t("agentCopy.other", "{name}, connected on {value} {since}, until {until}", { name, value: device === "" ? t("agentCopy.other.2", "another device") : device, since, until }),
+  otherNoEnd: (name: string, device: string, since: string): string => t("agentCopy.otherNoEnd", "{name} on {device}, since {since}, with no end date", { name, device, since }),
   remove: t("agentCopy.remove", "Remove"),
   removing: t("agentCopy.removing", "Removing when that device is online"),
   approve: {
@@ -3577,7 +3591,7 @@ export const lockCopy = {
     waiting: t("lockCopy.device.waiting", "Confirm on this device."),
     cancel: t("lockCopy.device.cancel", "Cancel"),
     unavailable: t("lockCopy.device.unavailable", "This browser could not use a device prompt, so nothing changed."),
-    cannotLock: t("lockCopy.device.cannotLock", "The passkey you chose can’t lock OM, so nothing changed. Try again and choose this device or a security key, not a password manager."),
+    cannotLock: t("lockCopy.device.cannotLock", "The passkey you chose can’t lock OM, so nothing changed. Password managers such as Bitwarden can’t do it yet. Choose this device or a security key, or set a lock password and save that in your password manager."),
     closed: t("lockCopy.device.closed", "The prompt was closed or didn’t finish, so nothing changed. You can try again."),
   },
   stop: {

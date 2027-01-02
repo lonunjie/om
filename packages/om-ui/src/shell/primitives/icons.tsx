@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "copy" | "back" | "send" | "settings" | "chevron" | "plus" | "chat" | "share" | "link" | "qr" | "check" | "search" | "lock" | "devices" | "shield" | "delivery" | "userPlus" | "close" | "scan" | "download" | "omni" | "attach" | "mic" | "pin" | "pinned" | "star" | "starred" | "file" | "play" | "users" | "user" | "reply" | "smile" | "edit" | "trash" | "phone" | "video" | "bellOff" | "display" | "forward" | "info" | "folder"
-  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart" | "more" | "down" | "micOff" | "videoOff" | "phoneEnd";
+  | "bell" | "bug" | "lightbulb" | "shieldX" | "sparkle" | "book" | "help" | "sliders" | "beacon" | "archive" | "key" | "keyOff" | "fingerprint" | "lockOpen" | "log" | "external" | "eye" | "layers" | "megaphone" | "heart" | "more" | "down" | "micOff" | "videoOff" | "phoneEnd" | "warning";
 
 const PATHS: Readonly<Record<IconName, ReactNode>> = {
   phone: <path d="M6 3h4l1.5 5-2.5 2a13 13 0 0 0 5 5l2-2.5 5 1.5v4c0 1.7-1.4 3-3 3C10 20.5 3.5 14 3 6c0-1.6 1.3-3 3-3z" />,
@@ -64,6 +64,7 @@ const PATHS: Readonly<Record<IconName, ReactNode>> = {
   // The Omnibar: a ring with a dot, deliberately not a magnifier (it finds and does).
   omni: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.6" fill="currentColor" /></>,
   // Settings (ADR-UIUX-0019 amendment, 2026-12-21): each row has its own glyph, so no two rows in Settings share one.
+  warning: <><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.3v.2" /></>,
   bell: <><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   // A beetle: report a problem.
   bug: <><rect x="8" y="8" width="8" height="12" rx="4" /><path d="M9 8.5a3 3 0 0 1 6 0M12 12v8M4 13h4M16 13h4M5 19l3-2M19 19l-3-2M5 7l3 2.5M19 7l-3 2.5" /></>,

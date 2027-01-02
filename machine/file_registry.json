@@ -10413,6 +10413,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0471-agent-access-may-have-no-end-date.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",

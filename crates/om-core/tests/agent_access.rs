@@ -9,6 +9,8 @@ use common::linked_world::{CAROL, DAVE, LAPTOP, PHONE, World};
 use om_core::api::*;
 
 const HOUR: u64 = 3_600_000;
+/// Core's `AGENT_NO_END_MS`, as the app sends it.
+const AGENT_NO_END_MS: u64 = 253_402_214_400_000;
 /// The loopback clock's start, in milliseconds.
 const START: u64 = 1_790_000_000_000;
 
@@ -141,6 +143,47 @@ fn it_ends_on_its_date_and_the_date_is_bounded() {
         invalid,
         "nothing to give it to"
     );
+}
+
+#[test]
+fn it_can_have_no_end() {
+    let mut w = World::new("agent-no-end");
+    let (lc, cl) = w.meet(LAPTOP, CAROL);
+    let forever = |w: &mut World, expires_at| {
+        run(
+            w,
+            LAPTOP,
+            IntentBody::ConnectAgent {
+                name: "Helper".into(),
+                expires_at,
+            },
+        )
+    };
+    let invalid = OutcomeClass::Rejected {
+        reason: RejectReason::Invalid,
+    };
+    assert_eq!(
+        forever(&mut w, AGENT_NO_END_MS - 1),
+        invalid,
+        "only the one value"
+    );
+    assert_eq!(forever(&mut w, AGENT_NO_END_MS), OutcomeClass::Committed);
+    give(&mut w, LAPTOP, &lc, Some(AgentAccess::Read));
+
+    w.later(5 * 366 * 24 * HOUR);
+    w.say(LAPTOP, &lc, "hello");
+    w.settle();
+    w.settle();
+    assert_eq!(
+        agents(&w, LAPTOP).mine.expect("still connected").expires_at,
+        AGENT_NO_END_MS
+    );
+    assert_eq!(chat_agents(&w, CAROL, &cl), theirs(AgentAccess::Read));
+    assert_eq!(
+        run(&mut w, LAPTOP, IntentBody::RemoveAgent { device_id: None }),
+        OutcomeClass::Committed
+    );
+    assert_eq!(agents(&w, LAPTOP).mine, None);
 }
 
 #[test]

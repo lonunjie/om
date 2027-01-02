@@ -7,3 +7,7 @@
 .om-agent__text { margin: 0; padding: var(--om-space-3); border-inline-start: 3px solid currentColor; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
 .om-agent__chat { display: block; }
 .om-agent__actions { display: flex; flex-wrap: wrap; gap: var(--om-space-2); }
+
+.om-agent__danger { display: flex; gap: var(--om-space-3); padding: var(--om-space-4); border: 2px solid var(--om-color-danger-fg); border-radius: var(--om-radius-lg); background: var(--om-color-danger-bg); color: var(--om-color-danger-fg); }
+.om-agent__danger .om-icon { flex: none; }
+.om-agent__danger .om-text { color: inherit; margin-block: 0 var(--om-space-2); }

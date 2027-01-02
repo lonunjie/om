@@ -47,6 +47,9 @@ const REMOVE_CODEC: [u8; 32] = [
 ];
 /// The longest a connection can last before the person connects it again.
 pub const MAX_AGENT_LIFETIME_MS: u64 = 366 * 24 * 60 * 60 * 1000;
+/// The one end past that limit: none (ADR-0471). It is the last day of the year 9999, so the connection and its grant
+/// keep their shape and no reader needs a new field.
+pub const AGENT_NO_END_MS: u64 = 253_402_214_400_000;
 const MAX_CHATS: usize = 256;
 const MAX_DEVICES: usize = 64;
 /// Contacts told of a change per transaction, so a long list spreads the work.
@@ -521,7 +524,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         let name = name.trim();
         if !valid_nickname(name)
             || expires_at <= now
-            || expires_at > now.saturating_add(MAX_AGENT_LIFETIME_MS)
+            || (expires_at != AGENT_NO_END_MS
+                && expires_at > now.saturating_add(MAX_AGENT_LIFETIME_MS))
         {
             return invalid;
         }

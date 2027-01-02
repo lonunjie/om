@@ -4858,7 +4858,9 @@
       "path": "decisions/ADR-0427-building-the-agent-connection.md",
       "amends": [],
       "index_title": "Building the agent connection",
-      "amended_by": []
+      "amended_by": [
+        "ADR-0471"
+      ]
     },
     {
       "id": "ADR-0428",
@@ -5285,6 +5287,17 @@
       "amends": [
         "ADR-0377",
         "ADR-0454"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0471",
+      "title": "Agent access may have no end date",
+      "status": "Accepted by the operator (2027-01-02: \"allow unlimited with a warning and colors that say this is",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0471-agent-access-may-have-no-end-date.md",
+      "amends": [
+        "ADR-0427"
       ],
       "amended_by": []
     }

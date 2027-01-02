@@ -2,7 +2,7 @@
 // what it did, and take it away. Core decides everything; this screen only asks.
 import { useId, useState } from "react";
 import type { AgentAccess, ConversationId, ConversationSummary } from "@om/platform-api";
-import { Button, Sheet, Text, useGroups, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
+import { Button, Icon, Sheet, Text, useGroups, useLiveQuery, useOperation, type ConversationServices } from "@om/ui";
 import { agentCopy as t } from "../../copy/en";
 import { isConnectCode } from "./link";
 import type { AgentHost, PendingSend } from "./useAgentHost";
@@ -10,6 +10,9 @@ import "./agent.css";
 
 const DAY = 86_400_000;
 const DURATIONS = [1, 7, 30, 90, 180, 365] as const;
+/** The choice with no end, and the end Core takes for it (`AGENT_NO_END_MS`, ADR-0471). */
+const FOREVER = 0;
+const NO_END_MS = 253_402_214_400_000;
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const moment = new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" });
 const nameOf = (c: ConversationSummary): string => c.nickname ?? c.displayName;
@@ -22,6 +25,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
   const [days, setDays] = useState<number>(30);
   const [code, setCode] = useState("");
   const [asking, setAsking] = useState(false);
+  const [warning, setWarning] = useState(false);
   const nameId = useId();
   const daysId = useId();
   const markId = useId();
@@ -42,7 +46,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
   const connect = async (): Promise<void> => {
     const entered = code.trim();
     if (entered !== "" && !isConnectCode(entered)) return;
-    const done = await op.run("connect-agent", { name, expiresAt: Date.now() + days * DAY });
+    const done = await op.run("connect-agent", { name, expiresAt: days === FOREVER ? NO_END_MS : Date.now() + days * DAY });
     if (done !== null && entered !== "") { host.setCode(entered); setCode(""); }
   };
   const disconnect = async (): Promise<void> => {
@@ -64,7 +68,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
       <Text as="p" size="sm" tone="secondary">{t.disclosure}</Text>
 
       {mine !== undefined ? null : !view.canConnect ? <Text as="p">{t.mainDeviceOnly}</Text> : (
-        <form className="om-agent__form" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+        <form className="om-agent__form" onSubmit={(e) => { e.preventDefault(); if (days === FOREVER) setWarning(true); else void connect(); }}>
           {codeField}
           <label className="om-agent__field" htmlFor={nameId}>
             <Text as="span" weight="bold">{t.name}</Text>
@@ -74,15 +78,30 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
             <Text as="span" weight="bold">{t.duration}</Text>
             <select id={daysId} value={days} onChange={(e) => { setDays(Number(e.target.value)); }}>
               {DURATIONS.map((d) => <option key={d} value={d}>{t.days(d)}</option>)}
+              <option value={FOREVER}>{t.noEnd.option}</option>
             </select>
           </label>
+          {days !== FOREVER ? null : <DangerNote lines={[t.noEnd.short]} />}
           <div><Button type="submit" variant="primary" disabled={op.locked || name.trim() === "" || !isConnectCode(code)}>{t.connect}</Button></div>
         </form>
       )}
 
+      {!warning ? null : (
+        <Sheet title={t.noEnd.title} closeLabel={t.noEnd.no} onClose={() => { setWarning(false); }}>
+          <div className="om-agent">
+            <DangerNote lines={t.noEnd.warning} />
+            <div className="om-agent__actions">
+              <Button variant="danger" disabled={op.locked} onClick={() => { setWarning(false); void connect(); }}>{t.noEnd.yes}</Button>
+              <Button onClick={() => { setWarning(false); }}>{t.noEnd.no}</Button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {mine === undefined ? null : (
         <>
-          <Text as="p" weight="bold">{t.connected(mine.name, day.format(mine.expiresAt))}</Text>
+          <Text as="p" weight="bold">{mine.expiresAt >= NO_END_MS ? t.connectedNoEnd(mine.name) : t.connected(mine.name, day.format(mine.expiresAt))}</Text>
+          {mine.expiresAt >= NO_END_MS ? <DangerNote lines={[t.noEnd.short]} /> : null}
           <Text as="p" size="sm" role="status" data-agent-link={host.link ?? "none"}>{needsCode ? (host.link === "wrong_code" ? t.link.wrong_code : t.link.none) : t.link[host.link ?? "connecting"]}</Text>
           {!needsCode ? null : (
             <form className="om-agent__form" onSubmit={(e) => { e.preventDefault(); if (isConnectCode(code)) { host.setCode(code.trim()); setCode(""); } }}>
@@ -158,7 +177,7 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
             {view.others.map((o) => (
               <li key={o.deviceId} className="om-agent__row">
                 <span>
-                  <bdi>{t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
+                  <bdi>{o.expiresAt >= NO_END_MS ? t.otherNoEnd(o.name, o.deviceLabel, day.format(o.connectedAt)) : t.other(o.name, o.deviceLabel, day.format(o.connectedAt), day.format(o.expiresAt))}</bdi>
                   {o.all ? <Text as="span" size="sm" tone="secondary" className="om-agent__chat">{t.every.on}</Text> : o.chats.map((c) => <Text key={c.conversationId} as="span" size="sm" tone="secondary" className="om-agent__chat"><bdi>{called(c.conversationId)}</bdi>: {t.access[c.access]}</Text>)}
                 </span>
                 {o.removing ? <Text as="span" size="sm" role="status">{t.removing}</Text>
@@ -170,6 +189,16 @@ export function AgentSettings({ services, host }: { readonly services: Conversat
       )}
       {failed ? <p className="om-settings__status" role="alert">{rejected === "unauthorized" ? t.mainDeviceOnly : t.failed}</p> : null}
     </section>
+  );
+}
+
+/** What is dangerous, in the danger colours with a warning sign. */
+function DangerNote({ lines }: { readonly lines: readonly string[] }) {
+  return (
+    <div className="om-agent__danger">
+      <Icon name="warning" />
+      <div>{lines.map((l) => <Text key={l} as="p">{l}</Text>)}</div>
+    </div>
   );
 }
 
