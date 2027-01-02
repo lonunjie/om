@@ -29,14 +29,13 @@ from the official pages on 2027-01-02; anything marked "not confirmed" could not
 | Obtainium | Works now from the GitHub releases. Not in their app list: it asks for 100 stars | None |
 | IzzyOnDroid | **Not eligible.** "Vibe-coded apps will be rejected … the code itself should be free of it". Not submitted | None. Do not submit unless their policy changes |
 | F-Droid | Draft below, not submitted. Source build not tried with F-Droid's tools | A, B |
-| Samsung Galaxy Store | Pack below | C |
-| Huawei AppGallery | Pack below; several rules not confirmed | D |
+| Samsung Galaxy Store | **Blocked for an individual:** the Seller Portal allows Android apps only from a corporate commercial seller (seen signed in, 2027-01-02) | C |
+| Huawei AppGallery | Account made; identity check in progress (1 to 2 days), AppGallery Connect is closed until then | D |
 | Amazon Appstore | Still lists Fire tablets, Fire TV and Vega; phones are not listed. Rules beyond free registration not confirmed | E (optional) |
 | Accrescent | Closed to new developers ("not currently accepting new allowlist requests") | Nothing; look again later |
 | Aptoide, Uptodown, APKPure, Xiaomi, OPPO, vivo, HONOR, RuStore | Rules could not be loaded; not assessed | None for now |
 
-Order worth doing: Samsung (large reach, free), then F-Droid (the audience that cares about OM's aims), then Huawei. Amazon
-is small for a phone messenger.
+Order worth doing: Huawei once verified, then F-Droid after about 2027-04-29. Amazon is small for a phone messenger.
 
 ## F-Droid
 
@@ -45,6 +44,10 @@ https://gitlab.com/fdroid/fdroiddata (GitLab account needed). They build from so
 are allowed. Their pages say nothing about AI-written code (not confirmed either way). OM already builds from source on a clean
 machine (`.github/workflows/android.yml`), as a development bundle; a production build without the release keys, pnpm packages
 with native binaries and their scanner are untried.
+
+**Timing.** Their [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/) asks for at least 6 months of active public development
+(exceptions: proven users, an author with other F-Droid apps, event apps). `om` became public on 2026-10-29, so submit around
+2027-04-29. The source stays on GitHub; no GitLab mirror is needed, only an account to submit.
 
 **Signing, decide first.** F-Droid can ship our signature only if its build reproduces our APK, and ours is made by Google Play,
 so that is not realistic. F-Droid would sign with its own key: the two installs cannot update each other, and `omchat.app`
@@ -89,10 +92,9 @@ mix on one phone), or do not list there.
 accept the terms, confirm the email). 2. After the merge and tag, open https://gitlab.com/fdroid/rfp/issues/new and paste the
 draft, or tell an agent GitLab is signed in.
 
-**C. Samsung.** 1. Create a Samsung account with backstage@omchat.app at https://account.samsung.com. 2. Register at
-https://seller.samsungapps.com and accept the terms. 3. Apply for **commercial seller** status (required even for a free app):
-your legal name matching your ID, plus the bank or PayPal details it asks for; approval can take days. Seller names and contact
-details may be shown publicly: check before sending. 4. Add the app with the pack above. Screenshots: 4 to 8; icon 512 px.
+**C. Samsung.** Nothing to do for an individual. Only a registered business can list OM: corporate commercial seller status (it
+asks for a D-U-N-S number). The portal says: "To sell Android content, a status change to corporate Commercial Distribution
+Seller is necessary." A private commercial request unlocks Watch apps only.
 
 **D. Huawei.** 1. Register a HUAWEI ID at https://developer.huawei.com/consumer/en/ with backstage@omchat.app. 2. Verify as an
 **individual** (free; it asks for an ID or passport plus a bank document, and cannot later become a company account).
