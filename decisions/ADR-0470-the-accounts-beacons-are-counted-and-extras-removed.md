@@ -11,7 +11,7 @@ OM showed a person only the Beacon it uses. Extra ones, left from earlier setups
 
 ## Decision
 
-1. Settings > Your Beacon, on its second screen (tier 2), has "Beacons in your account". It is offered to the person's own Beacon, not to a
+1. Settings > Your Beacon, on its second screen (tier 2), has "Beacons in your account", one closed row until it is opened. It is offered to the person's own Beacon, not to a
    guest, and only where the main Beacon's address is one that setup makes.
 2. After the Cloudflare sign-in it says how many Beacons (Workers named `om-relay*`) the account has, with when each was last changed. A
    sign-in with several accounts asks which one. Other Workers are neither counted nor shown.
@@ -26,6 +26,8 @@ OM showed a person only the Beacon it uses. Extra ones, left from earlier setups
 
 - OM holds no setup value for the extra Beacons, so it cannot ask them who uses them.
 - A storage bucket made for a removed Beacon's files (ADR-0425) stays in the account, as it does for every other way of deleting a Beacon.
+  The person is told its name before confirming and after removal. OM does not delete it: the list's sign-in asks for no storage
+  permission, and OM will not ask for more to tidy up (2027-01-02).
 - A page closed outright cannot hand the permission back; it then lapses by itself.
 
 ## Where did authority go?

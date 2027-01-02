@@ -4935,6 +4935,7 @@ export const beaconListCopy: BeaconListCopy = {
   confirm: {
     heading: (name: string) => t("beaconListCopy.confirm.heading", "Remove {name}?", { name }),
     body: t("beaconListCopy.confirm.body", "This can't be undone. Its undelivered messages, guests' mailboxes, channel pages and recovery record are destroyed. OM can't tell who else uses it: another device, profile or guest may, and it stops working for them."),
+    files: (bucket: string) => t("beaconListCopy.confirm.files", "Files it stored, if any, stay in your Cloudflare account in {bucket}. OM doesn't delete them.", { bucket }),
     yes: t("beaconListCopy.confirm.yes", "Delete it"),
     no: t("beaconListCopy.confirm.no", "Keep it"),
   },

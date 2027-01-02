@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../shell/primitives/icons";
 import type { CloudflareSetupFailure, CloudflareSetupStep, CloudflareSignInCopy } from "../onboarding/CloudflareSignIn";
 import { SetupChoice } from "../onboarding/SetupChoice";
 import { Button } from "../shell/primitives/Button";
@@ -8,6 +9,8 @@ import { Text } from "../shell/primitives/Text";
 export interface ListedBeacon {
   readonly name: string;
   readonly changedAt?: number;
+  /** Where files it stored would be (ADR-0425). Removal leaves that behind, and the person is told. */
+  readonly files?: string;
   readonly use?: "main" | "backup" | "unsure";
 }
 export type BeaconListOutcome =
@@ -36,7 +39,7 @@ export interface BeaconListCopy {
   readonly use: Readonly<Record<NonNullable<ListedBeacon["use"]>, string>>;
   readonly mainElsewhere: string;
   readonly remove: (name: string) => string;
-  readonly confirm: { readonly heading: (name: string) => string; readonly body: string; readonly yes: string; readonly no: string };
+  readonly confirm: { readonly heading: (name: string) => string; readonly body: string; readonly files: (bucket: string) => string; readonly yes: string; readonly no: string };
   readonly removing: string;
   readonly removed: (name: string) => string;
   readonly unknown: (name: string) => string;
@@ -44,7 +47,7 @@ export interface BeaconListCopy {
   readonly done: string;
 }
 
-type Note = { readonly name: string; readonly result: "removed" | "unknown" | "failed" };
+type Note = { readonly name: string; readonly files?: string; readonly result: "removed" | "unknown" | "failed" };
 type State =
   | { readonly k: "idle"; readonly revokeFailed?: boolean }
   | { readonly k: "working"; readonly step: CloudflareSetupStep | "opening" }
@@ -57,6 +60,8 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
   const [state, setState] = useState<State>(() => (services.isReturn() ? { k: "working", step: "signing_in" } : { k: "idle" }));
   const mounted = useRef(true);
   const ran = useRef(false);
+  // Rarely needed, so it is one closed row; open when the person is in the middle of signing in (ADR-UIUX-0019).
+  const [startsOpen] = useState(() => services.isReturn() || services.startPending());
   // Leaving the page ends the permission too.
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; void services.done(); }; }, [services]);
 
@@ -85,9 +90,10 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
 
   const remove = (list: Extract<State, { k: "listed" }>, name: string): void => {
     const { beacons, mainElsewhere } = list;
+    const files = beacons.find((b) => b.name === name)?.files;
     setState({ k: "listed", beacons, mainElsewhere, removing: name });
     const after = (result: Note["result"]): void => {
-      if (mounted.current) setState({ k: "listed", beacons: result === "removed" ? beacons.filter((b) => b.name !== name) : beacons, mainElsewhere, note: { name, result } });
+      if (mounted.current) setState({ k: "listed", beacons: result === "removed" ? beacons.filter((b) => b.name !== name) : beacons, mainElsewhere, note: { name, result, ...(files === undefined ? {} : { files }) } });
     };
     services.remove(name).then(after, () => { after("unknown"); });
   };
@@ -97,8 +103,9 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
 
   const s = copy.signIn;
   return (
-    <section className="om-settings__group" aria-labelledby="om-beacon-list-h">
-      <Text as="h2" size="lg" weight="bold" id="om-beacon-list-h">{copy.heading}</Text>
+    <details className="om-settings-more" open={startsOpen ? true : undefined}>
+      <summary className="om-settings-more__summary"><Text as="h2" size="md" weight="bold" id="om-beacon-list-h">{copy.heading}</Text><Icon name="chevron" size={20} /></summary>
+      <div className="om-settings__group">
       {state.k === "idle" ? (
         <>
           <SetupChoice label={s.start} line={s.line} info={[s.intro, s.permission, s.account]} infoLabel={s.learnMore} onChoose={start} />
@@ -130,6 +137,7 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
                     <div className="om-settings__step">
                       <Text as="h3" size="md" weight="bold">{copy.confirm.heading(b.name)}</Text>
                       <Text as="p" role="alert">{copy.confirm.body}</Text>
+                      {b.files === undefined ? null : <Text as="p" size="sm">{copy.confirm.files(b.files)}</Text>}
                       <div className="om-settings__actions">
                         <Button variant="danger" onClick={() => { remove(state, b.name); }}>{copy.confirm.yes}</Button>
                         <Button variant="quiet" onClick={() => { setState({ k: "listed", beacons: state.beacons, mainElsewhere: state.mainElsewhere }); }}>{copy.confirm.no}</Button>
@@ -141,6 +149,7 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
               </li>
             ))}
           </ul>
+          {state.note?.result === "removed" && state.note.files !== undefined ? <Text as="p" size="sm">{copy.confirm.files(state.note.files)}</Text> : null}
           {state.note === undefined ? null : (
             <Text as="p" role={state.note.result === "removed" ? "status" : "alert"}>
               {state.note.result === "removed" ? copy.removed(state.note.name) : state.note.result === "unknown" ? copy.unknown(state.note.name) : copy.notRemoved(state.note.name)}
@@ -156,6 +165,7 @@ export function BeaconList({ services, copy }: { readonly services: BeaconListSe
           <div className="om-settings__actions"><Button variant="primary" onClick={start}>{s.again}</Button></div>
         </>
       ) : null}
-    </section>
+      </div>
+    </details>
   );
 }

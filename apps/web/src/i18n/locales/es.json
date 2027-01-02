@@ -4417,6 +4417,7 @@
   "beaconListCopy.remove": "Quitar {name}",
   "beaconListCopy.confirm.heading": "¿Quitar {name}?",
   "beaconListCopy.confirm.body": "Esto no se puede deshacer. Sus mensajes no entregados, los buzones de invitados, las páginas de canales y el registro de recuperación se destruyen. OM no puede saber quién más lo usa: otro dispositivo, perfil o invitado puede estar usándolo, y dejará de funcionarle.",
+  "beaconListCopy.confirm.files": "Los archivos que haya guardado siguen en tu cuenta de Cloudflare, en {bucket}. OM no los borra.",
   "beaconListCopy.confirm.yes": "Eliminarlo",
   "beaconListCopy.confirm.no": "Conservarlo",
   "beaconListCopy.removing": "Quitándolo",

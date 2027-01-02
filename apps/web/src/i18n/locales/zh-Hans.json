@@ -4417,6 +4417,7 @@
   "beaconListCopy.remove": "移除 {name}",
   "beaconListCopy.confirm.heading": "要移除 {name} 吗？",
   "beaconListCopy.confirm.body": "此操作无法撤销。其中未送达的消息、访客的信箱、频道页面和恢复记录都会被销毁。OM 无法得知还有谁在使用它：其他设备、个人资料或访客可能正在使用，移除后对他们将停止工作。",
+  "beaconListCopy.confirm.files": "它存过的文件（如有）仍留在你的 Cloudflare 账户的 {bucket} 中。OM 不会删除它们。",
   "beaconListCopy.confirm.yes": "删除它",
   "beaconListCopy.confirm.no": "保留",
   "beaconListCopy.removing": "正在移除",

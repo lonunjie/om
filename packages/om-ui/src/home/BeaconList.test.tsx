@@ -13,12 +13,12 @@ const copy: BeaconListCopy = {
   use: { main: "In use", backup: "Backup", unsure: "Not sure" },
   mainElsewhere: "Elsewhere",
   remove: (name) => `Remove ${name}`,
-  confirm: { heading: (name) => `Remove ${name}?`, body: "Data is destroyed", yes: "Delete it", no: "Keep it" },
+  confirm: { heading: (name) => `Remove ${name}?`, body: "Data is destroyed", files: (b) => `Files stay in ${b}`, yes: "Delete it", no: "Keep it" },
   removing: "Removing", removed: (name) => `${name} removed`, unknown: (name) => `${name} unknown`, notRemoved: (name) => `${name} kept`, done: "Done",
 };
 const services = (over: Partial<BeaconListServices> = {}): BeaconListServices => ({
   start: vi.fn(() => Promise.resolve(true)), startPending: () => false, isReturn: () => true,
-  finish: vi.fn(() => Promise.resolve({ kind: "listed" as const, mainElsewhere: false, beacons: [{ name: "om-relay", use: "main" as const }, { name: "om-relay-2" }] })),
+  finish: vi.fn(() => Promise.resolve({ kind: "listed" as const, mainElsewhere: false, beacons: [{ name: "om-relay", use: "main" as const }, { name: "om-relay-2", files: "om-files-om-relay-2" }] })),
   remove: vi.fn(() => Promise.resolve("removed" as const)), done: vi.fn(() => Promise.resolve(false)), ...over,
 });
 
@@ -40,9 +40,11 @@ describe("Beacons in your account", () => {
     await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
     expect(s.remove).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Remove om-relay-2" }));
+    expect(screen.getByText("Files stay in om-files-om-relay-2")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Delete it" }));
     expect(s.remove).toHaveBeenCalledWith("om-relay-2");
     expect(await screen.findByText("om-relay-2 removed")).toBeTruthy();
+    expect(screen.getByText("Files stay in om-files-om-relay-2")).toBeTruthy();
     expect(screen.getByText("1 here")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(s.done).toHaveBeenCalled();

@@ -3,6 +3,7 @@
 // while the list is open, and handed back when the person is done or leaves the page.
 import type { BeaconListServices, ListedBeacon } from "@om/ui";
 import { listRelays, relayAddress, removeListedRelay, type AccountBeacon } from "./cloudflareInstall";
+import { bucketName } from "./cloudflareStorage";
 import { createSignInSession, type SignInInput } from "./cloudflareSetup";
 
 export interface BeaconListInput extends Omit<SignInInput, "origin"> {
@@ -46,7 +47,7 @@ export function createBeaconList(input: BeaconListInput): BeaconListServices | u
       }
       const beacons = r.beacons.map((b): ListedBeacon => {
         const use = useOf(b);
-        return { name: b.script, ...(b.changedAt === undefined ? {} : { changedAt: b.changedAt }), ...(use === undefined ? {} : { use }) };
+        return { name: b.script, ...(profile.storage === undefined ? {} : { files: bucketName(b.script) }), ...(b.changedAt === undefined ? {} : { changedAt: b.changedAt }), ...(use === undefined ? {} : { use }) };
       });
       listed = { accountId: r.accountId, removable: new Set(beacons.filter((b) => b.use === undefined).map((b) => b.name)) };
       return { kind: "listed", beacons, mainElsewhere: !unsure && !beacons.some((b) => b.use === "main") };

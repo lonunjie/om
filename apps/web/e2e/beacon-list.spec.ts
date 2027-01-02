@@ -16,7 +16,8 @@ test("the account's Beacons are counted, the one in use is kept, and an extra on
   await lockedOwner(page, MINE);
   await page.goto("/settings/beacon/more");
   await reopen(page);
-  await page.getByRole("button", { name: "Show my Beacons" }).click({ timeout: 60_000 });
+  await page.getByText("Beacons in your account").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Show my Beacons" }).click();
   await atSignIn(page, "Allow");
   await reopen(page);
 

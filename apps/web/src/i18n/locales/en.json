@@ -4417,6 +4417,7 @@
   "beaconListCopy.remove": "Remove {name}",
   "beaconListCopy.confirm.heading": "Remove {name}?",
   "beaconListCopy.confirm.body": "This can't be undone. Its undelivered messages, guests' mailboxes, channel pages and recovery record are destroyed. OM can't tell who else uses it: another device, profile or guest may, and it stops working for them.",
+  "beaconListCopy.confirm.files": "Files it stored, if any, stay in your Cloudflare account in {bucket}. OM doesn't delete them.",
   "beaconListCopy.confirm.yes": "Delete it",
   "beaconListCopy.confirm.no": "Keep it",
   "beaconListCopy.removing": "Removing it",
