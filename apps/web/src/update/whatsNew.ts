@@ -2,6 +2,18 @@
 // about, and nowhere else: release news is not put in front of anyone's chats (ADR-0360). Each release adds its version's lines here; a
 // test fails when the version in package.json has none. The technical notes stay in docs/releases/.
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "0.5.1": [
+    "An incoming call now rings while OM is open, and a call fills the screen with clear buttons.",
+    "A photo you receive is a tile: tap to see it in the chat.",
+    "New: send a large file straight to the other person, in pieces.",
+    "New: use your own phones and computers as places to keep files.",
+    "New: communities can have more than one admin. Everyone in the community needs this update.",
+    "New: chat one-to-one with a bot from its link. Whoever runs it can read what you write.",
+    "Wide screens are tidier: one search box, a rounded message box and narrower pages.",
+    "Updating your Beacon shows one screen until the Beacon answers.",
+    "The privacy policy is under Settings, Help and about.",
+    "The Android app takes much less room on your phone.",
+  ],
   "0.5.0": [
     "You cannot go back to an older version after this update.",
     "Everyone in a group needs this update for topics, topic moderators, reply threads, group photos, earlier messages for new members and chat access for agents.",

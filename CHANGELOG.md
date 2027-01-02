@@ -1,3 +1,9 @@
+# 2027-01-02 PHT — Web app 0.5.1
+
+- **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).
+- It ships everything marked "not released" below since 0.5.0, plus a privacy-policy link under Settings, Help and about, a smaller Android install and the wide-screen fixes from [ADR-UIUX-0030](docs/ux-design/design-decisions/ADR-UIUX-0030-desktop-feedback-one-search-one-composer-pill.md).
+- Not independently audited; no security claims.
+
 # 2027-01-02 PHT — Calls that ring, a photo in the chat, calmer Beacon screens (not released)
 
 - **An incoming call now rings while OM is open**, and your own call plays a ringing tone while you wait. It does not ring while OM is closed, and may not while it is in the background.
