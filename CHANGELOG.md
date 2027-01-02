@@ -1,13 +1,13 @@
-# 2027-01-02 PHT — See and remove your account's Beacons (not released)
-
-- **Settings > Your Beacon > More shows how many Beacons your Cloudflare account has**, which ones OM uses, and removes the others one at a time, after saying what is destroyed ([ADR-0470](decisions/ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)).
-- Tried in tests, not against a live Cloudflare account. Nothing was signed or published. Not independently audited; no security claims.
-
 # 2027-01-02 PHT — Web app 0.5.1
 
 - **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).
 - It ships everything marked "not released" below since 0.5.0, plus a privacy-policy link under Settings, Help and about, a smaller Android install and the wide-screen fixes from [ADR-UIUX-0030](docs/ux-design/design-decisions/ADR-UIUX-0030-desktop-feedback-one-search-one-composer-pill.md).
 - Not independently audited; no security claims.
+
+# 2027-01-02 PHT — See and remove your account's Beacons (not released)
+
+- **Settings > Your Beacon > More shows how many Beacons your Cloudflare account has**, which ones OM uses, and removes the others one at a time, after saying what is destroyed ([ADR-0470](decisions/ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)).
+- Tried in tests, not against a live Cloudflare account. Nothing was signed or published. Not independently audited; no security claims.
 
 # 2027-01-02 PHT — Calls that ring, a photo in the chat, calmer Beacon screens (not released)
 

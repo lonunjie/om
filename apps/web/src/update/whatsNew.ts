@@ -11,6 +11,8 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "New: chat one-to-one with a bot from its link. Whoever runs it can read what you write.",
     "Wide screens are tidier: one search box, a rounded message box and narrower pages.",
     "Updating your Beacon shows one screen until the Beacon answers.",
+    "New: see how many Beacons your Cloudflare account has and remove the extra ones, under Settings, Your Beacon.",
+    "New: you can give your agent access with no end date, after a warning. It then lasts until you disconnect it.",
     "The privacy policy is under Settings, Help and about.",
     "The Android app takes much less room on your phone.",
   ],

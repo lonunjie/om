@@ -9,6 +9,7 @@ It goes with the Android app 0.5.1. The delivery service (relay) stays at 0.7.0,
 - **No going back** to an older version after this update.
 - **Communities:** everyone in a community needs 0.5.1 before it has more than one admin.
 - **Large files sent directly:** both people need 0.5.1.
+- **Agent access with no end date:** an older version refuses the connection request.
 
 ## What changed since 0.5.0
 
@@ -20,10 +21,13 @@ It goes with the Android app 0.5.1. The delivery service (relay) stays at 0.7.0,
 - **Bots:** chat with one one-to-one from its link (ADR-0468). Whoever runs it reads what you write. The bot program also comes as a folder (ADR-0469).
 - **Wide screens:** one search box, a rounded message box, narrower pages, and device notices you can answer.
 - **Beacon updates** show one working screen until the Beacon answers.
+- **Your Beacons:** Settings, Your Beacon shows how many your Cloudflare account has and removes extra ones, after saying what is destroyed (ADR-0470).
+- **Agent access** can have no end date, behind a danger warning and a second tap (ADR-0471). The dated choices stay the default.
 - **Privacy policy** under Settings, Help and about.
 - **Android** installs much smaller: the engine files are stored compressed.
 
 ## Limits
 
+- Removing extra Beacons was tried in tests, not against a live Cloudflare account. OM cannot tell who else uses one.
 - Calls ring only while OM is open, and may not in the background. No switch from audio to video or speaker button yet.
 - The new call screen, direct files and file places were tried in automated tests, not by hand on real phones.
