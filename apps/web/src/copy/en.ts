@@ -5027,6 +5027,16 @@ export const iosPasteCopy = {
   bad: t("iosPasteCopy.bad", "That isn\u2019t an OM invite. Copy it again and paste"),
 } as const;
 
+/** The Google Play offer for an Android browser (install/PlayOffer.tsx). The badge's own picture carries its words. */
+export const playOfferCopy = {
+  badge: t("playOfferCopy.badge", "Get it on Google Play"),
+  keepLink: t("playOfferCopy.keepLink", "Your link doesn\u2019t travel to the app by itself. After installing, tap it again, or copy it now"),
+  copy: t("playOfferCopy.copy", "Copy my link"),
+  copied: t("playOfferCopy.copied", "Copied. In the app, tap \u201cI have an invite\u201d"),
+  failed: t("playOfferCopy.failed", "Couldn\u2019t copy. After installing, tap the link you were sent again"),
+  trademark: t("playOfferCopy.trademark", "Google Play and the Google Play logo are trademarks of Google LLC."),
+} as const;
+
 /** An Android browser tab, before setup (ADR-UIUX-0022). Both ways keep the same chats there, so it is an offer, not a warning. */
 export const androidHomeScreenCopy: HomeScreenFirstCopy = {
   heading: t("androidHomeScreenCopy.heading", "Add OM to your Home Screen"),

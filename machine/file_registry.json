@@ -109,6 +109,20 @@
       "authority": "historical_index"
     },
     {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "class": "changelog",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "historical_index"
+    },
+    {
       "path": "CLAUDE.md",
       "class": "agent_pointer",
       "domain": "architecture_process",
@@ -3567,6 +3581,41 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/install/PlayOffer.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/PlayOffer.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/badges/en.png",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/badges/es-419.png",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/badges/zh-cn.png",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/install/openedLink.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -3575,6 +3624,13 @@
     },
     {
       "path": "apps/web/src/install/openedLink.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/install/playOffer.css",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -13990,6 +14046,13 @@
       "authority": "working_record_non_normative"
     },
     {
+      "path": "docs/reports/2027-01-02-android-stores.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
       "path": "docs/reports/2027-01-02-calls-ring-audio-video.md",
       "class": "report",
       "domain": "architecture_process",
@@ -17490,6 +17553,76 @@
       "authority": "executable_guardrail"
     },
     {
+      "path": "fastlane/metadata/android/en-US/changelogs/50001.txt",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/full_description.txt",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/featureGraphic.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/icon.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/phoneScreenshots/1.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/phoneScreenshots/2.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/phoneScreenshots/3.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/images/phoneScreenshots/4.png",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/short_description.txt",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
+      "path": "fastlane/metadata/android/en-US/title.txt",
+      "class": "architecture_doc",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "canonical_normative"
+    },
+    {
       "path": "infra/MEDIA_TURN_ADAPTER_CONTRACT.md",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -18339,6 +18472,20 @@
     {
       "path": "machine/engineering_scope_contracts.json",
       "class": "machine_truth",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "machine_truth"
+    },
+    {
+      "path": "machine/file_registry.json",
+      "class": "machine_contract",
       "domain": "architecture_process",
       "license": "Apache-2.0",
       "authority": "machine_truth"

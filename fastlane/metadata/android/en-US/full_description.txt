@@ -1,0 +1,16 @@
+The messaging app you own
+
+OM is a fast, uncluttered, open-source messenger with end-to-end encryption, designed so that no single company, server or app store is indispensable.
+
+- Chats and groups, voice and video calls, photos, files, voice and video messages
+- No phone number needed
+- Your chats and keys stay on your devices
+- Messages wait for you at your Beacon, a small service in your own free Cloudflare account. There is no company in the middle
+- Invited by a friend? Chat first, set up your own later
+- No ads and no tracking
+
+OM is in beta. It has not been independently audited, and we make no security claims. Data may be lost during the beta, so keep a backup.
+
+Not every call connects yet: some networks block direct calls.
+
+Source code and problem reports: github.com/lonunjie/om
