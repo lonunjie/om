@@ -18211,6 +18211,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "infra/sqlite-home/src/ctl/check.ts",
+      "class": "product_code",
+      "domain": "provider_deployment_supply_chain",
+      "license": "AGPL-3.0-or-later",
+      "authority": "product_implementation"
+    },
+    {
       "path": "infra/sqlite-home/src/ctl/main.ts",
       "class": "product_code",
       "domain": "provider_deployment_supply_chain",
@@ -24477,6 +24484,13 @@
     },
     {
       "path": "tools/web/vitest-guard.mjs",
+      "class": "architecture_tool",
+      "domain": "architecture_process",
+      "license": "Apache-2.0",
+      "authority": "executable_guardrail"
+    },
+    {
+      "path": "tools/web/workflow-secrets.test.ts",
       "class": "architecture_tool",
       "domain": "architecture_process",
       "license": "Apache-2.0",

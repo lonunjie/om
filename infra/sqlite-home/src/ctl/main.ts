@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // `om-beacon`, the one command a Beacon owner has (ADR-0477). Runs as root; the Beacon itself never does.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { evaluate, passed, render, type Facts } from "./check";
 import { backupData, readState, update, writeState, type Host, type Outcome, type Paths } from "./update";
 import { aptPeriodic, aptReboot, caddyfile, envFile, replaceableCaddyfile, units } from "./system";
 
@@ -132,7 +133,10 @@ async function install(args: string[]): Promise<void> {
     }
     if (spawnSync("ufw", ["status"], { encoding: "utf8" }).stdout.startsWith("Status: active")) for (const p of ["80/tcp", "443/tcp"]) run("ufw", "allow", p);
   }
+  // A first backup now, so a fresh install has one and the check below it is honest.
+  await backupData(paths, Date.now(), say);
   await show(a.caddy);
+  say("\nTo check everything at any time: sudo om-beacon check");
 }
 
 async function show(checkPublic: boolean): Promise<void> {
@@ -151,6 +155,38 @@ async function show(checkPublic: boolean): Promise<void> {
   if (!s["OM_ADMISSION"]) say("One step left: OM shows a setup value on the same screen. Give it to this Beacon with:\n\n    sudo om-beacon setup-value <value>\n");
 }
 
+async function httpsAnswers(domain: string): Promise<boolean> {
+  try {
+    // eslint-disable-next-line no-restricted-syntax -- the owner's own domain
+    return (await fetch(`https://${domain}/.well-known/om-provider-capabilities`, { signal: AbortSignal.timeout(10_000) })).ok;
+  } catch { return false; }
+}
+
+const systemd = (...args: string[]): boolean => spawnSync("systemctl", [...args]).status === 0;
+
+async function gather(local: boolean): Promise<Facts> {
+  const s = settings();
+  const state = readState(paths);
+  const backups = existsSync(paths.backups) ? readdirSync(paths.backups).filter((n) => !n.endsWith(".new")).sort() : [];
+  const newest = backups.at(-1);
+  const disk = existsSync(paths.program) ? statfsSync(paths.program) : null;
+  return {
+    installed: state.version,
+    running: systemd("is-active", "--quiet", "om-beacon.service"),
+    answers: await answers(Number(s["OM_PORT"] ?? "8787"), 4),
+    setupValueSet: (s["OM_ADMISSION"] ?? "") !== "",
+    domain: s["OM_BEACON_DOMAIN"] ?? "",
+    https: local ? null : await httpsAnswers(s["OM_BEACON_DOMAIN"] ?? ""),
+    updateTimer: systemd("is-enabled", "--quiet", "om-beacon-update.timer") && systemd("is-active", "--quiet", "om-beacon-update.timer"),
+    backupTimer: systemd("is-enabled", "--quiet", "om-beacon-backup.timer") && systemd("is-active", "--quiet", "om-beacon-backup.timer"),
+    backupAge: newest === undefined ? null : Date.now() - statSync(join(paths.backups, newest)).mtimeMs,
+    autoUpdates: state.auto,
+    osUpdates: existsSync("/usr/bin/unattended-upgrade") && existsSync("/etc/apt/apt.conf.d/20auto-upgrades"),
+    failedReleases: state.failed,
+    freeDiskBytes: disk === null ? null : disk.bavail * disk.bsize,
+  };
+}
+
 /** Puts a backup back: the service stops, the current data is set aside next to it, and the copies take its place. */
 function restore(name: string): void {
   const from = join(paths.backups, name);
@@ -167,6 +203,7 @@ function restore(name: string): void {
 }
 
 const USAGE = `om-beacon status              what is installed and whether it answers
+om-beacon check               test that everything works and say what to fix
 om-beacon update              install the newest signed release now
 om-beacon auto on|off         automatic updates (on by default, 7 days after a release)
 om-beacon setup-value <value> set the value OM shows for your Beacon
@@ -204,6 +241,12 @@ export async function main(args: string[]): Promise<void> {
       return;
     }
     case "backup": say(`Backup: ${await backupData(paths, Date.now(), say) ?? "nothing to back up"}`); return;
+    case "check": {
+      const lines = evaluate(await gather(argument === "--local"));
+      say(render(lines));
+      if (!passed(lines)) process.exitCode = 1;
+      return;
+    }
     case "restore": restore(argument ?? ""); return;
     case "show": await show(false); return;
     case "status": {

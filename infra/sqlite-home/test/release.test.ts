@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { delegate, mkOnline, mkRoot, pinOf } from "../../../apps/web/build/testkit";
 import { MANIFEST_FILE, type Trust } from "../src/ctl/release";
+import { evaluate, passed, render, type Facts } from "../src/ctl/check";
 import { replaceableCaddyfile } from "../src/ctl/system";
 import { UPDATE_DELAY_MS, backupData, readState, update, type Host, type Paths } from "../src/ctl/update";
 
@@ -139,6 +140,19 @@ describe("beacon release", () => {
     for (let i = 0; i < 5; i++) last = (await backupData(m.paths, released + i * 1000)) ?? "";
     expect(readdirSync(m.paths.backups)).toHaveLength(3);
     expect(readdirSync(last)).toEqual(["queue--ab.sqlite"]);
+  });
+
+  it("checks each part and says what to fix", () => {
+    const good: Facts = { installed: "0.1.0", running: true, answers: true, setupValueSet: true, domain: "beacon.example.org", https: true, updateTimer: true, backupTimer: true,
+      backupAge: 1000, autoUpdates: true, osUpdates: true, failedReleases: [], freeDiskBytes: 5e9 };
+    expect(passed(evaluate(good))).toBe(true);
+    expect(passed(evaluate({ ...good, autoUpdates: false, failedReleases: ["0.1.1"] }))).toBe(true); // warnings, not failures
+    for (const bad of [{ https: false }, { updateTimer: false }, { backupAge: null }, { setupValueSet: false }, { answers: false }]) {
+      const lines = evaluate({ ...good, ...bad });
+      expect(passed(lines)).toBe(false);
+      expect(render(lines)).toMatch(/FAIL[^\n]*\n\s+fix: /);
+    }
+    expect(evaluate({ ...good, https: null })).toHaveLength(evaluate(good).length - 1);
   });
 
   it("only writes over a web-server configuration that is ours or untouched", () => {

@@ -4,6 +4,9 @@ name: beacon
 on:
   push:
     paths: ["infra/sqlite-home/**", "infra/cloudflare-home/src/**", "packages/om-home-wire/src/**", ".github/workflows/beacon.yml"]
+  # A pull request, including one from a fork, runs with a read-only token and no secrets. Never pull_request_target.
+  pull_request:
+    paths: ["infra/sqlite-home/**", "infra/cloudflare-home/src/**", "packages/om-home-wire/src/**", ".github/workflows/beacon.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +46,10 @@ jobs:
           sudo sh "$r/0.1.0/install.sh" --from "$r/0.1.0" --domain beacon.example.test --setup-value "$value" --no-caddy
           curl -fsS http://127.0.0.1:8787/.well-known/om-provider-capabilities | grep -q om.admission.v1
           sudo om-beacon status
+          sudo om-beacon check --local
+          # Running the installer again changes nothing and still succeeds.
+          sudo sh "$r/0.1.0/install.sh" --from "$r/0.1.0" --domain beacon.example.test --no-caddy
+          sudo om-beacon check --local
           systemctl is-active om-beacon.service
           systemctl is-enabled om-beacon-update.timer om-beacon-backup.timer
           test "$(ps -o user= -p "$(systemctl show -p MainPID --value om-beacon.service)" | tr -d ' ')" != root

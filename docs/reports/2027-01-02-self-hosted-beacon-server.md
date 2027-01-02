@@ -17,7 +17,6 @@ Still open:
 
 | Gap | Effect |
 |---|---|
-| PC-H01: a storage failure (full disk) drops the connection instead of a typed retryable error | nothing is accepted and lost, but the sender gets no reason |
 | No machine-level disk ceiling beyond the Home's usage meter; no per-address rate limit at the proxy | a busy or hostile peer with a capability can use quota up to the Home's limits |
 | PC-B03/B04 (eviction and closure), PC-D (sponsorship), PC-E (migration) | not run for either Home; a hosted T1 Beacon is not ready |
 | No independent transparency monitor, no SecurityAdvisory handling | see ADR-0477 "Departure" |
