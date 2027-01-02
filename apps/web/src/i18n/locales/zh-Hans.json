@@ -2982,6 +2982,8 @@
   "homeCopy.source.chosen": "你选择了这个",
   "homeCopy.source.default": "这个随 OM 附带",
   "homeCopy.checkingCurrent": "正在检查是否正常运行",
+  "homeCopy.working": "你的 Beacon 运行正常",
+  "homeCopy.unreachableNow": "暂时连不上你的 Beacon。消息会等它恢复后发送。",
   "homeCopy.selfReported": "这是它自己的说法。OM 无法核实由谁运行它。",
   "homeCopy.changeHeading": "使用另一个 Beacon",
   "homeCopy.changeBody": "粘贴其地址。OM 会先检查，在你确认之前不会有任何更改。",

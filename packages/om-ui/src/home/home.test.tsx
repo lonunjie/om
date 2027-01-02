@@ -37,6 +37,18 @@ const check = async (address: string): Promise<void> => {
 };
 
 describe("Home settings screen", () => {
+  it("says how it is in one line, and asks again when something was done to it, never leaving the old answer up", async () => {
+    let answer: HomeProbeResult = { kind: "unreachable" };
+    const { services } = setup({ probe: () => Promise.resolve(answer) });
+    const view = render(<HomeScreen services={services} copy={testHomeCopy} actions={<p>Repair here</p>} />);
+    await waitFor(() => { expect(screen.getByRole("alert").textContent).toBe(testHomeCopy.unreachableNow); });
+    expect(screen.getByText("Repair here")).toBeTruthy();
+    answer = OK({ baseUrl: "https://old.example" });
+    view.rerender(<HomeScreen services={services} copy={testHomeCopy} probeKey={1} />);
+    expect(screen.queryByText(testHomeCopy.unreachableNow)).toBeNull(); // the old answer goes at once
+    await waitFor(() => { expect(screen.getByText(testHomeCopy.working)).toBeTruthy(); });
+  });
+
   it("shows the Home in use and what it says about itself, honestly labelled; accessible", async () => {
     const { services } = setup({ answers: { "https://old.example": { kind: "ok", baseUrl: "https://old.example", providerId: "old-home", health: "healthy" } } });
     const { container } = render(<HomeScreen services={services} copy={testHomeCopy} />);
@@ -115,7 +127,7 @@ describe("Home settings screen", () => {
 
   it("shows the Home in use turning out unreachable, wrong version or degraded", async () => {
     for (const [answer, text] of [
-      [{ kind: "unreachable" }, /Could not reach it/],
+      [{ kind: "unreachable" }, /reach your Home right now/],
       [{ kind: "wrong_version", offered: ["9"] }, /Wrong version: 9/],
       [{ kind: "ok", baseUrl: "https://old.example", providerId: "old-home", health: "degraded" }, /Degraded\./],
     ] as [HomeProbeResult, RegExp][]) {

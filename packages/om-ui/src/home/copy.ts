@@ -15,6 +15,10 @@ export interface HomeCopy {
   readonly hideAddress: string;
   readonly source: { readonly chosen: string; readonly default: string };
   readonly checkingCurrent: string;
+  /** The state line while the Beacon answers well. */
+  readonly working: string;
+  /** The state line while the one in use cannot be reached. */
+  readonly unreachableNow: string;
   /** The Home's own words about itself; the app cannot vouch for them. */
   readonly selfReported: string;
   readonly changeHeading: string;

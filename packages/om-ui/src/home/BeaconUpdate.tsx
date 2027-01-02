@@ -26,13 +26,15 @@ export interface BeaconUpdateProps {
   /** The alert's button was the press: the sign-in opens without a second one. `onStarted` says it was taken. */
   readonly startNow?: boolean | undefined;
   readonly onStarted?: (() => void) | undefined;
+  /** The Beacon confirmed what was done: whatever was read from it before is old. */
+  readonly onDone?: (() => void) | undefined;
 }
 
 /**
  * Settings > Your Beacon: "Update your Beacon" (ADR-0358), and with its own services and words "Repair your Beacon". Shows nothing while the Beacon is up to date or cannot be asked: no badge, no
  * bar, no pressure. The page never fetches, verifies or deploys anything itself; the host does.
  */
-export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update", asked = false, startNow = false, onStarted }: BeaconUpdateProps) {
+export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update", asked = false, startNow = false, onStarted, onDone }: BeaconUpdateProps) {
   const [state, setState] = useState<"hidden" | "offer" | "done">(() => (asked || startNow || services.signIn.isReturn() || services.signIn.startPending?.() === true ? "offer" : "hidden"));
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -50,7 +52,7 @@ export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update", as
         <>
           <Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.heading}</Text>
           <Text as="p">{copy.body}</Text>
-          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} startNow={startNow} onStarted={onStarted} onConnected={() => { setState("done"); }} waiting={{ label: copy.working, lines: [copy.working], overlay: true }} />
+          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} startNow={startNow} onStarted={onStarted} onConnected={() => { setState("done"); onDone?.(); }} waiting={{ label: copy.working, lines: [copy.working], overlay: true }} />
         </>
       )}
     </section>

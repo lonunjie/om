@@ -864,6 +864,9 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Copying a message's text from its touch menu (ADR-UIUX-0021): private content, so the same path as a secret.
   const copyMessage = canCopySecret ? async (text: string): Promise<boolean> => (await copySecret(text)) !== "failed" : undefined;
   const installState = useInstall();
+  // Counts what was done to the Beacon here, so its state line is asked again.
+  const [beaconProbe, setBeaconProbe] = useState(0);
+  const beaconChanged = (): void => { setBeaconProbe((n) => n + 1); };
   // Which parts of Settings this host can show (ADR-UIUX-0019): a page with none of its sections is not offered.
   const sectionOn: Readonly<Record<SettingsSection, boolean>> = {
     // The photo is set on the profile card itself (ADR-0357), so its section never renders as a block of its own.
@@ -1300,13 +1303,14 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         );
         case "delivery": return home === undefined ? null : (
           <>
-            {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" asked={cardAsked === "repair"} /></Tiered>}
-            {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} asked={cardAsked === "update"} startNow={cardAsked === "update-start"} onStarted={updateTaken} /></Tiered>}
+            <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} probeKey={beaconProbe} actions={<>
+                {home.repair === undefined ? null : <Tiered setting="beacon.repair"><BeaconUpdate services={home.repair} copy={beaconRepairCopy} idPrefix="om-beacon-repair" asked={cardAsked === "repair"} onDone={beaconChanged} /></Tiered>}
+                {home.update === undefined ? null : <Tiered setting="beacon.update"><BeaconUpdate services={home.update} copy={beaconUpdateCopy} asked={cardAsked === "update"} startNow={cardAsked === "update-start"} onStarted={updateTaken} onDone={beaconChanged} /></Tiered>}
+                {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
+            </>} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.calls === undefined ? null : <Tiered setting="beacon.calls"><BeaconUpdate services={home.calls} copy={beaconCallsCopy} idPrefix="om-beacon-calls" /></Tiered>}
             {home.storage === undefined ? null : <Tiered setting="beacon.files"><BeaconUpdate services={home.storage} copy={beaconStorageCopy} idPrefix="om-beacon-storage" /></Tiered>}
             {home.beacons === undefined ? null : <Tiered setting="beacon.extras"><BeaconList services={home.beacons} copy={beaconListCopy} /></Tiered>}
-            {home.freeUse === undefined ? null : <Tiered setting="beacon.freeUse"><FreeUse services={home.freeUse} copy={freeUseCopy} /></Tiered>}
-            <Tiered setting="beacon.service"><HomeScreen services={home} copy={homeCopy} showMore={false} {...(invite === undefined ? {} : { copyText })} facts={<HomeFacts client={services.client} ctx={services.ctx} copy={onboardingCopy.home} alwaysOpen configured={home.current.baseUrl !== undefined} />} /></Tiered>
             {home.guests === undefined ? null : <Tiered setting="beacon.guests"><GuestsList services={home.guests} /></Tiered>}
             {home.more === undefined ? null : <Tiered setting="beacon.moreServices"><MoreServices services={home} more={home.more} copy={homeCopy} {...(onUseExisting === undefined ? {} : { onUseExisting })} {...(invite === undefined ? {} : { copyText })} startOpen={moveAsked} /></Tiered>}
             {agentAsks}

@@ -11,6 +11,8 @@ export const testHomeCopy: HomeCopy = {
   hideAddress: "Hide address",
   source: { chosen: "You chose this Home", default: "This app's default Home" },
   checkingCurrent: "Checking your Home",
+  working: "Your Home is working",
+  unreachableNow: "Can\'t reach your Home right now",
   selfReported: "(says the Home itself)",
   changeHeading: "Choose a different Home",
   changeBody: "Type the address",

@@ -3158,6 +3158,8 @@ export const homeCopy: HomeCopy = {
   hideAddress: t("homeCopy.hideAddress", "Hide address"),
   source: { chosen: t("homeCopy.source.chosen", "You picked this one"), default: t("homeCopy.source.default", "This one came with OM") },
   checkingCurrent: t("homeCopy.checkingCurrent", "Checking that it works"),
+  working: t("homeCopy.working", "Your Beacon is working"),
+  unreachableNow: t("homeCopy.unreachableNow", "Can\'t reach your Beacon. Messages wait until it answers."),
   selfReported: t("homeCopy.selfReported", "That is its own word. OM can't check who runs it."),
   changeHeading: t("homeCopy.changeHeading", "Use a different Beacon"),
   changeBody: t("homeCopy.changeBody", "Paste its address. OM checks it first, and nothing changes until you say so."),

@@ -102,6 +102,7 @@ test("Settings shows the Home in use with what it says about itself, and refuses
   await page.getByRole("button", { name: /Your Beacon/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your Beacon" })).toBeVisible();
   await expect(page.getByText(`Address: ${RELAY}`)).toBeHidden(); // raw address stays behind a disclosure
+  await page.getByRole("heading", { name: "How your messages travel" }).first().click();
   await page.getByRole("button", { name: "Show address" }).click();
   await expect(page.getByText(`Address: ${RELAY}`)).toBeVisible();
   await expect(page.getByText("Moving to a different Beacon isn't available yet").or(page.getByText("You can move to a different Beacon later")).first()).toBeVisible();
