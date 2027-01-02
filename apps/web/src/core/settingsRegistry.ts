@@ -70,6 +70,8 @@ export const SETTINGS_REGISTRY = [
   { key: "notifications.closedAppAlerts", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0210" },
   // A short chime for a new message (ADR-0398): follows the notifications switch until the person chooses.
   { key: "notifications.sound", kind: "setting", default: null, page: "notifications", section: "alerts", tier: 1, adr: "ADR-0398" },
+  // A voice call starts at the ear unless this is on; only the Android app can choose (ADR-0472).
+  { key: "notifications.callSpeaker", kind: "setting", default: false, page: "notifications", section: "alerts", tier: 2, adr: "ADR-0472" },
   // Which chats may wake this device (ADR-UIUX-0019 amendment): applied by quieting their mailboxes at the Beacon, as a mute does (ADR-0311).
   { key: "notifications.chats", kind: "setting", default: true, page: "notifications", section: "alerts", tier: 2, adr: "ADR-UIUX-0019" },
   // Channels while OM is closed (ADR-0365 amendment): off for followed channels, on for posters' posts in one's own. Each channel can differ.

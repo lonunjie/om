@@ -30,6 +30,7 @@ export interface CallCopy {
   readonly cancel: string;
   readonly preparing: string;
   readonly noDirect: string;
+  readonly speaker: string;
   readonly showChat: string;
   readonly returnToCall: string;
 }
@@ -49,9 +50,11 @@ interface CallViewProps {
   readonly onToggle: (kind: "audio" | "video") => void;
   readonly onDismiss: () => void;
   readonly onRetry?: (() => void) | undefined;
+  /** Where the platform can choose between the earpiece and the speaker. */
+  readonly speaker?: { readonly on: boolean; readonly toggle: () => void } | undefined;
 }
 
-export function CallView({ copy, call, name, identity, pending, canUseCallRoute, error, media, cameraAvailable, onAnswer, onEnd, onToggle, onDismiss, onRetry }: CallViewProps) {
+export function CallView({ copy, call, name, identity, pending, canUseCallRoute, error, media, cameraAvailable, onAnswer, onEnd, onToggle, onDismiss, onRetry, speaker }: CallViewProps) {
   const titleId = useId();
   const reducedMotion = useReducedMotion();
   // Answer and Decline go once the call moves on, and Hang up goes when it ends: keep the keyboard in the call.
@@ -129,8 +132,9 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
         </> : null}
         {controls ? <>
           <Button variant="quiet" aria-pressed={muted} onClick={() => { onToggle("audio"); }}><Icon name={muted ? "micOff" : "mic"} />{muted ? copy.unmute : copy.mute}</Button>
-          {call.media === "video" && cameraAvailable ? <Button variant="quiet" aria-pressed={!camera} onClick={() => { onToggle("video"); }}><Icon name={camera ? "video" : "videoOff"} />{camera ? copy.cameraOff : copy.cameraOn}</Button> : null}
+          {cameraAvailable ? <Button variant="quiet" aria-pressed={!camera} onClick={() => { onToggle("video"); }}><Icon name={camera ? "video" : "videoOff"} />{camera ? copy.cameraOff : copy.cameraOn}</Button> : null}
         </> : null}
+        {speaker === undefined || ended || incoming ? null : <Button variant="quiet" aria-pressed={speaker.on} onClick={speaker.toggle}><Icon name="speaker" />{copy.speaker}</Button>}
         {live ? <Button variant="quiet" onClick={() => { setFolded(full); }}><Icon name={full ? "chat" : "phone"} />{full ? copy.showChat : copy.returnToCall}</Button> : null}
         {call !== null && !incoming && !ended ? <Button variant="danger" className="om-call__end" onClick={() => { onEnd(); }}><Icon name="phoneEnd" />{copy.hangUp}</Button> : null}
         {call === null && pending ? <Button variant="quiet" onClick={() => { onEnd(); }}>{copy.cancel}</Button> : null}

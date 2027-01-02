@@ -78,20 +78,21 @@ export class CallTransport {
     this.#facts = facts;
   }
 
-  async #captureMedia(kind: CallMediaKind, device?: string): Promise<MediaStreamTrack[]> {
+  async #captureMedia(kind: CallMediaKind, device?: string, only = false): Promise<MediaStreamTrack[]> {
     const media = this.#env.media;
     if (!media) throw new CallTransportError("unsupported");
     const constraints = device ? { deviceId: { exact: device } } : true;
     let stream: MediaStream;
     try {
       stream = await media.getUserMedia(device === undefined
-        ? { audio: true, video: kind === "video" }
+        ? { audio: !only, video: kind === "video" }
         : { audio: kind === "audio" && constraints, video: kind === "video" && constraints });
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
       throw new CallTransportError(denied ? "permission" : "device");
     }
     const tracks = stream.getTracks();
+    if (only) tracks.forEach((track) => { track.enabled = false; });
     if (this.#stop.signal.aborted) {
       tracks.forEach((track) => { track.stop(); });
       throw new CallTransportError("connection");
@@ -150,8 +151,15 @@ export class CallTransport {
         this.#report("failed");
         return;
       }
-      remote.addTrack(track);
-      this.#facts.stream(remote);
+      const play = () => {
+        if (this.#stop.signal.aborted) return;
+        remote.addTrack(track);
+        this.#facts.stream(remote);
+      };
+      // Every call negotiates video, so an audio call can turn a camera on later (ADR-0472). Until pictures arrive the track is silent
+      // and empty, and a player given it can wait for a first frame before it plays the voice: add it when it first carries something.
+      if (track.kind === "video" && track.muted) track.addEventListener("unmute", play, { once: true });
+      else play();
     });
     return connection;
   }
@@ -176,6 +184,8 @@ export class CallTransport {
     const connection = this.#open(config);
     const tracks = await this.#captureMedia(kind);
     for (const track of tracks) this.#attach(connection.addTransceiver(track, { direction: "sendrecv" }));
+    // An audio call keeps an empty video line, protected like the rest, so that a camera can join without renegotiating (ADR-0472).
+    if (kind === "audio") this.#attach(connection.addTransceiver("video", { direction: "sendrecv" }));
     return this.#gather(await connection.createOffer());
   }
 
@@ -185,11 +195,10 @@ export class CallTransport {
     await connection.setRemoteDescription(description("offer", offer));
     for (const transceiver of connection.getTransceivers()) {
       this.#attach(transceiver);
+      // Both lines can send, whether or not there is a track for them yet.
+      transceiver.direction = "sendrecv";
       const track = tracks.find((value) => value.kind === transceiver.receiver.track.kind);
-      if (track) {
-        transceiver.direction = "sendrecv";
-        await transceiver.sender.replaceTrack(track);
-      }
+      if (track) await transceiver.sender.replaceTrack(track);
     }
     return this.#gather(await connection.createAnswer());
   }
@@ -346,6 +355,25 @@ export class CallTransport {
     const stream = this.#env.stream();
     for (const track of tracks) stream.addTrack(track);
     return stream;
+  }
+
+  /**
+   * Opens the camera during a call that started without one; the permission is asked for now (LIVE_CALLS_UX §8). The track starts
+   * disabled: the caller enables it once Core has told the other side. Does nothing if a camera is already open.
+   */
+  async enableCamera(): Promise<void> {
+    if (this.#capture.some((track) => track.kind === "video")) return;
+    const line = this.#peer().getTransceivers().find((entry) => entry.receiver.track.kind === "video");
+    if (!line) throw new CallTransportError("connection");
+    const [track] = await this.#captureMedia("video", this.#inputs.video, true);
+    if (!track) throw new CallTransportError("device");
+    try {
+      await line.sender.replaceTrack(track);
+    } catch (error) {
+      track.stop();
+      this.#capture = this.#capture.filter((item) => item !== track);
+      throw error;
+    }
   }
 
   setEnabled(kind: CallMediaKind, enabled: boolean): void {

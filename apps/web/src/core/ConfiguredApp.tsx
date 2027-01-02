@@ -3,7 +3,7 @@
 // and shows the "Not connected to a provider" state. Settings > Your Home saves a choice; `reconnect` re-resolves it,
 // which restarts the Core against the new Home (the identities are locked again, so the user unlocks once more).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { browserVaultEnv } from "@om/web-platform";
+import { browserVaultEnv, hostBridge } from "@om/web-platform";
 import { Text } from "@om/ui";
 import { testerCopy } from "../copy/en";
 import { setPendingGroupLink, usePendingGroupLink } from "../invite/pendingGroupLink";
@@ -97,6 +97,13 @@ export function ConfiguredApp({ banner, pollMs }: { readonly banner?: ReactNode 
     const on = (e: MessageEvent): void => { if ((e.data as { type?: unknown } | null)?.type === "om.sw/wake") p.nudge(); };
     navigator.serviceWorker.addEventListener("message", on);
     return () => { navigator.serviceWorker.removeEventListener("message", on); };
+  }, [state]);
+  // The Android app's wake service saw something new while OM is off screen, where this page holds no wake socket and asks rarely.
+  // Collect now, so that a call can ring (ADR-0472).
+  useEffect(() => {
+    if (state.k !== "ready" || state.provider === null) return;
+    const p = state.provider;
+    return hostBridge()?.on("wake", () => { p.nudge(); });
   }, [state]);
   const alerts = useMemo(() => {
     if (state.k !== "ready") return undefined;

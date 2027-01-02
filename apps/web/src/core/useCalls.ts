@@ -44,6 +44,7 @@ type Intent = WithoutContext<CallIntent>;
 interface LiveCall {
   readonly transport: CallTransport;
   readonly outgoing: boolean;
+  /** What this device captured when the call began. */
   readonly video: boolean;
   id: string | null;
   keys: boolean;
@@ -437,7 +438,16 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
     const enabled = (next.localMediaFlags & bit) !== 0;
     if (enabled) call.transport.setEnabled(kind, false);
     busy.current = true;
+    setFailure(null);
     try {
+      if (!enabled && kind === "video") {
+        // A call that started without the camera opens it now (LIVE_CALLS_UX §8). A refusal leaves the voice call as it was.
+        try { await call.transport.enableCamera(); }
+        catch (error) { if (selected.current === call) setFailure(failureOf(error)); return; }
+        if (selected.current !== call) return;
+        setLocal(call.transport.preview());
+        void call.transport.devices().then((list) => { if (selected.current === call) setDevices(list); }).catch(() => undefined);
+      }
       await intent({ kind: "SetCallMedia", callSessionId: next.callSessionId, mediaFlags: next.localMediaFlags ^ bit });
       if (!enabled && selected.current === call) call.transport.setEnabled(kind, true);
     } catch {
@@ -468,7 +478,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
 
   if (!driver) return undefined;
   return {
-    view, notices, failure, pending, canUseCallRoute: privacyAllowsDirect || privateRoute, remote, local, devices, cameraAvailable: selected.current?.video === true,
+    view, notices, failure, pending, holdsMedia: selected.current !== null, canUseCallRoute: privacyAllowsDirect || privateRoute, remote, local, devices, cameraAvailable: selected.current !== null && (devices.length === 0 || devices.some((d) => d.kind === "videoinput")),
     start: (target: ConversationSummary, kind: CallMediaKind) => { void prepare(kind, target); },
     answer: (kind: CallMediaKind) => { void prepare(kind, null); },
     end: (decline?: boolean) => { void end(decline); },

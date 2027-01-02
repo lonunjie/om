@@ -88,6 +88,9 @@ import { useCallLog } from "./useCallLog";
 import { useCalls } from "./useCalls";
 import { addBusyProbe } from "../sw/busy";
 import { CallHost } from "./CallHost";
+import { CallSpeakerSetting } from "./CallSpeakerSetting";
+import { useHostCalls } from "./hostCalls";
+import { startOnSpeaker } from "./callPrefs";
 import { GuestBar } from "../join/GuestBar";
 import { sendAnyway } from "./queueHost";
 import { GuestsList } from "../join/GuestsList";
@@ -882,6 +885,8 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
 
     // Kinds of chat can be quieted only where muting reaches the Beacon; group chats only where groups are offered.
     "notifications.chats": draftSync?.onMutedNow !== undefined, "notifications.rooms": draftSync?.onMutedNow !== undefined && groupsOffered,
+    // Only the Android app can choose between the earpiece and the speaker.
+    "notifications.callSpeaker": calls !== undefined && hostBridge() !== undefined,
     "notifications.followedChannels": channels !== undefined, "notifications.ownChannels": channels !== undefined, "privacy.channelName": channels !== undefined,
   };
   const keyOn = (key: SettingKey): boolean => {
@@ -1141,8 +1146,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   const trigger = <OmnibarTrigger copy={omnibarCopy} shortcut={shortcut} onOpen={openOmni} />;
   const callContact = calls && list.status === "ready" ? list.value.find((row) => row.id === calls.view?.conversationId) : undefined;
   const hasCall = calls && (calls.view !== null || calls.pending || calls.failure !== null);
+  const callName = callContact ? shownName(callContact) : callCopy.unknownContact;
+  const speaker = useHostCalls(calls, callName);
   const common = {
-    liveCall: hasCall ? <CallHost calls={calls} contact={callContact} name={callContact ? shownName(callContact) : callCopy.unknownContact}
+    liveCall: hasCall ? <CallHost calls={calls} contact={callContact} name={callName} speaker={speaker}
       identity={profiles.length > 1 ? me?.label : undefined} /> : undefined,
     destinations: [
       { id: "chats", label: t.chats, icon: <Icon name="chat" size={20} />, ...(tabs.length === 0 || unreadCount === 0 ? {} : { badge: unreadCount }) },
@@ -1265,6 +1272,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
       ({ value: d.value[pref], choices, set: (v: string) => { if (choices.includes(v)) d.set({ ...d.value, [pref]: v }); } });
     const rawValues: RawValues = {
       "appearance.language": { value: chosenLanguage() ?? "auto" },
+      "notifications.callSpeaker": { value: String(startOnSpeaker()) },
       ...(display === undefined ? {} : {
         "appearance.theme": displayRaw(display, "appearance", APPEARANCES), "appearance.textSize": displayRaw(display, "textSize", TEXT_SIZES),
         "appearance.density": displayRaw(display, "density", DENSITIES), "appearance.motion": displayRaw(display, "motion", MOTIONS),
@@ -1335,6 +1343,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
           <>
             <Tiered setting="notifications.closedAppAlerts"><AlertsScreen services={services} alerts={sound.alerts ?? alerts} copy={hostBridge() === undefined ? alertsCopy : appAlertsCopy} calls={calls !== undefined} /></Tiered>
             <Tiered setting="notifications.sound"><MessageSoundSetting on={sound.on} onChange={sound.setOn} /></Tiered>
+            {keyOn("notifications.callSpeaker") ? <Tiered setting="notifications.callSpeaker"><CallSpeakerSetting /></Tiered> : null}
             {channels === undefined ? null : (
               <>
                 <Tiered setting="notifications.followedChannels"><ChannelSetting name="followAlerts" onChanged={channelsChanged} /></Tiered>

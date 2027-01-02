@@ -44,7 +44,6 @@ public final class WakeService extends Service {
   private static final int ARRIVED = 2;
   private static final int MAX_SOCKETS = 16;
   static final String MESSAGES = "messages";
-  private static final String CALLS = "calls";
   private static final String OTHER = "other";
 
   /** The newest sequence seen per routing label, so that reconnecting does not repeat a notice. */
@@ -54,6 +53,7 @@ public final class WakeService extends Service {
   private final ChannelPages pages = new ChannelPages(this::changed);
   private String title = "";
   private String body = "";
+  private String listening = "";
 
   static Intent configure(Context context, JSONObject config) {
     return new Intent(context, WakeService.class)
@@ -67,7 +67,7 @@ public final class WakeService extends Service {
   static void createChannels(Context context) {
     NotificationManager manager = context.getSystemService(NotificationManager.class);
     manager.createNotificationChannel(new NotificationChannel(MESSAGES, context.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH));
-    manager.createNotificationChannel(new NotificationChannel(CALLS, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH));
+    CallRinger.createChannel(context);
     manager.createNotificationChannel(new NotificationChannel(OTHER, context.getString(R.string.channel_other), NotificationManager.IMPORTANCE_LOW));
   }
 
@@ -86,6 +86,11 @@ public final class WakeService extends Service {
       stopSelf();
       return START_NOT_STICKY;
     }
+    if (CallRinger.receive(intent)) {
+      // Decline from the notification. With alerts off this start was for that alone.
+      if (sockets.isEmpty() && pages.isEmpty()) stopSelf();
+      return START_NOT_STICKY;
+    }
     if (CHECK.equals(intent.getAction())) {
       // The phone may fall asleep again as soon as this returns, so it is kept awake while the pages are read, a minute at most.
       PowerManager.WakeLock awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "om:pages");
@@ -100,9 +105,10 @@ public final class WakeService extends Service {
     createChannels(this);
     title = intent.getStringExtra(TITLE);
     body = intent.getStringExtra(BODY);
-    Notification ongoing = notice(OTHER, intent.getStringExtra(LISTENING), null).setOngoing(true).build();
-    if (Build.VERSION.SDK_INT >= 34) startForeground(ONGOING, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-    else startForeground(ONGOING, ongoing);
+    listening = intent.getStringExtra(LISTENING);
+    restoreForeground();
+    // A call that is ringing keeps the foreground notification.
+    CallRinger.serving(this);
     closeSockets();
     try {
       JSONArray list = new JSONArray(intent.getStringExtra(SOCKETS));
@@ -120,12 +126,21 @@ public final class WakeService extends Service {
     return START_NOT_STICKY;
   }
 
+  /** The quiet notification a foreground service must show, also after a call has used its place. */
+  void restoreForeground() {
+    Notification ongoing = notice(OTHER, listening, null).setOngoing(true).build();
+    if (Build.VERSION.SDK_INT >= 34) startForeground(ONGOING, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+    else startForeground(ONGOING, ongoing);
+  }
+
   /** A socket's thread: {@code head} is the newest sequence the Home holds for this mailbox. */
   private void stored(String label, long head, boolean ready) {
     Long before = SEEN.put(label, head);
     // The first answer after turning alerts on only tells where the queue stands.
     boolean news = ready ? before != null && head > before : before == null || head > before;
     if (!news || MainActivity.visible) return;
+    // It may be a call, which only the page can tell: the wake itself says nothing about what was stored (ADR-0472).
+    CallRinger.wake(this);
     getSystemService(NotificationManager.class).notify(ARRIVED, notice(MESSAGES, title, body).setAutoCancel(true).build());
   }
 
@@ -163,6 +178,7 @@ public final class WakeService extends Service {
 
   @Override
   public void onDestroy() {
+    CallRinger.serving(null);
     getSystemService(AlarmManager.class).cancel(checkIntent());
     pages.close();
     closeSockets();

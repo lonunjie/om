@@ -5300,6 +5300,15 @@
         "ADR-0427"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0472",
+      "title": "Calls ring on Android, choose earpiece or speaker, and gain video without renegotiating",
+      "status": "Accepted by operator delegation, 2027-01-02.",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0472-calls-ring-on-android-route-audio-and-gain-video.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

@@ -3,6 +3,7 @@ import { CallTransport, type CallTransportEnvironment } from "./transport";
 
 class Track {
   enabled = true;
+  muted = false;
   stop = vi.fn();
   constructor(readonly kind: "audio" | "video") {}
 }
@@ -46,8 +47,8 @@ class FakeConnection extends EventTarget {
     if (desc.type === "offer" && this.transceivers.length === 0) this.transceivers.push(transceiver(null), transceiver(null, "video"));
     return Promise.resolve();
   });
-  addTransceiver = vi.fn((track: Track) => {
-    const t = transceiver(track);
+  addTransceiver = vi.fn((track: Track | "video") => {
+    const t = track === "video" ? transceiver(null, "video") : transceiver(track);
     this.transceivers.push(t);
     return t;
   });
@@ -81,7 +82,7 @@ function fixture(overrides: Partial<CallTransportEnvironment> = {}, supported = 
   const camera = new Track("video");
   const replacement = new Track("audio");
   const getUserMedia = vi.fn((constraints: MediaStreamConstraints) => Promise.resolve(stream(
-    typeof constraints.audio === "object" ? [replacement] : constraints.video ? [mic, camera] : [mic],
+    typeof constraints.audio === "object" ? [replacement] : constraints.video ? constraints.audio === false ? [camera] : [mic, camera] : [mic],
   )));
   const createPeer = vi.fn<(config: RTCConfiguration) => RTCPeerConnection>(() => connection as unknown as RTCPeerConnection);
   const state = vi.fn();
@@ -97,6 +98,25 @@ function fixture(overrides: Partial<CallTransportEnvironment> = {}, supported = 
 }
 
 describe("CallTransport", () => {
+  it("negotiates video on an audio call and opens the camera only when asked, without a new offer", async () => {
+    const f = fixture();
+    const offer = f.transport.offer("audio");
+    await vi.waitFor(() => { expect(f.connection.setLocalDescription).toHaveBeenCalled(); });
+    expect(f.getUserMedia).toHaveBeenCalledWith({ audio: true, video: false });
+    expect(f.connection.transceivers.map((t) => [t.receiver.track.kind, t.sender.track])).toEqual([["audio", f.mic], ["video", null]]);
+    expect(f.connection.transceivers[1]?.sender.transform).toEqual({ direction: "send" });
+    f.connection.gathered();
+    await offer;
+    await f.transport.enableCamera();
+    expect(f.getUserMedia).toHaveBeenLastCalledWith({ audio: false, video: true });
+    expect(f.connection.transceivers[1]?.sender.track).toBe(f.camera);
+    expect(f.camera.enabled).toBe(false);
+    expect(f.connection.createOffer).toHaveBeenCalledTimes(1);
+    await f.transport.enableCamera();
+    expect(f.getUserMedia).toHaveBeenCalledTimes(2);
+    f.transport.close();
+  });
+
   it("refuses unsupported capture before creating a peer, worker or permission prompt", async () => {
     const { getUserMedia, createPeer, transport } = fixture({}, false);
     await expect(transport.offer("audio")).rejects.toMatchObject({ reason: "unsupported" });
