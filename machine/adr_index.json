@@ -5300,6 +5300,15 @@
         "ADR-0427"
       ],
       "amended_by": []
+    },
+    {
+      "id": "ADR-0477",
+      "title": "A self-hosted Beacon that installs with one command and updates itself from signed releases",
+      "status": "Accepted by operator request (Majal, 2027-01-02: \"make it as easy as possible for users. with auto upgrades and auto maintenance, including ",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0477-a-self-hosted-beacon-that-installs-with-one-command-and-updates-itself.md",
+      "amends": [],
+      "amended_by": []
     }
   ]
 }

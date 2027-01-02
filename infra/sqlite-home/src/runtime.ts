@@ -193,7 +193,8 @@ export class LocalRuntime {
       const path = this.path(key);
       // An unknown routing label, ticket or descriptor read is never permission to allocate a file.
       const persistent = scope.create.has(method) || existsSync(path);
-      const db = new DatabaseSync(persistent ? path : ":memory:");
+      // The nightly backup reads these files while the Home runs (ADR-0477): wait for it briefly instead of failing the request.
+      const db = new DatabaseSync(persistent ? path : ":memory:", { timeout: 5000 });
       const storage = new Storage(db);
       const queue = this.queue(key);
       let failed = true;

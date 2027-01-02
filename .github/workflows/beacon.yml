@@ -1,0 +1,77 @@
+# Installs the self-hosted Beacon (infra/sqlite-home, ADR-0477) for real on x86-64 and ARM: build a release signed with THROWAWAY keys, run its
+# installer under systemd, update, refuse a tampered release, back up and restore. Nothing is released or published.
+name: beacon
+on:
+  push:
+    paths: ["infra/sqlite-home/**", "infra/cloudflare-home/src/**", "packages/om-home-wire/src/**", ".github/workflows/beacon.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: beacon-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build two releases with throwaway keys
+        run: |
+          set -eu
+          corepack enable
+          pnpm install --frozen-lockfile
+          keys="$RUNNER_TEMP/keys"
+          node infra/sqlite-home/test/ci-keys.mjs "$keys"
+          for v in 0.1.0 0.1.1; do
+            node infra/sqlite-home/release/build.mjs --sign-with-key-file "$keys/online.pem" --test-roots-file "$keys/roots.json" \
+              --delegation "$keys/delegation.json" --key-id online-1 --version "$v" --out "$RUNNER_TEMP/releases"
+          done
+      - name: Install
+        run: |
+          set -eu
+          r="$RUNNER_TEMP/releases"
+          value=$(printf 'a%.0s' $(seq 64))
+          sudo sh "$r/0.1.0/install.sh" --from "$r/0.1.0" --domain beacon.example.test --setup-value "$value" --no-caddy
+          curl -fsS http://127.0.0.1:8787/.well-known/om-provider-capabilities | grep -q om.admission.v1
+          sudo om-beacon status
+          systemctl is-active om-beacon.service
+          systemctl is-enabled om-beacon-update.timer om-beacon-backup.timer
+          test "$(ps -o user= -p "$(systemctl show -p MainPID --value om-beacon.service)" | tr -d ' ')" != root
+          systemd-analyze security om-beacon.service | tail -3
+          test -f /etc/apt/apt.conf.d/20auto-upgrades
+      - name: Update, and refuse a tampered release
+        run: |
+          set -eu
+          r="$RUNNER_TEMP/releases"
+          source_is() { sudo sed -i "s|^OM_BEACON_SOURCE=.*|OM_BEACON_SOURCE=$1|" /etc/om-beacon/beacon.env; }
+          source_is "$r/0.1.1"
+          # Published just now: the daily job waits.
+          sudo om-beacon update --auto | grep -q "will install after"
+          sudo om-beacon update
+          sudo om-beacon status | grep -q "version: 0.1.1"
+          cp -r "$r/0.1.1" "$r/bad"
+          sed -i 's/"version": "0.1.1"/"version": "0.9.0"/' "$r/bad/beacon-manifest.json"
+          source_is "$r/bad"
+          if sudo om-beacon update; then echo "a tampered release installed"; exit 1; fi
+          sudo om-beacon status | grep -q "version: 0.1.1"
+      - name: The scheduled jobs, backup and restore
+        run: |
+          set -eu
+          source_is="$RUNNER_TEMP/releases/0.1.1"
+          sudo sed -i "s|^OM_BEACON_SOURCE=.*|OM_BEACON_SOURCE=$source_is|" /etc/om-beacon/beacon.env
+          sudo systemctl start om-beacon-update.service om-beacon-backup.service
+          name=$(sudo ls /var/backups/om-beacon | tail -1)
+          sudo om-beacon restore "$name"
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/.well-known/om-provider-capabilities >/dev/null
+      - name: Logs
+        if: failure()
+        run: sudo journalctl -u om-beacon -u om-beacon-update -u om-beacon-backup --no-pager | tail -100

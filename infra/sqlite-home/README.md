@@ -2,6 +2,33 @@
 
 This Home serves OM mailboxes, discovery and first contact, key material, wake sockets, temporary encrypted blobs and the recovery store. It runs on a machine you control and uses local SQLite storage. The app's connected wake channel works over HTTPS. Browser push registration is disabled.
 
+## Install on a Debian or Ubuntu server (recommended)
+
+You need a server you control (x86-64 or ARM64, Debian 12+ or Ubuntu 22.04+), with ports 80 and 443 reachable from the internet, and a **domain name that points to its IP address**: your own (`beacon.example.org`), or a free name from a dynamic-DNS service such as [DuckDNS](https://www.duckdns.org). Copy the setup value OM shows when you add your own Beacon.
+
+```sh
+curl -fsSLO https://github.com/lonunjie/om/releases/download/beacon-stable/install.sh
+sudo sh install.sh --domain beacon.example.org --setup-value <value OM shows>
+```
+
+It ends with your Beacon's address, as text and as a QR code, to paste into OM. **No signed Beacon release has been published yet**, so this command does not work until one is.
+
+After that there is nothing to do. Security updates of the operating system install by themselves (restarting at 04:00 when needed; `--no-reboot` turns that off). New Beacon versions, including their Node.js runtime, install seven days after publication if they are signed by OM's release keys, and the previous version comes back if the new one does not answer. Nobody independent checks releases yet (ADR-0477); `sudo om-beacon auto off` makes every update your own command.
+
+| Command | What it does |
+|---|---|
+| `sudo om-beacon status` | version, whether it answers, automatic updates, backups |
+| `sudo om-beacon update` | install the newest signed release now |
+| `sudo om-beacon auto on\|off` | automatic updates |
+| `sudo om-beacon show` | the address for OM, with its QR code |
+| `sudo om-beacon backup` / `restore <name>` | back up now, or put a backup back (three daily copies are kept) |
+
+Logs: `journalctl -u om-beacon -u om-beacon-update`. The Beacon writes no request log. Copy `/var/backups/om-beacon` elsewhere if losing the machine must not lose waiting messages and recovery records.
+
+## Build and release (maintainers)
+
+`node release/pin-node.mjs`, raise `version` in [`package.json`](../../package.json), then on the signing machine `node release/build.mjs --sign-from-vault --append-digest-log`. Publish the folder's files as the assets of the GitHub release `beacon-stable`. The install itself is checked on GitHub by `.github/workflows/beacon.yml` with throwaway keys.
+
 ## Start from the source tree
 
 Use Node.js 24.14 or later in the 24 line and the pnpm version in the workspace manifest. From the repository root, install with `pnpm install --frozen-lockfile`. Copy the **setup value** shown by OM when preparing a delivery service. Keep the setup screen open so the same app retains the secret that matches it. The setup value is a 64-character hash.
@@ -73,4 +100,4 @@ Look for `om.admission.v1`, `om.relay.wake.v1`, `om.blob.spool.v1` and `om.recov
 
 Capacity measurements and the budget one Home needs for a number of people are in [`2026-11-22-sqlite-home-real-host-and-capacity.md`](../../docs/reports/2026-11-22-sqlite-home-real-host-and-capacity.md).
 
-The source build, Dockerfile and systemd unit are for staging and self-hosted evaluation. Release-integrity and provider-diversity gates are tracked separately. Run the shared cases with `pnpm conformance:provider` from the repository root.
+The source build, Dockerfile and systemd unit below are for staging and self-hosted evaluation, and update only when you rebuild them. Release-integrity and provider-diversity gates are tracked separately. Run the shared cases with `pnpm conformance:provider` from the repository root.

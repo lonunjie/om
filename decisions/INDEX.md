@@ -475,3 +475,4 @@ Checkpoint: 2026-09-23 07:18 PHT
 - [ADR-0469 — The bot program as a folder that runs on its own (delegated; packaging)](ADR-0469-the-bot-program-as-a-folder-that-runs-on-its-own.md)
 - [ADR-0470 — The account's Beacons are counted, and extra ones removed, from Settings (operator request)](ADR-0470-the-accounts-beacons-are-counted-and-extras-removed.md)
 - [ADR-0471 — Agent access may have no end date](ADR-0471-agent-access-may-have-no-end-date.md)
+- [ADR-0477 — A self-hosted Beacon that installs with one command and updates itself from signed releases](ADR-0477-a-self-hosted-beacon-that-installs-with-one-command-and-updates-itself.md)
