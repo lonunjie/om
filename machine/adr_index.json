@@ -5347,6 +5347,7 @@
       "date": "2027-01-02",
       "path": "decisions/ADR-0476-delete-a-contact.md",
       "amends": [],
+      "index_title": "Delete a contact (operator request)",
       "amended_by": []
     },
     {
