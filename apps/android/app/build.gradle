@@ -55,8 +55,6 @@ android {
   }
 
   androidResources {
-    // wasm is already compact; keeping it uncompressed lets the asset be streamed without inflating it first.
-    noCompress += ["wasm"]
     // The default pattern drops dot-files and "_"-directories; the bundle is packaged exactly as built.
     ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
   }
