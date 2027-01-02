@@ -17,7 +17,7 @@ const copy: CallCopy = {
   reason: { busy: "Busy", declined: "Declined", answered_elsewhere: "Answered elsewhere", timeout: "No answer",
     failed: "Failed", hangup: "Ended", canceled: "Canceled" },
   answerAudio: "Answer audio", answerVideo: "Answer video", decline: "Decline", hangUp: "End call",
-  mute: "Mute microphone", unmute: "Unmute microphone", cameraOn: "Turn camera on", cameraOff: "Turn camera off",
+  speaker: "Speaker", mute: "Mute microphone", unmute: "Unmute microphone", cameraOn: "Turn camera on", cameraOff: "Turn camera off",
   dismiss: "Dismiss", retry: "Try again", cancel: "Cancel", preparing: "Preparing", noDirect: "A private route is unavailable", showChat: "Show chat", returnToCall: "Return to call",
 };
 const incoming: CoreCallView = {
@@ -124,6 +124,17 @@ describe("live calls", () => {
     expect(screen.getByRole("button", { name: copy.unmute })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: copy.cameraOn }));
     expect(p.onToggle).toHaveBeenCalledWith("video");
+  });
+
+  it("shows the speaker button only where the platform can choose", () => {
+    const p = props();
+    const call = { ...incoming, state: "active", localMediaFlags: 1 } as const;
+    const toggle = vi.fn();
+    const rendered = render(<CallView {...p} call={call} />);
+    expect(screen.queryByRole("button", { name: copy.speaker })).toBeNull();
+    rendered.rerender(<CallView {...p} call={call} speaker={{ on: false, toggle }} />);
+    fireEvent.click(screen.getByRole("button", { name: copy.speaker, pressed: false }));
+    expect(toggle).toHaveBeenCalledOnce();
   });
 
   it("offers an explicit retry for a failed call when a permitted route and target exist", () => {

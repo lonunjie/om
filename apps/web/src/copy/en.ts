@@ -2043,6 +2043,7 @@ export const appStrings: AppStrings = {
     "profile.delete": t("appStrings.settingsWords.profile.delete", "delete remove close profile identity account erase leave"),
     "notifications.closedAppAlerts": t("appStrings.settingsWords.notifications.closedAppAlerts", "alerts notifications push notice when closed turn on off"),
     "notifications.sound": t("appStrings.settingsWords.notifications.sound", "notifications message sound chime tone ding silent quiet noise"),
+    "notifications.callSpeaker": t("appStrings.settingsWords.notifications.callSpeaker", "calls speaker earpiece loudspeaker sound ear phone"),
     "notifications.chats": t("appStrings.settingsWords.notifications.chats", "notifications chats one to one people which"),
     "notifications.rooms": t("appStrings.settingsWords.notifications.rooms", "notifications group chats groups rooms which"),
     "notifications.followedChannels": t("appStrings.settingsWords.notifications.followedChannels", "notifications channels follow new posts alerts"),
@@ -2104,6 +2105,7 @@ export const appStrings: AppStrings = {
     "profile.delete": t("appStrings.settingsNames.profile.delete", "Delete this profile"),
     "notifications.closedAppAlerts": t("appStrings.settingsNames.notifications.closedAppAlerts", "Notifications on this device"),
     "notifications.sound": t("appStrings.settingsNames.notifications.sound", "Sound for new messages"),
+    "notifications.callSpeaker": t("appStrings.settingsNames.notifications.callSpeaker", "Start voice calls on speaker"),
     "notifications.chats": t("appStrings.settingsNames.notifications.chats", "Chats"),
     "notifications.rooms": t("appStrings.settingsNames.notifications.rooms", "Group chats"),
     "notifications.followedChannels": t("appStrings.settingsNames.notifications.followedChannels", "Alerts for channels you follow"),
@@ -2837,6 +2839,11 @@ export const alertsCopy: AlertsCopy = {
 export const messageSoundCopy = {
   label: t("messageSoundCopy.label", "Sound for new messages"),
   hint: t("messageSoundCopy.hint", "A short chime on this device. Muted chats stay silent"),
+} as const;
+
+export const callSpeakerCopy = {
+  label: t("callSpeakerCopy.label", "Start voice calls on speaker"),
+  hint: t("callSpeakerCopy.hint", "Off: you hear a call at your ear, like a phone call. The speaker button in a call changes it at any time"),
 } as const;
 
 export const notifyTypesCopy = {
@@ -3700,6 +3707,7 @@ export const callCopy = {
     canceled: t("callCopy.reason.canceled", "Call canceled"),
   },
   answerAudio: t("callCopy.answerAudio", "Answer audio"),
+  answer: t("callCopy.answer", "Answer"),
   answerVideo: t("callCopy.answerVideo", "Answer video"),
   decline: t("callCopy.decline", "Decline"),
   hangUp: t("callCopy.hangUp", "End call"),

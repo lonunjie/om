@@ -17,6 +17,8 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <!-- An incoming call vibrates while OM is on screen (ADR-0472); off screen the notification does. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
   <!-- ADR-0364 amendment 2026-12-30: a minute at most, while channel pages are read for alerts. -->
   <uses-permission android:name="android.permission.WAKE_LOCK" />
 

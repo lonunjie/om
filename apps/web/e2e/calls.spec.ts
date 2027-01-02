@@ -219,6 +219,43 @@ test("two devices call through Core, delay camera permission until choice, recon
   }
 });
 
+test("a voice call gains video from one side without a new offer or a camera prompt for the other", async ({ browser }) => {
+  const a = await newContext(browser, { permissions: ["microphone", "camera"] });
+  const b = await newContext(browser, { permissions: ["microphone", "camera"] });
+  try {
+    const alice = await a.newPage();
+    const bob = await b.newPage();
+    await establishContact(alice, bob);
+    await pressButton(alice, "Audio call");
+    await pressButton(bob, "Answer audio");
+    await expect.poll(async () => (await inboundStats(alice)).energy).toBeGreaterThan(0);
+    await expect.poll(async () => (await inboundStats(bob)).energy).toBeGreaterThan(0);
+    expect((await counters(alice)).videoPrompts).toBe(0);
+    await expect(bob.getByLabel(/^Video from/)).toHaveCount(0);
+
+    await pressButton(alice, "Turn camera on");
+    await expect(alice.getByRole("button", { name: "Turn camera off" })).toBeVisible();
+    await expect.poll(async () => (await inboundStats(bob)).videoFrames).toBeGreaterThan(0);
+    await expect(bob.getByLabel(/^Video from/)).toBeVisible();
+    await expect(alice.getByLabel("Your video")).toBeVisible();
+    expect((await counters(bob)).videoPrompts).toBe(0);
+    expect((await counters(alice)).peers).toBe(1);
+
+    // The other side may add its own, on the same call.
+    await pressButton(bob, "Turn camera on");
+    await expect.poll(async () => (await inboundStats(alice)).videoFrames).toBeGreaterThan(0);
+    await expect(alice.getByLabel(/^Video from/)).toBeVisible();
+
+    await pressButton(alice, "Turn camera off");
+    await expect(bob.getByLabel(/^Video from/)).toBeHidden();
+    await pressButton(alice, "End call");
+    await expect.poll(async () => (await counters(alice)).tracks).toEqual(["ended", "ended"]);
+    await expect.poll(async () => (await counters(bob)).tracks).toEqual(["ended", "ended"]);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
 test("encrypted audio reaches the browser with a mismatched receive key but never plays", async ({ browser }) => {
   const a = await newContext(browser, { permissions: ["microphone"], serviceWorkers: "block" });
   const b = await newContext(browser, { permissions: ["microphone"], serviceWorkers: "block" });

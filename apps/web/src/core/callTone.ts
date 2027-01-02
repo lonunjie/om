@@ -2,6 +2,7 @@
 // quiet one while ours is ringing them. It plays only while OM is running; the phone vibrates too where the host allows it.
 import { useEffect } from "react";
 import type { CallView } from "@om/platform-api";
+import { hostBridge } from "@om/web-platform";
 
 export type CallTone = "incoming" | "ringback";
 
@@ -50,7 +51,9 @@ const TONES: Record<CallTone, { readonly everyMs: number; readonly play: () => v
 };
 
 export function useCallTone(view: Pick<CallView, "state" | "outgoing"> | null): void {
-  const tone = toneFor(view);
+  const wanted = toneFor(view);
+  // In the Android app the phone's own ringtone rings, off screen too and never on a silenced phone (hostCalls.ts).
+  const tone = wanted === "incoming" && hostBridge() !== undefined ? null : wanted;
   useEffect(() => {
     if (typeof AudioContext === "undefined" || typeof document === "undefined") return;
     document.addEventListener("pointerdown", arm);

@@ -1,3 +1,10 @@
+# 2027-01-02 PHT — Calls ring on Android, speaker button, camera during a voice call (not released)
+
+- **The Android app rings for a call while OM is not on screen**, with your ringtone, vibration and Answer and Decline, as long as OM is still running and notifications are on. Silent mode and do not disturb are respected. The wake from your Beacon is unchanged and says nothing about calls ([ADR-0472](decisions/ADR-0472-calls-ring-on-android-route-audio-and-gain-video.md)).
+- **A speaker button in a call** (Android app), and **Start voice calls on speaker** under Settings, Notifications, More. On the earpiece the screen turns off against your face.
+- **You can turn your camera on during a voice call.** The camera is asked for only then, and the other side sees you without having to use theirs.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-02 PHT — Web app 0.5.1
 
 - **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).

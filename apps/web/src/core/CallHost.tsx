@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, CallView } from "@om/ui";
 import type { CallView as CoreCallView, ConversationSummary } from "@om/platform-api";
 import { callCopy as t } from "../copy/en";
+import type { SpeakerControl } from "./hostCalls";
 import type { useCalls } from "./useCalls";
 
 type Calls = NonNullable<ReturnType<typeof useCalls>>;
@@ -33,7 +34,7 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
   const remote = calls.remote;
   const local = calls.local;
   const self = useRef<HTMLVideoElement>(null);
-  const showSelf = local !== null && call.media === "video" && (call.localMediaFlags & 2) !== 0;
+  const showSelf = local !== null && (call.localMediaFlags & 2) !== 0;
   useEffect(() => {
     const player = self.current;
     if (!showSelf || player === null) return;
@@ -75,7 +76,7 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
   }, [keepScreenOn]);
 
   const hasSink = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
-  const video = call.media === "video" && (call.peerMediaFlags & 2) !== 0;
+  const video = (call.peerMediaFlags & 2) !== 0;
   return (
     <>
       <video ref={element} aria-label={name === "" ? t.theirVideo : t.videoFrom(name)} playsInline className="om-call__media" hidden={!video || remote === null} />
@@ -88,7 +89,7 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
         <summary>{t.chooseDevices}</summary>
         <div className="om-call__controls">
         <DeviceChoice label={t.microphone} devices={calls.devices.filter((d) => d.kind === "audioinput" && d.deviceId !== "")} choose={(id) => { calls.selectInput("audio", id); }} />
-        {call.media === "video" && calls.cameraAvailable
+        {(call.localMediaFlags & 2) !== 0
           ? <DeviceChoice label={t.camera} devices={calls.devices.filter((d) => d.kind === "videoinput" && d.deviceId !== "")} choose={(id) => { calls.selectInput("video", id); }} /> : null}
         {!hasSink ? null : <DeviceChoice label={t.speaker} devices={calls.devices.filter((d) => d.kind === "audiooutput" && d.deviceId !== "")} choose={(id) => {
           void element.current?.setSinkId(id).then(() => { setOutputFailed(false); }, () => { setOutputFailed(true); });
@@ -100,11 +101,12 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
   );
 }
 
-export function CallHost({ calls, name, identity, contact }: {
+export function CallHost({ calls, name, identity, contact, speaker }: {
   readonly calls: Calls;
   readonly name: string;
   readonly identity: string | undefined;
   readonly contact: ConversationSummary | undefined;
+  readonly speaker?: SpeakerControl | undefined;
 }) {
   const call = calls.view;
   const live = call !== null && ["connecting", "active", "reconnecting"].includes(call.state);
@@ -112,6 +114,7 @@ export function CallHost({ calls, name, identity, contact }: {
     copy={t} call={call} name={name} identity={identity} pending={calls.pending}
     canUseCallRoute={calls.canUseCallRoute} cameraAvailable={calls.cameraAvailable}
     error={calls.failure === null ? null : t.errors[calls.failure]}
+    speaker={speaker}
     media={live ? <LiveMedia key={call.callSessionId} call={call} calls={calls} name={name} /> : undefined}
     onRetry={call?.outgoing && contact?.allowCalls !== undefined ? () => { calls.start(contact, call.media); } : undefined}
     onAnswer={calls.answer} onEnd={calls.end} onToggle={calls.toggle} onDismiss={calls.dismiss}

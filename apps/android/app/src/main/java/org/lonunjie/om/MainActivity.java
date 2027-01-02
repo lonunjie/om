@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
   private ShareIn shares;
   private SignInTab signIns;
   private HostAlerts alerts;
+  private CallAudio callAudio;
   private ValueCallback<Uri[]> pendingFiles;
   private PermissionRequest pendingPermission;
   private GeolocationPermissions.Callback pendingLocation;
@@ -102,6 +103,8 @@ public final class MainActivity extends Activity {
     shares = new ShareIn(this, bridge);
     signIns = SignInTab.add(this, bridge);
     alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
+    CallRinger.add(this, bridge);
+    callAudio = CallAudio.add(this, bridge);
     bridge.attach(web, BuildConfig.WEB_HOST);
     skipHomeScreenStep();
 
@@ -136,6 +139,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
+    if (CallRinger.receive(intent)) return;
     if (shares.receive(intent)) return;
     Uri data = intent.getData();
     // An invite or chat link opened while OM is running (an App Link to omchat.app), or a sign-in coming back.
@@ -153,16 +157,21 @@ public final class MainActivity extends Activity {
     super.onStart();
     visible = true;
     WakeService.clearArrived(this);
+    CallRinger.clearMissed(this);
+    CallRinger.moved();
   }
 
   @Override
   protected void onStop() {
     visible = false;
+    CallRinger.moved();
     super.onStop();
   }
 
   @Override
   protected void onDestroy() {
+    CallRinger.closed(bridge);
+    if (callAudio != null) callAudio.release();
     if (saves != null) saves.close();
     if (shares != null) shares.close();
     if (web != null) web.destroy();

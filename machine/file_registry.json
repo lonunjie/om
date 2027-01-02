@@ -319,6 +319,20 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/CallAudio.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/android/app/src/main/java/org/lonunjie/om/CallRinger.java",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/android/app/src/main/java/org/lonunjie/om/ChannelPages.java",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2125,6 +2139,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/CallSpeakerSetting.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/CallVideoName.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2489,6 +2510,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/callPrefs.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/callTone.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -2728,6 +2756,20 @@
     },
     {
       "path": "apps/web/src/core/hostAlerts.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/hostCalls.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "apps/web/src/core/hostCalls.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",
@@ -10420,6 +10462,13 @@
       "authority": "decision_record"
     },
     {
+      "path": "decisions/ADR-0472-calls-ring-on-android-route-audio-and-gain-video.md",
+      "class": "adr",
+      "domain": "architecture_decisions",
+      "license": "CC-BY-SA-4.0",
+      "authority": "decision_record"
+    },
+    {
       "path": "decisions/INDEX.md",
       "class": "index",
       "domain": "architecture_decisions",
@@ -13935,6 +13984,13 @@
     },
     {
       "path": "docs/reports/2026-12-30-free-automated-testing.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2027-01-02-calls-ring-audio-video.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
