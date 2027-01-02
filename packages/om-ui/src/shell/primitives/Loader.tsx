@@ -16,6 +16,8 @@ export interface LoaderProps {
   readonly start?: number;
   /** Fill the screen (the first wait) or just centre inside its parent. */
   readonly screen?: boolean;
+  /** Cover the page it is on, which is a `main` already. */
+  readonly overlay?: boolean | undefined;
 }
 
 const FADE_MS = 700;
@@ -38,7 +40,7 @@ function Hello() {
 }
 
 /** The waiting screen: the live OM mark, one calm line that changes on its own (big), and the real step under it (small, ADR-UIUX-0028). */
-export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, screen = true }: LoaderProps) {
+export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, screen = true, overlay = false }: LoaderProps) {
   const n = lines.length;
   const [i, setI] = useState(() => (n === 0 ? 0 : ((start % n) + n) % n));
   const [hidden, setHidden] = useState(false);
@@ -51,12 +53,13 @@ export function Loader({ label, status, lines = [], everyMs = 5200, start = 0, s
     }, everyMs);
     return () => { window.clearInterval(tick); for (const t of timers.current) window.clearTimeout(t); timers.current = []; };
   }, [n, everyMs]);
+  const Box = overlay ? "div" : "main";
   return (
-    <main className={screen ? "om-loader om-loader--screen" : "om-loader"} role="status" aria-live="polite">
+    <Box className={`om-loader${screen ? " om-loader--screen" : ""}${overlay ? " om-loader--overlay" : ""}`} role="status" aria-live="polite">
       <OmMark live size="7rem" className="om-loader__mark" />
       <Hello />
       {n === 0 ? null : <p className="om-loader__line" aria-hidden="true" data-hidden={hidden ? "" : undefined}>{lines[i]}</p>}
       {status === undefined ? <VisuallyHidden>{label}</VisuallyHidden> : <p className="om-loader__status" key={status}>{status}</p>}
-    </main>
+    </Box>
   );
 }

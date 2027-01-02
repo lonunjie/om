@@ -532,7 +532,7 @@ export const conversationCopy: ConversationCopy = {
     keptUntil: (when) => t("conversationCopy.attachments.keptUntil", "Kept for them until {when}", { when }),
     download: (name) => t("conversationCopy.attachments.download", "Download {name}", { name }),
     downloading: t("conversationCopy.attachments.downloading", "Downloading"),
-    photo: { open: t("conversationCopy.attachments.photo.open", "View"), view: (name) => t("conversationCopy.attachments.photo.view", "View {name}", { name }), title: (n, total) => t("conversationCopy.attachments.photo.title", "Photo {n} of {total}", { n: String(n), total: String(total) }), previous: t("conversationCopy.attachments.photo.previous", "Previous"), next: t("conversationCopy.attachments.photo.next", "Next"), zoom: t("conversationCopy.attachments.photo.zoom", "Zoom"), save: t("conversationCopy.attachments.photo.save", "Save"), close: t("conversationCopy.attachments.photo.close", "Close") },
+    photo: { open: t("conversationCopy.attachments.photo.open", "View"), tile: t("conversationCopy.attachments.photo.tile", "Photo"), tap: t("conversationCopy.attachments.photo.tap", "Tap to see"), view: (name) => t("conversationCopy.attachments.photo.view", "View {name}", { name }), title: (n, total) => t("conversationCopy.attachments.photo.title", "Photo {n} of {total}", { n: String(n), total: String(total) }), previous: t("conversationCopy.attachments.photo.previous", "Previous"), next: t("conversationCopy.attachments.photo.next", "Next"), zoom: t("conversationCopy.attachments.photo.zoom", "Zoom"), save: t("conversationCopy.attachments.photo.save", "Save"), close: t("conversationCopy.attachments.photo.close", "Close") },
     downloaded: t("conversationCopy.attachments.downloaded", "Download started"),
     saved: t("conversationCopy.attachments.saved", "Saved"),
     notSaved: t("conversationCopy.attachments.notSaved", "Not saved. Try again"),
@@ -971,9 +971,9 @@ const onboardingBase: OnboardingCopy = {
         chooseHeading: t("onboardingBase.relay.cloudflare.signIn.chooseHeading", "Your accounts"),
         chooseIntro: t("onboardingBase.relay.cloudflare.signIn.chooseIntro", "Choose the account to use"),
         use: (name: string) => t("onboardingBase.relay.cloudflare.signIn.use", "Use {name}", { name }),
-        notAnswering: t("onboardingBase.relay.cloudflare.signIn.notAnswering", "Set up, not answering yet. Give it a minute or two."),
+        notAnswering: t("onboardingBase.relay.cloudflare.signIn.notAnswering", "Almost done. Your Beacon is waking up, and OM keeps checking."),
         address: (baseUrl: string) => t("onboardingBase.relay.cloudflare.signIn.address", "Its address: {baseUrl}", { baseUrl }),
-        checkAgain: t("onboardingBase.relay.cloudflare.signIn.checkAgain", "Check again"),
+        checkAgain: t("onboardingBase.relay.cloudflare.signIn.checkAgain", "Check now"),
         failed: {
           declined: t("onboardingBase.relay.cloudflare.signIn.failed.declined", "You didn't allow it, so nothing was set up. Try again or use Other ways."),
           refused: t("onboardingBase.relay.cloudflare.signIn.failed.refused", "The sign-in turned OM down. That's on us, not yours. Use Other ways."),
@@ -3695,6 +3695,9 @@ export const callCopy = {
   retry: t("callCopy.retry", "Try again"),
   cancel: t("callCopy.cancel", "Cancel"),
   preparing: t("callCopy.preparing", "Getting your call ready…"),
+  showChat: t("callCopy.showChat", "Show chat"),
+  returnToCall: t("callCopy.returnToCall", "Return to call"),
+  yourVideo: t("callCopy.yourVideo", "Your video"),
   noDirect: t("callCopy.noDirect", "Your protection settings need a private route, and this connection has none"),
   errors: {
     unsupported: t("callCopy.errors.unsupported", "This browser can’t make protected calls."),
@@ -4812,6 +4815,7 @@ export const beaconUpdateCopy: BeaconUpdateCopy = {
   heading: t("beaconUpdateCopy.heading", "A new version is ready"),
   body: t("beaconUpdateCopy.body", "Your chats and settings stay as they are"),
   done: t("beaconUpdateCopy.done", "Your Beacon is up to date"),
+  working: t("beaconUpdateCopy.working", "Updating your Beacon"),
   signIn: {
     ...setupSignIn,
     heading: t("beaconUpdateCopy.signIn.heading", "Update your Beacon"),
@@ -4821,7 +4825,7 @@ export const beaconUpdateCopy: BeaconUpdateCopy = {
     permission: t("beaconUpdateCopy.signIn.permission", "While it updates, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes only your Beacon, then gives the permission back. Cloudflare talks only to OM's website, so the update passes through it; nothing is kept."),
     account: t("beaconUpdateCopy.signIn.account", "Use the account you set up your Beacon with"),
     steps: { ...setupSignIn.steps, deploying: t("beaconUpdateCopy.signIn.steps.deploying", "Updating your Beacon. This part takes a minute"), checking: t("beaconUpdateCopy.signIn.steps.checking", "Checking that it works") },
-    notAnswering: t("beaconUpdateCopy.signIn.notAnswering", "Sent, not confirmed yet. Wait a minute, then press Check again."),
+    notAnswering: t("beaconUpdateCopy.signIn.notAnswering", "Almost done. OM keeps checking that the new version answers."),
     failed: {
       ...setupSignIn.failed,
       declined: t("beaconUpdateCopy.signIn.failed.declined", "You didn't allow it. Your Beacon works as before."),
@@ -4841,6 +4845,7 @@ export const beaconCallsCopy: BeaconUpdateCopy = {
   heading: t("beaconCallsCopy.heading", "Help for calls"),
   body: t("beaconCallsCopy.body", "Group calls with more than 4 devices, on more networks, using your free Cloudflare account"),
   done: t("beaconCallsCopy.done", "Help for calls is on"),
+  working: t("beaconCallsCopy.working", "Turning on help for calls"),
   signIn: {
     ...beaconUpdateCopy.signIn,
     heading: t("beaconCallsCopy.signIn.heading", "Turn on help for calls"),
@@ -4848,7 +4853,7 @@ export const beaconCallsCopy: BeaconUpdateCopy = {
     intro: t("beaconCallsCopy.signIn.intro", "OM sets up call help in your Cloudflare account and puts its keys on your Beacon. The keys pass through OM's website, which keeps nothing. In direct calls, Cloudflare sees your internet address and when you call."),
     permission: t("beaconCallsCopy.signIn.permission", "While it does this, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes only your Beacon, then gives the permission back. Cloudflare talks only to OM's website, so this passes through it; nothing is kept."),
     steps: { ...beaconUpdateCopy.signIn.steps, deploying: t("beaconCallsCopy.signIn.steps.deploying", "Turning on help for calls. This part takes a minute") },
-    notAnswering: t("beaconCallsCopy.signIn.notAnswering", "Turned on, not confirmed yet. Wait a minute, then press Check again."),
+    notAnswering: t("beaconCallsCopy.signIn.notAnswering", "Almost done. OM keeps checking that help for calls is on."),
     failed: {
       ...beaconUpdateCopy.signIn.failed,
       cannot_update: t("beaconCallsCopy.signIn.failed.cannot_update", "Can't turn this on from here now. Your Beacon works as before."),
@@ -4861,6 +4866,7 @@ export const beaconStorageCopy: BeaconUpdateCopy = {
   heading: t("beaconStorageCopy.heading", "Keep files on your Beacon"),
   body: t("beaconStorageCopy.body", "A place for files you keep, up to 7 GB, in your Cloudflare account. Cloudflare may ask for a payment card"),
   done: t("beaconStorageCopy.done", "Your Beacon can keep files"),
+  working: t("beaconStorageCopy.working", "Setting up file storage"),
   signIn: {
     ...beaconUpdateCopy.signIn,
     heading: t("beaconStorageCopy.signIn.heading", "Set up file storage"),
@@ -4868,7 +4874,7 @@ export const beaconStorageCopy: BeaconUpdateCopy = {
     intro: t("beaconStorageCopy.signIn.intro", "OM makes a storage bucket in your Cloudflare account and connects it to your Beacon. What you keep there is sealed; Cloudflare sees sizes and times. Free up to 10 GB; past that Cloudflare charges you"),
     permission: t("beaconStorageCopy.signIn.permission", "While it does this, Cloudflare lets OM manage every Worker (small online program) and every storage bucket in your account, not only OM's. OM makes one bucket and connects it to your Beacon, then gives the permission back. Cloudflare talks only to OM's website, so this passes through it; nothing is kept."),
     steps: { ...beaconUpdateCopy.signIn.steps, deploying: t("beaconStorageCopy.signIn.steps.deploying", "Setting up file storage. This part takes a minute") },
-    notAnswering: t("beaconStorageCopy.signIn.notAnswering", "Set up, not confirmed yet. Wait a minute, then press Check again."),
+    notAnswering: t("beaconStorageCopy.signIn.notAnswering", "Almost done. OM keeps checking that file storage is ready."),
     failed: {
       ...beaconUpdateCopy.signIn.failed,
       storage_refused: t("beaconStorageCopy.signIn.failed.storage_refused", "Cloudflare gave no storage. Turn on R2 in your Cloudflare dashboard first, then try again. Your Beacon works as before"),
@@ -4885,6 +4891,7 @@ export const beaconRepairCopy: BeaconUpdateCopy = {
   heading: t("beaconRepairCopy.heading", "Your Beacon isn't answering"),
   body: t("beaconRepairCopy.body", "It may recover by itself. If free use ran out, it restarts at {freeUseRestart} and a repair won't help. If it's been down a while, repair it. Your chats stay.", { freeUseRestart }),
   done: t("beaconRepairCopy.done", "Your Beacon is working again"),
+  working: t("beaconRepairCopy.working", "Repairing your Beacon"),
   signIn: {
     ...beaconUpdateCopy.signIn,
     heading: t("beaconRepairCopy.signIn.heading", "Repair your Beacon"),
@@ -4892,7 +4899,7 @@ export const beaconRepairCopy: BeaconUpdateCopy = {
     intro: t("beaconRepairCopy.signIn.intro", "OM checks its newest version is signed, then installs it in your Cloudflare account. Nobody independent has checked it yet."),
     permission: t("beaconRepairCopy.signIn.permission", "While it repairs, Cloudflare lets OM manage every Worker (small online program) in your account, not only OM's. OM changes only your Beacon, then gives the permission back. Cloudflare talks only to OM's website, so the repair passes through it; nothing is kept."),
     steps: { ...beaconUpdateCopy.signIn.steps, deploying: t("beaconRepairCopy.signIn.steps.deploying", "Repairing your Beacon. This part takes a minute") },
-    notAnswering: t("beaconRepairCopy.signIn.notAnswering", "Still not answering. Wait a minute, then press Check again. Free use restarts at {freeUseRestart}.", { freeUseRestart }),
+    notAnswering: t("beaconRepairCopy.signIn.notAnswering", "Still not answering. OM keeps checking. Free use restarts at {freeUseRestart}.", { freeUseRestart }),
     failed: {
       ...beaconUpdateCopy.signIn.failed,
       declined: t("beaconRepairCopy.signIn.failed.declined", "You didn't allow it, so nothing changed"),

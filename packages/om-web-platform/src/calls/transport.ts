@@ -339,6 +339,15 @@ export class CallTransport {
     this.#facts.state(fact);
   }
 
+  /** This device's own camera, for the person to see themselves. `null` without one. */
+  preview(): MediaStream | null {
+    const tracks = this.#capture.filter((track) => track.kind === "video");
+    if (tracks.length === 0) return null;
+    const stream = this.#env.stream();
+    for (const track of tracks) stream.addTrack(track);
+    return stream;
+  }
+
   setEnabled(kind: CallMediaKind, enabled: boolean): void {
     for (const track of this.#capture) if (track.kind === kind) track.enabled = enabled;
   }

@@ -1,3 +1,11 @@
+# 2027-01-02 PHT — Calls that ring, a photo in the chat, calmer Beacon screens (not released)
+
+- **An incoming call now rings while OM is open**, and your own call plays a ringing tone while you wait. It does not ring while OM is closed, and may not while it is in the background.
+- **A call fills the screen**, with your own picture in a video call, a timer, labelled buttons and **Show chat** to step back to the conversation.
+- **A received photo is a tile you tap to see**, then tap again for full screen. Nothing is fetched before the tap.
+- **Updating your Beacon shows one "working" screen** from the press until the Beacon answers, and a Beacon that is still waking up is no longer shown as an error; OM checks again by itself.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-01 PHT — A chat with a bot, and the bot program as a folder (not released)
 
 - **You can chat with a bot one-to-one** from its link: **New chat**, **Chat with a bot**. It is always tagged "Bot", and OM asks first, saying that whoever runs it reads what you write ([ADR-0468](decisions/ADR-0468-a-one-to-one-chat-with-a-bot.md)).

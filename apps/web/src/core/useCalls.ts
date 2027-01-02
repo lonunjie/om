@@ -5,6 +5,7 @@ import type { CallDriver } from "@om/core-wasm";
 import type { CallIceConfig, CallMediaKind, CallTransport, CallTransportFailure } from "@om/web-platform/calls";
 import { firstOutcome, resolveIntent, type ConversationServices } from "@om/ui";
 import { addBusyProbe } from "../sw/busy";
+import { useCallTone } from "./callTone";
 
 type Failure = CallTransportFailure | "privacy" | "privateUnavailable" | "relayConnection";
 type OwnMedia = Awaited<ReturnType<CallMediaProvider["mediaCapabilities"]>>;
@@ -82,6 +83,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [remote, setRemote] = useState<MediaStream | null>(null);
+  const [local, setLocal] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<readonly MediaDeviceInfo[]>([]);
   const life = useRef(false);
   const selected = useRef<LiveCall | null>(null);
@@ -109,6 +111,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
     call.transport.close();
     if (life.current) {
       setRemote(null);
+      setLocal(null);
       setDevices([]);
     }
   }, []);
@@ -305,6 +308,8 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
     };
   }, [driver, client, ctx, intent, release, provider]);
 
+  useCallTone(view);
+
   // The update path asks whether a call is in progress before it reloads the page (sw/busy.ts). Refs, so the answer is live at each tick:
   // a call being set up, ringing, connecting, connected or reconnecting, or media still held, is not a moment to take over.
   useEffect(() => addBusyProbe(() => selected.current !== null || preparation.current !== null || !terminal(current.current)), []);
@@ -392,6 +397,7 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
         call.id = next.callSessionId;
         reconcile.current(next);
       }
+      if (kind === "video" && owns(call)) setLocal(transport.preview());
       // The device list is a convenience: never let it hold the call preparation (Firefox can leave enumerateDevices pending once the
       // capture it follows has ended, which kept every later call from starting).
       const listed = call;
@@ -451,14 +457,18 @@ export function useCalls(services: ConversationServices, driver?: CallDriver, pr
   async function selectInput(kind: CallMediaKind, deviceId: string): Promise<void> {
     if (busy.current) return;
     busy.current = true;
-    try { await selected.current?.transport.selectInput(kind, deviceId); }
+    try {
+      const call = selected.current;
+      await call?.transport.selectInput(kind, deviceId);
+      if (kind === "video" && call && selected.current === call) setLocal(call.transport.preview());
+    }
     catch (error) { if (life.current) setFailure(failureOf(error)); }
     finally { busy.current = false; }
   }
 
   if (!driver) return undefined;
   return {
-    view, notices, failure, pending, canUseCallRoute: privacyAllowsDirect || privateRoute, remote, devices, cameraAvailable: selected.current?.video === true,
+    view, notices, failure, pending, canUseCallRoute: privacyAllowsDirect || privateRoute, remote, local, devices, cameraAvailable: selected.current?.video === true,
     start: (target: ConversationSummary, kind: CallMediaKind) => { void prepare(kind, target); },
     answer: (kind: CallMediaKind) => { void prepare(kind, null); },
     end: (decline?: boolean) => { void end(decline); },

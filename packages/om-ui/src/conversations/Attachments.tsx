@@ -170,6 +170,14 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
   const gif = a.mediaType === GIF && a.state === "remote" && available && count === 1;
   const [playing, setPlaying] = useState<string | null>(null);
   useEffect(() => () => { if (playing !== null) URL.revokeObjectURL(playing); }, [playing]);
+  // A photo is a picture in the chat, not a file row. It is still fetched only on a press, which tells the sender's delivery service.
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => () => { if (picture !== null) URL.revokeObjectURL(picture); }, [picture]);
+  const see = async () => {
+    const r = await run();
+    if (r?.ok && typeof URL.createObjectURL === "function") setPicture(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: a.mediaType })));
+    else if (r?.ok) onView?.();
+  };
   const play = async () => {
     setSaved(null);
     const r = await run();
@@ -178,6 +186,23 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
   // A file offered straight from their device is fetched over the direct channel, where this device has one (ADR-0194).
   const fetchable = available && (a.state === "remote" || (a.state === "remote_direct" && services.directChannel === true));
   const done = saved === null || saved === "choosing" ? "" : saved === "started" ? copy.downloaded : savedWords(saved, copy);
+  if (isPhoto(a.mediaType) && a.mediaType !== GIF && a.state === "remote" && available && onView !== undefined && count === 1) {
+    return (
+      <div className="om-photo" data-state={a.state}>
+        <button type="button" className="om-photo__tile" aria-label={copy.photo.view(name)} aria-haspopup={picture === null ? undefined : "dialog"} disabled={state.status === "busy"} onClick={() => { if (picture === null) void see(); else onView(); }}>
+          {picture === null ? <>
+            <Icon name="eye" size={28} />
+            <span>{copy.photo.tile} · {copy.size(a.size)}</span>
+            <span className="om-photo__tap">{state.status === "busy" ? copy.downloading : copy.photo.tap}</span>
+          </> : <img className="om-photo__img" src={picture} alt={name} />}
+        </button>
+        <Button variant="quiet" className="om-file__action" aria-label={copy.download(name)} disabled={state.status === "busy"} onClick={() => { void download(); }}>
+          <Icon name="download" size={18} /> {copy.download("").trim()}
+        </Button>
+        <span className="om-file__note" role="status">{state.status === "done" ? done : state.status === "failed" ? copy.refusal(state.refusal) : ""}</span>
+      </div>
+    );
+  }
   return (
     <div className="om-file" data-state={a.state}>
       <span className="om-file__icon" aria-hidden="true"><Icon name="file" /></span>

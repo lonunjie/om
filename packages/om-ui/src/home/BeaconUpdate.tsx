@@ -12,6 +12,8 @@ export interface BeaconUpdateCopy {
   readonly heading: string;
   readonly body: string;
   readonly done: string;
+  /** What is said over the whole screen while it works, from the press until the Beacon answers. */
+  readonly working: string;
   readonly signIn: CloudflareSignInCopy;
 }
 
@@ -48,7 +50,7 @@ export function BeaconUpdate({ services, copy, idPrefix = "om-beacon-update", as
         <>
           <Text as="h2" size="lg" weight="bold" id={`${idPrefix}-h`}>{copy.heading}</Text>
           <Text as="p">{copy.body}</Text>
-          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} startNow={startNow} onStarted={onStarted} onConnected={() => { setState("done"); }} />
+          <CloudflareSignIn services={services.signIn} copy={copy.signIn} idPrefix={idPrefix} startNow={startNow} onStarted={onStarted} onConnected={() => { setState("done"); }} waiting={{ label: copy.working, lines: [copy.working], overlay: true }} />
         </>
       )}
     </section>

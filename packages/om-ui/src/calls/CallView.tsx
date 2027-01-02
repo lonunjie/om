@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { focusLost } from "../shell/primitives/focus";
 import type { CallReason, CallState, CallView as CoreCallView } from "@om/platform-api";
 import { Button } from "../shell/primitives/Button";
@@ -30,6 +30,8 @@ export interface CallCopy {
   readonly cancel: string;
   readonly preparing: string;
   readonly noDirect: string;
+  readonly showChat: string;
+  readonly returnToCall: string;
 }
 
 interface CallViewProps {
@@ -55,9 +57,35 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
   // Answer and Decline go once the call moves on, and Hang up goes when it ends: keep the keyboard in the call.
   const root = useRef<HTMLElement>(null);
   const state = call?.state;
+  // A call that is coming in or going on takes the whole screen; the person may fold it away to read the chat.
+  const [folded, setFolded] = useState(false);
+  const live = pending || (state !== undefined && state !== "ended" && state !== "failed");
+  const full = live && (!folded || state === "incoming");
+  useEffect(() => { if (!live) setFolded(false); }, [live]);
+  // Behind a full-screen call nothing can be reached by keyboard or screen reader.
+  useEffect(() => {
+    if (!full) return;
+    const hidden: Element[] = [];
+    for (let node: Element | null = root.current; node !== null && node !== document.body; node = node.parentElement) {
+      for (const other of Array.from(node.parentElement?.children ?? [])) {
+        if (other !== node && !other.hasAttribute("inert")) { other.setAttribute("inert", ""); hidden.push(other); }
+      }
+    }
+    return () => { for (const other of hidden) other.removeAttribute("inert"); };
+  }, [full]);
+  const active = state === "active";
+  const [since, setSince] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (state !== "active" && state !== "reconnecting") { setSince(null); return; }
+    setSince((s) => s ?? Date.now());
+    setNow(Date.now());
+    const timer = setInterval(() => { setNow(Date.now()); }, 1000);
+    return () => { clearInterval(timer); };
+  }, [state]);
   const was = useRef(state);
   useEffect(() => {
-    if (was.current !== undefined && was.current !== state && focusLost()) root.current?.querySelector<HTMLElement>(".om-call__controls button:last-of-type")?.focus({ preventScroll: true });
+    if (was.current !== undefined && was.current !== state && focusLost()) root.current?.querySelector<HTMLElement>(":scope > .om-call__controls button:last-of-type")?.focus({ preventScroll: true });
     was.current = state;
   }, [state]);
   if (call === null && !pending && error === null) return null;
@@ -70,9 +98,11 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
   const title = incoming
     ? copy.incoming(name, call.media === "video" ? copy.video : copy.audio)
     : call ? copy.withContact(name) : copy.state.starting;
+  const seconds = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+  const duration = `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
   return (
-    <section ref={root} className="om-call" aria-labelledby={titleId}>
-      <div role="status" aria-live="polite" aria-atomic="true">
+    <section ref={root} className="om-call" data-full={full ? "" : undefined} aria-labelledby={titleId}>
+      <div role="status" aria-live="polite" aria-atomic="true" className="om-call__head">
         <Text as="h2" id={titleId} weight="bold" className="om-call__title">
           {incoming ? <span className={pending || reducedMotion ? undefined : "om-call__pulse"}>
             <Icon name={call.media === "video" ? "video" : "phone"} />
@@ -84,19 +114,22 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
         {pending ? <Text as="p">{copy.preparing}</Text> : null}
         {incoming && !canUseCallRoute && error === null ? <Text as="p">{copy.noDirect}</Text> : null}
       </div>
+      {/* Outside the live region: a screen reader is not told every second. */}
+      {active && since !== null ? <span className="om-call__time">{duration}</span> : null}
       {error === null || failureStatus !== null ? null : <p role="alert">{error}</p>}
-      {media}
+      {media === undefined ? null : <div className="om-call__stage">{media}</div>}
       <div className="om-call__controls">
         {incoming ? <>
-          {canUseCallRoute ? <Button disabled={pending} onClick={() => { onAnswer("audio"); }}>{copy.answerAudio}</Button> : null}
-          {canUseCallRoute && call.media === "video" ? <Button disabled={pending} onClick={() => { onAnswer("video"); }}>{copy.answerVideo}</Button> : null}
-          <Button variant="quiet" onClick={() => { onEnd(true); }}>{copy.decline}</Button>
+          {canUseCallRoute ? <Button className="om-call__answer" disabled={pending} onClick={() => { onAnswer("audio"); }}><Icon name="phone" />{copy.answerAudio}</Button> : null}
+          {canUseCallRoute && call.media === "video" ? <Button className="om-call__answer" disabled={pending} onClick={() => { onAnswer("video"); }}><Icon name="video" />{copy.answerVideo}</Button> : null}
+          <Button variant="danger" className="om-call__end" onClick={() => { onEnd(true); }}><Icon name="phoneEnd" />{copy.decline}</Button>
         </> : null}
         {controls ? <>
-          <Button variant="quiet" onClick={() => { onToggle("audio"); }}><Icon name="mic" />{muted ? copy.unmute : copy.mute}</Button>
-          {call.media === "video" && cameraAvailable ? <Button variant="quiet" onClick={() => { onToggle("video"); }}><Icon name="video" />{camera ? copy.cameraOff : copy.cameraOn}</Button> : null}
+          <Button variant="quiet" aria-pressed={muted} onClick={() => { onToggle("audio"); }}><Icon name={muted ? "micOff" : "mic"} />{muted ? copy.unmute : copy.mute}</Button>
+          {call.media === "video" && cameraAvailable ? <Button variant="quiet" aria-pressed={!camera} onClick={() => { onToggle("video"); }}><Icon name={camera ? "video" : "videoOff"} />{camera ? copy.cameraOff : copy.cameraOn}</Button> : null}
         </> : null}
-        {call !== null && !incoming && !ended ? <Button variant="quiet" onClick={() => { onEnd(); }}>{copy.hangUp}</Button> : null}
+        {live && !incoming ? <Button variant="quiet" onClick={() => { setFolded(full); }}><Icon name={full ? "chat" : "phone"} />{full ? copy.showChat : copy.returnToCall}</Button> : null}
+        {call !== null && !incoming && !ended ? <Button variant="danger" className="om-call__end" onClick={() => { onEnd(); }}><Icon name="phoneEnd" />{copy.hangUp}</Button> : null}
         {call === null && pending ? <Button variant="quiet" onClick={() => { onEnd(); }}>{copy.cancel}</Button> : null}
         {call?.state === "failed" && onRetry && canUseCallRoute ? <Button onClick={onRetry}>{copy.retry}</Button> : null}
         {ended || (call === null && !pending) ? <Button variant="quiet" onClick={onDismiss}>{copy.dismiss}</Button> : null}

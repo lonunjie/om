@@ -58,6 +58,7 @@
 /* The loading screen: the mark, the real step (when there is one) and a slowly rotating playful line. */
 .om-loader { display: grid; justify-items: center; align-content: center; gap: var(--om-space-5); text-align: center; padding: var(--om-space-5); box-sizing: border-box; }
 .om-loader--screen { min-block-size: 100dvh; }
+.om-loader--overlay { position: fixed; inset: 0; z-index: 1000; overflow: auto; background: var(--om-color-bg-surface); }
 .om-loader__status, .om-loader__line { margin: 0; max-inline-size: 22rem; }
 .om-loader__status { font-size: var(--om-text-lg-size); line-height: var(--om-text-lg-line); font-weight: var(--om-weight-medium); color: var(--om-color-text-primary); }
 .om-loader__line { min-block-size: calc(2 * var(--om-text-lg-line)); color: var(--om-color-text-primary); font-size: var(--om-text-lg-size); line-height: var(--om-text-lg-line); font-weight: var(--om-weight-medium); }

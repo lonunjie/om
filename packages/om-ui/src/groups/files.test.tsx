@@ -188,8 +188,15 @@ describe("a group's files, cards and forwarding", () => {
 
   it("shows a photo that opens in the viewer, and a link card without any file", async () => {
     const s = await setup((d) => d, [photo, card]);
-    render(<GroupChat services={s.services} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} />);
+    const open = vi.fn().mockResolvedValue({ ok: true, bytes: Uint8Array.of(1), mediaType: "image/jpeg", filename: "sea.jpg" });
+    const services = { ...s.services, client: Object.assign(Object.create(s.services.client) as typeof s.services.client, { attachments: { ...s.services.client.attachments, open } }) };
+    render(<GroupChat services={services} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} />);
     expect(screen.getByRole("group", { name: att.linkPreview.card("example.org") })).toBeTruthy();
+    // The first press shows the picture in the chat, the second opens it large.
+    URL.createObjectURL = () => "blob:sea";
+    URL.revokeObjectURL = () => undefined;
+    await userEvent.click(screen.getByRole("button", { name: att.photo.view("sea.jpg") }));
+    expect(await screen.findByRole("img", { name: "sea.jpg" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: att.photo.view("sea.jpg") }));
     expect(screen.getByRole("dialog")).toBeTruthy();
   });

@@ -31,6 +31,16 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
   const [needsPlay, setNeedsPlay] = useState(false);
   const [outputFailed, setOutputFailed] = useState(false);
   const remote = calls.remote;
+  const local = calls.local;
+  const self = useRef<HTMLVideoElement>(null);
+  const showSelf = local !== null && call.media === "video" && (call.localMediaFlags & 2) !== 0;
+  useEffect(() => {
+    const player = self.current;
+    if (!showSelf || player === null) return;
+    player.srcObject = local;
+    void player.play().catch(() => undefined);
+    return () => { player.srcObject = null; };
+  }, [local, showSelf]);
   const keepScreenOn = call.state === "active" && ((call.localMediaFlags | call.peerMediaFlags) & 2) !== 0;
   useEffect(() => {
     const player = element.current;
@@ -69,6 +79,7 @@ function LiveMedia({ call, calls, name }: { readonly call: CoreCallView; readonl
   return (
     <>
       <video ref={element} aria-label={name === "" ? t.theirVideo : t.videoFrom(name)} playsInline className="om-call__media" hidden={!video || remote === null} />
+      <video ref={self} aria-label={t.yourVideo} muted playsInline className="om-call__self" hidden={!showSelf} />
       {needsPlay && remote !== null ? <Button variant="quiet" onClick={() => {
         void element.current?.play().then(() => { setNeedsPlay(false); }, () => { setNeedsPlay(true); });
       }}>{t.playAudio}</Button> : null}
