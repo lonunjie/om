@@ -55,6 +55,16 @@ describe("live calls", () => {
     expect(region?.hasAttribute("data-full")).toBe(true);
   });
 
+  it("lets a ringing call be stepped away from, and takes the screen again once answered", () => {
+    const view = render(<CallView {...props()} />);
+    const region = view.container.querySelector(".om-call");
+    fireEvent.click(screen.getByRole("button", { name: "Show chat" }));
+    expect(region?.hasAttribute("data-full")).toBe(false);
+    expect(screen.getByRole("button", { name: "Answer audio" })).toBeTruthy();
+    view.rerender(<CallView {...props()} call={{ ...incoming, state: "connecting" }} />);
+    expect(region?.hasAttribute("data-full")).toBe(true);
+  });
+
   it("announces the caller and profile, and answers audio only when chosen", () => {
     const p = props();
     render(<CallView {...p} />);

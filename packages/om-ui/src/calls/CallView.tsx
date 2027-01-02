@@ -60,8 +60,11 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
   // A call that is coming in or going on takes the whole screen; the person may fold it away to read the chat.
   const [folded, setFolded] = useState(false);
   const live = pending || (state !== undefined && state !== "ended" && state !== "failed");
-  const full = live && (!folded || state === "incoming");
+  const full = live && !folded;
   useEffect(() => { if (!live) setFolded(false); }, [live]);
+  // Answering brings the call back to the whole screen, however the ring was being watched.
+  const ringing = state === "incoming";
+  useEffect(() => { if (!ringing) setFolded(false); }, [ringing]);
   // Behind a full-screen call nothing can be reached by keyboard or screen reader.
   useEffect(() => {
     if (!full) return;
@@ -128,7 +131,7 @@ export function CallView({ copy, call, name, identity, pending, canUseCallRoute,
           <Button variant="quiet" aria-pressed={muted} onClick={() => { onToggle("audio"); }}><Icon name={muted ? "micOff" : "mic"} />{muted ? copy.unmute : copy.mute}</Button>
           {call.media === "video" && cameraAvailable ? <Button variant="quiet" aria-pressed={!camera} onClick={() => { onToggle("video"); }}><Icon name={camera ? "video" : "videoOff"} />{camera ? copy.cameraOff : copy.cameraOn}</Button> : null}
         </> : null}
-        {live && !incoming ? <Button variant="quiet" onClick={() => { setFolded(full); }}><Icon name={full ? "chat" : "phone"} />{full ? copy.showChat : copy.returnToCall}</Button> : null}
+        {live ? <Button variant="quiet" onClick={() => { setFolded(full); }}><Icon name={full ? "chat" : "phone"} />{full ? copy.showChat : copy.returnToCall}</Button> : null}
         {call !== null && !incoming && !ended ? <Button variant="danger" className="om-call__end" onClick={() => { onEnd(); }}><Icon name="phoneEnd" />{copy.hangUp}</Button> : null}
         {call === null && pending ? <Button variant="quiet" onClick={() => { onEnd(); }}>{copy.cancel}</Button> : null}
         {call?.state === "failed" && onRetry && canUseCallRoute ? <Button onClick={onRetry}>{copy.retry}</Button> : null}

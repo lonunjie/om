@@ -399,6 +399,7 @@ test("turning Allow calls off clears a ringing call, and turning it back on lets
 
     await pressButton(alice, "Audio call");
     await expect(bob.getByRole("button", { name: "Answer audio" })).toBeVisible();
+    await bob.getByRole("button", { name: "Show chat" }).click(); // the ringing call covers the chat until then
     await setAllowed(false);
     // The outstanding ring is cleared and nothing was captured, gathered or leased on the way.
     await expect(bob.getByRole("button", { name: "Answer audio" })).toHaveCount(0);
