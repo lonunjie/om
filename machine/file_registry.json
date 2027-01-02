@@ -2846,6 +2846,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "apps/web/src/core/photoPrefs.ts",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "apps/web/src/core/photos.test.ts",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -10420,7 +10427,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0473-the-sign-in-returns-to-the-android-app-by-itself.md",
+      "path": "decisions/ADR-0473-sign-in-returns-by-itself-and-a-shown-photo-is-kept.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",
@@ -13949,6 +13956,13 @@
     },
     {
       "path": "docs/reports/2027-01-02-first-use-feedback.md",
+      "class": "report",
+      "domain": "architecture_process",
+      "license": "CC-BY-SA-4.0",
+      "authority": "working_record_non_normative"
+    },
+    {
+      "path": "docs/reports/2027-01-02-screen-items.md",
       "class": "report",
       "domain": "architecture_process",
       "license": "CC-BY-SA-4.0",
@@ -20346,6 +20360,13 @@
       "authority": "product_implementation"
     },
     {
+      "path": "packages/om-ui/src/conversations/PhotoSetting.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
       "path": "packages/om-ui/src/conversations/PhotoViewer.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
@@ -20851,6 +20872,13 @@
     },
     {
       "path": "packages/om-ui/src/conversations/peerRecovery.test.tsx",
+      "class": "product_code",
+      "domain": "client_endpoint_distribution",
+      "license": "MPL-2.0",
+      "authority": "product_implementation"
+    },
+    {
+      "path": "packages/om-ui/src/conversations/photoShown.test.tsx",
       "class": "product_code",
       "domain": "client_endpoint_distribution",
       "license": "MPL-2.0",

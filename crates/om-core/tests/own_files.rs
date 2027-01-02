@@ -207,6 +207,13 @@ fn only_a_file_sent_from_another_device_of_ours_can_be_asked_for() {
         let p = &mut s.w.p[who];
         assert!(!p.rt.ask_for_file(&p.ctx, &id, 0));
     }
+    // Carol has one device: nothing is kept for it to ask for, but a photo on the screen is (ADR-0473).
+    let p = &mut s.w.p[CAROL];
+    assert_eq!(p.rt.kept_pool(&p.ctx, &s.blob_id), None);
+    assert_eq!(
+        p.rt.shown_pool(&p.ctx, &s.blob_id),
+        Some(KeptPool::Received)
+    );
     let p = &mut s.w.p[PHONE];
     assert!(!p.rt.ask_for_file(&p.ctx, &s.message, 7), "no such file");
     assert!(!p.rt.ask_for_file(&p.ctx, "msg-nope", 0));

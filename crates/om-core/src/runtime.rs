@@ -1350,7 +1350,18 @@ impl Runtime {
         ctx: &ProfileExecutionContext,
         blob_id: &str,
     ) -> Option<crate::host::KeptPool> {
-        let (pool, step) = self.core.kept_pool(ctx, blob_id).expect("keeps");
+        let (pool, step) = self.core.kept_pool(ctx, blob_id, false).expect("keeps");
+        assert!(self.settle(&step), "commit");
+        pool
+    }
+
+    /// [`Self::kept_pool`] for a photo that is on the screen (ADR-0473).
+    pub fn shown_pool(
+        &mut self,
+        ctx: &ProfileExecutionContext,
+        blob_id: &str,
+    ) -> Option<crate::host::KeptPool> {
+        let (pool, step) = self.core.kept_pool(ctx, blob_id, true).expect("keeps");
         assert!(self.settle(&step), "commit");
         pool
     }

@@ -35,6 +35,7 @@ export * from "./ReadReceiptsSetting";
 export * from "./ForwardingSetting";
 export { ContactSharingSetting } from "./ContactCard";
 export * from "./LinkPreviewSetting";
+export * from "./PhotoSetting";
 export * from "./linkPreviewDraft";
 export * from "./mute";
 export * from "./MuteRow";

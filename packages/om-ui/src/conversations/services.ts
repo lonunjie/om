@@ -14,6 +14,8 @@ export interface ConversationServices {
    * Unset today: the web app has none, so the UI never offers or promises it.
    */
   readonly directChannel?: boolean;
+  /** "Show photos without a tap" (ADR-0473). Off unless the person turned it on: fetching tells the sender's side that they looked. */
+  readonly autoShowPhotos?: boolean;
   /**
    * Starts another send of a file whose direct offer lapsed unconfirmed (ADR-0194). Unset today: nothing in the web app can
    * pick the same file again for an old message, so the "Send again" button is shown only when a host supplies this.

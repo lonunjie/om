@@ -500,9 +500,9 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   }
 
   /** Whether a sealed copy of `blobId` is worth keeping, and in which store (ADR-0407, ADR-0416). */
-  async function keptPool(ctx: ProfileExecutionContext, blobId: string): Promise<"sent" | "received" | null> {
+  async function keptPool(ctx: ProfileExecutionContext, blobId: string, shown = false): Promise<"sent" | "received" | null> {
     return exclusive(async () => {
-      const r = core.call({ cmd: "keeps_file", ctx, blobId }) as { keep?: boolean; received?: boolean; commit?: Commit | null } | null;
+      const r = core.call({ cmd: "keeps_file", ctx, blobId, shown }) as { keep?: boolean; received?: boolean; commit?: Commit | null } | null;
       await commit(r?.commit ?? null, ctx);
       return r?.keep === true ? (r.received === true ? "received" : "sent") : null;
     });
@@ -664,10 +664,11 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
   }
 
   /** ADR-0416: once a received file has opened, its sealed bytes are kept for the person's other devices. */
-  async function keepReceived(ctx: ProfileExecutionContext, blobId: string | undefined, sealed: string): Promise<void> {
-    if (blobId !== undefined && (await keptPool(ctx, blobId)) === "received") {
-      await keepSealed(opts.storage(ctx.profileId), blobId, fromHex(sealed), "received");
-    }
+  /** `shown` is a photo on the screen: it is kept even on an only device, so it is not fetched again (ADR-0473). */
+  async function keepReceived(ctx: ProfileExecutionContext, blobId: string | undefined, sealed: string, shown = false): Promise<void> {
+    if (blobId === undefined) return;
+    const pool = await keptPool(ctx, blobId, shown);
+    if (pool === "received" || (shown && pool === "sent")) await keepSealed(opts.storage(ctx.profileId), blobId, fromHex(sealed), pool);
   }
 
   /** The end of every seal: durable first, then the sealed bytes staged for the upload. */
@@ -1341,7 +1342,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
         const r = core.call({ cmd: "restage_attachment", ctx: ctxOf(ctx), blobId, plaintext: toHex(plaintext) }) as { ciphertext?: string };
         return r.ciphertext !== undefined && (await stage(ctx.profileId, blobId, fromHex(r.ciphertext)));
       },
-      async open(ctx, messageId: MessageId, index): Promise<AttachmentOpenResult> {
+      async open(ctx, messageId: MessageId, index, options): Promise<AttachmentOpenResult> {
         const plan = core.call({ cmd: "attachment_fetch", ctx: ctxOf(ctx), messageId, index }) as OpenJson & { blobId?: string };
         if (plan.call === undefined) {
           // A file offered straight from the sender's device has no stored location. With a direct-transfer driver (a host that has
@@ -1353,17 +1354,21 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
               const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: toHex(held) }) as OpenJson;
               if (o.opened !== undefined) return { ok: true, bytes: fromHex(o.opened.plaintext), mediaType: o.opened.mediaType, ...(o.opened.filename ? { filename: o.opened.filename } : {}) };
             }
+            if (options?.keptOnly === true) return { ok: false, refusal: { error: "not_found" } };
             const d = await directDriver.fetch(ctx, messageId, index);
             if (d.ok) return { ok: true, bytes: d.bytes, mediaType: d.mediaType, ...(d.filename === undefined ? {} : { filename: d.filename }) };
             return { ok: false, refusal: { error: d.reason === "refused" ? "not_found" : d.reason === "failed" ? "integrity_failure" : "unavailable" } };
           }
           return { ok: false, refusal: refusalOf(plan.refused) };
         }
+        if (options?.keptOnly === true && (plan.blobId === undefined || !(await keptSealed(opts.storage(ctx.profileId), plan.blobId)))) {
+          return { ok: false, refusal: { error: "not_found" } };
+        }
         const got = await fetchSealed(ctx, plan.call, messageId, index, plan.blobId);
         if (!got.ok) return got;
         const o = core.call({ cmd: "open_attachment", ctx: ctxOf(ctx), messageId, index, ciphertext: got.bytes }) as OpenJson;
         if (o.opened === undefined) return { ok: false, refusal: refusalOf(o.refused) };
-        await keepReceived(ctxOf(ctx), plan.blobId, got.bytes);
+        await keepReceived(ctxOf(ctx), plan.blobId, got.bytes, o.opened.mediaType.startsWith("image/"));
         return { ok: true, bytes: fromHex(o.opened.plaintext), mediaType: o.opened.mediaType, ...(o.opened.filename ? { filename: o.opened.filename } : {}) };
       },
     },

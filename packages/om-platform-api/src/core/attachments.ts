@@ -64,5 +64,6 @@ export interface AttachmentApi {
    */
   prepareForward?(ctx: ProfileExecutionContext, file: ForwardedFile): Promise<AttachmentPrepareResult>;
   /** Fetch from the sender's store, check the digest, decrypt. Resolves with a typed refusal, never partial content. */
-  open(ctx: ProfileExecutionContext, messageId: MessageId, index: number): Promise<AttachmentOpenResult>;
+  /** With `keptOnly`, answers from this device's kept copy or not at all: nothing is fetched (ADR-0473). */
+  open(ctx: ProfileExecutionContext, messageId: MessageId, index: number, options?: { readonly keptOnly?: boolean }): Promise<AttachmentOpenResult>;
 }

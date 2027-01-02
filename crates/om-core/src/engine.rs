@@ -1895,9 +1895,10 @@ impl<R: RngCore + CryptoRng> Core<R> {
         &mut self,
         ctx: &ProfileExecutionContext,
         blob_id: &str,
+        shown: bool,
     ) -> Result<(Option<crate::host::KeptPool>, Step), CoreError> {
         self.slot(ctx)?;
-        let (pool, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.kept_pool(blob_id)))?;
+        let (pool, commit) = self.txn(&ctx.profile_id, |tx| Ok(tx.kept_pool(blob_id, shown)))?;
         Ok((
             pool,
             Step {

@@ -646,6 +646,7 @@ export interface AttachmentCopy {
   /** The photo viewer. `view` names the control on one picture. */
   readonly photo: {
     readonly tile: string; readonly tap: string;
+    readonly setting: { readonly heading: string; readonly label: string; readonly hint: string };
     readonly open: string;
     readonly view: (name: string) => string;
     readonly title: (n: number, total: number) => string;

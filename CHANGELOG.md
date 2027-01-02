@@ -1,3 +1,11 @@
+# 2027-01-02 PHT — Photos without a tap, a calmer Beacon page, sign-in that comes back (not released)
+
+- **Settings > Privacy can show photos without a tap.** It is off until you turn it on, and says that the sender's delivery service can then tell you looked ([ADR-0473](decisions/ADR-0473-sign-in-returns-by-itself-and-a-shown-photo-is-kept.md)).
+- **A photo you have opened is not fetched again** when you come back to the chat: this device keeps the encrypted file, within fixed limits, until the message is deleted or disappears.
+- **The Beacon page says how it is and what to do first**; the rest is folded. It no longer leaves an old answer up after an update or a repair.
+- **On Android, the Cloudflare sign-in can return to OM by itself** (Chrome 137 or later). Elsewhere it returns as before.
+- Tried in tests, not on real phones. Nothing was signed or published. Not independently audited; no security claims.
+
 # 2027-01-02 PHT — Web app 0.5.1
 
 - **Web app 0.5.1, over 0.5.0**, with the Android app of the same version. Relay stays 0.7.0. Notes: [`docs/releases/om-web-0.5.1.md`](docs/releases/om-web-0.5.1.md).

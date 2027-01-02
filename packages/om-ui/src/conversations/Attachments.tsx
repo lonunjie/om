@@ -89,7 +89,8 @@ const asOneFile = (parts: readonly AttachmentView[], size: number): AttachmentVi
   return { ...first, size, state };
 };
 
-/** Fetching tells the sender's delivery service when and from where you looked, so it only ever happens when the person asks.
+/** Fetching tells the sender's delivery service when and from where you looked, so it only happens when the person asks, or
+ * has turned on showing photos without a tap (ADR-0473).
  * A file sent in pieces (ADR-0422) is `count` attachments from `index`, fetched in order; `parts` is then the whole file. */
 function useOpen(services: ConversationServices, messageId: MessageId, index: number, count = 1) {
   const [state, setState] = useState<Fetch>({ status: "idle" });
@@ -115,7 +116,7 @@ function useOpen(services: ConversationServices, messageId: MessageId, index: nu
       return null;
     }
   };
-  return { state, run, available: api !== undefined };
+  return { state, run, alive, available: api !== undefined };
 }
 
 function storedText(a: AttachmentView, copy: AttachmentCopy, channel: boolean): string | null {
@@ -151,7 +152,7 @@ function useWithdraw(services: ConversationServices, messageId: MessageId): { re
 }
 
 function FileChip({ services, messageId, a, copy, onView, recordedName, count = 1 }: { /** Attachments that make up this file (ADR-0422). */ readonly count?: number; /** The name for a recording, which travels without one. */ readonly recordedName?: string; readonly services: ConversationServices; readonly messageId: MessageId; readonly a: AttachmentView; readonly copy: AttachmentCopy; readonly onView?: (() => void) | undefined }) {
-  const { state, run, available } = useOpen(services, messageId, a.index, count);
+  const { state, run, available, alive } = useOpen(services, messageId, a.index, count);
   const name = safeFileName(a.filename ?? recordedName, copy.file);
   const stored = storedText(a, copy, services.directChannel === true);
   const status = stored !== null && count > 1 && services.directChannel === true && STILL_GOING.has(a.state) ? `${stored} · ${copy.direct.keepOpen}` : stored;
@@ -173,6 +174,32 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
   // A photo is a picture in the chat, not a file row. It is still fetched only on a press, which tells the sender's delivery service.
   const [picture, setPicture] = useState<string | null>(null);
   useEffect(() => () => { if (picture !== null) URL.revokeObjectURL(picture); }, [picture]);
+  const tile = isPhoto(a.mediaType) && a.mediaType !== GIF && a.state === "remote" && available && onView !== undefined && count === 1;
+  // A photo that comes onto the screen is shown from this device's kept copy, which fetches nothing. With the setting on,
+  // one not kept yet is fetched then, and not before: a long chat does not fetch what nobody scrolled to (ADR-0473).
+  const box = useRef<HTMLDivElement>(null);
+  const due = useRef(() => {});
+  due.current = () => {
+    const api = services.client.attachments;
+    if (api === undefined || picture !== null) return;
+    void api.open(services.ctx, messageId, a.index, { keptOnly: true }).then((kept) => {
+      if (!alive.current) return;
+      if (kept.ok && typeof URL.createObjectURL === "function") setPicture(URL.createObjectURL(new Blob([kept.bytes as Uint8Array<ArrayBuffer>], { type: a.mediaType })));
+      else if (!kept.ok && services.autoShowPhotos === true) void see();
+    }).catch(() => undefined);
+  };
+  useEffect(() => {
+    const el = box.current;
+    if (!tile || el === null) return;
+    if (typeof IntersectionObserver !== "function") { due.current(); return; }
+    const watch = new IntersectionObserver((seen) => {
+      if (!seen.some((entry) => entry.isIntersecting)) return;
+      watch.disconnect();
+      due.current();
+    });
+    watch.observe(el);
+    return () => { watch.disconnect(); };
+  }, [tile, services.autoShowPhotos, messageId, a.index]);
   const see = async () => {
     const r = await run();
     if (r?.ok && typeof URL.createObjectURL === "function") setPicture(URL.createObjectURL(new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: a.mediaType })));
@@ -186,9 +213,9 @@ function FileChip({ services, messageId, a, copy, onView, recordedName, count = 
   // A file offered straight from their device is fetched over the direct channel, where this device has one (ADR-0194).
   const fetchable = available && (a.state === "remote" || (a.state === "remote_direct" && services.directChannel === true));
   const done = saved === null || saved === "choosing" ? "" : saved === "started" ? copy.downloaded : savedWords(saved, copy);
-  if (isPhoto(a.mediaType) && a.mediaType !== GIF && a.state === "remote" && available && onView !== undefined && count === 1) {
+  if (tile) {
     return (
-      <div className="om-photo" data-state={a.state}>
+      <div className="om-photo" data-state={a.state} ref={box}>
         <button type="button" className="om-photo__tile" aria-label={copy.photo.view(name)} aria-haspopup={picture === null ? undefined : "dialog"} disabled={state.status === "busy"} onClick={() => { if (picture === null) void see(); else onView(); }}>
           {picture === null ? <>
             <Icon name="eye" size={28} />

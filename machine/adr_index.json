@@ -4750,7 +4750,9 @@
         "ADR-0156",
         "ADR-0407"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0473"
+      ]
     },
     {
       "id": "ADR-0418",
@@ -5305,12 +5307,13 @@
     },
     {
       "id": "ADR-0473",
-      "title": "The Cloudflare and Drive sign-ins return to the Android app by themselves",
+      "title": "The sign-in returns to the Android app by itself, and a shown photo is kept",
       "status": "Accepted: the operator asked for the missing items of the first-use report (2027-01-02) to be built. No security claim.",
       "date": "2027-01-02",
-      "path": "decisions/ADR-0473-the-sign-in-returns-to-the-android-app-by-itself.md",
+      "path": "decisions/ADR-0473-sign-in-returns-by-itself-and-a-shown-photo-is-kept.md",
       "amends": [
-        "ADR-0364"
+        "ADR-0364",
+        "ADR-0416"
       ],
       "amended_by": []
     }

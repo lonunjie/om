@@ -576,8 +576,8 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
     }
 
     /// Where the host should keep its sealed copy of `blob_id`, if at all: a file that another of the account's devices
-    /// could come to ask for.
-    pub(crate) fn kept_pool(&mut self, blob_id: &str) -> Option<KeptPool> {
+    /// could come to ask for, or a photo that was `shown` and is not to be fetched again (ADR-0473).
+    pub(crate) fn kept_pool(&mut self, blob_id: &str, shown: bool) -> Option<KeptPool> {
         let now_s = self.now_s();
         // A group message is made only after its files are stored, so at that moment the file is still an upload.
         let uploading = self
@@ -594,6 +594,9 @@ impl<R: RngCore + CryptoRng> Tx<'_, R> {
         } else {
             return None;
         };
+        if shown {
+            return Some(pool);
+        }
         self.other_own_devices().map(|_| pool)
     }
 }

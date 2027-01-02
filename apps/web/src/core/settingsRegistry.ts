@@ -84,6 +84,7 @@ export const SETTINGS_REGISTRY = [
   { key: "privacy.readReceipts", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0388" },
   { key: "privacy.presence", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0403" },
   { key: "privacy.linkPreviews", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0327" },
+  { key: "privacy.autoShowPhotos", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0473" },
   { key: "privacy.contactSharing", kind: "setting", default: false, page: "privacy", section: "protection", tier: 2, adr: "ADR-0401" },
   // Both on until turned off, and carried to the account's other devices (ADR-0442, the operator's call).
   { key: "privacy.forwardSender", kind: "setting", default: true, page: "privacy", section: "protection", tier: 2, adr: "ADR-0442" },

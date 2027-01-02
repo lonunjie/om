@@ -657,6 +657,9 @@ enum Command {
     KeepsFile {
         ctx: ProfileExecutionContext,
         blob_id: String,
+        /// The file is a photo on the screen, kept so that it is not fetched again (ADR-0473).
+        #[serde(default)]
+        shown: bool,
     },
     /// The sealed copies the host keeps: answers `{gone, commit}`, the ones whose message is no longer shown (ADR-0416).
     SweepKeptFiles {
@@ -3368,8 +3371,12 @@ impl<R: RngCore + CryptoRng> Bridge<R> {
                         .answer_file_want(&ctx, &blob_id, bytes.as_deref())?;
                 Ok(json!({ "queued": queued, "commit": enc(&step.commit) }))
             }
-            Command::KeepsFile { ctx, blob_id } => {
-                let (pool, step) = self.core()?.kept_pool(&ctx, &blob_id)?;
+            Command::KeepsFile {
+                ctx,
+                blob_id,
+                shown,
+            } => {
+                let (pool, step) = self.core()?.kept_pool(&ctx, &blob_id, shown)?;
                 Ok(json!({
                     "keep": pool.is_some(),
                     "received": pool == Some(om_core::host::KeptPool::Received),

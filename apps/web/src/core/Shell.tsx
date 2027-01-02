@@ -30,7 +30,7 @@ import { BeaconList, BeaconUpdate, FreeUse, MoreServices, PluginSettings, Portab
 import { useReadReceipts } from "./useReadReceipts";
 import { LiveSharing } from "./LiveSharing";
 import { useStatusArea } from "./useStatusArea";
-import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PresenceSetting, ReadReceiptsSetting, useCelebrateNew } from "@om/ui";
+import { ContactSharingSetting, ForwardingSetting, HeadingShift, LinkPreviewSetting, PhotoSetting, PresenceSetting, ReadReceiptsSetting, useCelebrateNew } from "@om/ui";
 import { MessageSoundSetting, NotificationTypes } from "./NotificationTypes";
 import { useMessageSound } from "./messageSound";
 import { attentionPrefix, followedThroughMute, heardTimes, readAttention } from "./topicAttention";
@@ -40,6 +40,7 @@ import { useFileDrop } from "./useFileDrop";
 import { quietSet, readNotifyTypes, writeNotifyTypes, type NotifyTypes } from "./notifyPrefs";
 import { diagLog } from "./diagLog";
 import { readLinkPreviews, writeLinkPreviews } from "./linkPreviewPrefs";
+import { readAutoShowPhotos, writeAutoShowPhotos } from "./photoPrefs";
 import { mutedAt, nextMuteEnd, type MuteControl, type TopicAttentionControl, type MutedUntil } from "@om/ui";
 import { BlockRow, pinnedFirst, type OrganizeControl } from "@om/ui";
 import { StarredList, starKey, type StarControl } from "@om/ui";
@@ -304,6 +305,10 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
   // Link previews (ADR-0327): off unless turned on in Settings; the composer then offers a card built from what this device holds.
   const [linkPreviews, setLinkPreviewsState] = useState<boolean>(readLinkPreviews);
   const setLinkPreviews = (on: boolean): void => { writeLinkPreviews(on); setLinkPreviewsState(on); };
+  const [autoShowPhotos, setAutoShowPhotosState] = useState<boolean>(readAutoShowPhotos);
+  const setAutoShowPhotos = (on: boolean): void => { writeAutoShowPhotos(on); setAutoShowPhotosState(on); };
+  // The open chat only: its photos follow the setting (ADR-0473).
+  const chatServices = useMemo(() => (autoShowPhotos ? { ...services, autoShowPhotos } : services), [services, autoShowPhotos]);
   const channelsChanged = (): void => { void channels?.prefsChanged().catch(() => undefined); };
   // Scheduled send (ADR-0224): the queue lives on this device only, sealed with the identity's other private state, and is released into the
   // ordinary send path at the time chosen, or at the next opportunity if OM was not open then.
@@ -1276,6 +1281,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
         "appearance.tabs": { value: display.value.tabs.join(", ") || "none" },
       }),
       "privacy.linkPreviews": { value: String(linkPreviews) },
+      "privacy.autoShowPhotos": { value: String(autoShowPhotos) },
       ...(channels === undefined ? {} : {
         "notifications.followedChannels": { value: String(channelPrefs.get().followAlerts) },
         "notifications.ownChannels": { value: String(channelPrefs.get().ownAlerts) },
@@ -1322,6 +1328,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <Tiered setting="privacy.readReceipts"><ReadReceiptsSetting services={services} copy={conversationCopy.readReceipts} /></Tiered>
             {services.presence === undefined ? null : <Tiered setting="privacy.presence"><PresenceSetting services={services} copy={conversationCopy.presence.setting} /></Tiered>}
             <Tiered setting="privacy.linkPreviews"><LinkPreviewSetting on={linkPreviews} onChange={setLinkPreviews} copy={conversationCopy.attachments.linkPreview.setting} /></Tiered>
+            <Tiered setting="privacy.autoShowPhotos"><PhotoSetting on={autoShowPhotos} onChange={setAutoShowPhotos} copy={conversationCopy.attachments.photo.setting} /></Tiered>
             <Tiered setting="privacy.contactSharing"><ContactSharingSetting services={services} copy={conversationCopy.contactCard.setting} /></Tiered>
             <Tiered setting="privacy.forwardSender"><ForwardingSetting services={services} name="showSender" copy={conversationCopy.forwardSettings.showSender} /></Tiered>
             <Tiered setting="privacy.forwardMyName"><ForwardingSetting services={services} name="allowMyName" copy={conversationCopy.forwardSettings.allowMyName} /></Tiered>
@@ -1644,7 +1651,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             <GroupChat
               onSendAnyway={sendAnyway}
               sharing={{ renderQr: invite?.renderQr ?? (() => null), copyText, linkFor: (text) => { askGroupPasses(text, true); return webGroupLink(text, globalThis.location.origin, groupPassesFor(text, true)); }, ...(shareSheet === undefined || shareSheet.state === "unavailable" ? {} : { share: (content) => shareSheet.api.share(content) }) }}
-              key={selected} services={services} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
+              key={selected} services={chatServices} copy={groupsCopy} groupId={asGroupId(selected)} chats={list.status === "ready" ? list.value : []}
               pageRequest={pageAsked !== null && pageAsked.chat === selected ? pageAsked.n : 0}
               expressive={expressive} attachmentCopy={conversationCopy.attachments} forwardCopy={conversationCopy.forward}
               callBar={groupCall === undefined ? undefined : <RoomCallHost call={groupCall} groupId={asGroupId(selected)} services={services} />}
@@ -1662,7 +1669,7 @@ function ShellBody({ services, shareStore, callDriver, groupCallDriver, callMedi
             />
           ) : (
             <ConversationView key={selected} sameName={contactNames.of(selected)}
-              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={services} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} readUpTo={seen?.get(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
+              {...(showPhotoCard ? { footer: <GuestPhotoCard inviter={peerName} onPick={changePhoto} onLater={() => { snoozePhotoCard(services.ctx.profileId, Date.now()); setPhotoCardTick((n) => n + 1); }} /> } : {})} sameNameCopy={groupsCopy.sameName} services={chatServices} conversationId={selected} copy={conversationCopy} recoveryCopy={recoveryCopy.contact} onBack={toChats} expressive={expressive} mute={muteFor(selected)} archive={archiveFor(selected)} organize={organizeFor(selected)} stars={starsFor(selected)} readUpTo={seen?.get(selected)} {...(richTextFor === undefined ? {} : { richTextFor })}
               callActions={calls === undefined ? undefined : (contact) => contact.allowCalls === undefined ? null : (
                 <div className="om-call__controls">
                   <IconButton label={callCopy.audio} icon={<Icon name="phone" />} onClick={() => { calls.start(contact, "audio"); }} />
