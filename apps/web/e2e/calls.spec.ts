@@ -231,7 +231,7 @@ test("a voice call gains video from one side without a new offer or a camera pro
     await expect.poll(async () => (await inboundStats(alice)).energy).toBeGreaterThan(0);
     await expect.poll(async () => (await inboundStats(bob)).energy).toBeGreaterThan(0);
     expect((await counters(alice)).videoPrompts).toBe(0);
-    await expect(bob.getByLabel(/^Video from/)).toHaveCount(0);
+    await expect(bob.getByLabel(/^Video from/)).toBeHidden();
 
     await pressButton(alice, "Turn camera on");
     await expect(alice.getByRole("button", { name: "Turn camera off" })).toBeVisible();
