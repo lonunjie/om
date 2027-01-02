@@ -1,4 +1,4 @@
-# ADR-0476 — Saved GIFs, and keeping what arrives
+# ADR-0478 — Saved GIFs, and keeping what arrives
 
 - **Status:** Accepted by operator delegation (Majal, 2027-01-02: one picker with one's own GIFs; a received GIF or sticker
   can be kept, and its service turned on)

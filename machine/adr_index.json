@@ -5328,15 +5328,15 @@
         "ADR-0399"
       ],
       "amended_by": [
-        "ADR-0476"
+        "ADR-0478"
       ]
     },
     {
-      "id": "ADR-0476",
+      "id": "ADR-0478",
       "title": "Saved GIFs, and keeping what arrives",
       "status": "Accepted by operator delegation (Majal, 2027-01-02: one picker with one's own GIFs; a received GIF or sticker",
       "date": "2027-01-02",
-      "path": "decisions/ADR-0476-saved-gifs-and-keeping-what-arrives.md",
+      "path": "decisions/ADR-0478-saved-gifs-and-keeping-what-arrives.md",
       "amends": [
         "ADR-0475"
       ],

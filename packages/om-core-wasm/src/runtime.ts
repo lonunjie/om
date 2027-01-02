@@ -1048,7 +1048,7 @@ export function createCoreRuntime(opts: CoreRuntimeOptions): Promise<WasmCoreCli
     return stored.ok ? { accepted: true } : { refused: "pack_storage" };
   }
 
-  /** ADR-0476. As with a sticker: the sealed GIF is stored before the inventory that names it. */
+  /** ADR-0478. As with a sticker: the sealed GIF is stored before the inventory that names it. */
   async function saveGif(ctx: ProfileExecutionContext, title: string, credit: string, gif: Uint8Array): ReturnType<ExpressiveApi["do"]> {
     if (await activePackDigests(ctx) === null) return { refused: "confirmation_required" };
     const r = core.call({ cmd: "gif_save", ctx, title, credit, gif: toHex(gif) }) as

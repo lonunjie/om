@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! ADR-0476: GIFs a person saved on this device. The bytes are sealed under a fresh key like a pack item and kept by the
+//! ADR-0478: GIFs a person saved on this device. The bytes are sealed under a fresh key like a pack item and kept by the
 //! host; the key stays in the pack inventory record. No wire object, field or registry row is added.
 
 use super::*;

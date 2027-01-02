@@ -329,7 +329,7 @@ pub(crate) struct Packs {
     /// Pack inventory by hex pack ID.
     #[serde(flatten)]
     by_id: BTreeMap<String, Stored>,
-    /// ADR-0476. A pack ID is 64 hex digits, so the name cannot collide.
+    /// ADR-0478. A pack ID is 64 hex digits, so the name cannot collide.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     gifs: Vec<gifs::SavedGif>,
 }

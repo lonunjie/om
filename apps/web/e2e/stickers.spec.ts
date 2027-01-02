@@ -74,7 +74,7 @@ test("Alice adds the starter stickers, makes her own and shares them with Bob", 
   await picker.getByRole("button", { name: "Search", exact: true }).click();
   const gif = picker.getByRole("button", { name: "Send Waving cat, by Ann, CC BY 4.0" });
   await expect(gif.locator("canvas")).toBeVisible();
-  // Kept on this device, then sent from there with no request (ADR-0476).
+  // Kept on this device, then sent from there with no request (ADR-0478).
   await picker.getByRole("button", { name: "Save Waving cat" }).click();
   await expect(picker.getByText("GIF saved on this device.")).toBeVisible();
   await gif.click();

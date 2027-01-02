@@ -10490,7 +10490,7 @@
       "authority": "decision_record"
     },
     {
-      "path": "decisions/ADR-0476-saved-gifs-and-keeping-what-arrives.md",
+      "path": "decisions/ADR-0478-saved-gifs-and-keeping-what-arrives.md",
       "class": "adr",
       "domain": "architecture_decisions",
       "license": "CC-BY-SA-4.0",

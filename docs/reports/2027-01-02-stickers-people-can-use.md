@@ -61,7 +61,7 @@ What the providers allow (read 2027-01-02; the table is in ADR-0475):
 - **Tenor:** takes no new API clients.
 - **Commons:** reuse under each file's licence. A proxy is not addressed, so there is no Beacon route.
 
-**Added after that ([ADR-0476](../../decisions/ADR-0476-saved-gifs-and-keeping-what-arrives.md)):** saved GIFs in the picker; on a received GIF or sticker, save
+**Added after that ([ADR-0478](../../decisions/ADR-0478-saved-gifs-and-keeping-what-arrives.md)):** saved GIFs in the picker; on a received GIF or sticker, save
 it; on a Commons GIF, turn the same search on after its notice. Live Commons search was tried once from a local build of
 the app (Chromium): results, thumbnails and sending worked.
 

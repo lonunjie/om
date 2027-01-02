@@ -40,7 +40,7 @@ export function GifPanel({ copy, level, profile, source, maxBytes, disabled, sav
   readonly source: GifSource | undefined;
   readonly maxBytes: number;
   readonly disabled: boolean;
-  /** GIFs kept on this device (ADR-0476), or null where this device cannot keep any. */
+  /** GIFs kept on this device (ADR-0478), or null where this device cannot keep any. */
   readonly saved: readonly KeptGif[] | null;
   readonly onPick: (result: GifResult) => void;
   readonly onKeep: (result: GifResult) => void;

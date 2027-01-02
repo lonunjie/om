@@ -36,7 +36,7 @@ interface ControlProps {
   readonly receivedPack?: { readonly messageId: MessageId; readonly index: number; readonly sender: string };
   readonly localPack?: PickedFile;
   readonly onSent?: () => void;
-  /** Open on the GIFs, for someone who received one (ADR-0476). */
+  /** Open on the GIFs, for someone who received one (ADR-0478). */
   readonly startAt?: "gifs";
 }
 
@@ -282,7 +282,7 @@ function Picker({ services, surface, conversationId, reactionTo, threadRootId, r
   };
 
   const canMake = reactionTo === undefined && surface.files !== undefined && services.client.expressive !== undefined;
-  // Kept GIFs and their first frames (ADR-0476).
+  // Kept GIFs and their first frames (ADR-0478).
   const level = useGifLevel(services, surface.gifs);
   const [kept, setKept] = useState<readonly KeptGif[] | null>(null);
   const readKept = async (signal: AbortSignal) => {

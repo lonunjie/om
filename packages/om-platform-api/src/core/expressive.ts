@@ -101,7 +101,7 @@ export type ExpressivePackIntent =
   /** ADR-0474: a square static WebP the person made; `remove_sticker` takes one of theirs away. */
   | { readonly kind: "add_sticker"; readonly label: string; readonly webp: Uint8Array }
   | { readonly kind: "remove_sticker"; readonly itemId: string }
-  /** ADR-0476: a GIF kept on this device, with the credit it travels with. */
+  /** ADR-0478: a GIF kept on this device, with the credit it travels with. */
   | { readonly kind: "save_gif"; readonly title: string; readonly credit: string; readonly gif: Uint8Array }
   | { readonly kind: "remove_gif"; readonly id: string }
   | (ExpressivePackItem & { readonly kind: "update_picker"; readonly change: { readonly kind: "favourite"; readonly present: boolean } | { readonly kind: "recent" } });
@@ -150,7 +150,7 @@ export interface ExpressiveApi {
     options: { readonly reducedMotion: boolean }): Promise<DecodedExpressive | null>;
   do(ctx: ProfileExecutionContext, intent: ExpressivePackIntent): Promise<{ readonly accepted: true } | { readonly refused: string }>;
   query<Q extends ExpressivePackQuery>(ctx: ProfileExecutionContext, query: Q): Promise<ExpressiveQueryResult[Q["kind"]]>;
-  /** ADR-0476: newest first. */
+  /** ADR-0478: newest first. */
   savedGifs?(ctx: ProfileExecutionContext): Promise<readonly SavedGif[]>;
   openSavedGif?(ctx: ProfileExecutionContext, id: string): Promise<Uint8Array | null>;
   /** The pack file of a shareable pack, from this device's cache, or `null` (ADR-0474). */

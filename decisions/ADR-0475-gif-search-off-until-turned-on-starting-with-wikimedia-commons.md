@@ -37,7 +37,7 @@ key whose supply does not tie every OM user to SeedLife's account, and the terms
 
 ## Not yet
 
-Animated previews in the results. Saved GIFs and what a receiver can keep are [ADR-0476](ADR-0476-saved-gifs-and-keeping-what-arrives.md).
+Animated previews in the results. Saved GIFs and what a receiver can keep are [ADR-0478](ADR-0478-saved-gifs-and-keeping-what-arrives.md).
 
 ## Privacy levels (operator ruling, 2027-01-02)
 

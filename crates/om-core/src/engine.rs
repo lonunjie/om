@@ -4230,7 +4230,7 @@ impl<R: RngCore + CryptoRng> Core<R> {
         )
     }
 
-    /// ADR-0476: keep one GIF on this device.
+    /// ADR-0478: keep one GIF on this device.
     pub fn save_gif(
         &mut self,
         ctx: &ProfileExecutionContext,

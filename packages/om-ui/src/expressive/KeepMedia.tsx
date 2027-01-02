@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// What a person can do with a GIF or sticker in a chat (ADR-0476): keep it, and turn on the service a GIF came from.
+// What a person can do with a GIF or sticker in a chat (ADR-0478): keep it, and turn on the service a GIF came from.
 // Nothing is fetched until a button is pressed.
 import { useEffect, useState } from "react";
 import type { AttachmentView, ConversationId, MessageId } from "@om/platform-api";
