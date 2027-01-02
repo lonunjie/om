@@ -927,6 +927,7 @@ export function createHarness(options: HarnessOptions = {}): Harness {
     }
   }
 
+  const kept = new Set<string>();
   const attachmentApi: AttachmentApi = {
     limits: () => limits,
     prepare: (ctx, bytes, meta) => settle(() => {
@@ -955,11 +956,15 @@ export function createHarness(options: HarnessOptions = {}): Harness {
       blobs.set(blobId, { ...blob, bytes: blob.bytes.slice(), owner: ctx.profileId });
       return { ok: true, blobId };
     }),
-    open: (ctx, messageId, index) => settle(() => {
+    open: (ctx, messageId, index, options) => settle(() => {
       stateFor(ctx);
+      // Like a device (ADR-0473): a kept copy is there only for a file this profile has opened before.
+      const key = `${ctx.profileId} ${messageId} ${String(index)}`;
+      if (options?.keptOnly === true && !kept.has(key)) return { ok: false, refusal: { error: "not_found" } };
       const att = [...stateFor(ctx).conversations.values()].flatMap((c) => c.messages).find((m) => m.messageId === messageId)?.attachments?.[index];
       const blob = att === undefined ? undefined : blobs.get(att.blobId);
       if (blob === undefined) return { ok: false, refusal: { error: "not_found" } };
+      kept.add(key);
       return { ok: true, bytes: blob.bytes.slice(), mediaType: blob.mediaType, ...(blob.filename === undefined ? {} : { filename: blob.filename }) };
     }),
   };

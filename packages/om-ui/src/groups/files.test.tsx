@@ -188,7 +188,9 @@ describe("a group's files, cards and forwarding", () => {
 
   it("shows a photo that opens in the viewer, and a link card without any file", async () => {
     const s = await setup((d) => d, [photo, card]);
-    const open = vi.fn().mockResolvedValue({ ok: true, bytes: Uint8Array.of(1), mediaType: "image/jpeg", filename: "sea.jpg" });
+    // Nothing is kept on this device yet, so asking only for a kept copy finds none (ADR-0473).
+    const open = vi.fn((_ctx: unknown, _id: unknown, _index: number, options?: { keptOnly?: boolean }) =>
+      Promise.resolve(options?.keptOnly === true ? { ok: false, refusal: { error: "not_found" } } : { ok: true, bytes: Uint8Array.of(1), mediaType: "image/jpeg", filename: "sea.jpg" }));
     const services = { ...s.services, client: Object.assign(Object.create(s.services.client) as typeof s.services.client, { attachments: { ...s.services.client.attachments, open } }) };
     render(<GroupChat services={services} copy={copy} groupId={s.gid} chats={[]} onLeft={() => undefined} attachmentCopy={att} />);
     expect(screen.getByRole("group", { name: att.linkPreview.card("example.org") })).toBeTruthy();
