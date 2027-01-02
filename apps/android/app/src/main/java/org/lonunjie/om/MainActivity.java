@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
   private static final int REQUEST_SAVE = 3;
   private static final int REQUEST_NOTIFY = 4;
   private static final int REQUEST_LOCATION = 5;
+  private static final int REQUEST_SIGN_IN = 6;
   /** Whether the app is on screen; the wake service stays quiet then. */
   static volatile boolean visible;
 
@@ -100,7 +101,7 @@ public final class MainActivity extends Activity {
     saves = new SaveFiles(this, bridge, REQUEST_SAVE);
     ShareOut.add(this, bridge);
     shares = new ShareIn(this, bridge);
-    signIns = SignInTab.add(this, bridge);
+    signIns = SignInTab.add(this, bridge, REQUEST_SIGN_IN);
     alerts = new HostAlerts(this, bridge, REQUEST_NOTIFY);
     bridge.attach(web, BuildConfig.WEB_HOST);
     skipHomeScreenStep();
@@ -139,6 +140,10 @@ public final class MainActivity extends Activity {
     if (shares.receive(intent)) return;
     Uri data = intent.getData();
     // An invite or chat link opened while OM is running (an App Link to omchat.app), or a sign-in coming back.
+    follow(data);
+  }
+
+  private void follow(Uri data) {
     if (data != null && isOwnOrigin(data) && !signIns.receive(data.toString())) web.loadUrl(data.toString());
   }
 
@@ -345,6 +350,10 @@ public final class MainActivity extends Activity {
     super.onActivityResult(requestCode, resultCode, data);
     if (requestCode == REQUEST_SAVE) {
       saves.onResult(resultCode, data);
+      return;
+    }
+    if (requestCode == REQUEST_SIGN_IN) {
+      follow(signIns.result(resultCode, data));
       return;
     }
     if (requestCode != REQUEST_FILES || pendingFiles == null) return;

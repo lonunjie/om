@@ -4157,7 +4157,9 @@
       "amends": [
         "ADR-0355"
       ],
-      "amended_by": []
+      "amended_by": [
+        "ADR-0473"
+      ]
     },
     {
       "id": "ADR-0365",
@@ -5298,6 +5300,17 @@
       "path": "decisions/ADR-0471-agent-access-may-have-no-end-date.md",
       "amends": [
         "ADR-0427"
+      ],
+      "amended_by": []
+    },
+    {
+      "id": "ADR-0473",
+      "title": "The Cloudflare and Drive sign-ins return to the Android app by themselves",
+      "status": "Accepted: the operator asked for the missing items of the first-use report (2027-01-02) to be built. No security claim.",
+      "date": "2027-01-02",
+      "path": "decisions/ADR-0473-the-sign-in-returns-to-the-android-app-by-itself.md",
+      "amends": [
+        "ADR-0364"
       ],
       "amended_by": []
     }
